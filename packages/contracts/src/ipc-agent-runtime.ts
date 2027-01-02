@@ -228,6 +228,13 @@ function isAgentContextState(value: unknown): value is AgentContextState {
   );
 }
 
+export interface AgentBackgroundWork {
+  agentId: string;
+  taskId: string | null;
+  since: number;
+  stoppable?: true;
+}
+
 export interface AgentRuntimeSnapshot {
   contextStates?: AgentContextState[];
   threadContextStates?: AgentContextState[];
@@ -255,7 +262,7 @@ export interface AgentRuntimeSnapshot {
   agentsWithPoolRoom?: string[];
   agentsWaitingForBackup?: string[];
   subagentTurns?: Array<{ agentId: string; turnId: string }>;
-  backgroundWork?: Array<{ agentId: string; taskId: string | null; since: number }>;
+  backgroundWork?: AgentBackgroundWork[];
   planSteps?: AgentRuntimePlanStep[];
   workingAgents?: Array<{ agentId: string }>;
   silentTurns?: AgentRuntimeSilentTurn[];
@@ -419,7 +426,8 @@ export function isAgentRuntimeSnapshot(value: unknown): value is AgentRuntimeSna
             isIdentifier(work.agentId) &&
             (work.taskId === null || isIdentifier(work.taskId)) &&
             typeof work.since === "number" &&
-            Number.isFinite(work.since),
+            Number.isFinite(work.since) &&
+            (work.stoppable === undefined || work.stoppable === true),
         ))) &&
     (value.planSteps === undefined ||
       (Array.isArray(value.planSteps) &&

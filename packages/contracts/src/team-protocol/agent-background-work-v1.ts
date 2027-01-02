@@ -7,12 +7,14 @@ import type { TeamProtocolV8BaseJsonObject, TeamProtocolV8BaseJsonValue } from "
 export const AGENT_BACKGROUND_WORK_CAPABILITY = "agent-background-work-v1";
 export const AGENT_BACKGROUND_WORK_STOP_CAPABILITY = "agent-background-work-stop-v1";
 export const AGENT_BACKGROUND_WORK_STOP_ROUTE = "/v1/agent-background-work/stop";
+export const AGENT_THREAD_BACKGROUND_WORK_STOP_ROUTE = "/v1/agent-background-work/stop-thread";
 
 export const AGENT_BACKGROUND_WORK_STOP_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [AGENT_BACKGROUND_WORK_STOP_ROUTE, adminRoute(fields({ agentId: identifier }), empty)],
+  [AGENT_THREAD_BACKGROUND_WORK_STOP_ROUTE, adminRoute(fields({ agentId: identifier, taskId: identifier }), empty)],
 ]);
 
-const ENTRY_KEYS = ["botId", "taskId", "since"] as const;
+const ENTRY_KEYS = ["botId", "taskId", "since", "stoppable"] as const;
 
 function isJsonObject(value: TeamProtocolV8BaseJsonValue | undefined): value is TeamProtocolV8BaseJsonObject {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -24,7 +26,8 @@ function isV1Entry(entry: TeamProtocolV8BaseJsonValue): boolean {
     isIdentifier(entry.botId) &&
     (entry.taskId === null || isIdentifier(entry.taskId)) &&
     isNumber(entry.since) &&
-    Number.isFinite(entry.since)
+    Number.isFinite(entry.since) &&
+    (entry.stoppable === undefined || entry.stoppable === true)
   );
 }
 

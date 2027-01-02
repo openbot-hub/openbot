@@ -150,6 +150,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     reorderQueue,
     stopActiveTurn,
     stopBackgroundWork,
+    stopThreadBackgroundWork,
     stoppableSubagentTurn,
     backgroundWork,
     usageLimits,
@@ -296,6 +297,12 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     activeAgent()?.provider === "claude" && activeServerSupportsCapability(AGENT_BACKGROUND_WORK_STOP_CAPABILITY)
       ? stopBackgroundWork
       : undefined;
+  const activeBackgroundWork = (taskId: string | null) => {
+    const agentId = activeAgent()?.id;
+    return agentId ? backgroundWork()[backgroundWorkKey(agentId, taskId)] : undefined;
+  };
+  const threadBackgroundWorkStop = (taskId: string) =>
+    activeBackgroundWork(taskId)?.stoppable ? () => stopThreadBackgroundWork(taskId) : undefined;
 
   const deleteActiveAgentHistory = createMemo(() => {
     const agent = activeAgent();
@@ -712,11 +719,9 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         activityRunning={activeAgent() ? turnProgress()[activeAgent()?.id ?? ""]?.running : undefined}
         activityKind={activeAgent() ? turnProgress()[activeAgent()?.id ?? ""]?.activity : undefined}
         activityRetry={activeAgent() ? turnProgress()[activeAgent()?.id ?? ""]?.retry : undefined}
-        backgroundWorkSince={(taskId) => {
-          const agentId = activeAgent()?.id;
-          return agentId ? backgroundWork()[backgroundWorkKey(agentId, taskId)] : undefined;
-        }}
+        backgroundWorkSince={(taskId) => activeBackgroundWork(taskId)?.since}
         onStopBackgroundWork={stopActiveBackgroundWork()}
+        threadBackgroundWorkStop={threadBackgroundWorkStop}
         turnStepLines={turnStepLines()}
         skillsMarketplaceOpen={skillsMarketplaceOpen()}
         globalOverlayOpen={appLinks.overlayOpen()}

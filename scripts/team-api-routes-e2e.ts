@@ -193,6 +193,7 @@ import {
 import {
   AGENT_BACKGROUND_WORK_STOP_CAPABILITY,
   AGENT_BACKGROUND_WORK_STOP_ROUTE,
+  AGENT_THREAD_BACKGROUND_WORK_STOP_ROUTE,
 } from "@openbot/contracts/team-protocol/agent-background-work-v1";
 import {
   AGENT_THREADS_ARCHIVE_CAPABILITY,
@@ -2680,6 +2681,7 @@ const fakeAgents: TeamApiAgents = {
   interrupt: (agentId, turnId) => Effect.sync(() => record("interrupt", agentId, turnId)),
   retryTurn: (input) => Effect.sync(() => record("retryTurn", input)),
   stopBackgroundWork: (agentId) => Effect.sync(() => record("stopBackgroundWork", agentId)),
+  stopTaskBackgroundWork: (input) => Effect.sync(() => record("stopTaskBackgroundWork", input)),
   prepareImportedAttachments: (paths, data) =>
     Effect.sync(() => {
       record("prepareImportedAttachments", paths, data);
@@ -26430,6 +26432,24 @@ try {
         stopWorkOld.status !== 204 &&
         isDeepStrictEqual(callsOf("stopBackgroundWork"), [["agent-ada"]]),
       [summary(stopWork), summary(stopWorkGone), summary(stopWorkOld)],
+    );
+
+    const stopThreadWork = (json: { agentId: string; taskId?: string }, capabilities: string[]) =>
+      call("POST", AGENT_THREAD_BACKGROUND_WORK_STOP_ROUTE, { token: bobToken, json, capabilities });
+    const threadStop = [AGENT_BACKGROUND_WORK_STOP_CAPABILITY];
+    const threadWork = await stopThreadWork({ agentId: "agent-ada", taskId: "task-1" }, threadStop);
+    const threadWorkGone = await stopThreadWork({ agentId: "agent-gone", taskId: "task-1" }, threadStop);
+    const threadWorkUnnamed = await stopThreadWork({ agentId: "agent-ada" }, threadStop);
+    const threadWorkOld = await stopThreadWork({ agentId: "agent-ada", taskId: "task-1" }, []);
+    check(
+      "background work stop in a thread names the thread and never stops the main chat, also for a peer without the capability",
+      threadWork.status === 204 &&
+        errorIs(threadWorkGone, 404, sourceText("error.team.agentNotFound")) &&
+        threadWorkUnnamed.status === 400 &&
+        threadWorkOld.status === 404 &&
+        isDeepStrictEqual(callsOf("stopTaskBackgroundWork"), [[{ agentId: "agent-ada", taskId: "task-1" }]]) &&
+        isDeepStrictEqual(callsOf("stopBackgroundWork"), [["agent-ada"]]),
+      [summary(threadWork), summary(threadWorkGone), summary(threadWorkUnnamed), summary(threadWorkOld)],
     );
 
     const unsupported = sourceText("error.team.queueEditUnsupported");

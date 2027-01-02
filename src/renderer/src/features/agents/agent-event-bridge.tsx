@@ -879,7 +879,7 @@ export function AgentEventBridge() {
       keepEqualRecord(
         current,
         Object.fromEntries(
-          (snapshot.backgroundWork ?? []).map((work) => [backgroundWorkKey(work.agentId, work.taskId), work.since]),
+          (snapshot.backgroundWork ?? []).map((work) => [backgroundWorkKey(work.agentId, work.taskId), work]),
         ),
       ),
     );

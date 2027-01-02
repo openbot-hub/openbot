@@ -14,6 +14,7 @@ import {
 import {
   AGENT_BACKGROUND_WORK_STOP_CAPABILITY,
   AGENT_BACKGROUND_WORK_STOP_ROUTE,
+  AGENT_THREAD_BACKGROUND_WORK_STOP_ROUTE,
 } from "@openbot/contracts/team-protocol/agent-background-work-v1";
 import { AGENT_CHANNEL_REQUESTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-channel-requests-v1";
 import { TEAM_QUEUE_WINDOW_CAPABILITY } from "@openbot/contracts/team-protocol/current";
@@ -109,21 +110,27 @@ export function channelRequestViewFor(
 
 export async function routeAgentBackgroundWorkStop(
   context: TeamApiRequestContext,
-  agents: AgentListing & Pick<TeamApiAgents, "stopBackgroundWork">,
+  agents: AgentListing & Pick<TeamApiAgents, "stopBackgroundWork" | "stopTaskBackgroundWork">,
   hiddenAgentIds: ReadonlySet<string>,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, request, empty } = context;
+  const inThread = url.pathname === AGENT_THREAD_BACKGROUND_WORK_STOP_ROUTE;
   if (
     method !== "POST" ||
-    url.pathname !== AGENT_BACKGROUND_WORK_STOP_ROUTE ||
+    (!inThread && url.pathname !== AGENT_BACKGROUND_WORK_STOP_ROUTE) ||
     !capabilities.has(AGENT_BACKGROUND_WORK_STOP_CAPABILITY)
   )
     return "unmatched";
-  const agentId = stringField(await readJson(request), "agentId");
+  const body = await readJson(request);
+  const agentId = stringField(body, "agentId");
   if (hiddenAgentIds.has(agentId)) throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireListedAgent(agents, agentId);
   requireAgentLevel(context, agentId, "chat");
-  await runCauseEffect(agents.stopBackgroundWork(agentId));
+  await runCauseEffect(
+    inThread
+      ? agents.stopTaskBackgroundWork({ agentId, taskId: stringField(body, "taskId") })
+      : agents.stopBackgroundWork(agentId),
+  );
   return empty(204);
 }
 

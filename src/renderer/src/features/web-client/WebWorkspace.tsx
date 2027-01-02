@@ -3441,6 +3441,18 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         .stopBackgroundWork(agent.id)
         .catch((error) => actionToast.error(text.errorMessage(error, t("app.errorStatus.stop"))));
   };
+  const selectedBackgroundWork = (taskId: string | null) => {
+    const agentId = workspace.state.selectedId;
+    return agentId ? workspace.state.backgroundWork[backgroundWorkKey(agentId, taskId)] : undefined;
+  };
+  const threadBackgroundWorkStop = (taskId: string) => {
+    const work = selectedBackgroundWork(taskId);
+    if (!work?.stoppable) return undefined;
+    return () =>
+      void workspace.runtime
+        .stopThreadBackgroundWork(work.agentId, taskId)
+        .catch((error) => actionToast.error(text.errorMessage(error, t("app.errorStatus.stop"))));
+  };
   const compactSelectedAgentContext = createMemo(() => {
     const agent = workspace.selected();
     const compactContext = workspace.runtime.compactContext;
@@ -5952,11 +5964,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   activityRetry={
                     workspace.state.selectedId ? workspace.state.progress[workspace.state.selectedId]?.retry : undefined
                   }
-                  backgroundWorkSince={(taskId) => {
-                    const agentId = workspace.state.selectedId;
-                    return agentId ? workspace.state.backgroundWork[backgroundWorkKey(agentId, taskId)] : undefined;
-                  }}
+                  backgroundWorkSince={(taskId) => selectedBackgroundWork(taskId)?.since}
                   onStopBackgroundWork={stopSelectedBackgroundWork()}
+                  threadBackgroundWorkStop={threadBackgroundWorkStop}
                   turnStepLines={workspace.stepLines()}
                   skillsMarketplaceOpen={marketplaceOpen()}
                   globalOverlayOpen={joinOpen() || serverSettings.state.open || searchOpen() || marketplaceOpen()}

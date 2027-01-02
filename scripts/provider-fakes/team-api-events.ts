@@ -125,6 +125,7 @@ export function eventAgents(activeTurns: AgentRuntimeSnapshot["activeTurns"] = [
     interrupt: unused("interrupt"),
     retryTurn: unused("retryTurn"),
     stopBackgroundWork: unused("stopBackgroundWork"),
+    stopTaskBackgroundWork: unused("stopTaskBackgroundWork"),
     clearAgentContext: unused("clearAgentContext"),
     deleteAgentHistory: unused("deleteAgentHistory"),
     clearChannelContext: unused("clearChannelContext"),

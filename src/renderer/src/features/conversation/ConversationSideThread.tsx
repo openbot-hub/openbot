@@ -162,6 +162,8 @@ export function ConversationSideThread(props: {
   const streamHeld = createTurnStreamHold(() => thread()?.task.activeTurnId);
   const showAcpNotes = useShowAcpNotes();
   const threadProvider = () => thread()?.task.model?.provider ?? agent()?.provider;
+  const stopThreadBackgroundWork = (taskId: string | undefined) =>
+    taskId === undefined ? undefined : view.threadBackgroundWorkStop?.(taskId);
   const answerTexts = createTurnAnswers(messages);
   const shownMessages = createMemo(
     () =>
@@ -496,6 +498,7 @@ export function ConversationSideThread(props: {
             activeSteps={turnSteps.activeSteps()}
             latestStepInChat={turnSteps.latestStepInChat()}
             backgroundWorkSince={threadBackgroundWorkSince(current().thread.task?.id)}
+            onStopBackgroundWork={stopThreadBackgroundWork(current().thread.task?.id)}
             stepsOpenByDefault={showAgentSteps()}
             onCopyMessage={(message) => void copyMessage(message)}
             copiedMessageId={copiedMessageId()}

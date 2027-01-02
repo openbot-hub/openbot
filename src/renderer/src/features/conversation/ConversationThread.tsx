@@ -176,6 +176,8 @@ export function ConversationThread() {
   const streamHeld = createTurnStreamHold(() => props.threads?.open?.activeTurnId);
   const showAcpNotes = useShowAcpNotes();
   const threadProvider = () => props.threads?.open?.model?.provider ?? props.agent?.provider;
+  const stopThreadBackgroundWork = (taskId: string | undefined) =>
+    taskId === undefined ? undefined : props.threadBackgroundWorkStop?.(taskId);
   const answerTexts = createTurnAnswers(messages);
   const shownMessages = createMemo(
     () =>
@@ -548,6 +550,7 @@ export function ConversationThread() {
             activeSteps={turnSteps.activeSteps()}
             latestStepInChat={turnSteps.latestStepInChat()}
             backgroundWorkSince={threadBackgroundWorkSince(current().threads.open?.id)}
+            onStopBackgroundWork={stopThreadBackgroundWork(current().threads.open?.id)}
             stepsOpenByDefault={showAgentSteps()}
             sendShortcut={deviceSendShortcut(props.platform)}
             onCopyMessage={(message) => void copyMessage(message)}

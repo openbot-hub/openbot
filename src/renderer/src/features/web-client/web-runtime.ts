@@ -155,7 +155,10 @@ import {
   type AgentActiveQueues,
   decodeAgentActiveQueues,
 } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
-import { AGENT_BACKGROUND_WORK_STOP_ROUTE } from "@openbot/contracts/team-protocol/agent-background-work-v1";
+import {
+  AGENT_BACKGROUND_WORK_STOP_ROUTE,
+  AGENT_THREAD_BACKGROUND_WORK_STOP_ROUTE,
+} from "@openbot/contracts/team-protocol/agent-background-work-v1";
 import { AGENT_COLORS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-colors-v1";
 import { AGENT_CREATE_OPERATION_CAPABILITY } from "@openbot/contracts/team-protocol/agent-create-operation-v1";
 import {
@@ -603,6 +606,7 @@ export interface WebWorkspaceRuntime {
   ): Promise<string>;
   stop(agentId: string, turnId: string): Promise<void>;
   stopBackgroundWork(agentId: string): Promise<void>;
+  stopThreadBackgroundWork(agentId: string, taskId: string): Promise<void>;
   setTyping(agentId: string | null, typing: boolean): void;
   setWorkflowSpot(input: WorkflowSpotInput): void;
   queue(agentId: string): Promise<QueueSnapshot>;
@@ -2204,6 +2208,8 @@ export function createWebWorkspaceRuntime(
     stop: (id, turnId) =>
       Effect.runPromise(interruptAgentTurn(teamApi, id, turnId).pipe(Effect.mapError((error) => error.cause))),
     stopBackgroundWork: (agentId) => teamApi("POST", AGENT_BACKGROUND_WORK_STOP_ROUTE, () => undefined, { agentId }),
+    stopThreadBackgroundWork: (agentId, taskId) =>
+      teamApi("POST", AGENT_THREAD_BACKGROUND_WORK_STOP_ROUTE, () => undefined, { agentId, taskId }),
     queue: async (id) =>
       syncedRead((state) => state.queue(id)) ??
       teamApi("GET", TEAM_API_ROUTES.agent.queue(id), (value) => queueSnapshot(id, value)),

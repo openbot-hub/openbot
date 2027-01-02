@@ -112,6 +112,7 @@ export function mockWebRuntimeFor(mock: MockOpenBotControls, events: WebRuntimeE
     },
     stop: (agentId, turnId) => agent.interrupt({ agentId, turnId }),
     stopBackgroundWork: (agentId) => agent.stopBackgroundWork(agentId),
+    stopThreadBackgroundWork: (agentId, taskId) => agent.stopTaskBackgroundWork({ agentId, taskId }),
     setTyping: () => {},
     setWorkflowSpot: () => {},
     queue: (agentId) => agent.listQueue(agentId),

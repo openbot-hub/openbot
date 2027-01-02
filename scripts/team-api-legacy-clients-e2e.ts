@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   type AccountUsage,
+  type AgentBackgroundWork,
   type AgentContextState,
   type AgentEvent,
   type AgentModelOption,
@@ -704,7 +705,12 @@ try {
   const sourceThreadContext = { ...contextState(source.id, "thread-source-side"), compaction: null };
   const hostAgents = agents;
   const runtimeSnapshot = hostAgents.getRuntimeSnapshot.bind(hostAgents);
-  const sourceBackgroundWork = { agentId: source.id, taskId: null, since: 1_700_000_000_000 };
+  const sourceBackgroundWork: AgentBackgroundWork = {
+    agentId: source.id,
+    taskId: null,
+    since: 1_700_000_000_000,
+    stoppable: true,
+  };
   const sourcePlanStep = { agentId: source.id, turnId: "turn-source", current: 2, total: 4 };
   const sourceChannelTurn = {
     agentId: source.id,

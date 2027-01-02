@@ -86,6 +86,7 @@ import {
 import {
   AGENT_BACKGROUND_WORK_STOP_CAPABILITY,
   AGENT_BACKGROUND_WORK_STOP_ROUTE,
+  AGENT_THREAD_BACKGROUND_WORK_STOP_ROUTE,
 } from "@openbot/contracts/team-protocol/agent-background-work-v1";
 import { AGENT_COLORS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-colors-v1";
 import { AGENT_CREATE_OPERATION_CAPABILITY } from "@openbot/contracts/team-protocol/agent-create-operation-v1";
@@ -2299,6 +2300,19 @@ export function agentIpcHandlers({
             remoteServers.request(serverId, AGENT_BACKGROUND_WORK_STOP_ROUTE, () => undefined, {
               method: "POST",
               body: { agentId },
+            }),
+          );
+        },
+      }),
+      stopTaskBackgroundWork: scopedHandler(parseAgentTask, {
+        local: (parsed) => runCauseEffect(service.stopTaskBackgroundWork(parsed)),
+        remote: async (parsed, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, AGENT_BACKGROUND_WORK_STOP_CAPABILITY))
+            throw new Error(sourceText("error.team.hostUpdateRequired"));
+          await runCauseEffect(
+            remoteServers.request(serverId, AGENT_THREAD_BACKGROUND_WORK_STOP_ROUTE, () => undefined, {
+              method: "POST",
+              body: agentTaskBody(parsed),
             }),
           );
         },

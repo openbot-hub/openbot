@@ -1,5 +1,6 @@
 import type {
   AgentApproval,
+  AgentBackgroundWork,
   AgentContextState,
   AgentEvent,
   AgentFailedModel,
@@ -131,7 +132,7 @@ const Turns = createSimpleContext({
     const [silentTurns, setSilentTurns] = createSignal<Record<string, AgentRuntimeSilentTurn> | undefined>();
     const [subagentTurns, setSubagentTurns] = createSignal<Record<string, string>>({});
     const [channelTurns, setChannelTurns] = createSignal<Record<string, AgentRuntimeChannelTurn[]>>({});
-    const [backgroundWork, setBackgroundWork] = createSignal<Record<string, number>>({});
+    const [backgroundWork, setBackgroundWork] = createSignal<Record<string, AgentBackgroundWork>>({});
     const [usageLimitedModels, setUsageLimitedModels] = createSignal<AgentModelChoice[]>([]);
     const [failedModels, setFailedModels] = createSignal<AgentModelChoice[]>([]);
     const [agentFailedModels, setAgentFailedModels] = createSignal<AgentFailedModel[]>([]);
@@ -765,6 +766,15 @@ const Turns = createSimpleContext({
         .catch((error) => appendUiError(agent.id, error, currentText().t("app.errorStatus.stop"), serverId));
     }
 
+    function stopThreadBackgroundWork(taskId: string) {
+      const agent = activeAgent();
+      if (!agent) return;
+      const serverId = activeServerId();
+      void turnsPort()
+        .agent.stopTaskBackgroundWork({ agentId: agent.id, taskId })
+        .catch((error) => appendUiError(agent.id, error, currentText().t("app.errorStatus.stop"), serverId));
+    }
+
     const activeQueue = createMemo(() => {
       const agent = activeAgent();
       return agent ? queues()[agent.id] : undefined;
@@ -871,6 +881,7 @@ const Turns = createSimpleContext({
       reorderQueue,
       stopActiveTurn,
       stopBackgroundWork,
+      stopThreadBackgroundWork,
       stoppableSubagentTurn,
     };
   },

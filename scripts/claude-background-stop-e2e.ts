@@ -236,8 +236,15 @@ const idle = (agentId: string) =>
 const chatRow = (agentId: string) =>
   agents.getRuntimeSnapshot().backgroundWork?.some((work) => work.agentId === agentId && work.taskId === null) === true;
 
+function processOf(agentId: string): ProcessEntry | undefined {
+  const threadId = store.list().find((agent) => agent.id === agentId)?.threadId;
+  const sessions = threadId
+    ? store.database.listProviderSessions(threadId).map((session) => session.externalSessionId)
+    : [];
+  return starts().findLast((entry) => entry.sessionId && sessions.includes(entry.sessionId));
+}
+
 async function startAgent(name: string, initialMessage: string) {
-  const before = starts().length;
   const agent = await runCauseEffect(
     agents.createAgent({
       name,
@@ -249,10 +256,10 @@ async function startAgent(name: string, initialMessage: string) {
       model: CLAUDE_MODEL,
     }),
   );
-  await waitFor(`${name}'s process`, () => starts().length === before + 1);
+  await waitFor(`${name}'s process`, () => processOf(agent.id));
   await waitFor(`${name}'s first turn to end`, () => idle(agent.id));
   await waitFor(`${name}'s background work row`, () => chatRow(agent.id));
-  const process = starts().at(-1);
+  const process = processOf(agent.id);
   assert.ok(process?.sessionId, `${name}'s stand-in logged no session.`);
   return { agent, process };
 }
@@ -279,7 +286,7 @@ const subagentRow = (agentId: string, status: ConversationSubagent["status"]) =>
 
 async function resumeSubagent(agentId: string, earlierSteps: readonly string[]) {
   await sendAndWait(agentId, "Resume the subagent.");
-  const pid = starts().at(-1)?.pid;
+  const pid = processOf(agentId)?.pid;
   const steps = [...earlierSteps, `step in ${pid}`];
   const resumed = await waitFor("the step of the resumed run", () =>
     subagentRows(agentId).find((row) => row.steps.at(-1)?.text === `step in ${pid}`),
@@ -341,7 +348,7 @@ try {
 
   await sendAndWait(stuck.agent.id, "Go on.");
   step("the next message resumes the same session", () => {
-    assert.equal(starts().at(-1)?.resume, stuck.process.sessionId);
+    assert.equal(processOf(stuck.agent.id)?.resume, stuck.process.sessionId);
   });
   step("the next message does not report work that the user stopped", () => {
     const line = entries().find((entry) => entry.event === "user" && entry.line?.includes("Go on."))?.line;
@@ -364,6 +371,56 @@ try {
     assert.ok(process, "The stand-in logged no process for the thread.");
     return { task, pid: process.pid };
   }
+
+  const inThread = await startThread("Start a background task to stop in a thread.");
+  const stoppable = agents
+    .getRuntimeSnapshot()
+    .backgroundWork?.find((work) => work.taskId === inThread.task.id)?.stoppable;
+  const request = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: stuck.agent.id },
+      recipientAgentIds: [owner.agent.id],
+      text: "Send me the numbers.",
+      replyToMessageId: null,
+    }),
+  );
+  const brief = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: owner.agent.id },
+      recipientAgentIds: [owner.agent.id],
+      text: "Get the numbers.",
+      taskId: inThread.task.id,
+      heldRequestIds: [request.messageId],
+      replyToMessageId: null,
+    }),
+  );
+  for (const { id } of [...request.deliveries, ...brief.deliveries]) {
+    await runCauseEffect(mailbox.markStarting(id));
+    await runCauseEffect(mailbox.markTerminal(id, "completed"));
+  }
+  await runCauseEffect(agents.stopTaskBackgroundWork({ agentId: owner.agent.id, taskId: inThread.task.id }));
+  step("Stop in a thread stops only that thread's job and keeps the thread open", () => {
+    assert.equal(stoppable, true, "The app shows Stop in a thread only for work that is marked as stoppable.");
+    assert.deepEqual(stopRequests(inThread.pid), [`bg-${inThread.pid}`]);
+    assert.equal(taskRow(inThread.task.id), false);
+    assert.equal(taskState(inThread.task.id), "idle");
+    assert.equal(exited(inThread.pid), false);
+    assert.deepEqual(stopRequests(owner.process.pid), []);
+    assert.equal(chatRow(owner.agent.id), true);
+  });
+
+  const releases = () =>
+    entries().filter(
+      (entry) =>
+        entry.pid === owner.process.pid &&
+        entry.event === "user" &&
+        entry.line?.includes("Stuck wait for the result of the request"),
+    );
+  await waitFor("the main chat to hear that a teammate waits for the stopped thread", () => releases().length > 0);
+  await waitFor("the turn for the teammate to end", () => idle(owner.agent.id));
+  step("Stop in a thread that works for a teammate lets the main chat answer the teammate", () => {
+    assert.equal(releases().length, 1);
+  });
 
   const closing = await startThread("Start a background task in a thread.");
   await runCauseEffect(agents.closeTask({ agentId: owner.agent.id, taskId: closing.task.id }));
@@ -405,7 +462,7 @@ try {
   const sameProcess = await resumeSubagent(parent.id, []);
   step("a stopped subagent that Claude resumes works again in its first row", () => {
     checkResumed(sameProcess);
-    assert.equal(starts().at(-1)?.pid, parentProcess.pid);
+    assert.equal(processOf(parent.id)?.pid, parentProcess.pid);
     assert.equal(subagentRows(parent.id).length, 1);
   });
 
@@ -416,11 +473,11 @@ try {
   const newProcess = await resumeSubagent(parent.id, sameProcess.finishedSteps);
   step("a subagent that a new Claude process resumes works again in its first row", () => {
     checkResumed(newProcess);
-    assert.notEqual(starts().at(-1)?.pid, parentProcess.pid);
+    assert.notEqual(processOf(parent.id)?.pid, parentProcess.pid);
     assert.equal(subagentRows(parent.id).length, 1);
   });
 
-  const secondPid = starts().at(-1)?.pid;
+  const secondPid = processOf(parent.id)?.pid;
   assert.ok(secondPid, "The resumed subagent has no process.");
   await sendAndWait(parent.id, "Start a stuck background task.");
   await waitFor("the row of the second stuck task", () => chatRow(parent.id));

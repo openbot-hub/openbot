@@ -368,6 +368,7 @@ export interface AgentThreadViewProps {
   activeSteps?: readonly AgentStep[] | undefined;
   latestStepInChat?: boolean | undefined;
   backgroundWorkSince?: number | undefined;
+  onStopBackgroundWork?: (() => void) | undefined;
   stepsOpenByDefault?: boolean | undefined;
   scrollRef?: ((element: HTMLElement) => void) | undefined;
   readingPlaces?: ThreadReadingPlaces | undefined;
@@ -1181,6 +1182,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   );
   const queued = () => (props.task && props.task.queuedMessages.length > 0 ? props.task : undefined);
   const backgroundWorkSince = () => (props.task?.state === "running" ? undefined : props.backgroundWorkSince);
+  const stopBackgroundWork = () => (props.readOnly ? undefined : props.onStopBackgroundWork);
   const liveCardContinuesRun = createMemo(() => {
     const last = shownRows().at(-1);
     if (last?.author !== "agent" || last.meetSpeaker || !holdsSenderRun(last)) return false;
@@ -1610,6 +1612,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                     label={rotatingActivityLabel}
                     detail={t("chat.activity.backgroundWork")}
                     since={since()}
+                    onStopBackgroundWork={stopBackgroundWork()}
                   />
                 </div>
               )}

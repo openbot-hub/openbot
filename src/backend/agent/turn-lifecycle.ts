@@ -5,6 +5,7 @@ import { sortConversationMessages } from "@openbot/contracts/conversation-order"
 import { isStudioProject } from "@openbot/contracts/game-studio";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
+  type AgentBackgroundWork,
   type AgentEvent,
   type AgentStepActivity,
   type AgentSummary,
@@ -1287,12 +1288,14 @@ export class TurnLifecycle {
     return turns;
   }
 
-  backgroundWork(agentIds: ReadonlySet<string>): Array<{ agentId: string; taskId: string | null; since: number }> {
-    const work: Array<{ agentId: string; taskId: string | null; since: number }> = [];
-    for (const [threadId, { agentId, since }] of this.#waitingThreads) {
+  backgroundWork(agentIds: ReadonlySet<string>): AgentBackgroundWork[] {
+    const work: AgentBackgroundWork[] = [];
+    for (const [threadId, { agentId, client, since }] of this.#waitingThreads) {
       if (!agentIds.has(agentId)) continue;
       const taskId = this.#taskForThread(agentId, threadId);
-      if (taskId !== null || this.#ownChatThread(agentId, threadId)) work.push({ agentId, taskId, since });
+      if (taskId !== null)
+        work.push({ agentId, taskId, since, ...(client.provider === "claude" ? { stoppable: true } : {}) });
+      else if (this.#ownChatThread(agentId, threadId)) work.push({ agentId, taskId, since });
     }
     return work.slice(-INPUT_LIMITS.agents);
   }

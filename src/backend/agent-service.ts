@@ -14792,6 +14792,27 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
   }
 
+  readonly stopTaskBackgroundWork = Effect.fn("AgentService.stopTaskBackgroundWork")(function* (
+    this: AgentService,
+    input: AgentTaskInput,
+  ) {
+    const { threadId } = yield* lifecycleStep("find thread to stop", () =>
+      this.#tasks.require(input.agentId, input.taskId),
+    );
+    yield* this.#turn
+      .stopThreadBackgroundWork(input.agentId, threadId)
+      .pipe(
+        Effect.mapError(
+          (failure) => new AgentLifecycleFailed({ operation: "stop thread background work", cause: failure }),
+        ),
+      );
+    if (
+      !this.#conversation.loadedExecutionSnapshot(threadId)?.activeTurnId &&
+      !this.#turn.hasThreadBackgroundWork(input.agentId, threadId)
+    )
+      yield* this.#tasks.releaseAfterLostWork(input.taskId);
+  }).bind(this);
+
   readonly #retrySilentTurn = Effect.fn("AgentService.retrySilentTurn")(function* (
     this: AgentService,
     agentId: string,

@@ -26,6 +26,7 @@ export interface TurnsPort {
     | "setCreditsAskMuted"
     | "steerQueuedMessage"
     | "stopBackgroundWork"
+    | "stopTaskBackgroundWork"
     | "updateQueuedMessage"
   >;
 }

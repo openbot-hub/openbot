@@ -243,6 +243,7 @@ export interface ConversationProps {
   activityRetry?: TurnRetryWait | undefined;
   backgroundWorkSince?: ((taskId: string | null) => number | undefined) | undefined;
   onStopBackgroundWork?: (() => void) | undefined;
+  threadBackgroundWorkStop?: ((taskId: string) => (() => void) | undefined) | undefined;
   turnStepLines?: TurnStepLines | undefined;
   skillsMarketplaceOpen?: boolean | undefined;
   globalOverlayOpen: boolean;

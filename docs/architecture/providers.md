@@ -852,6 +852,10 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   the session. If Codex still says that the session is archived, it is a missing session: the thread gets a new
   one with the usual handoff (#43071).
 - Claude keeps a background command after an interrupt, and starts a turn by itself when the command ends. So
+  "Stop background work" in a thread stops only that thread's work (`AgentService.stopTaskBackgroundWork`, #45544).
+  A client shows it only for a `backgroundWork` entry with `stoppable`. An older host sends no `stoppable`, and an
+  older client drops it. It is a field and not a capability, because the lists of protocol 10 are full.
+  When the thread works for a teammate, the main chat then gets the report of the stopped thread and answers the teammate.
   Archive and `close_task` also stop the background work of that thread (`AgentService.closeTask`,
   `TurnLifecycle.stopThreadBackgroundWork`), and interrupt a turn that still starts by itself in the closed
   thread (#38304). A thread that is opened again runs as usual. An automatic archive does not stop background
