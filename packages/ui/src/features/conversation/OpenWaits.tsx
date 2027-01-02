@@ -68,11 +68,11 @@ function OpenWaitList(props: OpenWaitsProps) {
   return (
     <section
       style={{ "--task-list-play-state": playState() }}
-      class="task-list awaiting-replies open-waits"
+      class="task-list open-waits"
       data-open={open() ? "" : undefined}
       aria-label={t("chat.waits.label")}
     >
-      <div class="awaiting-replies-bar">
+      <div class="open-waits-bar">
         <TaskListHeader
           open={open()}
           onToggle={() => setOpen((value) => !value)}

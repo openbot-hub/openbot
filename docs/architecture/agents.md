@@ -2826,6 +2826,8 @@ teammate are not in the note and `message_task` refuses them. A turn in a thread
 chat only when it serves a `message_task` that expects a reply (`MailboxStore.turnServesTaskFollowUp`). A turn
 that the agent started itself follows the last request in the thread, so the answers to the user's own messages
 stay in the thread. A thread of the user counts as work of the main chat only while it serves such a message.
+A linked server of the same owner can send work to the same threads: see
+[Server links](openbot-mcp.md#connection-paths).
 
 An agent can start a side thread in a teammate: `openbot.send_message` with `newThreadTitle` and one
 recipient (#7559). `AgentTasks.startForTeammate` creates the thread in the recipient's task list, with the
@@ -2842,9 +2844,17 @@ thread and opens it again when it is archived. The sender's outgoing `exchange` 
 such a thread, its running and waiting requests end and do not move to the owner's main chat. The sender
 gets a note for each one, which says that it must not send the request again unless the user asks. A
 follow-up has the same limits as a new thread; when it is refused, it does not go to the main chat. A
-completed turn of the thread stays read, as delegated work in the main chat does. The waiting list above the composer shows one row for each thread
-with its title, progress and Stop (`src/renderer/src/awaiting-replies.ts`). A row opens its thread in the
-side panel, beside the sender's chat ([Side panel](side-panel.md)).
+completed turn of the thread stays read, as delegated work in the main chat does.
+
+On desktop and in the web client, the requests of one turn to other agents show in one card below the
+first request (`src/renderer/src/agent-task-cards.ts`, `AgentTaskCards`). It is the card that a channel uses
+(`TaskCard`). Each row shows the picture of the agent, the thread title or the request, and one line: the
+progress, the reply, or why the agent waits. A row opens the thread in the side panel, beside the sender's
+chat ([Side panel](side-panel.md)), or the chat of the agent. Requests to channels, and replies whose request
+is not loaded, show in a card of their own. While the work runs and the card is out of view, the bar at the
+top of the chat shows the same header. The bar also stays while a question of an agent has no answer, until
+the user writes the next message in that chat; running work shows before it. A card with one task has no
+header: the card and the bar show only the row. A thread shows the cards of its own requests.
 
 A question or a card leaves its turn after 10 minutes (`USER_ANSWER_LIMIT_MS`), or just before the
 provider stops the call, and stays open in the chat. A later answer reaches the agent as a new message.

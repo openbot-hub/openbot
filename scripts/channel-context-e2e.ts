@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -26,7 +26,7 @@ type HistoryPage = ReturnType<typeof boundedHistoryPage>;
 type HistoryPart = ReturnType<typeof historyMessagePart>;
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-context-e2e");
-const root = await mkdtemp(join(tmpdir(), "openbot-channel-context-"));
+const root = await realpath(await mkdtemp(join(tmpdir(), "openbot-channel-context-")));
 const userData = join(root, "user-data");
 const home = join(root, "home");
 const fakeCodex = join(root, "codex");
@@ -650,8 +650,7 @@ try {
   const retrying = events.filter(
     (event) => event.code === "agent_warning" && event.agentId === lead.id && event.message.includes("3 times"),
   );
-  pass("A request that the provider retries three times gives one notice", retrying.length === 1);
-  pass("The notice gives the share of the window", retrying[0]?.message.includes("60%") === true, retrying[0]?.message);
+  pass("Retries in a channel give no notice in the main chat", retrying.length === 0, retrying[0]?.message);
   await waitFor("the compaction after the retries", () => compactions(retryThread) > 0);
   pass("The session compacts after a turn that the provider retried", compactions(retryThread) === 1);
   await send(channelId, lead.id, "RETRY AGAIN: run the release check.");
@@ -1375,94 +1374,114 @@ try {
   const EARLIER = "The earlier chat names the harbor.";
   const FILE = "harbor-note.txt";
 
-  for (const [kind, childState] of [
-    ["HOLD", "paused"],
-    ["FAIL", "failed"],
-  ] as const)
-    for (const [name, reset] of Object.entries(resets)) {
-      const label = `${name} with a ${childState} subtask`;
-      await send(heldId, lead.id, EARLIER);
-      const notePath = join(root, FILE);
-      await writeFile(notePath, "The harbor opens at nine.");
-      const drafts = await runCauseEffect(mailbox.prepareAttachments([notePath]));
-      const before = packets().length;
-      const { parent, children } = await handOff(
-        `HANDOFF ${kind} ${name.replace(" ", "-")}`,
-        [tester.id],
-        drafts.map((draft) => draft.id),
-      );
-      const [child = assert.fail("No subtask.")] = children;
-      const firstPacket = packets()[before]?.text ?? "";
-      pass(`${label}: the first turn has the file`, firstPacket.includes(FILE), firstPacket.slice(0, 2_000));
-      if (kind === "HOLD") await stop(child.id);
-      else await waitFor("the subtask to fail", () => heldTaskOf(child.id).state === "failed");
-      await noTurnRuns();
-      const refused = await resetRefusal(reset);
-      pass(`${label} works`, refused === null, refused ?? undefined);
+  for (const [name, reset] of Object.entries(resets)) {
+    const label = `${name} with a paused subtask`;
+    await send(heldId, lead.id, EARLIER);
+    const notePath = join(root, FILE);
+    await writeFile(notePath, "The harbor opens at nine.");
+    const drafts = await runCauseEffect(mailbox.prepareAttachments([notePath]));
+    const before = packets().length;
+    const { parent, children } = await handOff(
+      `HANDOFF HOLD ${name.replace(" ", "-")}`,
+      [tester.id],
+      drafts.map((draft) => draft.id),
+    );
+    const [child = assert.fail("No subtask.")] = children;
+    const firstPacket = packets()[before]?.text ?? "";
+    pass(`${label}: the first turn has the file`, firstPacket.includes(FILE), firstPacket.slice(0, 2_000));
+    await stop(child.id);
+    await noTurnRuns();
+    const refused = await resetRefusal(reset);
+    pass(`${label} works`, refused === null, refused ?? undefined);
+    pass(
+      `${label} keeps the tasks`,
+      heldTaskOf(parent.id).state === "waiting" && heldTaskOf(child.id).state === "paused",
+    );
+    const continuedFrom = packets().length;
+    writeFileSync(release, "");
+    await taskCommand("resume", child.id);
+    await settled(heldId);
+    const continued = packets()
+      .slice(continuedFrom)
+      .map((entry) => entry.text);
+    pass(
+      `${label}: Continue completes the subtask and its request`,
+      [parent.id, child.id].every((id) => heldTaskOf(id).state === "completed") && continued.length === 2,
+      JSON.stringify(continued.length),
+    );
+    pass(
+      `${label}: Continue uses the task text without the earlier chat`,
+      continued[0]?.includes("HOLD one part.") === true &&
+        continued[1]?.includes("HANDOFF HOLD") === true &&
+        continued.every((packet) => !packet.includes(EARLIER)),
+    );
+    if (name === "Delete history")
       pass(
-        `${label} keeps the tasks`,
-        heldTaskOf(parent.id).state === "waiting" && heldTaskOf(child.id).state === childState,
+        `${label}: Continue gets no deleted file`,
+        continued.every((packet) => !packet.includes(FILE)),
       );
-      const continuedFrom = packets().length;
-      writeFileSync(release, "");
-      await taskCommand("resume", child.id);
-      await settled(heldId);
-      const continued = packets()
-        .slice(continuedFrom)
-        .map((entry) => entry.text);
-      pass(
-        `${label}: Continue completes the subtask and its request`,
-        [parent.id, child.id].every((id) => heldTaskOf(id).state === "completed") && continued.length === 2,
-        JSON.stringify(continued.length),
-      );
-      pass(
-        `${label}: Continue uses the task text without the earlier chat`,
-        continued[0]?.includes(`${kind} one part.`) === true &&
-          continued[1]?.includes(`HANDOFF ${kind}`) === true &&
-          continued.every((packet) => !packet.includes(EARLIER)),
-      );
-      if (name === "Delete history")
-        pass(
-          `${label}: Continue gets no deleted file`,
-          continued.every((packet) => !packet.includes(FILE)),
-        );
-    }
+  }
 
-  for (const [kind, firstState] of [
-    ["HOLD", "paused"],
-    ["FAIL", "failed"],
+  for (const [name, reset] of Object.entries(resets)) {
+    const label = `${name} with a subtask behind a paused subtask`;
+    const { parent, children } = await handOff(
+      `HANDOFF CHAIN-HOLD ${name.replace(" ", "-")}`,
+      [tester.id, helper.id],
+      [],
+      1,
+    );
+    const first = children.find((task) => task.ownerAgentId === tester.id) ?? assert.fail("No subtask.");
+    const behind = children.find((task) => task.ownerAgentId === helper.id) ?? assert.fail("No subtask.");
+    assert.deepEqual(behind.dependencies, [first.id]);
+    pass(`${label}: refused while the first one runs`, (await resetRefusal(reset))?.startsWith("Wait until") === true);
+    await stop(first.id);
+    await noTurnRuns();
+    const refused = await resetRefusal(reset);
+    pass(`${label} works`, refused === null, refused ?? undefined);
+    const states = () => [parent, first, behind].map((task) => heldTaskOf(task.id).state);
+    pass(`${label} keeps the tasks`, states().join() === "waiting,paused,queued", states().join());
+    writeFileSync(release, "");
+    await taskCommand("resume", first.id);
+    await settled(heldId);
+    pass(
+      `${label}: Continue completes all of them`,
+      states().every((state) => state === "completed"),
+      states().join(),
+    );
+  }
+
+  for (const [kind, targets] of [
+    ["FAIL", [tester.id]],
+    ["CHAIN-FAIL", [tester.id, helper.id]],
   ] as const)
     for (const [name, reset] of Object.entries(resets)) {
-      const label = `${name} with a subtask behind a ${firstState} subtask`;
-      const { parent, children } = await handOff(
-        `HANDOFF CHAIN-${kind} ${name.replace(" ", "-")}`,
-        [tester.id, helper.id],
-        [],
-        1,
-      );
-      const first = children.find((task) => task.ownerAgentId === tester.id) ?? assert.fail("No subtask.");
-      const behind = children.find((task) => task.ownerAgentId === helper.id) ?? assert.fail("No subtask.");
-      assert.deepEqual(behind.dependencies, [first.id]);
-      if (kind === "HOLD") {
-        pass(
-          `${label}: refused while the first one runs`,
-          (await resetRefusal(reset))?.startsWith("Wait until") === true,
-        );
-        await stop(first.id);
-      } else await waitFor("the subtask to fail", () => heldTaskOf(first.id).state === "failed");
-      await noTurnRuns();
-      const refused = await resetRefusal(reset);
-      pass(`${label} works`, refused === null, refused ?? undefined);
-      const states = () => [parent, first, behind].map((task) => heldTaskOf(task.id).state);
-      pass(`${label} keeps the tasks`, states().join() === ["waiting", firstState, "queued"].join(), states().join());
-      writeFileSync(release, "");
-      await taskCommand("resume", first.id);
+      const label = `${name} after the lead handled a failed subtask (${kind})`;
+      await rm(release, { force: true });
+      const known = new Set(store.tasks(heldId).map((task) => task.id));
+      const before = turnLogs().length;
+      await send(heldId, lead.id, `HANDOFF ${kind} ${name.replace(" ", "-")} ${targets.join(" ")}`);
       await settled(heldId);
+      const added = store.tasks(heldId).filter((task) => !known.has(task.id));
+      const states = () =>
+        added.map((task) => `${task.parentTaskId ? "part" : "request"} ${heldTaskOf(task.id).state}`);
+      const handled = ["request completed", ...targets.map(() => "part cancelled")].join();
       pass(
-        `${label}: Continue completes all of them`,
-        states().every((state) => state === "completed"),
+        `${label}: the request ends without the person`,
+        states().sort().reverse().join() === handled,
         states().join(),
       );
+      const review = turnLogs()
+        .slice(before)
+        .find((entry) => entry.text.includes("These subtasks that you gave out stopped:"));
+      pass(
+        `${label}: the lead gets the failed part`,
+        review?.text.includes("The test turn failed.") === true,
+        review?.text,
+      );
+      await noTurnRuns();
+      const refused = await resetRefusal(reset);
+      pass(`${label} works`, refused === null, refused ?? undefined);
+      pass(`${label} keeps the tasks`, states().sort().reverse().join() === handled, states().join());
     }
 
   const cancelled = await handOff("HANDOFF HOLD cancel", [tester.id]);

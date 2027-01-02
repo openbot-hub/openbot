@@ -561,6 +561,14 @@ export const messages = {
   "marketplace.plugin.ticktick.prompt.today": "오늘 마감인 TickTick 작업은 뭐야?",
   "marketplace.plugin.ticktick.prompt.capture": "이 실행 항목들을 내 TickTick 받은편지함에 추가해 줘.",
   "marketplace.plugin.ticktick.prompt.week": "지난주에 완료한 TickTick 작업은 뭐야?",
+  "marketplace.plugin.anydo.tagline": "작업, 목록, 캘린더",
+  "marketplace.plugin.anydo.description":
+    "Any.do를 사용하면 에이전트가 작업을 검색하고 필터링하며, 작업, 하위 작업, 목록, 알림, 태그를 추가하고, 워크스페이스의 보드와 섹션을 다룰 수 있어요. Any.do에 연결된 캘린더의 일정을 읽고, 추가하고, 변경하고, 제거할 수도 있어요. 각 사용자는 브라우저에서 자신의 Any.do 계정으로 로그인하며, 무료 계정으로도 쓸 수 있어요. 에이전트는 읽기 및 쓰기 권한을 받으므로 승인하기 전에 각 변경 사항을 검토하세요.",
+  "marketplace.plugin.anydo.app":
+    "작업, 목록, 보드, 캘린더 일정을 브라우저 로그인으로 Any.do의 MCP 서버를 통해 다룹니다.",
+  "marketplace.plugin.anydo.prompt.today": "오늘 마감인 Any.do 작업은 뭐야?",
+  "marketplace.plugin.anydo.prompt.capture": "이 실행 항목들을 내 Any.do 작업에 추가해 줘.",
+  "marketplace.plugin.anydo.prompt.plan": "내 Any.do 작업과 캘린더 일정으로 오늘 하루를 계획해 줘.",
   "marketplace.plugin.trello.tagline": "보드, 리스트, 카드",
   "marketplace.plugin.trello.description":
     "Trello를 사용하면 에이전트가 보드, 리스트, 카드, 체크리스트, 댓글을 검색하고 읽으며, 보드와 카드를 만들고, 리스트와 카드를 옮기고, 카드를 완료로 표시하고, 체크리스트, 댓글, 라벨을 추가할 수 있어요. 또한 사용자의 Trello 받은 편지함에서 카드를 읽고 추가하며, 연결된 Google 또는 Outlook 캘린더에서 올 수 있는 Planner 일정을 읽을 수 있어요. 사용자는 각자 브라우저에서 자신의 Trello 계정으로 로그인하고 동의 화면에서 워크스페이스를 선택해요. 에이전트는 그 워크스페이스에서 사용자와 같은 권한을 가져요. 카드와 리스트를 보관할 수 있지만, 서버는 어떤 것도 영구 삭제할 수 없어요.",
@@ -918,6 +926,16 @@ export const messages = {
   "marketplace.plugin.blotato.prompt.draftThread": "이 블로그 글로 LinkedIn 게시물 초안을 써 줘.",
   "marketplace.plugin.blotato.prompt.schedule": "이 게시물을 화요일 9:00에 내 X 계정으로 예약해 줘.",
   "marketplace.plugin.blotato.prompt.queue": "이번 주에 예약된 게시물은 뭐야?",
+  "marketplace.plugin.brevo.tagline": "이메일, SMS, CRM",
+  "marketplace.plugin.brevo.description":
+    "Brevo를 사용하면 에이전트가 연락처와 목록을 관리하고, 이메일, SMS, WhatsApp 캠페인을 준비하고, 캠페인 보고서를 읽고, CRM의 거래, 회사, 작업을 업데이트할 수 있어요. 브라우저에서 Brevo 계정으로 로그인하거나 Brevo의 MCP 서버 API 키를 붙여넣으세요. 에이전트는 계정에 대한 전체 읽기 및 쓰기 권한을 받고 연락처에 메시지를 보낼 수 있으므로 승인하기 전에 각 캠페인을 검토하세요.",
+  "marketplace.plugin.brevo.app":
+    "연락처, 캠페인, 보고서, CRM 거래를 브라우저 로그인이나 API 키로 Brevo의 MCP 서버를 통해 다룹니다.",
+  "marketplace.plugin.brevo.prompt.campaignReport": "최근 Brevo 캠페인 5개의 오픈율과 클릭률을 비교해 줘.",
+  "marketplace.plugin.brevo.prompt.openDeals": "아직 진행 중인 Brevo 거래는 뭐고, 어느 단계에 있어?",
+  "marketplace.plugin.brevo.prompt.draftCampaign": "새 릴리스에 대한 Brevo 이메일 캠페인 초안을 작성하되 보내지는 마.",
+  "marketplace.plugin.brevo.hint.apiKey":
+    "Brevo에서 Account > SMTP & API > API Keys를 열고 Create MCP server API key를 켠 상태로 키를 만드세요.",
   "marketplace.plugin.brex.tagline": "경비, 카드, 청구서",
   "marketplace.plugin.brex.description":
     "Brex를 사용하면 에이전트가 로그인한 사용자의 계정에서 경비, 사용자, 카드, 은행 거래, 청구서를 조회할 수 있어요. 사용자는 각자 브라우저에서 자신의 Brex 계정으로 로그인해요.",

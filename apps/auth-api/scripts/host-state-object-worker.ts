@@ -77,6 +77,7 @@ export type ProbeRequest =
   | { op: "revoke-host"; hostId: string; token: string; user: AuthUser }
   | { op: "state"; hostId: string }
   | { op: "writes"; hostId: string }
+  | { op: "fill-empty"; hostId: string }
   | { op: "host-state-retry" }
   | { op: "session-start"; userId: string; hostId: string; authSessionHash: string }
   | { op: "session-ticket"; sessionId: string; signedInTokenHash: string }
@@ -351,6 +352,15 @@ async function run(
         ok: true,
         rowsWritten: await env.HOST_STATE.get(env.HOST_STATE.idFromName(request.hostId)).rowsWritten(),
       };
+    }
+    case "fill-empty": {
+      if (!env.HOST_STATE) return { ok: false, code: "no_binding" };
+      const stub = env.HOST_STATE.get(env.HOST_STATE.idFromName(request.hostId));
+      const { generation } = await stub.read({});
+      const before = await stub.rowsWritten();
+      const filled = await stub.fill(generation, 0, {});
+      const after = await stub.rowsWritten();
+      return { ok: true, generation, filled, rowsWritten: after - before };
     }
     case "session-start": {
       const result = await outcome(plane.startSession(request.userId, request.hostId, request.authSessionHash));

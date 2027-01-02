@@ -264,7 +264,12 @@ export function besideChannelThread(
   return {
     task,
     agent,
-    channel: { name: channelName, rows: view.messages(), ownMessage: view.source.ownMessage },
+    channel: {
+      name: channelName,
+      rows: view.messages(),
+      threadIds: view.source.memberThreadIds(),
+      ownMessage: view.source.ownMessage,
+    },
     conversation: view.loaded()
       ? { agentId: agent.id, threadId: thread.id, activeTurnId, revision: 0, messages: [] }
       : undefined,

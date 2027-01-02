@@ -8,9 +8,12 @@ T3 Code.
 
 - `src/backend/agent/prompt-suggestions.ts` keeps one open offer for each provider thread.
   `turn-lifecycle.ts` makes the offer in `#completeTurn` and removes it on `turn/started`.
-- The host makes an offer only for a completed turn in the agent's own chat lane, when all the
-  deliveries of the turn come from the user. Quiet turns, continuations, tasks, channels, routines
-  and the messaging lane get no offer.
+- The host makes an offer only for a completed turn whose deliveries all come from the user, in the
+  agent's own chat, a thread (task) or a channel. Quiet turns, continuations, routines, work from
+  another agent and the messaging lane get no offer.
+- A channel turn gets an offer only when it ends the work for the person: no other task of the
+  channel runs or is in the queue, and the turn does not wait for another member
+  (`ChannelService.settlesForPerson`).
 - Claude: the Agent SDK option `promptSuggestions: true`. The SDK sends a `prompt_suggestion`
   message after the result. `claude-client.ts` sends it as the `openbot/prompt-suggestion`
   notification for the last completed turn. The SDK sends none on the first turn of a session.
@@ -71,15 +74,20 @@ event.
 ## Clients
 
 - Desktop and web client: `ComposerEditor` shows the text with a Tab key chip. Tab, the right
-  arrow key or a click on the chip puts it in the field. Escape removes it for that turn. The renderer shows a suggestion
-  only for the last completed turn of the agent's main thread
-  (`src/renderer/src/features/conversation/prompt-suggestions.ts`).
+  arrow key or a click on the chip puts it in the field. Escape removes it for that turn. The renderer keeps
+  one suggestion for each thread, and shows it only when the newest message comes from the agent
+  turn of the suggestion (`src/renderer/src/features/conversation/prompt-suggestions.ts`). Threads,
+  tasks, channels and the Agent Dock read it through `thread-suggestion.ts`. A channel reads the
+  suggestions of all its member threads.
 - Mobile: the chat composer shows the text in place of the placeholder. A space as the first
-  character puts it in the field. The phone keeps it in memory only.
+  character puts it in the field. The phone keeps it in memory only, one for each
+  thread, and shows it in agent chats, threads and channels.
+- The browser extension has its own composers and shows no suggestion.
 
 ## Tests
 
 - `scripts/claude-prompt-suggestion-e2e.ts`: the agent service with a stand-in Claude CLI: masking,
   the flag changes in a running session, the host drop while off, no suggestion for a turn from
-  another agent, and the script check.
+  another agent, the script check, and suggestions in a thread and in a channel, also when two
+  members work at the same time.
 - `scripts/team-api-routes-e2e.ts`: the admin routes and the capability.

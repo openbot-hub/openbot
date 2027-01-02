@@ -71,6 +71,7 @@ const GROUP_SLUGS: Partial<Record<AppGroup, readonly string[]>> = {
   ],
   notes: ["airtable", "mem", "notion", "obsidian", "raindrop", "readwise", "roam", "typeform"],
   tasks: [
+    "anydo",
     "apple-apps",
     "atlassian",
     "basecamp",
@@ -174,6 +175,7 @@ const GROUP_SLUGS: Partial<Record<AppGroup, readonly string[]>> = {
     "ahrefs",
     "beehiiv",
     "blotato",
+    "brevo",
     "buffer",
     "bulkpublish",
     "customerio",

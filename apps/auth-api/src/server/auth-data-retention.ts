@@ -217,12 +217,12 @@ const pruneSessionChunk = Effect.fn("AuthRetention.pruneSessionChunk")(function*
   return removed?.results.length ?? 0;
 });
 
-const pruneChunk = Effect.fn("AuthRetention.pruneChunk")(function* (statement: D1PreparedStatement, hostRows: boolean) {
+const pruneChunk = Effect.fn("AuthRetention.pruneChunk")(function* (statement: D1PreparedStatement) {
   const result = yield* Effect.tryPromise({
-    try: () => (hostRows ? statement.all() : statement.run()),
+    try: () => statement.all(),
     catch: () => new AuthRetentionError({ message: "Account data retention failed." }),
   });
-  return hostRows ? result.results.length : (result.meta.changes ?? 0);
+  return result.results.length;
 });
 
 const pruneOperation = Effect.fn("AuthRetention.pruneOperation")(function* (
@@ -237,14 +237,12 @@ const pruneOperation = Effect.fn("AuthRetention.pruneOperation")(function* (
     : hostRows
       ? hosts
       : yield* AuthRetentionDatabase;
-  const statement = database.prepare(
-    hostRows ? `${authRetentionDelete(operation)} RETURNING 1` : authRetentionDelete(operation),
-  );
+  const statement = database.prepare(`${authRetentionDelete(operation)} RETURNING 1`);
   let deleted = 0;
   for (let chunk = 0; chunk < AUTH_RETENTION_CHUNKS_PER_OPERATION; chunk += 1) {
     const changes = sessionRows
       ? yield* pruneSessionChunk(database, hosts, operation, sessionUsers)
-      : yield* pruneChunk(statement.bind(...operation.parameters, AUTH_RETENTION_CHUNK), hostRows);
+      : yield* pruneChunk(statement.bind(...operation.parameters, AUTH_RETENTION_CHUNK));
     deleted += changes;
     if (changes < AUTH_RETENTION_CHUNK) break;
   }

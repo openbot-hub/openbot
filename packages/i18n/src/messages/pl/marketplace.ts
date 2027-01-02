@@ -622,6 +622,15 @@ export const messages = {
   "marketplace.plugin.ticktick.prompt.today": "Które zadania w TickTick mają termin na dziś?",
   "marketplace.plugin.ticktick.prompt.capture": "Dodaj te punkty do działania do mojej skrzynki w TickTick.",
   "marketplace.plugin.ticktick.prompt.week": "Które zadania w TickTick zostały ukończone w zeszłym tygodniu?",
+  "marketplace.plugin.anydo.tagline": "Zadania, listy i kalendarz",
+  "marketplace.plugin.anydo.description":
+    "Any.do pozwala agentom wyszukiwać i filtrować zadania, dodawać zadania, podzadania, listy, przypomnienia i tagi oraz pracować z tablicami i sekcjami przestrzeni roboczych. Agenci mogą też czytać, dodawać, zmieniać i usuwać wydarzenia w kalendarzach połączonych z Any.do. Każdy użytkownik loguje się do własnego konta Any.do w przeglądarce, a darmowe konto wystarczy. Agenci dostają dostęp do odczytu i zapisu, więc sprawdź każdą zmianę, zanim ją zatwierdzisz.",
+  "marketplace.plugin.anydo.app":
+    "Zadania, listy, tablice i wydarzenia z kalendarza przez serwer MCP Any.do z logowaniem w przeglądarce.",
+  "marketplace.plugin.anydo.prompt.today": "Które zadania w Any.do mają termin na dziś?",
+  "marketplace.plugin.anydo.prompt.capture": "Dodaj te punkty do moich zadań w Any.do.",
+  "marketplace.plugin.anydo.prompt.plan":
+    "Zaplanuj mój dzień na podstawie moich zadań i wydarzeń z kalendarza w Any.do.",
   "marketplace.plugin.trello.tagline": "Tablice, listy i karty",
   "marketplace.plugin.trello.description":
     "Trello pozwala agentom wyszukiwać i czytać tablice, listy, karty, listy kontrolne i komentarze, tworzyć tablice i karty, przenosić listy i karty, oznaczać karty jako ukończone oraz dodawać listy kontrolne, komentarze i etykiety. Agenci mogą też czytać i dodawać karty w skrzynce odbiorczej Trello użytkownika oraz czytać wydarzenia z Plannera, które mogą pochodzić z połączonego kalendarza Google lub Outlook. Każdy użytkownik loguje się na własne konto Trello przez przeglądarkę i wybiera obszary robocze na ekranie zgody. Agenci mają w tych obszarach roboczych te same uprawnienia co użytkownik. Mogą archiwizować karty i listy, ale serwer nie może niczego trwale usunąć.",
@@ -1026,6 +1035,18 @@ export const messages = {
   "marketplace.plugin.blotato.prompt.draftThread": "Napisz szkic posta na LinkedIn na podstawie tego artykułu z bloga.",
   "marketplace.plugin.blotato.prompt.schedule": "Zaplanuj ten post na wtorek o 9:00 na moim koncie X.",
   "marketplace.plugin.blotato.prompt.queue": "Jakie posty są zaplanowane na ten tydzień?",
+  "marketplace.plugin.brevo.tagline": "E-mail, SMS i CRM",
+  "marketplace.plugin.brevo.description":
+    "Brevo pozwala agentom zarządzać kontaktami i listami, przygotowywać kampanie e-mail, SMS i WhatsApp, czytać raporty kampanii oraz aktualizować szanse sprzedaży, firmy i zadania w CRM. Zaloguj się do konta Brevo w przeglądarce albo wklej klucz API serwera MCP z Brevo. Agenci dostają pełny dostęp do odczytu i zapisu na koncie i mogą wysyłać wiadomości do twoich kontaktów, więc sprawdź każdą kampanię, zanim ją zatwierdzisz.",
+  "marketplace.plugin.brevo.app":
+    "Kontakty, kampanie, raporty i szanse sprzedaży w CRM przez serwer MCP Brevo z logowaniem w przeglądarce lub kluczem API.",
+  "marketplace.plugin.brevo.prompt.campaignReport":
+    "Porównaj współczynniki otwarć i kliknięć moich ostatnich pięciu kampanii w Brevo.",
+  "marketplace.plugin.brevo.prompt.openDeals": "Które szanse sprzedaży w Brevo są nadal otwarte i na jakim etapie?",
+  "marketplace.plugin.brevo.prompt.draftCampaign":
+    "Przygotuj szkic kampanii e-mail w Brevo o naszym nowym wydaniu, ale jej nie wysyłaj.",
+  "marketplace.plugin.brevo.hint.apiKey":
+    "W Brevo otwórz Account > SMTP & API > API Keys i utwórz klucz z włączoną opcją Create MCP server API key.",
   "marketplace.plugin.brex.tagline": "Wydatki, karty i rachunki",
   "marketplace.plugin.brex.description":
     "Brex pozwala agentom wyszukiwać wydatki, użytkowników, karty, transakcje bankowe i rachunki na koncie zalogowanego użytkownika. Każdy użytkownik loguje się na własne konto Brex przez przeglądarkę.",

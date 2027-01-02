@@ -1,0 +1,220 @@
+.openbot-chart.openbot-chart-world {
+  position: relative;
+  gap: 0;
+  --chart-map-base: var(--chart-surface, var(--openbot-bg-canvas));
+  --chart-map-land: color-mix(in oklab, var(--chart-foreground) 11%, var(--chart-map-base));
+  --chart-map-edge: 0.6;
+}
+
+.openbot-chart-world .openbot-chart-head {
+  height: 38px;
+}
+
+.openbot-chart-world-measure {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.openbot-chart-world .openbot-chart-views {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 2px;
+  margin: 0;
+  padding: 2px;
+}
+
+.openbot-chart-world .ui-button.openbot-chart-view-tab {
+  position: relative;
+  height: 22px;
+  padding: 0 9px;
+}
+
+.openbot-chart-world .ui-button.openbot-chart-view-tab::after {
+  position: absolute;
+  inset: -8px 0;
+  content: "";
+}
+
+.openbot-chart-world-plot {
+  cursor: default;
+  direction: ltr;
+  user-select: none;
+}
+
+.openbot-chart-world-plot.is-globe {
+  cursor: grab;
+}
+
+.openbot-chart-world-plot.is-held {
+  cursor: grabbing;
+}
+
+.openbot-chart-world-svg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  animation: openbot-chart-fade-in 320ms var(--openbot-ease-out) backwards;
+}
+
+.is-globe > .openbot-chart-world-svg {
+  overflow: visible;
+}
+
+.openbot-chart-world-value {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  color: var(--chart-ink);
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+  animation: openbot-chart-fade-in 420ms var(--openbot-ease-out) 360ms backwards;
+}
+
+.openbot-chart-world-land {
+  fill: var(--chart-map-land);
+  stroke: var(--chart-map-base);
+  stroke-width: var(--chart-map-edge);
+  stroke-linejoin: round;
+  transition: fill 480ms var(--openbot-ease-out);
+}
+
+.openbot-chart-world-lands.is-near {
+  --chart-map-edge: 1;
+}
+
+.openbot-chart-world-land.has-value.is-intro {
+  animation: openbot-chart-world-rise 620ms var(--openbot-ease-out) backwards;
+}
+
+.openbot-chart-world-active {
+  fill: none;
+  stroke: var(--chart-foreground);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+
+.openbot-chart-world-sea {
+  pointer-events: none;
+}
+
+.openbot-chart-world-sea-lit {
+  stop-color: color-mix(in oklab, var(--chart-foreground) 9%, var(--chart-map-base));
+}
+
+.openbot-chart-world-sea-deep {
+  stop-color: color-mix(in oklab, var(--chart-foreground) 3%, var(--chart-map-base));
+}
+
+.openbot-chart-world-glow-near {
+  stop-color: var(--chart-foreground);
+  stop-opacity: 0.09;
+}
+
+.openbot-chart-world-glow-far {
+  stop-color: var(--chart-foreground);
+  stop-opacity: 0;
+}
+
+.openbot-chart-world-plot.is-globe {
+  --chart-map-land: color-mix(in oklab, var(--chart-foreground) 17%, var(--chart-map-base));
+}
+
+.openbot-chart-world-lines {
+  fill: none;
+  stroke: color-mix(in srgb, var(--chart-foreground) 7%, transparent);
+  stroke-width: 0.6;
+  pointer-events: none;
+}
+
+.openbot-chart-world-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--openbot-space-4);
+  height: 34px;
+  color: var(--chart-label);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.openbot-chart-world-scale {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, 1fr);
+  row-gap: 5px;
+  width: min(220px, 60%);
+  direction: ltr;
+}
+
+.openbot-chart-world-scale > span:nth-child(3) {
+  text-align: center;
+}
+
+.openbot-chart-world-scale > span:nth-child(4) {
+  text-align: end;
+}
+
+.openbot-chart-world-foot.is-over {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 104px;
+  pointer-events: none;
+}
+
+.openbot-chart-world-foot.is-over > .openbot-chart-world-scale {
+  grid-template-columns: repeat(2, 1fr);
+  width: 100%;
+}
+
+.openbot-chart-world-foot.is-over > .openbot-chart-world-scale > span:nth-child(3) {
+  display: none;
+}
+
+.openbot-chart-world-bar {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 3px;
+}
+
+.openbot-chart-world-mark {
+  position: absolute;
+  top: -3px;
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--chart-foreground);
+  box-shadow: 0 0 0 1.5px var(--chart-map-base);
+  opacity: 0;
+  transform: translateX(-50%);
+  transition:
+    left 260ms var(--openbot-ease-out),
+    opacity 160ms var(--openbot-ease-out);
+}
+
+.openbot-chart-world-mark.is-visible {
+  opacity: 1;
+}
+
+.openbot-chart-world-missing {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes openbot-chart-world-rise {
+  from {
+    fill: var(--chart-map-land);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .openbot-chart.openbot-chart-world
+    :is(.openbot-chart-world-svg, .openbot-chart-world-land, .openbot-chart-world-mark, .openbot-chart-world-value) {
+    animation: none;
+    transition: none;
+  }
+}

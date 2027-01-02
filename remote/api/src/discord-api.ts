@@ -112,7 +112,11 @@ const discordApiRequestSchema = z.discriminatedUnion("op", [
     guildId: snowflakeSchema,
     channelId: snowflakeSchema,
     messageId: snowflakeSchema,
-    emoji: z.string().min(1).max(64),
+    emoji: z
+      .string()
+      .min(1)
+      .max(64)
+      .refine((emoji) => emoji !== "." && emoji !== ".."),
     on: z.boolean(),
   }),
   z.strictObject({

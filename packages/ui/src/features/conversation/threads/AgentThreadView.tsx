@@ -39,12 +39,12 @@ import {
   createAgentStepsControl,
   MessageAgentSteps,
 } from "@openbot/ui/features/conversation/AgentSteps";
+import type { ChatAgentTasks } from "@openbot/ui/features/conversation/AgentTaskCards";
 import {
   AttachmentCards,
   type AttachmentDownloads,
   type AttachmentMediaSource,
 } from "@openbot/ui/features/conversation/AttachmentCards";
-import { AwaitingReplies, type AwaitingReplyItem } from "@openbot/ui/features/conversation/AwaitingReplies";
 import { agentActivityExitDuration } from "@openbot/ui/features/conversation/activity-timing";
 import { branchPointIds } from "@openbot/ui/features/conversation/branch-points";
 import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
@@ -130,7 +130,7 @@ import {
 } from "@openbot/ui/features/conversation/waiting-card-hold";
 import { type TextValue, useText } from "@openbot/ui/text";
 import { userErrorKeepsDetails } from "@openbot/user-errors";
-import type { JSX } from "@solidjs/web";
+import { Dynamic, type JSX } from "@solidjs/web";
 import {
   children,
   createEffect,
@@ -287,6 +287,7 @@ export interface AgentThreadViewProps {
   limit: number;
   agent: AgentProfile;
   channel?: AgentThreadChannel | undefined;
+  otherAuthor?: ((message: AgentMessage) => ChatMessageAuthor | undefined) | undefined;
   agents: AgentProfile[];
   namedAgents?: AgentProfile[] | undefined;
   canOpenAgent?: ((agentId: string) => boolean) | undefined;
@@ -311,6 +312,8 @@ export interface AgentThreadViewProps {
   downloads?: AttachmentDownloads | undefined;
   onDraftChange: (text: string) => void;
   draftSaved?: boolean | undefined;
+  suggestion?: string | null | undefined;
+  onDismissSuggestion?: (() => void) | undefined;
   onPasteFiles?:
     | ((
         files: File[],
@@ -394,9 +397,7 @@ export interface AgentThreadViewProps {
     | { isPinned: (messageId: string) => boolean; onToggle: (messageId: string, pinned: boolean) => void }
     | undefined;
   queue?: AgentThreadQueue | undefined;
-  awaiting?: readonly AwaitingReplyItem[] | undefined;
-  onOpenWaitingAgent?: ((agentId: string) => void) | undefined;
-  onOpenWaitingChannel?: ((channelId: string) => void) | undefined;
+  agentTasks?: ChatAgentTasks | undefined;
   selectionActions?: AgentThreadSelectionActions | undefined;
   failureText?: ((error: string) => string) | undefined;
   subagents?: AgentThreadSubagents | undefined;
@@ -853,6 +854,17 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const key = voicePlaceholder(voicePhase(), props.voice?.livePreview);
     return key ? t(key) : undefined;
   };
+  const suggestion = () =>
+    !canSend() ||
+    !props.task ||
+    props.task.activeTurnId ||
+    props.replyTo ||
+    props.approval ||
+    props.waitsForAnswer ||
+    editingQueued() ||
+    voicePhase() !== "idle"
+      ? null
+      : props.suggestion;
   const send = async () => {
     if (!canSend()) return;
     if (recording()) {
@@ -863,6 +875,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     if (draftEmpty() || sending() || voiceBusy() || props.uploadFailed) return;
     setSending(true);
     if (voiceDownloading()) props.voice?.onCancel();
+    props.onDismissSuggestion?.();
     try {
       await props.onSend(text);
     } finally {
@@ -874,6 +887,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const channel = props.channel;
     const member = channel?.member(message);
     if (channel && member) return channel.author(member);
+    const other = props.otherAuthor?.(message);
+    if (other) return other;
     if (message.author === "you") {
       const style = props.channel ? "classic" : (props.bubbleStyle ?? "classic");
       return ownMessageAuthor({
@@ -1082,10 +1097,14 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     rows: shownRows,
     routineTasks: () => props.routineTasks,
     sourceThreadId: () => props.task?.threadId,
+    taskCards: () => props.agentTasks?.barCardIds() ?? [],
     drawnRows: virtualMessageRows,
     scrollElement: () => scroller,
     showSubagents: () => !!props.subagents,
   });
+  const taskCard = (messageId: string) => (
+    <Show when={props.agentTasks}>{(tasks) => <Dynamic component={tasks().MessageTasks} messageId={messageId} />}</Show>
+  );
   const holdsSenderRun = (message: AgentMessage) =>
     message.kind !== "thinking" &&
     message.kind !== "plan" &&
@@ -1100,7 +1119,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       ? `meet:${message.meetSpeaker}`
       : message.author === "agent"
         ? `agent:${message.senderAgentId ?? props.agent.id}`
-        : (props.channel?.member(message)?.id ?? message.author),
+        : (props.channel?.member(message)?.id ??
+          (props.otherAuthor?.(message) ? message.senderMember?.id : undefined) ??
+          message.author),
     createdAt: rowShownAt(message),
     ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
   });
@@ -1137,7 +1158,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   });
   const showsAuthor = (message: AgentMessage) =>
     message.meetSpeaker !== undefined ||
-    (props.channel !== undefined && author(message).kind !== "you" && !continuesRunIds().has(message.id));
+    ((props.channel ? author(message).kind !== "you" : author(message).kind === "member") &&
+      !continuesRunIds().has(message.id));
   const [runOpeners, setRunOpeners] = createStore<Record<string, "agent" | "user" | false>>({});
   const branchDividerId = createMemo(() => {
     const source = props.branchSource;
@@ -1265,6 +1287,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       <ChatRunDock
         agent={props.agent}
         dock={runDock}
+        TaskBar={props.agentTasks?.TaskBar}
         routineCard={props.changeMarkerActions?.routineCard}
         hasRoutine={props.changeMarkerActions?.hasRoutine}
         onOpenRoutine={props.changeMarkerActions?.onOpenRoutine}
@@ -1466,6 +1489,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                             onToggleAgentMessage={toggleAgentMessage}
                             agentMessageText={agentMessageText}
                           />
+                          <For each={props.agentTasks?.rowCardIds(message()) ?? []}>
+                            {(messageId) => <div class="chat-action-status">{taskCard(messageId)}</div>}
+                          </For>
                           <Show when={(message().attachments?.length ?? 0) > 0}>
                             <div class="chat-action-attachments">
                               <AttachmentCards
@@ -1505,6 +1531,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           >
                             {card()}
                           </Show>
+                          <For each={props.agentTasks?.rowCardIds(message()) ?? []}>
+                            {(messageId) => <div class="chat-action-status">{taskCard(messageId)}</div>}
+                          </For>
                         </article>
                       )}
                     </Show>
@@ -1552,7 +1581,12 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                               const id = message().replyToMessageId;
                               if (id) showMessage(id);
                             }}
-                            actions={messageActions(message(), stepsMenu)}
+                            actions={
+                              <>
+                                <For each={props.agentTasks?.rowCardIds(message()) ?? []}>{taskCard}</For>
+                                {messageActions(message(), stepsMenu)}
+                              </>
+                            }
                             pinned={pinAction(message())?.pinned}
                             actionTime={props.compactMessageActions === false}
                             failedSteps={<MessageFailedSteps steps={stepsMenu()} />}
@@ -1709,16 +1743,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           <ComposerStackCard when={props.voice?.stopNotice}>
             {(body) => <ComposerNotice body={body()} onDismiss={() => props.voice?.onDismissStopNotice?.()} />}
           </ComposerStackCard>
-          <ComposerStackCard when={props.awaiting?.length ? props.awaiting : undefined}>
-            {(items) => (
-              <AwaitingReplies
-                items={items()}
-                canOpenAgent={props.canOpenAgent}
-                onOpenAgent={props.onOpenWaitingAgent ?? props.onSelectAgent}
-                onOpenChannel={props.onOpenWaitingChannel}
-              />
-            )}
-          </ComposerStackCard>
           <Show when={props.queue}>
             {(queue) => (
               <>
@@ -1818,6 +1842,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               value={props.draft}
               draftSaved={props.draftSaved}
               placeholder={voiceStatusText() ?? (props.replyTo ? t("composer.placeholder.reply") : placeholder())}
+              suggestion={suggestion()}
+              onDismissSuggestion={props.onDismissSuggestion}
               ariaLabel={placeholder()}
               focusRequest={(props.focusRequest ?? 0) + replyFocus()}
               quoteRequest={quoteRequest()}

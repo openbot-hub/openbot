@@ -58,6 +58,7 @@ import { readStored, writeStored } from "../../stored-value";
 import { webhookFailureCode } from "../../webhook-failure-code";
 import { createGitHubConnector } from "../connectors/github-connector";
 import { unavailableGitHubConnectorPort } from "../connectors/github-connector-port";
+import { keepBuilderDraftsOf } from "./workflow-builder-drafts";
 import { workflowCache as cache, type StoredWorkflow } from "./workflow-cache";
 import type { WorkflowHost } from "./workflows-port";
 
@@ -690,6 +691,7 @@ export function createWorkflowsController(
     const known = new Set(list.map((summary) => summary.id));
     const kept = untrack(tabIds).filter((id) => id === current || known.has(id));
     if (kept.length !== untrack(tabIds).length) keepTabs(kept);
+    if (hostKey !== undefined) keepBuilderDraftsOf(hostKey, (id) => id === current || known.has(id));
   };
   createEffect(
     () => stored()?.detail.summary.id,

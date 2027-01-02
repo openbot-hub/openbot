@@ -1,19 +1,27 @@
 import { sourceText } from "@openbot/i18n/source";
 import { type Duration, Effect, Option, Schema } from "effect";
-import type { AccountLive } from "./account-live-object";
 import { setBillingWalletNotice } from "./billing-copy-notice";
-import type { BillingCopyRead, BillingCopySnapshot, BillingWallet } from "./billing-copy-store";
-import { billingD1Mode } from "./billing-d1";
+import type { BillingCopyRead, BillingCopySnapshot, BillingCopySync, BillingWallet } from "./billing-copy-store";
+import { billingD1 } from "./billing-d1";
 import { BillingError } from "./billing-errors";
 import { expiringGrantsSql, welcomeGrantId, welcomeTenthsSql } from "./credit-grants";
 import { availableTenthsSql } from "./credit-spending";
 import { positiveSetting } from "./d1-split-mode";
-import { primaryD1 } from "./observed-d1";
+import { d1FailureClass, primaryD1 } from "./observed-d1";
 import { locationTruthAnswerCache } from "./truth-answer-cache";
 import { countTruthLater, sendTruthCounts } from "./truth-counters";
 import type { WorkerBindings } from "./types";
 
 type BillingObjectMode = "off" | "compare" | "read";
+
+export interface BillingCopyNamespace {
+  idFromName(name: string): DurableObjectId;
+  get(id: DurableObjectId): {
+    billingCopyRead(input: { now: number; maxAgeMs: number; changedAt: number | null }): Promise<BillingCopyRead>;
+    billingCopySync(snapshot: BillingCopySnapshot): Promise<BillingCopySync>;
+    billingCopyStale(changedAt: number): Promise<unknown>;
+  };
+}
 
 export type BillingCopyBindings = Pick<WorkerBindings, "DB"> &
   Partial<
@@ -21,13 +29,16 @@ export type BillingCopyBindings = Pick<WorkerBindings, "DB"> &
       WorkerBindings,
       | "BILLING_DB"
       | "BILLING_D1_MODE"
+      | "BILLING_D1_COMPARE_SAMPLE"
+      | "CF_VERSION_METADATA"
       | "BILLING_OBJECT_MODE"
       | "BILLING_OBJECT_COMPARE_SAMPLE"
-      | "ACCOUNT_LIVE"
       | "TRUTH_COUNTERS"
       | "TRUTH_COUNTER_SINK"
     >
-  >;
+  > & {
+    readonly ACCOUNT_LIVE?: BillingCopyNamespace;
+  };
 
 export interface BillingWalletCopy {
   readonly read: <E>(
@@ -38,7 +49,7 @@ export interface BillingWalletCopy {
 }
 
 type Schedule = (work: Effect.Effect<void>) => void;
-type CopyFailure = "object" | "truth" | "timeout";
+type CopyFailure = "object" | "truth" | "overload" | "timeout";
 
 const BILLING_COPY_MAX_AGE_MS = 600_000;
 const BILLING_COPY_ANSWER_MAX_AGE_MS = 60_000;
@@ -89,8 +100,7 @@ export function personalWalletStatement(billing: D1Database, userId: string, now
 }
 
 function truthDatabase(bindings: BillingCopyBindings): D1Database {
-  const billing = billingD1Mode(bindings) === "write" && bindings.BILLING_DB ? bindings.BILLING_DB : bindings.DB;
-  return primaryD1(billing);
+  return billingD1({ ...bindings, DB: primaryD1(bindings.DB) });
 }
 
 function readTruth(bindings: BillingCopyBindings, userId: string): Effect.Effect<BillingCopySnapshot, CopyFailure> {
@@ -98,12 +108,12 @@ function readTruth(bindings: BillingCopyBindings, userId: string): Effect.Effect
     const readAt = Date.now();
     return Effect.tryPromise({
       try: () => personalWalletStatement(truthDatabase(bindings), userId, readAt).first<BillingWallet>(),
-      catch: () => "truth" as const,
+      catch: (error) => (d1FailureClass(error) === "overloaded" ? ("overload" as const) : ("truth" as const)),
     }).pipe(Effect.flatMap((row) => (row ? Effect.succeed({ readAt, wallet: row }) : Effect.fail("truth" as const))));
   });
 }
 
-function copyObject(namespace: DurableObjectNamespace<AccountLive>, userId: string) {
+function copyObject(namespace: BillingCopyNamespace, userId: string) {
   return namespace.get(namespace.idFromName(userId));
 }
 
@@ -113,7 +123,7 @@ function objectCall<A>(operation: () => Promise<A>, limit: Duration.Input): Effe
   );
 }
 
-function readObject(namespace: DurableObjectNamespace<AccountLive>, userId: string, now: number) {
+function readObject(namespace: BillingCopyNamespace, userId: string, now: number) {
   return objectCall(
     () =>
       copyObject(namespace, userId).billingCopyRead({
@@ -244,7 +254,7 @@ function readDifferenceFacts(
 
 const syncCopy = Effect.fn("BillingCopy.sync")(function* (
   bindings: BillingCopyBindings,
-  namespace: DurableObjectNamespace<AccountLive>,
+  namespace: BillingCopyNamespace,
   userId: string,
   snapshot: BillingCopySnapshot,
 ) {
@@ -254,7 +264,7 @@ const syncCopy = Effect.fn("BillingCopy.sync")(function* (
 
 const walletChanged = Effect.fn("BillingCopy.walletChanged")(function* (
   bindings: BillingCopyBindings,
-  namespace: DurableObjectNamespace<AccountLive>,
+  namespace: BillingCopyNamespace,
   userId: string,
   changedAt: number,
 ) {
@@ -308,7 +318,7 @@ function laterWrite(again: BillingCopyRead, readAt: number): boolean {
 
 const compareCopy = Effect.fn("BillingCopy.compare")(function* (
   bindings: BillingCopyBindings,
-  namespace: DurableObjectNamespace<AccountLive>,
+  namespace: BillingCopyNamespace,
   userId: string,
 ) {
   const truth = yield* readTruth(bindings, userId).pipe(Effect.option);
@@ -348,6 +358,7 @@ const cachedAnswer = Effect.fn("BillingCopy.cachedAnswer")(function* (
   bindings: BillingCopyBindings,
   userId: string,
   now: number,
+  status: 500 | 503 = 503,
 ) {
   const stored = yield* answers.get(answerKey(userId), now, BILLING_COPY_ANSWER_MAX_AGE_MS);
   const wallet = stored === null ? null : Option.getOrNull(decodeWallet(stored));
@@ -357,13 +368,13 @@ const cachedAnswer = Effect.fn("BillingCopy.cachedAnswer")(function* (
   }
   yield* countNow(bindings, now, ["billing.read.unavailable"]);
   return yield* Effect.fail(
-    new BillingError(503, "credits_unavailable", sourceText("error.billing.creditsUnavailable")),
+    new BillingError(status, "credits_unavailable", sourceText("error.billing.creditsUnavailable")),
   );
 });
 
 const readCopy = Effect.fn("BillingCopy.read")(function* (
   bindings: BillingCopyBindings,
-  namespace: DurableObjectNamespace<AccountLive>,
+  namespace: BillingCopyNamespace,
   schedule: Schedule,
   userId: string,
   now: number,
@@ -384,14 +395,14 @@ const readCopy = Effect.fn("BillingCopy.read")(function* (
     yield* countLater(bindings, now, "billing.read.budget");
     return yield* cachedAnswer(bindings, userId, now);
   }
-  const truth = yield* readTruth(bindings, userId).pipe(Effect.option);
-  if (Option.isNone(truth)) {
+  const truth = yield* Effect.result(readTruth(bindings, userId));
+  if (truth._tag === "Failure") {
     yield* countLater(bindings, now, "billing.read.truth_failed");
-    return yield* cachedAnswer(bindings, userId, now);
+    return yield* cachedAnswer(bindings, userId, now, truth.failure === "overload" ? 500 : 503);
   }
-  schedule(syncCopy(bindings, namespace, userId, truth.value).pipe(Effect.ignore));
-  schedule(answers.put(answerKey(userId), JSON.stringify(truth.value.wallet), truth.value.readAt));
-  return truth.value.wallet;
+  schedule(syncCopy(bindings, namespace, userId, truth.success).pipe(Effect.ignore));
+  schedule(answers.put(answerKey(userId), JSON.stringify(truth.success.wallet), truth.success.readAt));
+  return truth.success.wallet;
 });
 
 export function billingWalletCopy(bindings: BillingCopyBindings, schedule: Schedule): BillingWalletCopy | null {

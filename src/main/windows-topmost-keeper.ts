@@ -83,12 +83,12 @@ function belowShownNormalWindow(api: ZOrderApi, window: WindowHandle): boolean {
   return false;
 }
 
-function raiseIntoTopmostBand(window: BrowserWindow): void {
+function raiseToTopmost(window: BrowserWindow, onlyBelowNormalWindow: boolean): void {
   const api = loadZOrderApi();
   if (!api) return;
   try {
     const handle = nativeHandle(window);
-    if (!belowShownNormalWindow(api, handle)) return;
+    if (onlyBelowNormalWindow && !belowShownNormalWindow(api, handle)) return;
     api.setPosition(handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
   } catch (error) {
     if (raiseFailureLogged) return;
@@ -113,10 +113,14 @@ export class WindowsTopmostKeeper {
     this.#schedule();
   }
 
+  raise(window: BrowserWindow): void {
+    if (!window.isDestroyed()) raiseToTopmost(window, false);
+  }
+
   readonly #check = (): void => {
     for (const window of this.#windows) {
       if (window.isDestroyed() || !window.isVisible()) continue;
-      if (window.isAlwaysOnTop()) raiseIntoTopmostBand(window);
+      if (window.isAlwaysOnTop()) raiseToTopmost(window, true);
       else window.setAlwaysOnTop(true, "normal");
     }
   };

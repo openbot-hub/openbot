@@ -12,7 +12,6 @@ import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js"
 import { useShowAcpNotes } from "../../acp-notes-preference";
 import { actionToast } from "../../action-toast";
 import { useShowAgentSteps } from "../../agent-steps-preference";
-import { threadAwaitingReplies } from "../../awaiting-replies";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { usePlatform } from "../../platform";
@@ -27,6 +26,7 @@ import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
 import { answerShownApproval, useCardPaymentApproval } from "./card-payment-approval";
 import { chatSearchOpensMessage } from "./chat-search";
 import { shownVisualReply } from "./chat-visual-url";
+import { createConversationAgentTasks } from "./conversation-agent-tasks";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
@@ -47,6 +47,7 @@ import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
 import { composerUploadFiles } from "./stores/attachment-upload-store";
 import { withQuestionContext } from "./stores/scroll-store";
 import { createThreadQuestionCard } from "./ThreadQuestionCard";
+import { useThreadSuggestion } from "./thread-suggestion";
 import { linesUntilTrace, type TurnStepLines } from "./turn-step-lines";
 import { createTurnAnswers, createTurnSteps, sameList } from "./turn-steps";
 import { createTurnStreamHold } from "./turn-stream-hold";
@@ -126,6 +127,10 @@ export function ConversationThread() {
     canTeachBrowserTask,
     openBrowserTeach,
     typedPromptAnswersOf,
+    openWaitingAgent,
+    toggleTeammateThread,
+    shownTeammateThread,
+    otherAuthor,
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
   const backdropAction = useMessageBackdropAction(conversationRuntime(props));
@@ -165,6 +170,14 @@ export function ConversationThread() {
     { equals: sameList },
   );
   const messages = createProjectedAgentMessages(visibleMessages, () => props.agent?.id);
+  const threadSuggestion = useThreadSuggestion({
+    serverId: () => props.server?.id ?? LOCAL_SERVER_ID,
+    threadIds: () => {
+      const open = props.threads?.open;
+      return open ? [open.threadId] : [];
+    },
+    messages,
+  });
   const answeredPrompt = createAnsweredPrompt({
     prompt: () => props.prompt,
     messages,
@@ -275,9 +288,15 @@ export function ConversationThread() {
       };
     },
   );
-  const awaiting = createMemo(() =>
-    threadAwaitingReplies(props.threads?.open, props.namedAgents ?? props.agents, props.agentWaits, props.queue),
-  );
+  const agentTasks = createConversationAgentTasks({
+    props,
+    messages: shownMessages,
+    rows: shownMessages,
+    thread: () => props.threads?.open ?? undefined,
+    openWaitingAgent,
+    toggleTeammateThread,
+    shownTeammateThread,
+  });
   const view = () => {
     const agent = props.agent;
     const threads = props.threads;
@@ -451,6 +470,7 @@ export function ConversationThread() {
             task={current().threads.open ?? null}
             limit={current().threads.limit}
             agent={current().agent}
+            otherAuthor={otherAuthor}
             agents={props.agents}
             namedAgents={props.namedAgents}
             canOpenAgent={props.canOpenAgent}
@@ -463,6 +483,8 @@ export function ConversationThread() {
             threads={taggableThreads()}
             onOpenTag={openTaggedReference}
             draft={draft()?.text ?? ""}
+            suggestion={questionShown() ? null : threadSuggestion.text()}
+            onDismissSuggestion={threadSuggestion.dismiss}
             draftAttachments={draft()?.attachments}
             rowAttachments={rowImages()}
             pendingImages={threadComposer.pendingImages(threadComposer.openDraftKey())}
@@ -567,8 +589,7 @@ export function ConversationThread() {
             replyTo={replyTo()}
             onCancelReply={() => threadComposer.setReply(threadComposer.openDraftKey(), null)}
             queue={threadQueue.view(current().threads.open, threadComposer.openDraftKey())}
-            awaiting={awaiting()}
-            onOpenWaitingChannel={props.onOpenChannel}
+            agentTasks={agentTasks}
             selectionActions={selectionActions(current().threads)}
             subagents={{ selectedId: shownSubagentId(), onOpen: toggleSubagentPanel }}
           />

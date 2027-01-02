@@ -1,14 +1,16 @@
 import { type AgentTask, type ConversationSubagent, routineCardMessageId } from "@openbot/contracts/ipc";
-import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
+import { Dynamic } from "@solidjs/web";
+import { type Component, createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 import type { AgentMessage, AgentProfile, RoutineRunMarkerModel } from "../../data";
 import { spotlight } from "../../spotlight";
 import { useText } from "../../text";
 import { agentTint } from "../agents/agent-tint";
-import { routineCards } from "./chat-grouping";
+import { routineCards, rowMessageIds } from "./chat-grouping";
 import { spotlightMessage } from "./message-spotlight";
 import { type RoutineCardProps, RoutineMenu, routineGroupModel, runningRoutine } from "./RoutineRunCard";
-import { RunDock, type RunRow } from "./RunGroup";
+import { hidePill, RunDock, type RunRow, showPill } from "./RunGroup";
 import { subagentGroupModel } from "./Subagents";
+import type { TaskBarProps } from "./TaskCard";
 
 interface ChatRunDockDeps {
   rows: () => readonly AgentMessage[];
@@ -18,6 +20,7 @@ interface ChatRunDockDeps {
   scrollElement: () => HTMLElement | undefined;
   hidden?: () => boolean;
   showSubagents?: () => boolean;
+  taskCards?: (() => readonly string[]) | undefined;
 }
 
 function newestRowOfEachSubagent(newestFirst: readonly AgentMessage[]): ConversationSubagent[] {
@@ -27,7 +30,10 @@ function newestRowOfEachSubagent(newestFirst: readonly AgentMessage[]): Conversa
   return [...rows.values()];
 }
 
+const NO_TASK_CARDS: readonly string[] = [];
+
 export function createChatRunDock(deps: ChatRunDockDeps) {
+  const taskCards = () => deps.taskCards?.() ?? NO_TASK_CARDS;
   const cards = createMemo(() => {
     const runs = new Map<string, { run: RoutineRunMarkerModel; cardId: string }>();
     const routineIds: string[] = [];
@@ -73,6 +79,7 @@ export function createChatRunDock(deps: ChatRunDockDeps) {
   });
   const [routineAway, setRoutineAway] = createSignal(false);
   const [subagentsAway, setSubagentsAway] = createSignal(false);
+  const [awayTaskCard, setAwayTaskCard] = createSignal<string>();
   let routineAnchor: string | undefined;
   let subagentAnchor: string | undefined;
 
@@ -85,41 +92,60 @@ export function createChatRunDock(deps: ChatRunDockDeps) {
     return element?.querySelector<HTMLElement>(".subagents-group-header, .subagents-row") ?? element ?? undefined;
   }
 
+  function taskHeader(id: string): HTMLElement | undefined {
+    return (
+      deps
+        .scrollElement()
+        ?.querySelector<HTMLElement>(
+          `[data-task-card="${CSS.escape(id)}"] :is(.subagents-group-header, .subagents-row)`,
+        ) ?? undefined
+    );
+  }
+
+  function clearAway(): void {
+    setRoutineAway(false);
+    setSubagentsAway(false);
+    setAwayTaskCard(undefined);
+  }
+
   let updateFrame = 0;
 
   function runUpdate(): void {
     const scroller = deps.scrollElement();
     const { subagentCards, routineIds, offPage } = untrack(cards);
-    if (!scroller || (!subagentCards.length && !routineIds.length)) {
-      setRoutineAway(false);
-      setSubagentsAway(false);
+    const taskIds = untrack(taskCards);
+    if (!scroller || (!subagentCards.length && !routineIds.length && !taskIds.length)) {
+      clearAway();
       return;
     }
     const view = scroller.getBoundingClientRect();
-    const outside = (id: string) => {
-      const element = header(id);
-      if (!element) return !!deps.drawnRows && !untrack(deps.drawnRows).some((row) => row.key === id);
+    const isDrawn = (id: string) => {
+      const keys = new Set(untrack(() => deps.drawnRows?.() ?? []).map((row) => row.key));
+      return untrack(deps.rows).some((row) => keys.has(row.id) && rowMessageIds(row).includes(id));
+    };
+    const outside = (id: string, element = header(id)) => {
+      if (!element) return !!deps.drawnRows && !isDrawn(id);
       const box = element.getBoundingClientRect();
       return box.bottom <= view.top || box.top >= view.bottom;
     };
-    const away = offPage ?? routineIds.find(outside);
+    const away = offPage ?? routineIds.find((id) => outside(id));
     if (away) routineAnchor = away;
     const awaySubagents = subagentCards.find((card) => outside(card.id));
     if (awaySubagents) subagentAnchor = awaySubagents.id;
     setRoutineAway(!!away);
     setSubagentsAway(!!awaySubagents);
+    setAwayTaskCard(taskIds.find((id) => outside(id, taskHeader(id))));
   }
 
   function update(): void {
     const scroller = deps.scrollElement();
     const { subagentCards, routineIds } = untrack(cards);
-    if (!scroller || (!subagentCards.length && !routineIds.length)) {
+    if (!scroller || (!subagentCards.length && !routineIds.length && !untrack(taskCards).length)) {
       if (updateFrame !== 0) {
         cancelAnimationFrame(updateFrame);
         updateFrame = 0;
       }
-      setRoutineAway(false);
-      setSubagentsAway(false);
+      clearAway();
       return;
     }
     if (updateFrame !== 0) return;
@@ -147,7 +173,7 @@ export function createChatRunDock(deps: ChatRunDockDeps) {
   }
 
   createEffect(
-    () => [cards(), deps.drawnRows?.(), deps.hidden?.()] as const,
+    () => [cards(), taskCards(), deps.drawnRows?.(), deps.hidden?.()] as const,
     () => {
       update();
     },
@@ -157,6 +183,11 @@ export function createChatRunDock(deps: ChatRunDockDeps) {
     update,
     article,
     header,
+    taskHeader,
+    taskCardId: () => {
+      const id = awayTaskCard();
+      return !deps.hidden?.() && id !== undefined && taskCards().includes(id) ? id : undefined;
+    },
     routines: () => (!deps.hidden?.() && routineAway() && cards().runs.size ? cards().runs : undefined),
     subagents: () =>
       !deps.hidden?.() && subagentsAway() && cards().subagentCards.length
@@ -174,10 +205,69 @@ function rank(row: RunRow) {
   return 3;
 }
 
+function TaskDock(props: {
+  cardId: string | undefined;
+  TaskBar: Component<TaskBarProps>;
+  onReveal: (cardId: string) => void;
+}) {
+  const [shown, setShown] = createSignal<string>();
+  let dock: HTMLElement | undefined;
+  let leaving: Animation | undefined;
+  const bar = () => dock?.querySelector<HTMLElement>(".subagents-dock-bar") ?? undefined;
+  onCleanup(() => {
+    leaving?.cancel();
+    leaving = undefined;
+  });
+  createEffect(
+    () => props.cardId,
+    (cardId) => {
+      if (cardId !== undefined) {
+        const isNew = untrack(shown) === undefined;
+        leaving?.cancel();
+        leaving = undefined;
+        setShown(cardId);
+        if (!isNew) return;
+        requestAnimationFrame(() => {
+          const element = bar();
+          if (element && !leaving) showPill(element);
+        });
+        return;
+      }
+      if (leaving) return;
+      const element = bar();
+      const animation = element && hidePill(element);
+      if (!animation) {
+        setShown(undefined);
+        return;
+      }
+      leaving = animation;
+      const done = () => {
+        if (leaving !== animation) return;
+        leaving = undefined;
+        setShown(undefined);
+      };
+      animation.finished.then(done, done);
+    },
+  );
+  return (
+    <div
+      class="subagents-dock"
+      ref={(element) => {
+        dock = element;
+      }}
+    >
+      <Show when={shown()}>
+        {(id) => <Dynamic component={props.TaskBar} messageId={id()} onReveal={() => props.onReveal(id())} />}
+      </Show>
+    </div>
+  );
+}
+
 export function ChatRunDock(props: {
   agent?: AgentProfile | null | undefined;
   dock: ReturnType<typeof createChatRunDock>;
   routineCard?: RoutineCardProps["controls"];
+  TaskBar?: Component<TaskBarProps> | undefined;
   hasRoutine?: RoutineCardProps["hasRoutine"];
   onOpenRoutine?: RoutineCardProps["onOpenRoutine"];
   onReveal: (id: string) => undefined | Promise<HTMLElement | undefined>;
@@ -214,6 +304,16 @@ export function ChatRunDock(props: {
     if (row) spotlight(() => findRow() ?? null, { color: agent ? agentTint(agent) : undefined });
     else spotlightMessage(() => props.dock.article(cardId), agent);
   };
+  const revealTasks = async (cardId: string) => {
+    await props.onReveal(cardId);
+    const header = props.dock.taskHeader(cardId);
+    header?.scrollIntoView({ block: "nearest" });
+    header?.focus({ preventScroll: true });
+    spotlightMessage(
+      () => props.dock.taskHeader(cardId)?.closest<HTMLElement>("[data-chat-search-message]") ?? null,
+      props.agent,
+    );
+  };
   const revealRun = (id = routines()?.rows[0]?.id) => {
     if (id) void reveal(props.dock.routines()?.get(id)?.cardId, id);
   };
@@ -233,7 +333,19 @@ export function ChatRunDock(props: {
   return (
     <>
       <RunDock group={routines()} cardHeader={props.dock.routineHeader} onReveal={revealRun} menu={menu} />
-      <RunDock group={subagents()} onReveal={() => void reveal(props.dock.subagentCardId())} />
+      <RunDock
+        group={props.dock.taskCardId() === undefined ? subagents() : undefined}
+        onReveal={() => void reveal(props.dock.subagentCardId())}
+      />
+      <Show when={props.TaskBar}>
+        {(TaskBar) => (
+          <TaskDock
+            cardId={props.dock.taskCardId()}
+            TaskBar={TaskBar()}
+            onReveal={(cardId) => void revealTasks(cardId)}
+          />
+        )}
+      </Show>
     </>
   );
 }

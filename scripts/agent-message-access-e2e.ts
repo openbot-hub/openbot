@@ -18,6 +18,7 @@ import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
+import type { OpenBotMcpOptions } from "../src/main/openbot-mcp-tools";
 import { readJsonLines } from "./complete-lines";
 import { makePass } from "./e2e-report";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
@@ -94,8 +95,9 @@ const requestTool = (threadId, turnId, step, call, suffix, done) => {
       turnId,
       callId: "call-" + turnId + suffix,
       namespace: "openbot",
-      tool: "tool_call",
-      arguments: { name: "openbot." + call.tool, arguments: call.args },
+      ...(call.direct
+        ? { tool: call.tool, arguments: call.args }
+        : { tool: "tool_call", arguments: { name: "openbot." + call.tool, arguments: call.args } }),
     },
   });
 };
@@ -118,6 +120,7 @@ let limited = false;`,
           finish(params.threadId, ownTurnId, "The build is complete.");
         });
       }
+      if (step === "held-link-busy") steerable.set(turnId, () => {});
       if (step?.startsWith("held-")) return whenReleased(step, () => finish(params.threadId, turnId, "Result of " + step));
       if (step === "reads-found") return finish(params.threadId, turnId, "STEP:reads-report");
       if (step === "reads-released") return whenReleased(step, () => finish(params.threadId, turnId));
@@ -1649,21 +1652,21 @@ try {
       ownerAgentId: reviewer.id,
     }),
   );
+  const mcpOptions: OpenBotMcpOptions = {
+    agents,
+    savePeer: (input) => agents.saveMcpServer(input),
+    files: () => [generated],
+    cost: () => 0.5,
+    mailbox,
+    turnAnswer: (agentId, turnId) =>
+      latestTurnAnswer(database.readTurnAssistantMessages(agentId, turnId), turnId)?.text ?? null,
+  };
   const revokedReceipt = await checkOpenBotMcp(
     join(userData, "mcp"),
     reviewer.id,
     secret.id,
     helper.id,
-    {
-      agents,
-      actions: () => actionFixture(agents, tables),
-      savePeer: (input) => agents.saveMcpServer(input),
-      files: () => [generated],
-      cost: () => 0.5,
-      mailbox,
-      turnAnswer: (agentId, turnId) =>
-        latestTurnAnswer(database.readTurnAssistantMessages(agentId, turnId), turnId)?.text ?? null,
-    },
+    { ...mcpOptions, actions: () => actionFixture(agents, tables) },
     pass,
   );
   await waitFor("the revoked request to fail", () => mailbox.getDelivery(revokedReceipt)?.delivery.status === "failed");
@@ -1695,6 +1698,25 @@ try {
     !loop.success && loop.text.includes(sourceText("error.agent.mcpTaskToolsOff")),
     loop.text,
   );
+  const { checkLinkedThreads } = await import("./openbot-mcp-threads-e2e");
+  const planner = await create("Planner");
+  const unlisted = await create("Unlisted");
+  store.setHidden(unlisted.id, new Date().toISOString());
+  await runCauseEffect(store.updateAgent({ agentId: planner.id, access: "workspace", computerUse: false }));
+  await checkLinkedThreads({
+    root: join(userData, "mcp"),
+    agentId: planner.id,
+    hiddenFromLinks: unlisted.id,
+    person: PERSON,
+    agents,
+    mailbox,
+    options: mcpOptions,
+    plan: (steps) =>
+      writeFileSync(planFile, JSON.stringify({ ...JSON.parse(readFileSync(planFile, "utf8")), ...steps })),
+    release: (step) => writeFileSync(`${releasePrefix}${step}`, ""),
+    stepResult,
+    pass,
+  });
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -123,7 +123,12 @@ import {
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import { isOneOf, isString } from "@openbot/contracts/runtime-values";
-import { isUiBlockId, normalizeUiBlockSpec } from "@openbot/contracts/ui-blocks";
+import {
+  isUiBlockId,
+  normalizeUiBlockSpec,
+  type UiBlockSpec,
+  uiBlockHasPrivilegedAction,
+} from "@openbot/contracts/ui-blocks";
 import { sourceText } from "@openbot/i18n/source";
 import {
   createOpenBotLogger,
@@ -781,6 +786,20 @@ function agentReactionEmoji(value: unknown): string | undefined {
 
 function isIssueNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
+}
+
+function showsWhatToApprove(spec: UiBlockSpec): boolean {
+  return (
+    spec.type !== "confirm" ||
+    spec.danger === true ||
+    spec.confirmHold !== undefined ||
+    spec.preview !== undefined ||
+    uiBlockHasPrivilegedAction(spec)
+  );
+}
+
+function cardForOwnerText(owner: string): string {
+  return `The user did not see this card. ${owner} gave you this work and answers your questions. For a question, use your question tool (openbot.ask_user; Claude: AskUserQuestion): it goes to ${owner}. For an approval that only the user can give (send, post, delete, pay, access), call ask_ui again and put in preview exactly what you will do.`;
 }
 
 function mcpSignInCard(config: McpServerConfig) {
@@ -1870,8 +1889,7 @@ export class OpenBotToolRouter {
               });
               return;
             }
-            if (toolRequest.params.tool === "ask_ui")
-              return this.#askUi(client, toolRequest, toolRequest.params.arguments);
+            if (toolRequest.params.tool === "ask_ui") return this.#askUi(client, toolRequest, toolRequest.params);
             if (toolRequest.params.tool === "acknowledge_request") {
               this.#acknowledgeRequest(client, toolRequest, toolRequest.params);
               return;
@@ -2260,8 +2278,8 @@ export class OpenBotToolRouter {
     return openBotToolFailure(message);
   }
 
-  #askUi(client: AgentClient, request: AppServerRequest, input: unknown): void {
-    const result = askUiToolSchema.safeParse(input);
+  #askUi(client: AgentClient, request: AppServerRequest, params: DynamicToolCallParams): void {
+    const result = askUiToolSchema.safeParse(params.arguments);
     if (!result.success) {
       const details = z.prettifyError(result.error);
       client.respond(request.id, openBotToolFailure(`${details}\nCorrect the arguments and retry.`));
@@ -2270,6 +2288,15 @@ export class OpenBotToolRouter {
     const { block, blockId = randomUUID() } = result.data;
     const spec = normalizeUiBlockSpec(block);
     if (spec && isUiBlockId(blockId)) {
+      const agentId = this.#conversation.agentForThread(params.threadId);
+      const owner =
+        agentId && !request.subagent && !showsWhatToApprove(spec)
+          ? this.#channels.questionOwner(agentId, params.turnId)
+          : null;
+      if (owner !== null) {
+        client.respond(request.id, openBotToolFailure(cardForOwnerText(owner)));
+        return;
+      }
       this.#attention.surfaceUiBlock(client, request, { blockId, spec });
       return;
     }
@@ -2759,6 +2786,11 @@ export class OpenBotToolRouter {
       refuse(
         "A teammate sent this work, so no plan card shows. Do not call it for a teammate's request; start the work.",
       );
+      return;
+    }
+    const owner = this.#channels.questionOwner(agent.id, params.turnId);
+    if (owner !== null) {
+      refuse(`${owner} gave you this work, so no plan card shows. Do not call it for this task; start the work.`);
       return;
     }
     const parsed = acknowledgeRequestToolSchema.safeParse(params.arguments);

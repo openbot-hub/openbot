@@ -947,7 +947,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             const chosen = Effect.gen(function* () {
               if (!dependencies.chooseTextModel) return request;
               const choice = yield* dependencies.chooseTextModel(request);
-              runs.recordUsedSettings(step.id, { ...choice });
+              runs.recordUsedSettings(step.id, { ...choice }, now());
               return { ...request, ...choice };
             });
             const ready = yield* chosen.pipe(Effect.result);
@@ -1033,7 +1033,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             }
             const specs = workflowMediaSpecs(node.fields, kind, model);
             if (model && !empty && generateMedia)
-              runs.recordUsedSettings(step.id, usedMediaSettings(kind, model, specs));
+              runs.recordUsedSettings(step.id, usedMediaSettings(kind, model, specs), now());
             const recorded = runs.step(step.id) ?? step;
             const earlier =
               model?.provider === "openbot"

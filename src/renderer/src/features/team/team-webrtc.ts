@@ -168,6 +168,7 @@ interface PeerState {
   iceRestarts: number;
   restartIceOnReady: boolean;
   pathWatchTimer: number | null;
+  pathCheckTimer: number | null;
   pathLost: boolean;
   signalChain: Promise<void>;
   unconfirmedSessions: Map<string, number>;
@@ -183,6 +184,8 @@ interface PeerState {
 }
 
 const SIGNAL_RENEW_DELAY_MS = 8_000;
+const NETWORK_CHANGE_CHECK_MS = 1_000;
+const NETWORK_CHANGE_POLL_MS = 250;
 const HOST_WAIT_RENEW_MS = 60_000;
 const DISCONNECT_GRACE_MS = 15_000;
 const SIGN_IN_STALL_MS = 5_000;
@@ -244,7 +247,7 @@ window.addEventListener("message", receiveMainPort);
 
 window.addEventListener("online", () => {
   stalledSignIns.clear();
-  for (const state of peers.values()) if (!state.signalHost) renewSignal(state);
+  for (const state of peers.values()) if (!state.signalHost) void renewAfterNetworkChange(state);
 });
 
 async function handleCommand(command: BridgeCommand): Promise<void> {
@@ -473,6 +476,7 @@ function newPeerState(
     iceRestarts: 0,
     restartIceOnReady: false,
     pathWatchTimer: null,
+    pathCheckTimer: null,
     pathLost: false,
     signalChain: Promise.resolve(),
     unconfirmedSessions: new Map(),
@@ -666,6 +670,8 @@ function discardPeerConnection(state: PeerState): void {
   const connection = state.peerConnection;
   if (state.pathWatchTimer !== null) clearTimeout(state.pathWatchTimer);
   state.pathWatchTimer = null;
+  if (state.pathCheckTimer !== null) clearTimeout(state.pathCheckTimer);
+  state.pathCheckTimer = null;
   state.preparedOffer = false;
   state.peerConnection = null;
   state.channels = {};
@@ -1727,16 +1733,31 @@ function watchPath(state: PeerState, connection: RTCPeerConnection, watch: PathW
 function canLeaveRelay(state: PeerState): boolean {
   return (
     state.iceTransportPolicy !== "relay" &&
+    hasSettledLink(state) &&
+    state.connectionId !== null &&
+    hasReadySignal(state) &&
+    hasSpareIceRestarts(state)
+  );
+}
+
+function hasSettledLink(state: PeerState): boolean {
+  return (
+    state.role === "client" &&
     state.transport === "rtc" &&
     state.rtcSignIn === null &&
-    state.connectionId !== null &&
-    state.socket?.readyState === WebSocket.OPEN &&
-    state.socket === state.readySocket &&
-    state.peerConnection?.signalingState === "stable" &&
+    state.peerConnection?.connectionState === "connected" &&
+    state.peerConnection.signalingState === "stable" &&
     !state.iceRestartPending &&
-    !state.iceRestarting &&
-    state.iceRestarts < maximumIceRestarts - RESTARTS_KEPT_FOR_RECOVERY
+    !state.iceRestarting
   );
+}
+
+function hasReadySignal(state: PeerState): boolean {
+  return state.socket?.readyState === WebSocket.OPEN && state.socket === state.readySocket;
+}
+
+function hasSpareIceRestarts(state: PeerState): boolean {
+  return state.iceRestarts < maximumIceRestarts - RESTARTS_KEPT_FOR_RECOVERY;
 }
 
 function restartsWorkingLink(state: PeerState): boolean {
@@ -1934,11 +1955,52 @@ function renewSignal(state: PeerState): void {
   awaitSignalReady(state, socket);
 }
 
-function replaceSignal(state: PeerState): void {
+async function renewAfterNetworkChange(state: PeerState): Promise<void> {
+  const connection = state.peerConnection;
+  const before = connection && hasSettledLink(state) ? await readPath(connection).catch(() => null) : null;
+  if (state.closed) return;
+  if (
+    !connection ||
+    !before ||
+    state.peerConnection !== connection ||
+    !hasSettledLink(state) ||
+    (before.relayed && hasSpareIceRestarts(state))
+  ) {
+    renewSignal(state);
+    return;
+  }
+  replaceSignal(state, false);
+  checkPathLater(state, connection, before);
+}
+
+function checkPathLater(state: PeerState, connection: RTCPeerConnection, before: PathReading): void {
+  if (state.pathCheckTimer !== null) clearTimeout(state.pathCheckTimer);
+  const restarts = state.iceRestarts;
+  let deadline: number | null = null;
+  const check = async () => {
+    state.pathCheckTimer = null;
+    if (!hasReadySignal(state)) return checkAgain();
+    deadline ??= Date.now() + NETWORK_CHANGE_CHECK_MS;
+    const after = hasSettledLink(state) ? await readPath(connection).catch(() => null) : null;
+    if (state.closed || state.peerConnection !== connection || state.iceRestarts !== restarts) return;
+    if (state.pathCheckTimer !== null) return;
+    const samePath = after?.pairId === before.pairId;
+    if (samePath && after.received > before.received) return;
+    if ((samePath && Date.now() < deadline) || !hasReadySignal(state)) return checkAgain();
+    state.iceRestartPending = true;
+    void retryPendingIceRestart(state);
+  };
+  const checkAgain = () => {
+    state.pathCheckTimer = window.setTimeout(check, NETWORK_CHANGE_POLL_MS);
+  };
+  checkAgain();
+}
+
+function replaceSignal(state: PeerState, restartsIce = true): void {
   if (state.closed) return;
   if (state.reconnectTimer !== null) clearTimeout(state.reconnectTimer);
   state.reconnectTimer = null;
-  state.restartIceOnReady = true;
+  if (restartsIce) state.restartIceOnReady = true;
   clearSignalLiveness(state);
   const socket = state.socket;
   state.socket = null;

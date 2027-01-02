@@ -88,7 +88,7 @@ function authorize(
   action: number,
   first: string | null,
   second: string | null,
-  _database: string | null,
+  database: string | null,
   triggerOrView: string | null,
 ): number {
   switch (action) {
@@ -100,8 +100,10 @@ function authorize(
         (second === null && first !== null && MODULE_PRAGMAS.has(first.toLowerCase()))
         ? constants.SQLITE_OK
         : constants.SQLITE_DENY;
+    case constants.SQLITE_CREATE_TABLE:
+      return database === "main" ? constants.SQLITE_OK : constants.SQLITE_DENY;
     case constants.SQLITE_CREATE_VTABLE:
-      return second !== null && ALLOWED_VTABLE_MODULES.has(second.toLowerCase())
+      return database === "main" && second !== null && ALLOWED_VTABLE_MODULES.has(second.toLowerCase())
         ? constants.SQLITE_OK
         : constants.SQLITE_DENY;
     case constants.SQLITE_FUNCTION:
@@ -111,7 +113,7 @@ function authorize(
     case constants.SQLITE_INSERT:
     case constants.SQLITE_UPDATE:
     case constants.SQLITE_DELETE:
-      return first === METADATA_TABLE && !(provisioning && triggerOrView === null)
+      return first !== null && first.toLowerCase() === METADATA_TABLE && !(provisioning && triggerOrView === null)
         ? constants.SQLITE_DENY
         : constants.SQLITE_OK;
     case constants.SQLITE_DROP_TABLE:
@@ -122,12 +124,14 @@ function authorize(
       return tableOwnedByAnother(second);
     case constants.SQLITE_CREATE_INDEX:
     case constants.SQLITE_DROP_INDEX:
-    case constants.SQLITE_CREATE_TEMP_INDEX:
-    case constants.SQLITE_DROP_TEMP_INDEX:
     case constants.SQLITE_CREATE_TRIGGER:
     case constants.SQLITE_DROP_TRIGGER:
     case constants.SQLITE_DROP_TEMP_TRIGGER:
       return tableOwnedByAnother(second);
+    case constants.SQLITE_CREATE_TEMP_TABLE:
+    case constants.SQLITE_DROP_TEMP_TABLE:
+    case constants.SQLITE_CREATE_TEMP_INDEX:
+    case constants.SQLITE_DROP_TEMP_INDEX:
     case constants.SQLITE_CREATE_TEMP_TRIGGER:
     case constants.SQLITE_CREATE_VIEW:
     case constants.SQLITE_CREATE_TEMP_VIEW:
@@ -424,7 +428,7 @@ function toFailure(error: unknown, request: AgentDatabaseStatement): AgentDataba
     return {
       kind: "not-authorized",
       message:
-        "SQLite refused part of this statement. ATTACH, DETACH, PRAGMA, VACUUM, extensions, new views, and TEMP triggers are not available, and a table another agent created cannot be dropped, altered, or have a trigger or index added or removed.",
+        "SQLite refused part of this statement. ATTACH, DETACH, PRAGMA, VACUUM, extensions, new views, temporary tables, and TEMP triggers are not available, and a table another agent created cannot be dropped, altered, or have a trigger or index added or removed.",
       ...(code === undefined ? {} : { sqliteCode: code }),
     };
   }
@@ -704,7 +708,7 @@ function matchingPageRows(
     }
   }
   const where = conditions.length > 0 ? ` WHERE ${conditions.join(" AND ")}` : "";
-  return { sql: `FROM ${quoteName(request.name)}${where}`, parameters };
+  return { sql: `FROM main.${quoteName(request.name)}${where}`, parameters };
 }
 
 function executeStatement(request: AgentDatabaseStatement): Effect.Effect<AgentDatabaseRows, HostFailure> {
@@ -924,7 +928,7 @@ function executeListTables(request: AgentDatabaseListTables): Effect.Effect<Agen
   return executeReadCompound(request.databasePath, request.limits, (entry) => {
     const schemaRows = withCachedStatement(
       entry,
-      `SELECT name, sql FROM sqlite_master WHERE type = 'table' AND ${HIDDEN_TABLES} ORDER BY 1`,
+      `SELECT name, sql FROM main.sqlite_master WHERE type = 'table' AND ${HIDDEN_TABLES} ORDER BY 1`,
       request.limits,
       (statement) => {
         statement.setReturnArrays(false);
@@ -936,7 +940,7 @@ function executeListTables(request: AgentDatabaseListTables): Effect.Effect<Agen
     const owners = new Map<string, string>();
     const ownerRows = withCachedStatement(
       entry,
-      `SELECT table_name, owner_agent_id FROM ${METADATA_TABLE}`,
+      `SELECT table_name, owner_agent_id FROM main.${METADATA_TABLE}`,
       request.limits,
       (statement) => {
         statement.setReturnArrays(false);
@@ -968,7 +972,7 @@ function executeTableCounts(request: AgentDatabaseTableCounts): Effect.Effect<Ag
       try {
         const countRow = withCachedStatement(
           entry,
-          `SELECT COUNT(*) AS row_count FROM ${quoteName(name)}`,
+          `SELECT COUNT(*) AS row_count FROM main.${quoteName(name)}`,
           request.limits,
           (statement) => {
             statement.setReturnArrays(false);
@@ -989,7 +993,7 @@ function executeReadPage(request: AgentDatabaseReadPage): Effect.Effect<AgentDat
   return executeReadCompound(request.databasePath, request.limits, (entry) => {
     const schemaRow = withCachedStatement(
       entry,
-      `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ? AND ${HIDDEN_TABLES}`,
+      `SELECT sql FROM main.sqlite_master WHERE type = 'table' AND name = ? AND ${HIDDEN_TABLES}`,
       request.limits,
       (statement) => {
         statement.setReturnArrays(false);
@@ -1004,7 +1008,7 @@ function executeReadPage(request: AgentDatabaseReadPage): Effect.Effect<AgentDat
 
     const columns = withCachedStatement(
       entry,
-      `SELECT * FROM ${quoteName(request.name)} LIMIT 0`,
+      `SELECT * FROM main.${quoteName(request.name)} LIMIT 0`,
       request.limits,
       (statement) => readRows(statement, [], request.limits).columns,
     );

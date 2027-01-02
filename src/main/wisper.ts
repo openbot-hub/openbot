@@ -16,6 +16,7 @@ import { withSpaceAfterTranscript } from "@openbot/contracts/transcript-text";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import type { BrowserWindow, Display, Point, Rectangle } from "electron";
 import { DesktopShortcut, type DesktopShortcutOptions } from "./desktop-shortcut";
+import { boundsWithinTolerance, OVERLAY_BOUNDS_TOLERANCE_DIP } from "./overlay-window-bounds";
 import { type RendererIpcWindow, sendToRenderer } from "./renderer-ipc";
 import type { ModifierChordState, ShortcutHold } from "./shortcut-key-state";
 
@@ -24,8 +25,12 @@ const logger = createOpenBotLogger("wisper");
 const POLL_INTERVAL_MS = 15;
 const DEBOUNCE_TICKS = 1;
 const SOLO_MODIFIER_DEBOUNCE_TICKS = 6;
+const ALT_GRAPH_DEBOUNCE_TICKS = 24;
 const HOLD_LIMIT_MS = 120_000;
 const DISMISS_FALLBACK_MS = 2_000;
+const CANCEL_LIMIT_MS = 4_000;
+const WINDOW_REPLY_LIMIT_MS = 10_000;
+const RESTORE_INTERVAL_MS = 60_000;
 
 type WisperDisplay = Pick<Display, "id" | "bounds" | "workArea">;
 
@@ -54,6 +59,7 @@ export interface WisperOptions extends DesktopShortcutOptions {
   getMainWindow: () => WisperMainWindow | null;
   createWindow: (bounds: Rectangle) => BrowserWindow;
   loadWindow: (window: BrowserWindow) => Promise<void>;
+  raiseWindow: (window: BrowserWindow) => void;
   pasteText: (input: { text: string; pressEnter: boolean; keepInClipboard: boolean }) => Promise<WisperPasteResult>;
 }
 
@@ -91,6 +97,10 @@ function isSoloModifierTalkKey(talkKey: WisperConfiguration["talkKey"]): boolean
   );
 }
 
+function sameTalkKey(a: WisperConfiguration["talkKey"], b: WisperConfiguration["talkKey"]): boolean {
+  return a.code === b.code && a.ctrl === b.ctrl && a.alt === b.alt && a.shift === b.shift && a.meta === b.meta;
+}
+
 function bottomInsetFor({ bounds, workArea }: WisperDisplay): number {
   return Math.max(0, bounds.y + bounds.height - (workArea.y + workArea.height));
 }
@@ -117,6 +127,9 @@ export class WisperController {
   #shortcutSuspended = false;
   #window: BrowserWindow | null = null;
   #windowReady = false;
+  #windowCreatedAt = 0;
+  #openId = 0;
+  #stoppedAt = 0;
   #pendingStart: WisperStateEvent | null = null;
   #pollTimer: ReturnType<typeof setInterval> | null = null;
   #holdWatcher: ShortcutHold | null = null;
@@ -177,8 +190,14 @@ export class WisperController {
     this.#followMainWindow(mainWindow);
 
     const prev = this.#config;
+    const keepsWatching =
+      prev !== null &&
+      (this.#holdWatcher !== null || this.#recording) &&
+      prev.mode === config.mode &&
+      sameTalkKey(prev.talkKey, config.talkKey);
+    if (!keepsWatching && this.#recording) this.#cancelSession();
     this.#config = config;
-    const status = this.#restartWatching();
+    const status = keepsWatching ? "on" : this.#restartWatching();
     if (status !== "on") {
       this.#destroyWindow();
       return status;
@@ -192,6 +211,14 @@ export class WisperController {
   }
 
   overlayReady(): void {
+    const window = this.#window;
+    if (!window || window.isDestroyed()) return;
+    if (window.webContents.isLoadingMainFrame()) {
+      window.webContents.once("did-stop-loading", () => {
+        if (this.#window === window) this.overlayReady();
+      });
+      return;
+    }
     this.#windowReady = true;
     if (this.#config) {
       this.#syncOverlayConfig(true);
@@ -214,6 +241,7 @@ export class WisperController {
       return { ok: false, reason: "empty" };
     }
     this.#pasteableId = 0;
+    if (this.#stoppedAt > 0) this.#stoppedAt = Date.now();
     const text = input.text.trim();
     if (!text) {
       this.#emitSession(input.id, "empty");
@@ -244,6 +272,8 @@ export class WisperController {
     const outcome = typeof input === "number" ? "empty" : (input.outcome ?? "empty");
     if (this.#activeId !== 0 && id !== this.#activeId) return;
     if (id > 0 && id === this.#activeId) this.#emitSession(id, outcome);
+    this.#openId = 0;
+    this.#stoppedAt = 0;
     this.#clearDismissTimer();
     this.#clearHoldLimitTimer();
     this.#recording = false;
@@ -264,7 +294,10 @@ export class WisperController {
     this.#suspended.add(reason);
     if (this.#recording) this.#cancelSession();
     this.#clearHoldLimitTimer();
+    this.#clearDismissTimer();
     this.#activeId = 0;
+    this.#openId = 0;
+    this.#stoppedAt = 0;
     this.#pasteableId = 0;
     this.#pendingStart = null;
     this.#stopWatching();
@@ -275,14 +308,21 @@ export class WisperController {
   }
 
   resume(reason: "lock" | "sleep"): void {
-    this.#suspended.delete(reason);
-    if (!this.#suspended.size && this.#config) {
-      const status = this.#restartWatching();
-      if (status === "on" && this.#windowReady) {
-        this.#sendEvent({ kind: "suspend", suspended: false });
-        this.#syncOverlayConfig(true);
-      }
-    }
+    if (reason === "lock") this.#suspended.clear();
+    else this.#suspended.delete(reason);
+    if (this.#suspended.size || !this.#config || this.#openId !== 0) return;
+    if (this.#restartWatching() === "on") this.#rebuildWindow();
+  }
+
+  displaysChanged(): void {
+    const window = this.#window;
+    if (!this.#config || !window || window.isDestroyed() || !window.isVisible() || this.#suspended.size) return;
+    const { x, y, width, height } = window.getBounds();
+    const center = { x: Math.round(x + width / 2), y: Math.round(y + height / 2) };
+    const display = this.#options.screen.getDisplayNearestPoint(center);
+    this.#placeWindow(window, display);
+    this.#options.raiseWindow(window);
+    this.#sendConfig(this.#config, bottomInsetFor(display));
   }
 
   destroy(): void {
@@ -299,12 +339,22 @@ export class WisperController {
     const window = this.#window;
     if (!config || !window || window.isDestroyed()) return;
     const display = this.#options.screen.getDisplayNearestPoint(this.#options.screen.getCursorScreenPoint());
-    const bottomInset = bottomInsetFor(display);
     if (config.idleBehavior === "ambient" && !this.#suspended.size && repositionAmbient) {
-      window.setBounds(overlayBoundsFor(display), false);
-      window.setIgnoreMouseEvents(true);
-      if (!window.isVisible()) window.showInactive();
+      this.#placeWindow(window, display);
+      this.#showWindow(window);
     }
+    this.#sendConfig(config, bottomInsetFor(display));
+    if (config.idleBehavior === "hide" && this.#openId === 0 && window.isVisible()) {
+      this.#clearDismissTimer();
+      this.#dismissTimer = setTimeout(() => {
+        if (this.#config?.idleBehavior === "hide" && this.#openId === 0) {
+          if (this.#window && !this.#window.isDestroyed() && this.#window.isVisible()) this.#window.hide();
+        }
+      }, DISMISS_FALLBACK_MS);
+    }
+  }
+
+  #sendConfig(config: WisperConfiguration, bottomInset: number): void {
     this.#sendEvent({
       kind: "config",
       overlayStyle: config.overlayStyle,
@@ -314,15 +364,6 @@ export class WisperController {
       microphoneId: config.microphoneId,
       bottomInset,
     });
-    if (config.idleBehavior === "hide" && !this.#recording && window.isVisible()) {
-      this.#clearDismissTimer();
-      const current = this.#activeId;
-      this.#dismissTimer = setTimeout(() => {
-        if (this.#config?.idleBehavior === "hide" && !this.#recording && this.#activeId === current) {
-          if (this.#window && !this.#window.isDestroyed() && this.#window.isVisible()) this.#window.hide();
-        }
-      }, DISMISS_FALLBACK_MS);
-    }
   }
 
   #followMainWindow(window: WisperMainWindow): void {
@@ -347,19 +388,47 @@ export class WisperController {
     window.setIgnoreMouseEvents(true);
     this.#window = window;
     this.#windowReady = false;
+    this.#windowCreatedAt = Date.now();
     window.once("closed", () => {
-      if (this.#window === window) {
-        this.#window = null;
-        this.#windowReady = false;
-        this.#recording = false;
-      }
+      if (this.#window === window) this.#destroyWindow();
     });
     window.webContents.once("render-process-gone", () => {
-      if (this.#window === window) this.#destroyWindow();
+      if (this.#window === window) this.#restoreWindow();
     });
     void this.#options.loadWindow(window).catch((error) => {
       logger.warn("Unable to load Wisper overlay window:", toLogValue(error));
+      if (this.#window === window) this.#restoreWindow();
     });
+  }
+
+  #rebuildWindow(): void {
+    this.#destroyWindow();
+    if (this.#config && !this.#destroyed && !this.#suspended.size) this.#ensureWindow();
+  }
+
+  #restoreWindow(): void {
+    if (Date.now() - this.#windowCreatedAt >= RESTORE_INTERVAL_MS) this.#rebuildWindow();
+    else this.#destroyWindow();
+  }
+
+  #windowStuck(): boolean {
+    if (!this.#window) return false;
+    if (!this.#windowReady) return Date.now() - this.#windowCreatedAt >= WINDOW_REPLY_LIMIT_MS;
+    return this.#openId !== 0 && this.#stoppedAt > 0 && Date.now() - this.#stoppedAt >= WINDOW_REPLY_LIMIT_MS;
+  }
+
+  #placeWindow(window: BrowserWindow, display: WisperDisplay): void {
+    const bounds = overlayBoundsFor(display);
+    window.setBounds(bounds, false);
+    if (!boundsWithinTolerance(window.getBounds(), bounds, OVERLAY_BOUNDS_TOLERANCE_DIP)) {
+      window.setBounds(bounds, false);
+    }
+    window.setIgnoreMouseEvents(true);
+  }
+
+  #showWindow(window: BrowserWindow): void {
+    if (!window.isVisible()) window.showInactive();
+    this.#options.raiseWindow(window);
   }
 
   #destroyWindow(): void {
@@ -367,6 +436,8 @@ export class WisperController {
     this.#clearHoldLimitTimer();
     this.#pendingStart = null;
     this.#recording = false;
+    this.#openId = 0;
+    this.#stoppedAt = 0;
     this.#windowReady = false;
     const window = this.#window;
     this.#window = null;
@@ -502,7 +573,8 @@ export class WisperController {
           this.#pendingToggle = true;
           return;
         }
-        if (!this.#keyActive && ++this.#downTicks >= SOLO_MODIFIER_DEBOUNCE_TICKS) {
+        const ticksToStart = chord?.altGraphDown() ? ALT_GRAPH_DEBOUNCE_TICKS : SOLO_MODIFIER_DEBOUNCE_TICKS;
+        if (!this.#keyActive && ++this.#downTicks >= ticksToStart) {
           this.#keyActive = true;
           this.#startSession();
         }
@@ -549,6 +621,7 @@ export class WisperController {
   #startSession(): void {
     const config = this.#config;
     if (!config) return;
+    if (this.#windowStuck()) this.#destroyWindow();
     this.#ensureWindow();
     const window = this.#window;
     if (!window || window.isDestroyed()) return;
@@ -558,6 +631,8 @@ export class WisperController {
     const id = ++this.#nextId;
     this.#activeId = id;
     this.#pasteableId = id;
+    this.#openId = id;
+    this.#stoppedAt = 0;
     this.#sessionStartedAt = Date.now();
     this.#recording = true;
     this.#holdLimitTimer = setTimeout(() => {
@@ -568,23 +643,19 @@ export class WisperController {
     }, HOLD_LIMIT_MS);
 
     const display = this.#options.screen.getDisplayNearestPoint(this.#options.screen.getCursorScreenPoint());
-    const bottomInset = bottomInsetFor(display);
-    window.setBounds(overlayBoundsFor(display), false);
-    window.setIgnoreMouseEvents(true);
-    if (!window.isVisible()) window.showInactive();
+    this.#placeWindow(window, display);
+    this.#showWindow(window);
 
     const event: WisperStateEvent = {
       kind: "start",
       id,
       overlayStyle: config.overlayStyle,
       mode: this.#holdWatcher ? config.mode : "toggle",
-      bottomInset,
+      bottomInset: bottomInsetFor(display),
     };
-    if (!this.#windowReady) {
-      this.#pendingStart = event;
-      return;
-    }
-    this.#sendEvent(event);
+    if (this.#windowReady && this.#sendEvent(event)) return;
+    this.#windowReady = false;
+    this.#pendingStart = event;
   }
 
   #stopSession(): void {
@@ -593,6 +664,7 @@ export class WisperController {
     this.#clearHoldLimitTimer();
     if (!this.#windowReady) {
       this.#pendingStart = null;
+      this.#openId = 0;
       if (
         this.#config?.idleBehavior !== "ambient" &&
         this.#window &&
@@ -603,6 +675,7 @@ export class WisperController {
       }
       return;
     }
+    this.#stoppedAt = Date.now();
     this.#sendEvent({ kind: "stop", id: this.#activeId });
   }
 
@@ -615,6 +688,7 @@ export class WisperController {
     this.#emitSession(id, "cancelled");
     if (!this.#windowReady) {
       this.#pendingStart = null;
+      this.#openId = 0;
       if (
         this.#config?.idleBehavior !== "ambient" &&
         this.#window &&
@@ -626,10 +700,10 @@ export class WisperController {
       return;
     }
     this.#sendEvent({ kind: "cancel", id });
-    if (this.#config?.idleBehavior === "hide") {
-      this.#clearDismissTimer();
-      this.#dismissTimer = setTimeout(() => this.dismissed(id), DISMISS_FALLBACK_MS);
-    }
+    this.#clearDismissTimer();
+    this.#dismissTimer = setTimeout(() => {
+      if (this.#openId === id) this.#rebuildWindow();
+    }, CANCEL_LIMIT_MS);
   }
 
   #clearHoldLimitTimer(): void {
@@ -669,9 +743,9 @@ export class WisperController {
     }
   }
 
-  #sendEvent(event: WisperStateEvent): void {
+  #sendEvent(event: WisperStateEvent): boolean {
     const window = this.#window;
-    if (!window || window.isDestroyed()) return;
-    sendToRenderer(window, IPC_ENDPOINTS.wisper.state, event);
+    if (!window || window.isDestroyed()) return false;
+    return sendToRenderer(window, IPC_ENDPOINTS.wisper.state, event);
   }
 }

@@ -803,6 +803,17 @@ try {
     overloaded,
   );
 
+  const staleBeforeSync = (await probe({ op: "stale-before-sync", userId: "stale-before-sync-user" })).staleBeforeSync;
+  check(
+    "markStale before first sync writes 0 rows and keeps an older in-flight billing or session sync stale until a newer sync",
+    staleBeforeSync?.rowsAfterStale === 0 &&
+      staleBeforeSync.billingState === "stale" &&
+      staleBeforeSync.billingAfterFresh === "valid" &&
+      staleBeforeSync.sessionState === "stale" &&
+      staleBeforeSync.sessionAfterFresh === "valid",
+    staleBeforeSync,
+  );
+
   const clientSteps = await clientProbe({
     origin,
     liveUrl,

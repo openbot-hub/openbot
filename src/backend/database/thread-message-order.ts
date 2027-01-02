@@ -5,7 +5,7 @@ import { moveReadCursorsBeforePostponed } from "./deleted-thread-messages";
 import { cachedStatement } from "./statement-cache";
 import { storedMessageId } from "./stored-message-ids";
 
-export const ROLE_RANK_SQL = `CASE
+const ROLE_RANK_SQL = `CASE
       WHEN author = 'user' THEN 0
       WHEN author = 'assistant' THEN CASE WHEN item_type IN ('commentary', 'plan') THEN 1 ELSE 3 END
       WHEN json_extract(message_json, '$.exchange.direction') = 'incoming' THEN 0
@@ -14,6 +14,9 @@ export const ROLE_RANK_SQL = `CASE
     END`;
 
 export const STEERED_SQL = "json_extract(message_json, '$.steered') IS 1";
+const QUESTION_SQL = "item_type IS 'question_prompt'";
+const OUTGOING_SQL = "json_extract(message_json, '$.exchange.direction') IS 'outgoing'";
+export const ORDER_INPUTS_SQL = `created_at || char(31) || ordinal || char(31) || (${ROLE_RANK_SQL}) || char(31) || (${STEERED_SQL}) || char(31) || (${QUESTION_SQL}) || char(31) || (${OUTGOING_SQL})`;
 
 function messageRoleRank(message: ConversationMessage) {
   if (message.author === "user") return 0;
@@ -28,7 +31,7 @@ function messageRoleRank(message: ConversationMessage) {
 export function messageOrderInputs(message: ConversationMessage, ordinal: number, keyed: boolean): MessageOrderInputs {
   return {
     turn: message.turnId ? message.turnId : null,
-    inputs: `${message.createdAt}\0${ordinal}\0${messageRoleRank(message)}\0${message.steered === true ? 1 : 0}`,
+    inputs: `${message.createdAt}\x1f${ordinal}\x1f${messageRoleRank(message)}\x1f${message.steered === true ? 1 : 0}\x1f${message.itemType === "question_prompt" ? 1 : 0}\x1f${message.exchange?.direction === "outgoing" ? 1 : 0}`,
     createdAt: message.createdAt,
     keyed,
   };
@@ -91,7 +94,7 @@ export function readOrderInputs(
   const read = cachedStatement(
     db,
     `SELECT NULLIF(turn_id, '') AS turn,
-       created_at || char(0) || ordinal || char(0) || (${ROLE_RANK_SQL}) || char(0) || (${STEERED_SQL}) AS inputs,
+       ${ORDER_INPUTS_SQL} AS inputs,
        created_at, group_id IS NOT NULL AS keyed
      FROM projection_thread_messages WHERE thread_id = ? AND message_id = ?`,
   );

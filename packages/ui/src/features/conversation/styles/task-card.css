@@ -1,0 +1,113 @@
+.task-card {
+  width: 100%;
+  min-width: 0;
+}
+.message-shell .task-card {
+  order: 1;
+  margin-top: var(--openbot-space-1);
+}
+.chat-action-status .task-card {
+  margin-top: var(--openbot-space-2);
+}
+.message-entry .message-action-row:has(> .task-card) {
+  display: contents;
+}
+.message-entry-user .message-action-row:has(> .task-card) > .message-actions {
+  order: -1;
+}
+.message-entry-user .message-action-row:has(> .task-card) > .message-time {
+  order: -2;
+}
+.message-entry-user .message-shell .task-card {
+  width: auto;
+  flex: 0 0 calc(100% - var(--message-author-column, 0px) - var(--openbot-space-2));
+}
+.virtual-chat-row[data-next-grouped="agent"] .message-shell .task-card {
+  margin-bottom: var(--openbot-space-1-5);
+}
+.channel-task-others {
+  padding-bottom: var(--openbot-space-1-5);
+}
+.channel-task-others .subagents-group {
+  width: 100%;
+  max-width: none;
+}
+.task-card .subagents-list {
+  max-height: none;
+  overflow: visible;
+}
+.task-card .subagents-list > li {
+  padding-inline-end: 0;
+}
+.task-card .subagents-row-copy {
+  flex-wrap: nowrap;
+}
+.task-card .subagents-group .subagents-row-title {
+  max-width: 64%;
+}
+.task-card .subagents-group .subagents-row-title:only-child {
+  max-width: 100%;
+}
+.task-card .task-card-more {
+  width: 100%;
+  height: var(--openbot-space-8);
+  gap: calc(var(--openbot-space-2) * 2 + var(--openbot-icon-lg) - 1px);
+  padding-inline: calc(var(--openbot-space-1-5) - 2px);
+  justify-content: flex-start;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-regular);
+}
+.task-face {
+  --agent-avatar-optical-offset: calc(var(--openbot-icon-lg) * -0.11);
+
+  width: var(--openbot-icon-lg);
+  height: var(--openbot-icon-lg);
+  flex-shrink: 0;
+}
+.task-faces {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+.task-faces > .task-face + .task-face {
+  margin-inline-start: calc(-1 * var(--openbot-space-1));
+}
+.subagents-dock-bar.task-bar {
+  padding-inline-start: var(--openbot-space-2);
+}
+:is(.task-card, .task-bar, .channel-task-panel)
+  .subagents-status:is([data-state="queued"], [data-state="retrying"], [data-state="asking"], [data-state="stopped"]) {
+  color: var(--openbot-text-muted);
+}
+:is(.task-card, .task-bar, .channel-task-panel) .subagents-status[data-attention] {
+  color: var(--openbot-warning);
+}
+.task-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  flex-shrink: 0;
+}
+.task-card-actions:empty {
+  display: none;
+}
+.task-card .task-card-actions {
+  padding: 0 var(--openbot-space-1-5) var(--openbot-space-1-5);
+}
+.task-card .subagents-group[data-single-subagent] {
+  flex-flow: row wrap;
+  align-items: center;
+}
+.task-card .subagents-group[data-single-subagent] .subagents-list {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+.task-card .subagents-group[data-single-subagent] .task-card-actions {
+  padding: var(--openbot-space-1) var(--openbot-space-1-5);
+}
+.task-card-actions .ui-button {
+  font-size: var(--openbot-text-sm);
+}

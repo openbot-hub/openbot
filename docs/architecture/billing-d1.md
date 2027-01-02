@@ -396,8 +396,10 @@ call fails, the read answers the last cached answer when it is at most 60 s old
 (`billing.read.cached`). Else it answers `503 credits_unavailable` and counts
 `billing.read.unavailable` at once. It does not read D1 then. The truth reads for missing, stale,
 old, changed or expired copies have a budget of 600 for each isolate in 60 s. Above the budget, the
-read uses the cached answer or gets the 503 (`billing.read.budget`). So an object outage or a cold
-start cannot send an unbounded number of reads to D1.
+read uses the cached answer or gets the 503 (`billing.read.budget`). When a truth read fails on D1
+overload and no valid cached answer exists, it answers `500 credits_unavailable` (not 503) and
+counts `billing.read.unavailable` at once. So an object outage or a cold start cannot send an
+unbounded number of reads to D1.
 
 ### Difference recheck
 

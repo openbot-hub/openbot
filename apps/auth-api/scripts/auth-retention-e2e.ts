@@ -2,7 +2,7 @@ import { join, resolve } from "node:path";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { Effect } from "effect";
 import { authRetentionOperations, authRetentionSelect, pruneExpiredAuthData } from "../src/server/auth-data-retention";
-import { HOST_D1_TABLES } from "../src/server/host-d1-tables";
+import { CREDIT_AUDIT_RETENTION_MS, CreditAudit } from "../src/server/credit-audit";
 import { REMOTE_AUTH_EVENT_DELIVERED, REMOTE_AUTH_EVENT_RETENTION_MS } from "../src/server/remote-control-plane";
 import { SESSION_CHANGES_RETENTION_MS } from "../src/server/session-cache";
 import { createWorkerHandler } from "../src/server/worker-handler";
@@ -13,7 +13,6 @@ import { sqliteD1 } from "./sqlite-d1";
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = join(ROOT, ".openbot-build", "auth-retention-e2e");
 const NOW = Date.UTC(2026, 10, 28, 12, 35);
-const HOST_TABLES: ReadonlySet<string> = new Set(HOST_D1_TABLES.map((table) => table.name));
 const HOUR = 60 * 60_000;
 const ROWS_PER_TABLE = 240;
 const RUN_LIMIT = 10_000;
@@ -223,13 +222,8 @@ async function checkBoundedRuns() {
     (operation) => operation.table === "auth_sessions" || operation.table === "watch_sessions",
   );
   check(
-    "each delete statement names one table and a row limit, with no batch, and a host table delete returns its rows",
-    single.length === operations.length &&
-      single.every((query) => {
-        const table = /^DELETE FROM ([a-z_]+) /u.exec(query)?.[1] ?? "";
-        return query.endsWith(HOST_TABLES.has(table) ? "LIMIT ?) RETURNING 1" : "LIMIT ?)");
-      }) &&
-      single.some((query) => query.endsWith("RETURNING 1")),
+    "each delete statement names one table and a row limit, with no batch, and returns its rows",
+    single.length === operations.length && single.every((query) => query.endsWith("LIMIT ?) RETURNING 1")),
     { statements: single.length },
   );
   check(
@@ -364,11 +358,36 @@ async function checkRemoteSessionsEachTick() {
   );
 }
 
+async function checkBillingCaptureReturningCounts() {
+  const database = unlinkedDatabase();
+  database.exec("UPDATE billing_d1_capture SET enabled = 1 WHERE id = 1");
+  for (let index = 0; index < 12; index += 1) {
+    database
+      .prepare("INSERT INTO credit_code_limits(key_hash, window_start, count) VALUES (?, ?, 1)")
+      .run(String(index).padStart(64, "0"), NOW - 2 * HOUR);
+  }
+  for (let index = 0; index < 7; index += 1) {
+    database
+      .prepare("INSERT INTO credit_audit(audit_id, event, result, created_at) VALUES (?, 'redeem', 'failed', ?)")
+      .run(`audit-${index}`, NOW - CREDIT_AUDIT_RETENTION_MS - HOUR);
+  }
+  const d1 = sqliteD1(database);
+  const deleted = await Effect.runPromise(pruneExpiredAuthData(d1, NOW));
+  const auditDeleted = await Effect.runPromise(new CreditAudit(d1, d1, () => NOW).prune());
+  check(
+    "billing capture triggers do not inflate reported row counts for credit_code_limits or credit_audit pruning",
+    deleted.creditCodeLimits === 12 && auditDeleted === 7,
+    { creditCodeLimits: deleted.creditCodeLimits, auditDeleted },
+  );
+  database.close();
+}
+
 await checkSameRowsAsReleasedRules();
 await checkIndexedPlans();
 await checkBoundedRuns();
 await checkTokenDirectoryRows();
 await checkHourlySchedule();
 await checkRemoteSessionsEachTick();
+await checkBillingCaptureReturningCounts();
 
 if (!(await reportChecks(OUT, checks))) process.exit(1);

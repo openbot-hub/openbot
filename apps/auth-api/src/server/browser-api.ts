@@ -90,6 +90,7 @@ export interface BrowserApiServices {
     | "updateAvatar"
     | "listAccountSessions"
     | "revokeAccountSession"
+    | "sessionEnded"
     | "createServerClaimForUser"
   >;
   remote: Pick<
@@ -237,7 +238,10 @@ const endPreviousSession = Effect.fn("BrowserApi.endPreviousSession")(
     const previous = browserSessionToken(request);
     if (!previous) return;
     const user = yield* services.auth.authenticate(previous);
-    if (user) yield* services.remote.endAccountSession(user.id, yield* sha256(previous));
+    if (user) {
+      yield* services.remote.endAccountSession(user.id, yield* sha256(previous));
+      yield* services.auth.sessionEnded(previous);
+    }
   },
   (effect) => Effect.ignore(effect),
 );
@@ -370,7 +374,10 @@ const handleBrowserOperation = Effect.fn("BrowserApi.handleOperation")(function*
   }
   const user = token ? yield* services.auth.authenticate(token, browserSessionReads(request, path)) : null;
   if (path === "logout" && request.method === "POST") {
-    if (token && user) yield* services.remote.endAccountSession(user.id, yield* sha256(token));
+    if (token && user) {
+      yield* services.remote.endAccountSession(user.id, yield* sha256(token));
+      yield* services.auth.sessionEnded(token).pipe(Effect.ignore);
+    }
     const response = json({ signedOut: true });
     response.headers.set("Set-Cookie", `${BROWSER_SESSION_COOKIE}=; ${COOKIE_ATTRIBUTES}; Max-Age=0`);
     return response;

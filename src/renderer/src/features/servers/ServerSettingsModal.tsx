@@ -549,7 +549,10 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       (canAdministerServer(props.server.role) && serverSupportsCapability(props.server, OPENBOT_MCP_CAPABILITY)));
   const availableInitialSection = (): ServerSettingsSection | null =>
     props.initialSection === "updates" && !props.hostUpdate ? null : (props.initialSection ?? null);
-  const published = () => (local() ? props.hostStatus?.phase === "online" : props.server.state === "online");
+  const published = () =>
+    local()
+      ? props.hostStatus?.phase === "online"
+      : props.server.state === "online" && !props.server.removedFromAccount;
 
   async function attempt(action: () => Promise<void>): Promise<boolean> {
     try {

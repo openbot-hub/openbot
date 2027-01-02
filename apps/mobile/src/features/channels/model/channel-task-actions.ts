@@ -1,9 +1,23 @@
-import { type ChannelMessage, type ChannelTask, withoutReplacedChannelTasks } from "@openbot/contracts/ipc";
+import {
+  CHANNEL_OWNER_PAUSE_KEYS,
+  type ChannelMessage,
+  type ChannelTask,
+  channelStopsForOwner,
+  withoutReplacedChannelTasks,
+} from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 
 import type { MobileAgentActivity } from "../../workspace/model/agent-activity";
 
+const OWNER_PAUSES: ReadonlySet<string> = new Set(CHANNEL_OWNER_PAUSE_KEYS.map((key) => sourceText(key)));
+
+function tasksForPerson(tasks: readonly ChannelTask[]): ChannelTask[] {
+  const handled = channelStopsForOwner(tasks, OWNER_PAUSES);
+  return withoutReplacedChannelTasks(tasks).filter((task) => !handled.has(task.id));
+}
+
 export function channelTasksNeedingAction(tasks: readonly ChannelTask[], canRetry: boolean) {
-  return withoutReplacedChannelTasks(tasks).filter(
+  return tasksForPerson(tasks).filter(
     (task) =>
       task.state === "failed" ||
       task.state === "paused" ||
@@ -21,7 +35,7 @@ export function channelRunAgentIds(tasks: readonly ChannelTask[], rootTaskId: st
 
 export function channelStoppedRuns(tasks: readonly ChannelTask[]) {
   const roots = new Map<string, ChannelTask>();
-  for (const task of withoutReplacedChannelTasks(tasks)) {
+  for (const task of tasksForPerson(tasks)) {
     if (!((task.state === "paused" || task.state === "failed") && task.error)) continue;
     if (!roots.has(task.rootTaskId) || task.id === task.rootTaskId) roots.set(task.rootTaskId, task);
   }

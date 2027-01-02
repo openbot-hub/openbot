@@ -17,17 +17,12 @@ import {
   isTurnEndEvent,
   withoutQueuePositions,
 } from "../database/conversation-writer";
-import { withTransaction } from "../database/sqlite-transaction";
+import { registerTransactionCallbacks, withTransaction } from "../database/sqlite-transaction";
 import { MAILBOX_CONVERSATION_MESSAGE_LIMIT } from "../mailbox-store";
 import type { OpenBotDatabase } from "../openbot-database";
 import { perfCount, perfTimed } from "../perf-probe-hooks";
 import { rememberNewest } from "../remember-newest";
 import { conversationContentSignature, conversationMessageDigest, conversationMessageHash } from "./delivery-content";
-
-interface TransactionScope {
-  readonly rollback: (() => void)[];
-  readonly commit: (() => void)[];
-}
 
 export const CONVERSATION_CACHE_BYTES_LIMIT = 8 * 1024 * 1024;
 
@@ -41,8 +36,6 @@ const REPLACED_MESSAGE_EMIT_INTERVAL_MS = 250;
 
 const logger = createOpenBotLogger("conversation-runtime");
 
-const openTransactions = new WeakMap<OpenBotDatabase, TransactionScope>();
-
 export function withDatabaseTransaction<T>(
   database: OpenBotDatabase,
   work: () => T,
@@ -50,59 +43,18 @@ export function withDatabaseTransaction<T>(
   onCommit?: () => void,
 ): T {
   const connection = database.connection;
-  const nested = connection.isTransaction;
-  const owner = nested ? openTransactions.get(database) : undefined;
-  const scope: TransactionScope = owner ?? { rollback: [], commit: [] };
-  const rollbackMark = scope.rollback.length;
-  const commitMark = scope.commit.length;
-  let ran = false;
-  let result: T;
-  try {
-    result = withTransaction(connection, () => {
-      ran = true;
-      if (!nested) openTransactions.set(database, scope);
-      return work();
-    });
-  } catch (error) {
-    if (!nested) openTransactions.delete(database);
-    if (!ran) throw error;
-    scope.commit.splice(commitMark);
-    for (const restore of scope.rollback.splice(rollbackMark).reverse()) restore();
-    onRollback?.();
-    throw error;
-  }
-  if (owner) {
-    if (onRollback) owner.rollback.push(onRollback);
-    if (onCommit) owner.commit.push(onCommit);
-    return result;
-  }
-  if (nested) {
-    onCommit?.();
-    return result;
-  }
-  openTransactions.delete(database);
-  if (onCommit) scope.commit.push(onCommit);
-  runCommitCallbacks(scope.commit);
-  return result;
-}
-
-function runCommitCallbacks(callbacks: readonly (() => void)[]): void {
-  const errors = callbacks.flatMap((callback): unknown[] => {
+  return withTransaction(connection, () => {
+    const registeredRollback = onRollback ? registerTransactionCallbacks(connection, { onRollback }) : true;
+    let result: T;
     try {
-      callback();
-      return [];
-    } catch (reason) {
-      return [reason];
+      result = work();
+    } catch (error) {
+      if (!registeredRollback) onRollback?.();
+      throw error;
     }
+    if (onCommit && !registerTransactionCallbacks(connection, { onCommit })) onCommit();
+    return result;
   });
-  switch (errors.length) {
-    case 0:
-      return;
-    case 1:
-      throw errors[0];
-    default:
-      throw new AggregateError(errors, sourceText("error.agent.commitEffectsFailed"));
-  }
 }
 
 const CONVERSATION_SNAPSHOT_IDLE_MS = 10 * 60_000;

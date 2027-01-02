@@ -1995,7 +1995,7 @@ export class BillingService {
     }
     const paid = CUSTOM_SERVER_PAID_STATUSES.map(() => "?").join(", ");
     const stored = yield* billingCall(() =>
-      dependencies.database
+      dependencies.hosts
         .prepare(
           `UPDATE custom_server_offers
               SET stripe_subscription_id = ?, subscription_status = ?, checkout_session_id = NULL, updated_at = ?

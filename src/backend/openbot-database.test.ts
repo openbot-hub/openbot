@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -20,11 +20,14 @@ import { AgentRoutineStore } from "./agent-routine-store";
 import { ChannelRoutineStore } from "./channel-routine-store";
 import { ChannelStore } from "./channel-store";
 import { ConversationReadStore } from "./conversation-read-store";
+import { databaseRow, databaseRows, requiredNumberColumn, requiredStringColumn } from "./database/database-rows";
 import type { DeletedEventCursor } from "./database/deleted-event-scrub";
+import { withTransaction } from "./database/sqlite-transaction";
+import { registerTextFunctions } from "./database/text-functions";
 import { refreshThreadOrder } from "./database/thread-message-order";
 import { runCauseEffect } from "./effect-boundary";
 import { OpenBotDatabase } from "./openbot-database";
-import { LATEST_SCHEMA_VERSION } from "./openbot-database-schema";
+import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase, NewerDatabaseError } from "./openbot-database-schema";
 import { shortMessageId } from "./short-message-id";
 
 const roots: string[] = [];
@@ -3953,6 +3956,312 @@ describe("OpenBotDatabase", () => {
         sourceText("error.backend.databaseIntegrity"),
       );
     }
+  });
+
+  it("replays a leading streamedMessage event and duplicate attachment IDs cleanly", async () => {
+    const database = await createDatabase();
+    const first = testAgent();
+    const second = { ...testAgent(), id: "agent-dup", threadId: "thread-dup" };
+    database.replaceAgents("seed-replay", [first, second], "agents.updated");
+
+    database.persistStreamingMessage({
+      snapshot: {
+        agentId: first.id,
+        threadId: first.threadId,
+        activeTurnId: "turn-1",
+        revision: 0,
+        messages: [
+          {
+            id: "stream-only",
+            turnId: "turn-1",
+            author: "assistant",
+            text: "First streamed text",
+            status: "streaming",
+            createdAt: "2026-10-01T00:00:01.000Z",
+          },
+        ],
+      },
+      messageId: "stream-only",
+      eventType: "conversation.streamed",
+    });
+    expect(database.rebuildThreadProjection(first.threadId).messages.map((message) => message.id)).toEqual([
+      "stream-only",
+    ]);
+
+    const attachment = {
+      id: "dup-attachment",
+      name: "note.txt",
+      size: 4,
+      kind: "file" as const,
+      mimeType: "text/plain",
+      previewKind: "text" as const,
+      previewUrl: null,
+    };
+    database.persistConversation(
+      {
+        agentId: second.id,
+        threadId: second.threadId,
+        activeTurnId: null,
+        revision: 0,
+        messages: [
+          {
+            id: "dup-msg",
+            author: "user",
+            text: "Duplicate attachments",
+            status: "completed",
+            createdAt: "2026-10-01T00:00:02.000Z",
+            attachments: [attachment, attachment],
+          },
+        ],
+      },
+      "conversation.saved",
+    );
+    expect(database.rebuildThreadProjection(second.threadId).messages).toHaveLength(1);
+    database.close();
+  });
+
+  it("refreshes turn order when item_type changes to question_prompt on an existing timestamp", async () => {
+    const database = await createDatabase();
+    const agent = testAgent();
+    database.replaceAgents("seed-order", [agent], "agents.updated");
+    database.persistConversation(
+      {
+        agentId: agent.id,
+        threadId: agent.threadId,
+        activeTurnId: null,
+        revision: 0,
+        messages: [
+          {
+            id: "q1",
+            turnId: "turn-q",
+            author: "assistant",
+            itemType: "commentary",
+            text: "Thinking",
+            status: "completed",
+            createdAt: "2026-10-01T00:00:01.000Z",
+          },
+          {
+            id: "u1",
+            turnId: "turn-q",
+            author: "user",
+            text: "Answer",
+            status: "completed",
+            createdAt: "2026-10-01T00:00:02.000Z",
+          },
+        ],
+      },
+      "conversation.saved",
+    );
+    database.upsertProviderHistoryMessage({
+      agentId: agent.id,
+      threadId: agent.threadId,
+      message: {
+        id: "q1",
+        turnId: "turn-q",
+        author: "assistant",
+        itemType: "question_prompt",
+        text: "Question?",
+        status: "completed",
+        createdAt: "2026-10-01T00:00:01.000Z",
+      },
+      eventType: "conversation.imported",
+    });
+    const rows = () =>
+      database.connection
+        .prepare("SELECT message_id, turn_rank FROM projection_thread_messages WHERE thread_id = ? ORDER BY message_id")
+        .all(agent.threadId);
+    const incremental = rows();
+    refreshThreadOrder(database.connection, agent.threadId);
+    expect(incremental).toEqual(rows());
+    database.close();
+  });
+
+  it("keeps search backfill state uncommitted on rollback and indexes pre-v84 streaming rows without indexing pending live streams", async () => {
+    const database = await createDatabase();
+    const agent = testAgent();
+    database.replaceAgents("seed-backfill", [agent], "agents.updated");
+    database.persistConversation(
+      {
+        agentId: agent.id,
+        threadId: agent.threadId,
+        activeTurnId: "turn-b",
+        revision: 0,
+        messages: [
+          {
+            id: "m-done",
+            turnId: "turn-b",
+            author: "user",
+            text: "completed search token",
+            status: "completed",
+            createdAt: "2026-10-01T00:00:01.000Z",
+          },
+          {
+            id: "m-stuck-stream",
+            turnId: "turn-b",
+            author: "assistant",
+            text: "older streaming row kept after boot",
+            status: "streaming",
+            createdAt: "2026-10-01T00:00:02.000Z",
+          },
+        ],
+      },
+      "conversation.saved",
+    );
+    database.connection.exec(
+      "DELETE FROM thread_message_search; DELETE FROM thread_message_search_map; DELETE FROM thread_message_search_pending; UPDATE thread_message_search_state SET backfilled = 0, after_rowid = 0 WHERE id = 1",
+    );
+    database.persistStreamingMessage({
+      snapshot: {
+        agentId: agent.id,
+        threadId: agent.threadId,
+        activeTurnId: "turn-live",
+        revision: 1,
+        messages: [
+          {
+            id: "m-live-stream",
+            turnId: "turn-live",
+            author: "assistant",
+            text: "live pending streaming draft",
+            status: "streaming",
+            createdAt: "2026-10-01T00:00:03.000Z",
+          },
+        ],
+      },
+      messageId: "m-live-stream",
+      eventType: "conversation.streamed",
+    });
+    database.close();
+
+    const reopened = new OpenBotDatabase(database.path.replace(/\/openbot\.db$/u, ""));
+    await runCauseEffect(reopened.initialize());
+    expect(() =>
+      withTransaction(reopened.connection, () => {
+        expect(reopened.backfillMessageSearchBatch(10)).toBe(2);
+        throw new Error("rollback search backfill");
+      }),
+    ).toThrow("rollback search backfill");
+    expect(reopened.isMessageSearchReady()).toBe(false);
+    expect(reopened.backfillMessageSearchBatch(10)).toBe(2);
+    expect(reopened.isMessageSearchReady()).toBe(true);
+    const indexedIds = databaseRows(
+      reopened.connection.prepare("SELECT message_id FROM thread_message_search_map ORDER BY message_id").all(),
+    ).map((row) => requiredStringColumn(row, "message_id"));
+    expect(indexedIds).toEqual(["m-done", "m-stuck-stream"]);
+    reopened.close();
+  });
+
+  it("rejects a newer schema before running integrity checks after an unclean close", async () => {
+    const database = await createDatabase();
+    const userDataPath = database.userDataPath;
+    const path = database.path;
+    database.connection
+      .prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)")
+      .run(LATEST_SCHEMA_VERSION + 1, "2026-10-01T00:00:00.000Z");
+    damageProbeTable(database);
+    await writeFile(`${path}-wal`, "");
+
+    await expect(runCauseEffect(new OpenBotDatabase(userDataPath).initialize())).rejects.toThrow(NewerDatabaseError);
+  });
+
+  it("opens a schema 80 database with a damaged thread_messages_order index after an unclean close and keeps all messages", async () => {
+    const root = await mkdtemp(join(tmpdir(), "openbot-v80-damaged-index-"));
+    roots.push(root);
+    const dbPath = join(root, "openbot.db");
+    const agent = testAgent();
+    const now = "2026-10-01T00:00:00.000Z";
+    const firstMessage: ConversationMessage = {
+      id: "v80-msg-1",
+      turnId: "turn-1",
+      author: "user",
+      text: "first kept message",
+      status: "completed",
+      createdAt: "2026-10-01T00:00:01.000Z",
+    };
+    const secondMessage: ConversationMessage = {
+      id: "v80-msg-2",
+      turnId: "turn-1",
+      author: "assistant",
+      text: "second kept message",
+      status: "completed",
+      createdAt: "2026-10-01T00:00:02.000Z",
+    };
+    const raw = new DatabaseSync(dbPath);
+    raw.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+    registerTextFunctions(raw);
+    migrateOpenBotDatabase(raw, { throughVersion: 80 });
+    raw
+      .prepare(
+        `INSERT INTO projection_agents (agent_id, sort_order, thread_id, model, agent_json, updated_at, last_event_sequence)
+         VALUES (?, 0, ?, ?, ?, ?, 1)`,
+      )
+      .run(agent.id, agent.threadId, agent.model, JSON.stringify(agent), now);
+    raw
+      .prepare(
+        `INSERT INTO projection_threads (thread_id, agent_id, title, active_turn_id, created_at, updated_at, last_event_sequence)
+         VALUES (?, ?, ?, NULL, ?, ?, 1)`,
+      )
+      .run(agent.threadId, agent.id, agent.name, now, now);
+    const insertMessage = raw.prepare(
+      `INSERT INTO projection_thread_messages
+         (thread_id, message_id, turn_id, author, status, item_type, created_at, ordinal, message_json, last_event_sequence)
+       VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, 1)`,
+    );
+    insertMessage.run(
+      agent.threadId,
+      firstMessage.id,
+      firstMessage.turnId ?? null,
+      firstMessage.author,
+      firstMessage.status,
+      firstMessage.createdAt,
+      0,
+      JSON.stringify(firstMessage),
+    );
+    insertMessage.run(
+      agent.threadId,
+      secondMessage.id,
+      secondMessage.turnId ?? null,
+      secondMessage.author,
+      secondMessage.status,
+      secondMessage.createdAt,
+      1,
+      JSON.stringify(secondMessage),
+    );
+    const indexRow = databaseRow(
+      raw.prepare("SELECT rootpage FROM sqlite_master WHERE type = 'index' AND name = 'thread_messages_order'").get(),
+    );
+    const pageSizeRow = databaseRow(raw.prepare("PRAGMA page_size").get());
+    assert(indexRow && pageSizeRow);
+    const rootPage = requiredNumberColumn(indexRow, "rootpage");
+    const pageSize = requiredNumberColumn(pageSizeRow, "page_size");
+    raw.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    raw.close();
+
+    const bytes = Buffer.from(await readFile(dbPath));
+    const pageStart = (rootPage - 1) * pageSize;
+    expect(bytes[pageStart]).toBe(0x0a);
+    bytes[pageStart + 8] = 0x00;
+    bytes[pageStart + 9] = 0x02;
+    await writeFile(dbPath, bytes);
+
+    const probe = new DatabaseSync(dbPath, { readOnly: true });
+    expect(probe.prepare("PRAGMA quick_check").all()).not.toEqual([{ quick_check: "ok" }]);
+    probe.close();
+
+    await writeFile(`${dbPath}-wal`, "");
+
+    const reopened = new OpenBotDatabase(root);
+    await runCauseEffect(reopened.initialize());
+    expect(reopened.connection.prepare("PRAGMA quick_check").all()).toEqual([{ quick_check: "ok" }]);
+    expect(
+      reopened.connection
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'thread_messages_order'")
+        .get(),
+    ).toBeUndefined();
+    expect(reopened.readConversation(agent.id, agent.threadId).messages.map((message) => message.text)).toEqual([
+      "first kept message",
+      "second kept message",
+    ]);
+    reopened.close();
   });
 });
 

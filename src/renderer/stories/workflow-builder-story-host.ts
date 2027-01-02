@@ -103,8 +103,8 @@ export function storyBuilderHost(workflows: readonly StoryWorkflow[], script: St
     builderSupported: () => true,
     workflows: {
       ...base.workflows,
-      builderSend: async (input) => {
-        const idle = await base.workflows.builderSend(input);
+      builderSend: async (input, serverId) => {
+        const idle = await base.workflows.builderSend(input, serverId);
         const turnId = crypto.randomUUID();
         const task: AgentTask = { ...idle, state: "running", activeTurnId: turnId };
         append(task, message("user", input.text, turnId));

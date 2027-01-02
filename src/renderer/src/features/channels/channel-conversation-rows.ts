@@ -52,6 +52,10 @@ function foldedEntry(entry: ChannelMessage): boolean {
   return entry.message.author === "assistant" && entry.message.itemType === "commentary";
 }
 
+export function channelMessageHasRow(entry: ChannelMessage): boolean {
+  return channelMessageHasContent(entry) && !foldedEntry(entry);
+}
+
 function channelRoutineRow(row: AgentMessage, entry: ChannelMessage, tasks: readonly ChannelTask[]): AgentMessage {
   const run = channelRoutineRequest(entry, tasks);
   if (!run) return row;
@@ -192,7 +196,7 @@ export function channelWorkers(
   });
 }
 
-export function withRootHandoffs(page: ChannelPage, tasks: readonly ChannelTask[]): ChannelTask[] {
+function withRootHandoffs(page: ChannelPage, tasks: readonly ChannelTask[]): ChannelTask[] {
   const roots = new Map(page.tasks.map((task) => [task.id, task]));
   return tasks.map((task) => ({
     ...task,
@@ -282,6 +286,16 @@ function channelOwnsRequest(
   if (threads)
     return threads.some((thread) => thread.agentId === request.agentId && thread.threadId === request.threadId);
   return page.tasks.some((task) => task.ownerAgentId === request.agentId && task.state === "running");
+}
+
+export function channelAskingAgents(
+  page: ChannelPage,
+  threads: readonly ChannelThread[] | undefined,
+  requests: readonly (readonly { agentId: string; threadId: string }[])[],
+): string[] {
+  return requests.flatMap((list) =>
+    list.flatMap((request) => (channelOwnsRequest(page, threads, request) ? [request.agentId] : [])),
+  );
 }
 
 export function channelApproval(

@@ -294,7 +294,7 @@ export class AgentTables {
                 mode: "write",
                 provision: true,
                 protectedTables: [],
-                sql: `INSERT OR IGNORE INTO ${AGENT_DATABASE_METADATA_TABLE} (table_name, owner_agent_id, created_at) SELECT name, ?, ? FROM sqlite_master WHERE type = 'table' AND ${HIDDEN_TABLES} AND name NOT IN (SELECT value FROM json_each(?))`,
+                sql: `INSERT OR IGNORE INTO main.${AGENT_DATABASE_METADATA_TABLE} (table_name, owner_agent_id, created_at) SELECT name, ?, ? FROM main.sqlite_master WHERE type = 'table' AND ${HIDDEN_TABLES} AND name NOT IN (SELECT value FROM json_each(?))`,
                 parameters: [agentId, new Date().toISOString(), JSON.stringify(existing)],
                 limits: AGENT_DATABASE_LIMITS,
               },
@@ -302,7 +302,7 @@ export class AgentTables {
                 mode: "write",
                 provision: true,
                 protectedTables: [],
-                sql: `DELETE FROM ${AGENT_DATABASE_METADATA_TABLE} WHERE table_name NOT IN (SELECT name FROM sqlite_master WHERE type = 'table')`,
+                sql: `DELETE FROM main.${AGENT_DATABASE_METADATA_TABLE} WHERE table_name NOT IN (SELECT name FROM main.sqlite_master WHERE type = 'table')`,
                 parameters: [],
                 limits: AGENT_DATABASE_LIMITS,
               },
@@ -333,7 +333,7 @@ export class AgentTables {
           mode: "read",
           provision: false,
           protectedTables: [],
-          sql: `SELECT name FROM sqlite_master WHERE type = 'table' AND ${HIDDEN_TABLES} ORDER BY 1`,
+          sql: `SELECT name FROM main.sqlite_master WHERE type = 'table' AND ${HIDDEN_TABLES} ORDER BY 1`,
           parameters: [],
           limits: AGENT_DATABASE_LIMITS,
         },
@@ -341,7 +341,7 @@ export class AgentTables {
           mode: "read",
           provision: false,
           protectedTables: [],
-          sql: `SELECT table_name, owner_agent_id FROM ${AGENT_DATABASE_METADATA_TABLE} ORDER BY 1`,
+          sql: `SELECT table_name, owner_agent_id FROM main.${AGENT_DATABASE_METADATA_TABLE} ORDER BY 1`,
           parameters: [],
           limits: AGENT_DATABASE_LIMITS,
         },
@@ -397,7 +397,7 @@ export class AgentTables {
             mode: "write",
             provision: true,
             protectedTables: [],
-            sql: `DROP TABLE "${quote(name)}"`,
+            sql: `DROP TABLE main."${quote(name)}"`,
             parameters: [],
             limits: AGENT_DATABASE_LIMITS,
           },
@@ -405,7 +405,7 @@ export class AgentTables {
             mode: "write",
             provision: true,
             protectedTables: [],
-            sql: `DELETE FROM ${AGENT_DATABASE_METADATA_TABLE} WHERE table_name NOT IN (SELECT name FROM sqlite_master WHERE type = 'table')`,
+            sql: `DELETE FROM main.${AGENT_DATABASE_METADATA_TABLE} WHERE table_name NOT IN (SELECT name FROM main.sqlite_master WHERE type = 'table')`,
             parameters: [],
             limits: AGENT_DATABASE_LIMITS,
           },
@@ -459,7 +459,7 @@ export class AgentTables {
       const created = yield* this.#send({
         mode: "write",
         provision: true,
-        sql: `CREATE TABLE IF NOT EXISTS ${AGENT_DATABASE_METADATA_TABLE} (table_name TEXT PRIMARY KEY, owner_agent_id TEXT NOT NULL, created_at TEXT NOT NULL)`,
+        sql: `CREATE TABLE IF NOT EXISTS main.${AGENT_DATABASE_METADATA_TABLE} (table_name TEXT PRIMARY KEY, owner_agent_id TEXT NOT NULL, created_at TEXT NOT NULL)`,
       });
       if (!created.ok) {
         this.#ready = null;
@@ -492,7 +492,7 @@ export class AgentTables {
   #tableNames(): Effect.Effect<AgentDatabaseCheck<string[]>, AgentTablesError> {
     return Effect.gen({ self: this }, function* (): Effect.fn.Return<AgentDatabaseCheck<string[]>, AgentTablesError> {
       const result = yield* this.#catalogRows(
-        `SELECT name FROM sqlite_master WHERE type = 'table' AND ${HIDDEN_TABLES}`,
+        `SELECT name FROM main.sqlite_master WHERE type = 'table' AND ${HIDDEN_TABLES}`,
       );
       if (!result.ok) return { ok: false, message: result.message };
       return { ok: true, value: result.value.map((row) => String(row[0])) };
@@ -505,7 +505,7 @@ export class AgentTables {
       AgentTablesError
     > {
       const result = yield* this.#catalogRows(
-        `SELECT table_name, owner_agent_id FROM ${AGENT_DATABASE_METADATA_TABLE}`,
+        `SELECT table_name, owner_agent_id FROM main.${AGENT_DATABASE_METADATA_TABLE}`,
       );
       if (!result.ok) return result;
       const owners = new Map<string, string>();

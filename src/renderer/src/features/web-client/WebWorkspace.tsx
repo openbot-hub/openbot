@@ -466,6 +466,7 @@ import { hostMessagingApi } from "../connectors/host-messaging-port";
 import { hostWhatsAppAgentPort, hostWhatsAppPort } from "../connectors/whatsapp-connector";
 import { Conversation, createConversationController } from "../conversation/Conversation";
 import { clearStoredQueueEdit } from "../conversation/composer-draft";
+import { readStoredComposerDrafts } from "../conversation/composer-draft-storage";
 import { ConversationControllerProvider } from "../conversation/conversation-controller-context";
 import { composerDraftKey } from "../conversation/conversation-keys";
 import type {
@@ -811,7 +812,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   function setTyping(agentId: string, typing: boolean): void {
     workspace.runtime.setTyping(typing ? agentId : null, typing);
   }
-  const controller = createConversationController({ onTypingChange: setTyping });
+  const savedDrafts = readStoredComposerDrafts(false);
+  const controller = createConversationController(
+    { onTypingChange: setTyping },
+    "text",
+    savedDrafts.accountId === props.accountId
+      ? savedDrafts
+      : { accountId: props.accountId, agents: {}, channels: {}, threads: {} },
+  );
   async function signOut() {
     const agentId = controller.editingAgentId();
     const deliveryId = controller.editingDeliveryId();
@@ -858,12 +866,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       const draftsOfOtherHosts = <Draft,>(drafts: Record<string, Draft>): Record<string, Draft> =>
         revoked
           ? {}
-          : Object.fromEntries(Object.entries(drafts).filter(([key]) => !leftHost || !key.startsWith(`${leftHost}:`)));
+          : !leftHost || leftHost === host
+            ? drafts
+            : Object.fromEntries(Object.entries(drafts).filter(([key]) => !key.startsWith(`${leftHost}:`)));
       controller.setComposerErrors({});
       controller.forgetKeptVoiceRecordings();
       controller.setConversationErrors({});
       errorBanners.forgetErrors();
-      controller.setChannelDrafts({});
+      controller.setChannelDrafts(draftsOfOtherHosts);
       controller.setThreadDrafts(draftsOfOtherHosts);
       controller.setTasksPageDrafts(() => ({}));
       if (revoked) controller.clearTypedPromptAnswers();
@@ -1060,6 +1070,23 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           keep: workspace.state.hostsListed ? workspace.state.hosts.map((host) => host.hostId) : null,
         }
       : null,
+  );
+  createEffect(
+    () =>
+      workspace.state.hostsListed && !workspace.state.hostsError
+        ? workspace.state.hosts.map((host) => `${host.hostId}:`)
+        : null,
+    (listed) => {
+      if (!listed) return;
+      const draftsOfListedHosts = <Draft,>(drafts: Record<string, Draft>): Record<string, Draft> => {
+        const kept = Object.entries(drafts).filter(([key]) => listed.some((prefix) => key.startsWith(prefix)));
+        return kept.length === Object.keys(drafts).length ? drafts : Object.fromEntries(kept);
+      };
+      untrack(() => controller.closeServerQueueEdits((serverId) => !listed.includes(`${serverId}:`)));
+      controller.setDrafts(draftsOfListedHosts);
+      controller.setChannelDrafts(draftsOfListedHosts);
+      controller.setThreadDrafts(draftsOfListedHosts);
+    },
   );
   const agentHost = createMemo((): FirstAgentHost | undefined => {
     const active = server();
@@ -3781,7 +3808,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       tasks,
       tabs,
       waits: threadWaits(),
-      canChat: canChatWithAgent,
       threads: (agentId) => threadsOf(workspace.profiles().find((agent) => agent.id === agentId)),
     });
   });
@@ -5650,6 +5676,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       hostName={target().name}
                       onBack={closeHostPage}
                       ownChatColor={account().chatColor ?? undefined}
+                      isOwnSender={isOwnAgentChatSender}
                       source={tasksSource}
                       failureText={(text) => agentErrorForServer(text, server())}
                       responseStyle={responseStyle()}
@@ -6004,6 +6031,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     void select(id);
                   }}
                   agentWaits={agentWaits()}
+                  queueOf={(agentId) => workspace.state.queues[agentId]}
                   teammateThreads={shownTeammateThreads()}
                   agentTakeoverTabIds={agentTakeoverTabs()}
                   takeoverTabIds={workspace.state.takeovers.map((request) => request.tabId)}

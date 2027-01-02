@@ -6,7 +6,6 @@ import {
   type ClientAgentModelOption,
   type ConversationMessage,
   type ConversationSnapshot,
-  type DraftAttachment,
   splitWorkflowBuilderText,
   WORKFLOW_BUILDER_AGENT_ID,
   WORKFLOW_BUILDER_STEP_LIMIT,
@@ -40,6 +39,7 @@ import {
   pickChanges,
   touchedIds,
 } from "./workflow-builder-changes";
+import { builderDraft, changeBuilderDraft, hasContent } from "./workflow-builder-drafts";
 import type { OwnSaveListener } from "./workflows-controller";
 import type { WorkflowBuilderEvent, WorkflowHost } from "./workflows-port";
 
@@ -85,10 +85,7 @@ interface BuilderState {
   runtime: WorkflowBuilderRuntime | null;
   task: AgentTask | null;
   conversation: ConversationSnapshot | null;
-  sending: boolean;
   startError: string | null;
-  draft: string;
-  attachments: DraftAttachment[];
   unread: number;
   panelOpen: boolean;
   cards: BuilderCard[];
@@ -163,21 +160,22 @@ function restartMark(elements: readonly HTMLElement[], attribute: string) {
 export function createWorkflowBuilderSession(options: {
   host: WorkflowHost;
   onOwnSave: (listener: OwnSaveListener) => () => void;
+  serverId: string;
   workflowId: string;
   name: () => string;
   graph: () => WorkflowGraph | undefined;
   models: () => readonly ClientAgentModelOption[];
   status: () => AgentStatus;
 }) {
-  const { host, workflowId } = options;
+  const { host, serverId, workflowId } = options;
+  const draft = () => builderDraft(serverId, workflowId);
+  const changeDraft = (change: Parameters<typeof changeBuilderDraft>[2]) =>
+    changeBuilderDraft(serverId, workflowId, change);
   const [state, setState] = createStore<BuilderState>({
     runtime: null,
     task: null,
     conversation: null,
-    sending: false,
     startError: null,
-    draft: "",
-    attachments: [],
     unread: 0,
     panelOpen: false,
     cards: [],
@@ -190,11 +188,12 @@ export function createWorkflowBuilderSession(options: {
   let turn: Turn | undefined;
   let runs = 0;
   let disposed = false;
+  let sendingHere = false;
   let reads = 0;
   let saving = Promise.resolve();
   let fitCanvas: (() => void) | undefined;
 
-  const working = createMemo(() => state.sending || (state.task !== null && RUNNING_STATES.has(state.task.state)));
+  const working = createMemo(() => draft().sending || (state.task !== null && RUNNING_STATES.has(state.task.state)));
 
   const failure = createMemo(() => {
     if (working()) return undefined;
@@ -254,7 +253,7 @@ export function createWorkflowBuilderSession(options: {
   const lookForOtherClientThread = (tasks: readonly AgentTask[]) => {
     const unchecked = tasks.filter((task) => !checkedThreadIds.has(task.id));
     for (const task of unchecked) checkedThreadIds.add(task.id);
-    if (unchecked.length > 0 && !untrack(() => state.sending)) open();
+    if (unchecked.length > 0 && !sendingHere) open();
   };
 
   const applyEvent = (event: WorkflowBuilderEvent) => {
@@ -310,7 +309,7 @@ export function createWorkflowBuilderSession(options: {
 
   const offProviderMoveKey = createMemo(() => {
     const provider = state.runtime?.provider;
-    if (provider === undefined || state.sending) return null;
+    if (provider === undefined || draft().sending) return null;
     const rows = options.status().providers ?? [];
     const models = options.models();
     const providerGone =
@@ -479,7 +478,7 @@ export function createWorkflowBuilderSession(options: {
 
   createEffect(working, (busy) => {
     if (busy) {
-      if (!turn && !untrack(() => state.sending)) void followTurn();
+      if (!turn && !sendingHere) void followTurn();
       return;
     }
     if (turn) void settle(turn);
@@ -600,7 +599,7 @@ export function createWorkflowBuilderSession(options: {
     files: readonly File[],
     selection?: ComposerSelection,
   ): Promise<ComposerPasteResult | undefined> => {
-    const room = INPUT_LIMITS.attachments - untrack(() => state.attachments.length);
+    const room = INPUT_LIMITS.attachments - untrack(() => draft().attachments.length);
     if (room <= 0) {
       toast.error(currentText().t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }));
       return undefined;
@@ -617,13 +616,14 @@ export function createWorkflowBuilderSession(options: {
         for (const file of imported) void host.builder.discardFile(file.id).catch(() => undefined);
         return undefined;
       }
-      const before = untrack(() => state.draft);
+      const before = untrack(() => draft().text);
       const references = imported.map((file) => serializeAttachmentReference(file.name, file.id)).join(" ");
       const result = insertAtSelection(before, references, selection && { before, selection });
-      setState((draft) => {
-        draft.attachments.push(...imported);
-        draft.draft = result.value;
-      });
+      changeDraft((current) => ({
+        ...current,
+        text: result.value,
+        attachments: [...current.attachments, ...imported],
+      }));
       return result;
     } catch (error) {
       errorToast(error);
@@ -634,58 +634,65 @@ export function createWorkflowBuilderSession(options: {
   };
 
   const removeAttachment = (id: string) => {
-    setState((draft) => {
-      draft.attachments = draft.attachments.filter((file) => file.id !== id);
-      draft.draft = removeAttachmentReferences(draft.draft, id);
-    });
+    changeDraft((current) => ({
+      ...current,
+      text: removeAttachmentReferences(current.text, id),
+      attachments: current.attachments.filter((file) => file.id !== id),
+    }));
     void host.builder.discardFile(id).catch(() => undefined);
   };
 
-  const canSend = () => pendingImages().length === 0 && (state.draft.trim().length > 0 || state.attachments.length > 0);
+  const hasDraft = () => hasContent(draft());
+  const canSend = () => pendingImages().length === 0 && hasDraft();
 
   const send = async (steps: readonly BuilderStep[]): Promise<boolean> => {
     if (!untrack(canSend) || untrack(working)) return false;
-    const text = untrack(() => state.draft);
-    const files = untrack(() => state.attachments.map((file) => file.id));
+    const { text, attachments } = untrack(draft);
+    const files = attachments.map((file) => file.id);
     const stepIds = steps.slice(0, WORKFLOW_BUILDER_STEP_LIMIT).map((step) => step.id);
+    sendingHere = true;
+    changeDraft((current) => ({ ...current, sending: true }));
     setState((draft) => {
-      draft.sending = true;
       draft.startError = null;
     });
     const before = await readGraph();
-    if (disposed) return false;
-    startTurn(before, stepIds);
+    if (!disposed) startTurn(before, stepIds);
     const started = turn;
     try {
-      const task = await host.workflows.builderSend({
-        workflowId,
-        text,
-        ...(stepIds.length ? { stepIds } : {}),
-        ...(files.length ? { attachmentDraftIds: files } : {}),
-        clientMessageId: crypto.randomUUID(),
-      });
+      const task = await host.workflows.builderSend(
+        {
+          workflowId,
+          text,
+          ...(stepIds.length ? { stepIds } : {}),
+          ...(files.length ? { attachmentDraftIds: files } : {}),
+          clientMessageId: crypto.randomUUID(),
+        },
+        serverId,
+      );
+      changeDraft((current) => ({
+        text: current.text === text ? "" : current.text,
+        attachments: current.attachments.filter((file) => !files.includes(file.id)),
+        sending: false,
+      }));
       if (disposed) return false;
       const known = untrack(() => state.task?.id);
       setState((draft) => {
         draft.task = task;
-        draft.sending = false;
-        if (draft.draft === text) draft.draft = "";
-        draft.attachments = draft.attachments.filter((file) => !files.includes(file.id));
       });
       if (known !== task.id) readConversation(task);
       return true;
     } catch (error) {
+      changeDraft((current) => ({ ...current, sending: false }));
+      errorToast(error);
       if (disposed) return false;
-      setState((draft) => {
-        draft.sending = false;
-      });
       if (turn === started && started) {
         turn = undefined;
         mark(started.focus, false);
         setCursor({ id: started.run, focus: [], edits: [], items: [], state: "stopped" });
       }
-      errorToast(error);
       return false;
+    } finally {
+      sendingHere = false;
     }
   };
 
@@ -785,16 +792,13 @@ export function createWorkflowBuilderSession(options: {
     working,
     runtime: () => state.runtime,
     setRuntime,
-    draft: () => state.draft,
-    setDraft: (value: string) => {
-      setState((draft) => {
-        draft.draft = value;
-      });
-    },
-    attachments: () => state.attachments,
+    draft: () => draft().text,
+    setDraft: (text: string) => changeDraft((current) => ({ ...current, text })),
+    attachments: () => draft().attachments,
     pendingImages,
     addFiles,
     removeAttachment,
+    hasDraft,
     canSend,
     send,
     stop,

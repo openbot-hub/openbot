@@ -31,6 +31,10 @@ const NOT_MARKS = [
   ".openbot-chart-gauge-track",
   ".openbot-chart-gauge-rule",
   ".openbot-chart-lollipop-halo",
+  ".openbot-chart-live",
+  ".openbot-chart-world-sea",
+  ".openbot-chart-world-lines",
+  ".openbot-chart-world-land:not(.has-value)",
 ].join(",");
 const PAINT = [
   "fill",

@@ -187,12 +187,19 @@ export class SlackAppService {
         this.#routeWrites.database
           .prepare(
             `INSERT INTO slack_workspace_routes (team_id, host_id, account_id, app_id, bot_user_id, connected_at)
-           VALUES (?, ?, ?, ?, ?, ?)
+           SELECT ?, ?, ?, ?, ?, ?
+           WHERE EXISTS (
+             SELECT 1 FROM remote_hosts h
+             JOIN remote_memberships m ON m.host_id = h.host_id
+             WHERE h.host_id = ? AND h.owner_user_id = ?
+               AND m.user_id = h.owner_user_id AND m.role = 'owner' AND m.status = 'active'
+           )
            ON CONFLICT(team_id) DO UPDATE SET host_id = excluded.host_id, app_id = excluded.app_id,
              bot_user_id = excluded.bot_user_id, connected_at = excluded.connected_at
-           WHERE slack_workspace_routes.account_id = excluded.account_id`,
+           WHERE slack_workspace_routes.account_id = excluded.account_id
+           RETURNING 1`,
           )
-          .bind(team.id, state.h, state.u, grant.app_id, grant.bot_user_id, now),
+          .bind(team.id, state.h, state.u, grant.app_id, grant.bot_user_id, now, state.h, state.u),
         authEventStatement(
           this.#routeWrites.database,
           { type: "slack-route-revoked", appId: grant.app_id, teamId: team.id, through: now - 1 },
@@ -206,14 +213,30 @@ export class SlackAppService {
         ),
       ]),
     );
-    if (linked?.meta.changes)
+    const linkedRoute = (linked?.results.length ?? 0) > 0;
+    if (linkedRoute)
       yield* purgeSignalRoutes(
         this.#routeCache,
         [routeCacheKey({ platform: "slack", appId: grant.app_id, teamId: team.id })],
         this.#now(),
       );
     yield* this.#flushAuthEvents().pipe(Effect.mapError(() => new SlackOperationError({})));
-    if (!linked || linked.meta.changes === 0) {
+    if (!linkedRoute) {
+      const owned = yield* slackCall(() =>
+        this.#routeWrites.database
+          .prepare(
+            `SELECT 1 AS ok FROM remote_hosts h
+             JOIN remote_memberships m ON m.host_id = h.host_id
+             WHERE h.host_id = ? AND h.owner_user_id = ?
+               AND m.user_id = h.owner_user_id AND m.role = 'owner' AND m.status = 'active'
+             LIMIT 1`,
+          )
+          .bind(state.h, state.u)
+          .first<{ ok: number }>(),
+      );
+      if (!owned) {
+        return yield* new SlackAppError(403, "forbidden", "Only the owner of this server can connect Slack.");
+      }
       return yield* new SlackAppError(
         409,
         "slack_workspace_taken",

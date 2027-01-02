@@ -850,7 +850,7 @@ async function run(
           machineToken: `token-${request.hostId}`,
         }),
       );
-      return result.ok ? { ok: true } : result;
+      return result.ok ? { ok: true, machineToken: result.value.machineToken } : result;
     }
     case "plan-changed": {
       const result = await controlPlaneOutcome(plane.planChanged(request.hostId));

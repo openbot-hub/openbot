@@ -65,14 +65,17 @@ interface Report {
   cases: Partial<Record<Mode, Case>>;
   appForms: Record<string, FormCase>;
   agentForms: Record<string, { questions: ShownQuestion[]; outcome: string | undefined }>;
+  handedWork: Record<string, { cards: number; asked: string[]; outcome: string | undefined }>;
   failure?: string;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-acp-permission-question-e2e-"));
-const report: Report = { passed: false, cases: {}, appForms: {}, agentForms: {} };
+const report: Report = { passed: false, cases: {}, appForms: {}, agentForms: {}, handedWork: {} };
 const clients: AgentClient[] = [];
 const sentToAgent: string[] = [];
 let agentThreadTakesMessages = true;
+let ownerNote: string | null = null;
+const askedOwner: string[] = [];
 const snapshot: ConversationSnapshot = {
   agentId: "agent-1",
   threadId: "agent-thread",
@@ -94,6 +97,10 @@ const registry = new AttentionRegistry({
   lateAnswerTarget: () => (agentThreadTakesMessages ? {} : null),
   sendLateAnswer: (_agentId, _target, text) => {
     sentToAgent.push(text);
+  },
+  askOwner: (_agentId, _turnId, questions) => {
+    if (ownerNote !== null) askedOwner.push(...questions.map(({ question }) => question));
+    return ownerNote;
   },
 });
 const ANSWERED_IN_APP: ReadonlySet<Mode> = new Set(["typed answer", "typed choice", "typed in a channel"]);
@@ -195,6 +202,32 @@ async function answerAgentForm(
   report.agentForms[mode] = result;
   return result;
 }
+
+async function askInHandedWork(client: AgentClient, thread: string, log: string, mode: string) {
+  ownerNote = OWNER_NOTE;
+  const askedBefore = askedOwner.length;
+  const card = nextRequest(client, opensCard);
+  const ended = turnEnd(client, thread);
+  await runCauseEffect(
+    client.request(
+      "turn/start",
+      { threadId: thread, input: [{ type: "text", text: mode, text_elements: [] }] },
+      (value) => value,
+    ),
+  );
+  const request = await within(card, `the ${mode} request`);
+  registry.surfacePrompt(client, request);
+  const cards = registry.pendingPrompts().length;
+  if (cards > 0) await runCauseEffect(registry.respondToPrompt({ requestId: request.id, answers: {} }));
+  await within(ended, `the ${mode} turn`);
+  ownerNote = null;
+  const entry = (await readJsonl<LogEntry>(log)).findLast(({ event, text }) => event === "outcome" && text === mode);
+  const result = { cards, asked: askedOwner.slice(askedBefore), outcome: entry?.outcome };
+  report.handedWork[mode] = result;
+  return result;
+}
+
+const OWNER_NOTE = "Your question went to Nela. End your turn.";
 
 const APPROVAL_FIELD: DynamicRecord = {
   type: "string",
@@ -362,6 +395,17 @@ try {
   const oneQuestion = await answerAgentForm(client, thread, log, "form with one question", { database: ["SQLite"] });
   assert.deepEqual(oneQuestion.questions, [{ question: "Which database do you want?", detail: null }]);
   assert.equal(oneQuestion.outcome, '{"action":"accept","content":{"database":"SQLite"}}');
+
+  const toOwner = await askInHandedWork(client, thread, log, "form with one question");
+  assert.deepEqual(toOwner, {
+    cards: 0,
+    asked: ["Which database do you want?"],
+    outcome: JSON.stringify({ action: "accept", content: { database__other: OWNER_NOTE } }),
+  });
+  for (const mode of ["form without a text field", "form without fields", "pick first"]) {
+    const toUser = await askInHandedWork(client, thread, log, mode);
+    assert.deepEqual([toUser.cards, toUser.asked], [1, []], `The ${mode} card must stay with the user.`);
+  }
 
   const typedLabel = await answerAppForm("typed choice", { approval_choice: [" allow ONCE "] });
   assert.equal(typedLabel.action, "accept");

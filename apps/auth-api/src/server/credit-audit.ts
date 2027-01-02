@@ -176,10 +176,10 @@ export class CreditAudit {
         .prepare(
           `DELETE FROM credit_audit WHERE audit_id IN (
              SELECT audit_id FROM credit_audit WHERE created_at < ?1 ORDER BY created_at LIMIT ?2
-           )`,
+           ) RETURNING 1`,
         )
         .bind(this.#now() - CREDIT_AUDIT_RETENTION_MS, PRUNE_BATCH)
-        .run(),
-    ).pipe(Effect.map((result) => result.meta.changes ?? 0));
+        .all(),
+    ).pipe(Effect.map((result) => result.results.length));
   }
 }
