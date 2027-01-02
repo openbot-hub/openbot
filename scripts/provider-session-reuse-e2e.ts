@@ -139,8 +139,9 @@ const logRequest = (message) => {
     case "thread/turns/list": return reply(message, { data: (threadTurns.get(params.threadId) || []).map((id) => ({ id, status: "completed", items: [] })).reverse(), nextCursor: null });
     case "thread/items/list": return reply(message, { data: [{ turnId: params.turnId, item: { type: "commandExecution", id: "command-" + params.turnId, command: "run-in-" + params.threadId, status: "completed", exitCode: 0, aggregatedOutput: "" } }], nextCursor: null });
     case "thread/start":
-      threadProviders.set("thread-" + (++threads), modelProvider() ?? "openai");
-      return reply(message, { thread: { id: "thread-" + threads, turns: [] } });
+      const id = message.params?.ephemeral ? "background-" + process.pid + "-" + (++threads) : "thread-" + (++threads);
+      threadProviders.set(id, modelProvider() ?? "openai");
+      return reply(message, { thread: { id, turns: [] } });
     case "thread/read": return reply(message, { thread: { id: params.threadId, modelProvider: threadProviders.get(params.threadId), turns: [] } });
     case "turn/start": {
       const turnId = "turn-" + (++turns);
@@ -678,7 +679,7 @@ try {
     const send = async (step: string) => {
       await sendTurn(current, agent.id, step);
       const turn = readJsonLines<{ method: string; threadId: string; text: string }>(codexLog).findLast(
-        (entry) => entry.method === "turn/start",
+        (entry) => entry.method === "turn/start" && !entry.threadId.startsWith("background-"),
       );
       assert.ok(turn, `${step}: Codex got no turn.`);
       const sent = {
@@ -701,7 +702,11 @@ try {
     assert.deepEqual(blocks(await send("second-restart")), none, "The history read marked the session as changed.");
 
     await runCauseEffect(
-      current.agents.updateAgent({ agentId: agent.id, title: "Release lead", description: "Checks each release." }),
+      current.agents.updateAgent({
+        agentId: agent.id,
+        title: "Release lead",
+        description: 'Checks each release. Says "Done" last. Never uses emojis.',
+      }),
     );
     const changed = await send("profile-changed");
     assert.deepEqual(blocks(changed), { context: true, file: false });
@@ -713,7 +718,50 @@ try {
     const file = await send("instructions-changed");
     assert.deepEqual(blocks(file), { context: false, file: true });
     assert.ok(file.text.includes("- Answer in short sentences."));
+    assert.ok(!file.text.includes("since your last copy"), "A short file got a list of gone lines.");
     assert.deepEqual(blocks(await send("instructions-delivered")), none, "The changed file was sent twice.");
+
+    for (const characters of [60_000, 140_000]) {
+      const long = "- Check each step before you go on.\n".repeat(Math.ceil(characters / 36));
+      await writeFile(instructionsPath, long);
+      assert.deepEqual(blocks(await send(`long-${characters}`)), { context: false, file: true });
+      await writeFile(instructionsPath, `${long}- New rule at the end.\n`);
+      const added = await send(`long-${characters}-rule-added`);
+      assert.deepEqual(blocks(added), { context: false, file: true }, "A rule at the end of a long file was not sent.");
+      assert.ok(added.text.includes(characters < 128_000 ? "- New rule at the end." : "read the rest in AGENTS.md"));
+      assert.deepEqual(blocks(await send(`long-${characters}-delivered`)), none, "A long file was sent twice.");
+      await writeFile(instructionsPath, long);
+      const removed = await send(`long-${characters}-rule-removed`);
+      assert.equal(
+        removed.text.includes("\nGone: - New rule at the end.\n"),
+        characters < 128_000,
+        "Only a file that the agent has in full can name its removed lines.",
+      );
+      assert.deepEqual(blocks(removed), { context: false, file: true });
+      await writeFile(instructionsPath, `${long}- Says "Done" last.\n- Uses emojis.\n`);
+      await send(`long-${characters}-rule-of-profile-added`);
+      await writeFile(instructionsPath, long);
+      const moved = await send(`long-${characters}-rule-of-profile-removed`);
+      assert.equal(moved.text.includes("- Uses emojis."), characters < 128_000, "A removed rule was not named.");
+      assert.ok(
+        moved.file && !moved.text.includes('- Says "Done" last.'),
+        "A rule that the profile still has was named as removed.",
+      );
+      await writeFile(instructionsPath, `${long}\nSign each note.\n- Sign each note.\n`);
+      await send(`long-${characters}-same-rule-twice`);
+      await writeFile(instructionsPath, `${long}\nSign each note.\n`);
+      assert.ok(
+        !(await send(`long-${characters}-same-rule-once`)).text.includes("\nGone"),
+        "A rule that the file still has was named as gone.",
+      );
+      await writeFile(instructionsPath, `${long}\nSign each note.\n## Never\n- Use emojis.\n`);
+      const list = (await send(`long-${characters}-rule-under-heading`)).text.split("</agent_instructions>")[1] ?? "";
+      assert.equal(list.includes("New lines are in the file after: Sign each note.\n"), characters < 128_000);
+      assert.ok(!list.includes("Use emojis"), "A new line was named without its place in the file.");
+      await writeFile(instructionsPath, `- New rule at the top.\n${long}\nSign each note.\n## Never\n- Use emojis.\n`);
+      const top = await send(`long-${characters}-rule-on-top`);
+      assert.ok(top.text.includes("- New rule at the top.") && !top.text.includes("\nGone"));
+    }
 
     await restart();
     assert.deepEqual(

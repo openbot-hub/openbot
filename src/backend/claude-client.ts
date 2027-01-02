@@ -115,7 +115,7 @@ import {
 } from "./agent/tool-catalog";
 import { TurnContext } from "./agent/turn-context";
 import { USAGE_LIMIT_METHOD } from "./agent/usage-limit-gate";
-import { latestInstructionsFile } from "./agent/workspace-instructions";
+import { latestInstructionsFile, SESSION_INSTRUCTIONS_LIMIT } from "./agent/workspace-instructions";
 import {
   type AgentProvider,
   type AppliedCompaction,
@@ -755,7 +755,7 @@ const CLAUDE_HOOK_CONTEXT_PART_CHARACTERS = 9_000;
 
 const CLAUDE_HOOK_CONTEXT_SHORTEST_CUT = 6_750;
 
-const COMPACTION_CONTEXT_LONGEST_TEXT = Math.ceil(INPUT_LIMITS.agentInstructionsFile * 1.2) + 2_000;
+const COMPACTION_CONTEXT_LONGEST_TEXT = Math.ceil(SESSION_INSTRUCTIONS_LIMIT * 1.2) + 2_000;
 
 const COMPACTION_CONTEXT_HOOKS = Math.ceil(COMPACTION_CONTEXT_LONGEST_TEXT / CLAUDE_HOOK_CONTEXT_SHORTEST_CUT);
 

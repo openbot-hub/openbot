@@ -194,6 +194,7 @@ export class TurnContext {
   >();
   readonly #instructionsFiles = new Map<string, SessionText<InstructionsFileText | null>>();
   readonly #instructionsReadByCli = new Set<string>();
+  readonly #otherRules = new Map<string, readonly string[]>();
   readonly #savedLogins = new Map<string, { current: boolean; delivered: boolean | undefined }>();
   readonly #agentContexts = new Map<string, SessionText<string>>();
   readonly #styleReminders = new Set<string>();
@@ -258,6 +259,8 @@ export class TurnContext {
           (a, b) => a === b,
         ),
       );
+    if (isDynamicRecord(params) && Array.isArray(params.otherRules))
+      this.#otherRules.set(threadId, params.otherRules.filter(isString));
     if (isDynamicRecord(params) && "instructionsFile" in params) {
       const currentFile = readInstructionsFile(params.instructionsFile);
       const known = this.#instructionsFiles.get(threadId);
@@ -382,7 +385,12 @@ export class TurnContext {
           memory ? memoryContextUpdate(memory.delivered, memory.current) : null,
           this.#memoryMoved.get(threadId) ?? null,
           teammates ? sectionTeammatesUpdate(teammates.delivered, teammates.current) : null,
-          file ? instructionsFileUpdate(file.delivered, file.current, this.#instructionsReadByCli.has(threadId)) : null,
+          file
+            ? instructionsFileUpdate(file.delivered, file.current, this.#instructionsReadByCli.has(threadId), [
+                ...(this.#otherRules.get(threadId) ?? []),
+                ...(memory?.current.memories.map(({ text }) => text) ?? []),
+              ])
+            : null,
           logins ? savedLoginsUpdate(logins.delivered, logins.current) : null,
           pictureNote,
           sharedComputersBlock,
@@ -467,6 +475,7 @@ export class TurnContext {
     this.#teammates.delete(threadId);
     this.#instructionsFiles.delete(threadId);
     this.#instructionsReadByCli.delete(threadId);
+    this.#otherRules.delete(threadId);
     this.#savedLogins.delete(threadId);
     this.#agentContexts.delete(threadId);
     this.#styleReminders.delete(threadId);
@@ -518,5 +527,10 @@ function readSectionTeammates(value: unknown): SectionTeammates | null {
 function readInstructionsFile(value: unknown): InstructionsFileText | null {
   if (!isDynamicRecord(value) || !isOneOf(AGENT_INSTRUCTION_FILE_NAMES, value.fileName)) return null;
   if (!isString(value.text) || value.text.length === 0 || typeof value.truncated !== "boolean") return null;
-  return { fileName: value.fileName, text: value.text, truncated: value.truncated };
+  return {
+    fileName: value.fileName,
+    text: value.text,
+    truncated: value.truncated,
+    ...(isString(value.digest) ? { digest: value.digest } : {}),
+  };
 }

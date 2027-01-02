@@ -10,6 +10,7 @@ import {
 import { Effect, Option, Schema } from "effect";
 import { writeFileAtomically } from "../atomic-json-file";
 import { isMissingFileError } from "../file-errors";
+import { sha256File } from "../file-hash";
 import { isPathInside } from "../path-containment";
 
 export class AgentInstructionsFileRefused extends Schema.TaggedError<AgentInstructionsFileRefused>()(
@@ -117,9 +118,10 @@ export interface PromptInstructionsFile {
   text: string;
   truncated: boolean;
   readByCli: boolean;
+  digest?: string;
 }
 
-export const AGENT_INSTRUCTIONS_FILE_BYTES = INPUT_LIMITS.agentInstructionsFile * 4;
+export const SESSION_INSTRUCTIONS_LIMIT = INPUT_LIMITS.agentInstructionsFile * 4;
 
 const cliReadsFile = Effect.fn("WorkspaceInstructions.cliReads")(function* (
   workspace: string,
@@ -150,30 +152,35 @@ export const missingInstructionFileNames = Effect.fn("WorkspaceInstructions.miss
 export const promptInstructionsFile = Effect.fn("WorkspaceInstructions.prompt")(function* (
   workspace: string,
   cliReads: readonly AgentInstructionFileName[],
+  limit: number = INPUT_LIMITS.agentInstructionsFile,
 ) {
   const found = yield* findFile(workspace).pipe(Effect.orElseSucceed(() => Option.none<FoundFile>()));
   if (Option.isNone(found)) return null;
-  const limit = INPUT_LIMITS.agentInstructionsFile;
-  const bytes = AGENT_INSTRUCTIONS_FILE_BYTES;
+  const bytes = limit * 4;
   const read = yield* readStart(found.value, bytes).pipe(Effect.option);
   if (Option.isNone(read)) return null;
   const text = read.value.trim();
+  const truncated = text.length > limit || found.value.size > bytes;
+  const digest = truncated
+    ? yield* sha256File(found.value.path).pipe(Effect.orElseSucceed(() => undefined))
+    : undefined;
   return {
     fileName: found.value.fileName,
     text: text.slice(0, limit),
-    truncated: text.length > limit || found.value.size > bytes,
+    truncated,
     readByCli: yield* cliReadsFile(workspace, found.value, cliReads),
+    ...(digest ? { digest } : {}),
   } satisfies PromptInstructionsFile;
 });
 
-type InstructionsFileContent = Pick<PromptInstructionsFile, "fileName" | "text" | "truncated">;
+type InstructionsFileContent = Pick<PromptInstructionsFile, "fileName" | "text" | "truncated" | "digest">;
 
 export const latestInstructionsFile = Effect.fn("WorkspaceInstructions.latest")(function* (
   workspace: string,
   cliReads: readonly AgentInstructionFileName[],
   lastRead: InstructionsFileContent | null,
 ): Effect.fn.Return<InstructionsFileContent | null | undefined> {
-  const file = yield* promptInstructionsFile(workspace, cliReads);
+  const file = yield* promptInstructionsFile(workspace, cliReads, SESSION_INSTRUCTIONS_LIMIT);
   if (file && cliReads.includes(file.fileName)) return undefined;
   if (file) return file.readByCli && lastRead === null ? null : file;
   if (yield* entryMissing(workspace)) return lastRead;

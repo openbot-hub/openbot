@@ -6,6 +6,7 @@ import {
 } from "@openbot/contracts/agent-memory-context";
 import { agentProviderDescriptor, isKeyOnlyProvider } from "@openbot/contracts/agent-providers";
 import { isGameStudioProfile } from "@openbot/contracts/game-studio";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_MEMORY_APP_NAMES,
   type AgentDefaults,
@@ -322,7 +323,7 @@ export interface DeveloperInstructionOptions {
   skillRevision?: boolean;
 }
 
-export type InstructionsFileText = Pick<PromptInstructionsFile, "fileName" | "text" | "truncated">;
+export type InstructionsFileText = Pick<PromptInstructionsFile, "fileName" | "text" | "truncated" | "digest">;
 
 export function escapeInstructionsTags(text: string): string {
   return text.replace(/<(\/?(?:openbot_)?agent_instructions)/giu, "&lt;$1");
@@ -381,13 +382,77 @@ export function sharedInstructionsSection(
 
 export function sameInstructionsFile(a: InstructionsFileText | null, b: InstructionsFileText | null): boolean {
   if (!a || !b) return a === b;
-  return a.fileName === b.fileName && a.text === b.text && a.truncated === b.truncated;
+  return a.fileName === b.fileName && a.text === b.text && a.truncated === b.truncated && a.digest === b.digest;
+}
+
+const CHANGED_LINES_CHARACTERS = 4_000;
+
+function ruleSentences(text: string): string[] {
+  return escapeInstructionsTags(redactPostText(text))
+    .split("\n")
+    .flatMap((line) =>
+      line
+        .trim()
+        .replace(/^(?:[-*+]|\d+[.)]|#+)\s+/u, "")
+        .split(/(?<=[.!?])\s+|(?<=[。！？])/u),
+    )
+    .map((sentence) =>
+      sentence
+        .replace(/\s+/gu, " ")
+        .replace(/[\s.!?。！？]+$/u, "")
+        .toLowerCase(),
+    )
+    .filter(Boolean);
+}
+
+function changedInstructionLines(
+  before: InstructionsFileText,
+  after: InstructionsFileText,
+  otherRules: readonly string[],
+): string[] {
+  if (before.truncated || after.truncated) return [];
+  if (Math.max(before.text.length, after.text.length) <= INPUT_LIMITS.agentInstructionsFile) return [];
+  const lines = (file: InstructionsFileText) =>
+    escapeInstructionsTags(redactPostText(file.text))
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+  const old = lines(before);
+  const current = lines(after);
+  const known = new Set(old);
+  const places = current.flatMap((line, index) =>
+    !known.has(line) && (index === 0 || known.has(current[index - 1] ?? ""))
+      ? [
+          index === 0
+            ? "New lines are at the start of the file."
+            : `New lines are in the file after: ${current[index - 1]}`,
+        ]
+      : [],
+  );
+  const stillThere = new Set([...otherRules, after.text].flatMap(ruleSentences));
+  const gone = old.filter((line) => !ruleSentences(line).every((rule) => stillThere.has(rule)));
+  const list = [
+    ...(places.length > 0
+      ? [
+          "This file has new lines since your last copy. Read them at their place in the file above and apply them from now on.",
+          ...places,
+        ]
+      : []),
+    ...(gone.length > 0
+      ? [
+          "These lines are gone from this file since your last copy. They do not count any more, not as something to do and not as something to avoid, unless the file as it is now still asks for the same, also in other words. Read the file to decide. Your earlier answers do not count.",
+          ...gone.map((line) => `Gone: ${line}`),
+        ]
+      : []),
+  ];
+  return list.join("\n").length > CHANGED_LINES_CHARACTERS ? [] : list;
 }
 
 export function instructionsFileUpdate(
   delivered: InstructionsFileText | null | undefined,
   current: InstructionsFileText | null,
   readByCli = false,
+  otherRules: readonly string[] = [],
 ): string | null {
   if (delivered !== undefined && sameInstructionsFile(delivered, current)) return null;
   return [
@@ -402,6 +467,7 @@ export function instructionsFileUpdate(
             ? "Your instruction file is loaded from your workspace now. The text in earlier blocks like this one no longer applies: do not follow it."
             : "Your instruction file is gone or empty. Its earlier text no longer applies.",
         ]),
+    ...(delivered && current ? changedInstructionLines(delivered, current, otherRules) : []),
     "</openbot_agent_instructions>",
   ].join("\n");
 }
