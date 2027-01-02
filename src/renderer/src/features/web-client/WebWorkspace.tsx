@@ -295,6 +295,7 @@ import { BillingDialog } from "@openbot/ui/features/billing/BillingDialog";
 import { createBillingStore } from "@openbot/ui/features/billing/billing-store";
 import { LicenseSection } from "@openbot/ui/features/billing/LicenseSection";
 import { createLicenseStore } from "@openbot/ui/features/billing/license-store";
+import { AppShortcutContext } from "@openbot/ui/features/conversation/app-shortcut";
 import { unloadedHistory } from "@openbot/ui/features/conversation/ChatScrollRail";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
@@ -359,6 +360,7 @@ import { queuedDeliveriesInOrder } from "../../queue-reconciliation";
 import { createHostCreationDefault } from "../agents/host-creation-default";
 import { serverAttachmentLimit } from "../conversation/attachment-limit";
 import { backgroundWorkKey } from "../conversation/background-work-key";
+import { isChatVisualAppShortcut } from "../conversation/chat-visual-shortcuts";
 import { dashboardModelPicker } from "../dashboard/dashboard-model-picker";
 import { createFollowUps } from "../follow-ups/FollowUps";
 import { createAppStudioSwitch } from "../game-studio/app-studio-switch";
@@ -6123,5 +6125,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       </ChannelsControllerProvider>
     </ConversationControllerProvider>
   );
-  return <RemoteChatContentProvider value={remoteChatContent}>{workspaceView()}</RemoteChatContentProvider>;
+  return (
+    <RemoteChatContentProvider value={remoteChatContent}>
+      <AppShortcutContext value={isChatVisualAppShortcut}>{workspaceView()}</AppShortcutContext>
+    </RemoteChatContentProvider>
+  );
 }
