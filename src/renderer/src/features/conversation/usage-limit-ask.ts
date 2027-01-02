@@ -2,6 +2,7 @@ import { isKnownAgentProvider } from "@openbot/contracts/agent-providers";
 import {
   type AgentModelChoice,
   type AgentStatus,
+  type ChannelPage,
   type ClientAgentModelOption,
   defaultProviderModel,
   sameAgentModelChoice,
@@ -275,4 +276,30 @@ export function trackUsageLimitShown(shown: () => { agentId: string; ask: UsageL
       desktopAnalytics.track("usage_limit_action", { action: "shown", from_provider: value.provider });
     },
   );
+}
+
+export function channelUsageLimitAsk({
+  page,
+  channelId,
+  limits,
+  agents,
+  askFor,
+}: {
+  page: ChannelPage | null | undefined;
+  channelId: string;
+  limits: ReturnType<UsageLimitAskSource["usageLimits"]>;
+  agents: () => readonly UsageLimitAgent[];
+  askFor: ReturnType<typeof usageLimitAskFrom>;
+}): { agentId: string; ask: UsageLimitAskCardProps } | undefined {
+  if (page?.channel.id !== channelId || page.channel.archived) return undefined;
+  for (const task of page.tasks) {
+    const agentId = task.ownerAgentId ?? page.channel.leadAgentId;
+    if (task.state !== "queued" || !agentId || !(agentId in limits)) continue;
+    const ask = askFor(
+      agents().find((agent) => agent.id === agentId),
+      true,
+    );
+    if (ask) return { agentId, ask };
+  }
+  return undefined;
 }

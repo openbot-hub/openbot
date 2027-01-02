@@ -495,7 +495,12 @@ import { createPromptSuggestionTracker } from "../conversation/prompt-suggestion
 import { webEventRoutinesApi } from "../conversation/routine-webhooks-api";
 import { keepSavedSendsOf } from "../conversation/stores/pending-send-storage";
 import { absentSentMessageIds } from "../conversation/stores/pending-send-store";
-import { trackUsageLimitShown, usageLimitAskFrom, usageLimitWaitFrom } from "../conversation/usage-limit-ask";
+import {
+  channelUsageLimitAsk,
+  trackUsageLimitShown,
+  usageLimitAskFrom,
+  usageLimitWaitFrom,
+} from "../conversation/usage-limit-ask";
 import { CreditModelsProvider, createCreditModels, useCreditModels } from "../credits/credits-context";
 import { requestDashboardPage } from "../dashboard/dashboard-pages-store";
 import type { DashboardPort } from "../dashboard/dashboard-port";
@@ -5820,27 +5825,21 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   environment={channelEnvironment}
                 >
                   {(channelId, channelThreads) => {
-                    const channelUsageLimitAsk = createMemo(() => {
-                      const page = channels.state.page;
-                      if (page?.channel.id !== channelId || page.channel.archived) return undefined;
-                      const limits = hostUsageLimits()?.usageLimits() ?? {};
-                      for (const task of page.tasks) {
-                        const agentId = task.ownerAgentId ?? page.channel.leadAgentId;
-                        if (task.state !== "queued" || !agentId || !(agentId in limits)) continue;
-                        const ask = usageLimitAskFor(
-                          workspace.profiles().find((agent) => agent.id === agentId),
-                          true,
-                        );
-                        if (ask) return { agentId, ask };
-                      }
-                      return undefined;
-                    });
+                    const channelAsk = createMemo(() =>
+                      channelUsageLimitAsk({
+                        page: channels.state.page,
+                        channelId,
+                        limits: hostUsageLimits()?.usageLimits() ?? {},
+                        agents: workspace.profiles,
+                        askFor: usageLimitAskFor,
+                      }),
+                    );
                     const channelView = createChannelConversation({
                       ...channelEnvironment,
                       channelId,
-                      usageLimitCardAgentId: () => channelUsageLimitAsk()?.agentId,
+                      usageLimitCardAgentId: () => channelAsk()?.agentId,
                     });
-                    trackUsageLimitShown(channelUsageLimitAsk);
+                    trackUsageLimitShown(channelAsk);
                     const { isOwnSender } = channelEnvironment;
                     return (
                       <Conversation
@@ -5890,7 +5889,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         prompt={channelView.prompt()}
                         promptUiBlock={channelView.promptUiBlock()}
                         approval={channelView.approval()}
-                        usageLimitAsk={channelUsageLimitAsk()?.ask}
+                        usageLimitAsk={channelAsk()?.ask}
                         browserTakeover={channelView.browserTakeover()}
                         onOpenMcpSignIn={openMcpSignInFromChat()}
                         mcpSignedIn={mcpSignedIn}
