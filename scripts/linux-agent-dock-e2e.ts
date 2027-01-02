@@ -49,6 +49,7 @@ const StatsSchema = Schema.Struct({
   regions: Schema.Array(Schema.Struct({ at: Schema.Number, rects: Schema.Array(RectSchema) })),
   rendererErrors: Schema.Array(Schema.String),
   unhandled: Schema.Array(Schema.String),
+  openMenu: Schema.NullOr(Schema.Array(Schema.String)),
   x11: Schema.Boolean,
   aboveAppsWindows: Schema.Number,
 });
@@ -150,6 +151,18 @@ try {
   await desktop.type("Hello from Linux");
   await settle(app);
   screenshot(session, "04-typed");
+  desktop.rightClick();
+  await until(async () => (await app.stats()).openMenu?.includes("Paste"), "the right-click menu of the composer");
+  screenshot(session, "04-right-click");
+  desktop.key("Escape");
+  await until(async () => (await app.stats()).openMenu === null, "the closed right-click menu");
+  await settle(app);
+  assert.equal(
+    await app.eval("dock", `document.activeElement?.matches(${JSON.stringify(composer)}) === true`, decodeBoolean),
+    true,
+    "the chat stays open and the composer keeps the keyboard",
+  );
+  steps.push({ step: "right-click opens the text menu" });
   desktop.key("Return");
   await until(async () => (await app.stats()).sent.includes("Hello from Linux"), "the sent message");
   steps.push({ step: "typing sends the message" });

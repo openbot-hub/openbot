@@ -915,6 +915,10 @@ function attachAppInput(
     event.preventDefault();
     setImmediate(() => void Effect.runPromise(services.browser.close(tabId, "person")).catch(() => undefined));
   });
+  attachTextMenu(window, getTranslate);
+}
+
+function attachTextMenu(window: BrowserWindow, getTranslate: () => AppTranslate): void {
   window.webContents.on("context-menu", (event, params) => {
     const items = chatContextMenuItems({
       selectionText: params.selectionText,
@@ -1075,7 +1079,9 @@ function createAgentPanel(bounds: Rectangle, kind: "dock" | "screen" | "speech",
 }
 
 export function createAgentDockWindow(bounds: Rectangle, translate: AppTranslate): BrowserWindow {
-  return createAgentPanel(bounds, "dock", translate("settings.tab.agentDock.title"));
+  const window = createAgentPanel(bounds, "dock", translate("settings.tab.agentDock.title"));
+  attachTextMenu(window, () => translate);
+  return window;
 }
 
 export function createSelectionSpeechWindow(bounds: Rectangle, translate: AppTranslate): BrowserWindow {
