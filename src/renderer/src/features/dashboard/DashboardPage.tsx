@@ -33,7 +33,7 @@ import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { serverRoleCanAdminister, serverSupportsCapability } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { serverHasDashboard, serverHasDashboardPages } from "./dashboard-access";
-import { createDashboardChartArrivals } from "./dashboard-chart-arrivals";
+import { takeDashboardChartArrival } from "./dashboard-chart-arrivals";
 import { createDashboardHtmlPageSource } from "./dashboard-html-page";
 import { dashboardModelPicker } from "./dashboard-model-picker";
 import { createDashboardPagesStore } from "./dashboard-pages-store";
@@ -75,7 +75,6 @@ export function DashboardScreen(props: {
     return serverSupportsCapability(server, DASHBOARD_REFRESH_CAPABILITY);
   };
   const store = createDashboardStore(() => props.serverId, props.port);
-  const takeChartArrival = createDashboardChartArrivals({ serverId: () => props.serverId, cards: store.cards });
   const remoteChatContent = useRemoteChatContent();
   const pages = createDashboardPagesStore(
     () => props.serverId,
@@ -228,7 +227,7 @@ export function DashboardScreen(props: {
           tabs={tabs}
           cardTabs={cardTabs()}
           filters={filters()}
-          takeChartArrival={takeChartArrival}
+          takeChartArrival={(cardId) => takeDashboardChartArrival(props.serverId, cardId)}
           registerSearch={(open) => {
             openSearch = open;
           }}
