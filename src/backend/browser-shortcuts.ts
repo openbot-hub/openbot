@@ -49,11 +49,11 @@ export function isBrowserViewShortcut(input: BrowserShortcutInput, mac: boolean)
   return !input.shift && (["w", "l", "r", "[", "]"].includes(key) || /^[1-9]$/.test(key));
 }
 
-export function isSelectAllShortcut(input: BrowserShortcutInput): boolean {
+export function isSelectAllShortcut(input: BrowserShortcutInput, mac: boolean): boolean {
   return (
     input.type === "keyDown" &&
     input.key.toLowerCase() === "a" &&
-    (input.control || input.meta) &&
+    (input.meta || (input.control && !mac)) &&
     !input.alt &&
     !input.shift
   );

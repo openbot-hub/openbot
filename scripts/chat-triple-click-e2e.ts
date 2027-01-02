@@ -163,6 +163,21 @@ try {
     "First line\nBefore quoted words after\nLast line",
   );
   checks.push("Select All includes the other lines.");
+  await page.keyboard.press("ArrowRight");
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("Input.dispatchKeyEvent", {
+    type: "rawKeyDown",
+    modifiers: 2,
+    key: "a",
+    code: "KeyA",
+    windowsVirtualKeyCode: 65,
+    commands: ["moveToBeginningOfParagraph"],
+  });
+  await devtools.send("Input.dispatchKeyEvent", { type: "keyUp", modifiers: 2, key: "a", code: "KeyA" });
+  assert.equal(await page.evaluate(() => window.getSelection()?.toString()), "");
+  await page.keyboard.press("Shift+End");
+  assert.equal(await page.evaluate(() => window.getSelection()?.toString()), "Last line");
+  checks.push("The macOS Control+A command moves the caret to the start of the line.");
   report.passed = true;
 } finally {
   mkdirSync(out, { recursive: true });

@@ -1255,7 +1255,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
       return;
     }
 
-    if (event.key.toLocaleLowerCase() === "a" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+    if (event.key.toLocaleLowerCase() === "a" && event.metaKey && !event.altKey && !event.shiftKey) {
       event.preventDefault();
       if (!editor) return;
       const range = document.createRange();

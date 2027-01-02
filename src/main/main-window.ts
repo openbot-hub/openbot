@@ -869,7 +869,7 @@ function attachAppInput(
       Effect.runFork(interfaceSize.step(sizeStep));
       return;
     }
-    if (!frameFocused && isSelectAllShortcut(input)) {
+    if (!frameFocused && isSelectAllShortcut(input, process.platform === "darwin")) {
       event.preventDefault();
       void window.webContents.executeJavaScript(
         `(() => {
