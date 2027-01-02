@@ -23,6 +23,28 @@ so they open a new issue too. Remove the route when those releases are outside t
 `same_as` adds a comment only to an open issue that the same account sent. The service checks the
 owner mark of the issue. For another issue it answers `issue_not_open`.
 
+## Number of people
+
+Duplicates are wanted: they show how many people have a problem, and Xardas gives a bug with more people a
+higher tier. One person can send many reports, so each report also has a hidden reporter mark. It is different in
+each report, and only the service can read it. In the triage workflow, Xardas sends the marks of a group to
+`POST /v1/feedback/reporters` and gets the number of different accounts. It shows the number of reports next to
+it. A report from before this mark counts as one person. When the service does not answer, Xardas counts reports.
+
+## Data that the app adds
+
+The agent can forget the error. OpenBot remembers the failed OpenBot tools of each thread for one hour and adds to
+a bug report:
+
+- **Errors:** for the tool in `operation`. Without `operation`, for each failed tool whose full name is in the
+  title, the text or the details. For a report with `found_by: "agent"` that names no tool, for the one tool that failed in this
+  turn with no later success. With two or more such tools, the app does not choose.
+- **Number of occurrences:** the failures in this turn, when the agent gave no count, no frequency, or a smaller count.
+- **Severity:** for a report with `found_by: "agent"`, "Blocked, with no workaround" when the tool failed two or more
+  times in this turn and never succeeded in it, and the agent gave a lower severity or none.
+
+The card shows all of this before the user approves the report.
+
 ## Status on the card
 
 When the user opens the chat or sends a message, the follow-up check also gives the state of the
@@ -85,5 +107,5 @@ also replay known failures and compare with reports that users filed themselves.
 GitHub cannot show faults that nobody reported.
 
 Run `bun run test:messaging-owner-card` for the local agent and approval flow.
-Run `bun scripts/feedback-github-e2e.ts` for GitHub matching and follow-up checks with
+Run `bun scripts/feedback-github-e2e.ts` for GitHub matching, follow-up checks and the count of people with
 simulated GitHub responses. Neither check publishes an issue.

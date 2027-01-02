@@ -172,6 +172,13 @@ const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const serviceOptions: ConstructorParameters<typeof AgentService>[0] = {
+  fitImage: () => ({
+    dataUrl: "data:image/png;base64,AA==",
+    width: 1,
+    height: 1,
+    sourceWidth: 1,
+    sourceHeight: 1,
+  }),
   store,
   mailbox,
   browser: idleAgentBrowser,
@@ -466,7 +473,13 @@ try {
     found_by: "agent",
     verification: "reproduced",
   };
-  const calls = [image, image, proposal].map((args) => `<<ARGS${JSON.stringify(args)}ARGS>>`).join(" ");
+  const unnamed = {
+    ...proposal,
+    operation: undefined,
+    text: "Cannot open any picture.",
+    severity: "Works, but incorrectly or slowly",
+  };
+  const calls = [image, image, proposal, unnamed].map((args) => `<<ARGS${JSON.stringify(args)}ARGS>>`).join(" ");
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: `${CALL_MARK} ${calls}` }, PERSON));
   const once = await logged("first failure", failureIndex);
   const twice = await logged("second failure", failureIndex + 1);
@@ -484,6 +497,36 @@ try {
   );
   await runCauseEffect(agents.respondToApproval({ requestId: evidence.requestId, decision: "decline" }));
   await logged("declined image report", failureIndex + 2);
+  const automatic = await waitFor("the report that names no tool", () => approvals[4]);
+  pass(
+    "The app adds the failed tool, its count and the severity when the agent does not",
+    automatic.command?.includes("openbot.read_image (2 failed)") === true &&
+      automatic.command.includes("Severity: Blocked, with no workaround") &&
+      automatic.command.includes("Frequency: 2 occurrences"),
+  );
+  await runCauseEffect(agents.respondToApproval({ requestId: automatic.requestId, decision: "decline" }));
+  await logged("declined report with no tool", failureIndex + 3);
+  const mixedIndex = toolLogs().length;
+  writeFileSync(join(agent.workspacePath, "picture.png"), "picture");
+  const mixed = [
+    { ...image, path: "picture.png" },
+    image,
+    image,
+    { ...unnamed, title: "One picture does not open", text: "read_image opens only some pictures.", occurrences: 1 },
+  ]
+    .map((args) => `<<ARGS${JSON.stringify(args)}ARGS>>`)
+    .join(" ");
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: `${CALL_MARK} ${mixed}` }, PERSON));
+  const partial = await waitFor("a report after a success and two failures", () => approvals[5]);
+  pass(
+    "The app corrects the count but keeps the severity when the tool also succeeded",
+    partial.command?.includes("Severity: Works, but incorrectly or slowly") === true &&
+      partial.command.includes("Frequency: 2 occurrences"),
+    partial.command ?? "",
+  );
+  await runCauseEffect(agents.respondToApproval({ requestId: partial.requestId, decision: "decline" }));
+  pass("The picture in the workspace opens", (await logged("a picture that opens", mixedIndex)).success);
+  await logged("declined partial report", mixedIndex + 3);
   const unrelatedIndex = toolLogs().length;
   const unrelated = {
     ...proposal,
@@ -494,7 +537,7 @@ try {
   await runCauseEffect(
     agents.sendMessage({ agentId: agent.id, text: `${CALL_MARK} <<ARGS${JSON.stringify(unrelated)}ARGS>>` }, PERSON),
   );
-  const distinct = await waitFor("a different report", () => approvals[4]);
+  const distinct = await waitFor("a different report", () => approvals[6]);
   pass("An unrelated report excludes the image failure", !distinct.command?.includes("read_image"));
   await runCauseEffect(agents.respondToApproval({ requestId: distinct.requestId, decision: "decline" }));
   await logged("declined unrelated report", unrelatedIndex);
