@@ -18,7 +18,6 @@ import {
   type AgentDockTakeoverPage,
   type AgentDockThreadChoice,
   type AgentDockUsageLimit,
-  type AgentEvent,
   type AgentPromptQuestion,
   type AgentTask,
   type ChannelMessage,
@@ -61,7 +60,7 @@ import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-typ
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, Match, onCleanup, onSettled, Show, Switch, untrack } from "solid-js";
 import { useShowAcpNotes } from "../../acp-notes-preference";
-import { findPromptMessage, toAgentMessages } from "../../app-message-projection";
+import { toAgentMessages } from "../../app-message-projection";
 import { appPort } from "../../app-port";
 import { screenShortcut } from "../../global-shortcut-preference";
 import { chatLinkAddress } from "../../link-source-preference";
@@ -506,14 +505,6 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
       cut: approvalIsCut(approval),
     };
   };
-  const promptMessages = (seat: AgentDockSeatRef, agentId: string, threadId: string) => {
-    if (seat.kind === "channel") return channelPage(seat.id)?.messages.map((entry) => entry.message);
-    const task = agentTasks.snapshot(agentId)?.tasks.find((candidate) => candidate.threadId === threadId);
-    return task ? agentTasks.conversation(task.id)?.messages : conversations[agentId]?.messages;
-  };
-  const opensVaultForm = (seat: AgentDockSeatRef, prompt: Extract<AgentEvent, { type: "prompt" }>) =>
-    asksForContact(prompt.questions) ||
-    findPromptMessage(promptMessages(seat, prompt.agentId, prompt.threadId), prompt)?.uiBlock?.vault !== undefined;
   const promptOf = (seat: AgentDockSeatRef): AgentDockPrompt | null => {
     for (const thread of threadsOf(seat)) {
       const event = pendingPrompts()[attentionKey(thread.agentId, thread.threadId)];
@@ -525,7 +516,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
         turnId: event.turnId,
         questions: event.questions.slice(0, INPUT_LIMITS.promptQuestions),
         attempt: attemptOf(answerKey("prompt", event.agentId, event.requestId)),
-        ...(opensVaultForm(seat, event) ? { vault: true } : {}),
+        ...(asksForContact(event.questions) ? { vault: true } : {}),
       };
     }
     return null;
