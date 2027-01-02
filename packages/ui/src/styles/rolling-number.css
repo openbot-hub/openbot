@@ -1,0 +1,81 @@
+.rolling-number {
+  --rolling-number-duration: 520ms;
+  --rolling-number-ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  position: relative;
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+
+.rolling-number-text {
+  position: absolute;
+  color: transparent;
+}
+
+.rolling-number-slots {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.rolling-number-slot {
+  display: inline-grid;
+  grid-template-columns: 1fr;
+}
+
+.rolling-number-slot.is-closed {
+  grid-template-columns: 0fr;
+  opacity: 0;
+}
+
+.rolling-number-cell {
+  min-width: 0;
+  height: 1lh;
+  overflow-x: clip;
+}
+
+.rolling-number-cell.is-digit {
+  overflow: clip;
+  -webkit-mask-image: linear-gradient(
+    transparent,
+    var(--openbot-mask-solid) 12%,
+    var(--openbot-mask-solid) 88%,
+    transparent
+  );
+  mask-image: linear-gradient(transparent, var(--openbot-mask-solid) 12%, var(--openbot-mask-solid) 88%, transparent);
+}
+
+.rolling-number-cell::before {
+  display: block;
+  content: attr(data-text);
+  transform: translateY(calc(var(--rolling-number-digit) * -10%));
+  text-align: center;
+  white-space: pre;
+}
+
+.rolling-number.is-rolling .rolling-number-slot {
+  transition:
+    grid-template-columns var(--rolling-number-duration) var(--rolling-number-ease),
+    opacity var(--rolling-number-duration) var(--rolling-number-ease);
+
+  @starting-style {
+    grid-template-columns: 0fr;
+    opacity: 0;
+  }
+}
+
+.rolling-number.is-rolling .rolling-number-cell.is-digit::before {
+  transition: transform var(--rolling-number-duration) var(--rolling-number-ease);
+
+  @starting-style {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rolling-number.is-rolling .rolling-number-slot,
+  .rolling-number.is-rolling .rolling-number-cell.is-digit::before {
+    transition: none;
+  }
+}

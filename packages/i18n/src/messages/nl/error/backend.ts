@@ -450,6 +450,8 @@ export const messages = {
   "error.backend.mcpSignInRequired":
     "Deze server vraagt je om in te loggen. Kies Inloggen om verder te gaan in je browser.",
   "error.backend.mcpSignInOnHost": "Deze server vraagt om in te loggen. Log in via OpenBot op de hostcomputer.",
+  "error.backend.mcpSignInRenewalError":
+    "OpenBot kon de aanmelding bij deze server nu niet vernieuwen, omdat de aanmeldservice een fout gaf. Je bent nog steeds aangemeld. Probeer het over een paar minuten opnieuw.",
   "error.backend.mcpSignInRenewalUnreached":
     "OpenBot kon de aanmelding bij deze server nu niet vernieuwen, omdat de aanmeldservice niet antwoordde. Je bent nog steeds aangemeld. Probeer het over een paar minuten opnieuw.",
   "error.backend.mcpSignInNeedsHttps":

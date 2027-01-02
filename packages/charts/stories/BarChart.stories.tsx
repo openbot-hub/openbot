@@ -3,7 +3,7 @@ import { BarChart } from "../src/BarChart";
 import { ChartFrame } from "./ChartFrame";
 import { createCyclingData, scaleRows } from "./live-data";
 import { monthlyRuns, quarterlyMargin, toolCalls } from "./sample-data";
-import { channelMessages, monthlyCredits, routineRuns } from "./trend-data";
+import { channelMessages, closedDeals, monthlyCredits, monthlyNet, routineRuns } from "./trend-data";
 
 const meta = {
   title: "Charts/Bar",
@@ -146,5 +146,27 @@ export const TrendLine: Story = {
     xLabel: "Month",
     series: [{ key: "runs", label: "Runs" }],
     trendLine: true,
+  },
+};
+
+export const Goals: Story = {
+  args: {
+    title: "Closed deals by team",
+    data: closedDeals,
+    x: "team",
+    xLabel: "Team",
+    series: [{ key: "closed", label: "Closed" }],
+    target: { key: "goal", label: "Goal" },
+  },
+};
+
+export const AroundZero: Story = {
+  args: {
+    title: "Net credits per month",
+    data: monthlyNet,
+    x: "month",
+    xLabel: "Month",
+    series: [{ key: "net", label: "Net credits" }],
+    signColors: true,
   },
 };

@@ -447,6 +447,8 @@ export const messages = {
     "Este servidor pide que inicies sesión. Elige Iniciar sesión para continuar en tu navegador.",
   "error.backend.mcpSignInOnHost":
     "Este servidor pide un inicio de sesión. Inicia sesión en él desde OpenBot en el equipo host.",
+  "error.backend.mcpSignInRenewalError":
+    "OpenBot no pudo renovar ahora el inicio de sesión en este servidor porque su servicio de inicio de sesión devolvió un error. Sigues con la sesión iniciada. Vuelve a intentarlo en unos minutos.",
   "error.backend.mcpSignInRenewalUnreached":
     "OpenBot no pudo renovar ahora el inicio de sesión en este servidor porque su servicio de inicio de sesión no respondió. Sigues con la sesión iniciada. Vuelve a intentarlo en unos minutos.",
   "error.backend.mcpSignInNeedsHttps":

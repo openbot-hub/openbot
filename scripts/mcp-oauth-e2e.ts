@@ -63,6 +63,9 @@ type TokenMode =
   | "server_error"
   | "limited"
   | "limited_page"
+  | "block_page"
+  | "server_error_other_code"
+  | "refused_other_code"
   | "drop"
   | "lose_answer";
 
@@ -78,6 +81,7 @@ async function startAuthorizationServer() {
   let tokenMode: TokenMode = "rotate";
   let revokeStatus = 200;
   let dropMetadata = 0;
+  let metadataStatus = 200;
   let answerLostAt: number | null = null;
   let beforeToken: () => void = () => undefined;
   let tokenGate: Promise<void> = Promise.resolve();
@@ -98,7 +102,7 @@ async function startAuthorizationServer() {
   });
   function answer(path: string, request: IncomingMessage, response: ServerResponse) {
     if (path === "/.well-known/oauth-authorization-server")
-      return json(response, 200, {
+      return json(response, metadataStatus, {
         issuer: base,
         authorization_endpoint: `${base}/authorize`,
         token_endpoint: `${base}/token`,
@@ -136,6 +140,14 @@ async function startAuthorizationServer() {
         response.writeHead(429, { "content-type": "text/html" });
         return response.end("<h1>Too many requests</h1>");
       }
+      if (tokenMode === "block_page") {
+        response.writeHead(403, { "content-type": "text/html" });
+        return response.end("<h1>Request blocked</h1>");
+      }
+      if (tokenMode === "server_error_other_code")
+        return json(response, 500, { error: "invalid_request", error_description: "text-of-the-server" });
+      if (tokenMode === "refused_other_code")
+        return json(response, 400, { code: 400, error_code: "refresh_token_not_found", msg: "text-of-the-server" });
       if (tokenMode === "limited") return json(response, 429, { error: "too_many_requests" });
       if (tokenMode === "invalid_grant") return json(response, 400, { error: "invalid_grant" });
       if (tokenMode === "invalid_client") return json(response, 401, { error: "invalid_client" });
@@ -163,6 +175,9 @@ async function startAuthorizationServer() {
     },
     dropNextMetadata: (count: number) => {
       dropMetadata = count;
+    },
+    setMetadataStatus: (status: number) => {
+      metadataStatus = status;
     },
     setRevokeStatus: (status: number) => {
       revokeStatus = status;
@@ -417,17 +432,62 @@ async function main() {
     const token = await runCauseEffect(oauth.refreshAccessToken(mcpUrl, "access-on-file"));
     assert.equal(token, null);
     assert.equal(records.get(mcpUrl)?.tokens?.refresh_token, "refresh-on-file");
-    assert.equal(typeof records.get(mcpUrl)?.renewalFailedAt, "number");
+    assert.equal(records.get(mcpUrl)?.renewalFailedAt, undefined);
     assert.equal(oauth.signedIn(mcpUrl), true);
-    assert.equal(oauth.needsSignIn(mcpUrl), true);
+    assert.equal(oauth.needsSignIn(mcpUrl), false);
     assert.ok(auth.hits.some((hit) => hit.path === "/token"));
-    assert.equal(await runCauseEffect(oauth.accessToken(mcpUrl)), null);
     auth.setTokenMode("rotate");
     assert.equal(await runCauseEffect(oauth.accessToken(mcpUrl)), "access-rotated");
-    assert.equal(records.get(mcpUrl)?.renewalFailedAt, undefined);
     assert.equal(oauth.needsSignIn(mcpUrl), false);
-    return { token, tokensKept: true, needsSignIn: true, recoveredAfterRenewal: true };
+    return { token, tokensKept: true, needsSignIn: false, recoveredAfterRenewal: true };
   });
+
+  const renewalLog = () => logLines.filter((line) => line.includes("An MCP token was not renewed."));
+  const renewalAnswers: Record<string, { needsSignIn: boolean; log: string }> = {};
+  for (const [mode, metadataStatus, needsSignIn, log] of [
+    ["server_error", 200, false, '"outcome":"unreached","status":503,"error":"temporarily_unavailable"'],
+    ["server_error_other_code", 200, false, '"outcome":"unreached","status":500,"error":"invalid_request"'],
+    ["rotate", 502, false, '"outcome":"unreached","status":502'],
+    ["limited", 200, false, '"outcome":"unavailable","status":429,"error":"too_many_requests"'],
+    ["limited_page", 200, false, '"outcome":"unavailable","status":429'],
+    ["block_page", 200, false, '"outcome":"unavailable","status":403'],
+    ["refused_other_code", 200, true, '"outcome":"answered","status":400'],
+    ["invalid_grant", 200, true, '"outcome":"lost","status":400,"error":"invalid_grant"'],
+    ["invalid_client", 200, true, '"outcome":"lost","status":401,"error":"invalid_client"'],
+  ] as const) {
+    auth.setTokenMode(mode);
+    auth.setMetadataStatus(metadataStatus);
+    logLines.splice(0);
+    const name = metadataStatus === 200 ? mode : `metadata_${metadataStatus}`;
+    renewalAnswers[name] = await withOAuth(expiredRecord(auth.base), async (oauth, records) => {
+      assert.equal(await runCauseEffect(oauth.refreshAccessToken(mcpUrl, "access-on-file")), null);
+      assert.equal(oauth.needsSignIn(mcpUrl), needsSignIn, `${name} gave a wrong sign-in state.`);
+      if (!needsSignIn) {
+        assert.equal(records.get(mcpUrl)?.tokens?.refresh_token, "refresh-on-file");
+        assert.equal(oauth.renewalGotError(mcpUrl), true);
+      }
+      assert.equal(renewalLog().length, 1);
+      assert.ok(renewalLog()[0]?.includes(`${log}}`), `${name} logged ${renewalLog()[0]}`);
+      for (const text of ["refresh-on-file", "access-on-file", "text-of-the-server", "<h1>"])
+        assert.ok(!logLines.some((line) => line.includes(text)), `${name} logged the text of the server or a token.`);
+      return { needsSignIn, log };
+    });
+    auth.setMetadataStatus(200);
+  }
+
+  auth.setTokenMode("server_error");
+  const markOfOlderVersion = await withOAuth(
+    { ...expiredRecord(auth.base), renewalFailedAt: Date.now() - 60_000 },
+    async (oauth, records) => {
+      assert.equal(await runCauseEffect(oauth.accessToken(mcpUrl)), null);
+      assert.equal(oauth.needsSignIn(mcpUrl), true);
+      auth.setTokenMode("rotate");
+      assert.equal(await runCauseEffect(oauth.accessToken(mcpUrl)), "access-rotated");
+      assert.equal(records.get(mcpUrl)?.renewalFailedAt, undefined);
+      assert.equal(oauth.needsSignIn(mcpUrl), false);
+      return { clearedAfterRenewal: true };
+    },
+  );
 
   auth.setTokenMode("rotate");
   const lateRenewal = await withOAuth(
@@ -455,7 +515,7 @@ async function main() {
       const release = auth.holdToken();
       assert.equal(await runCauseEffect(oauth.refreshAccessToken(mcpUrl, "access-on-file")), null);
       assert.equal(oauth.needsSignIn(mcpUrl), false);
-      auth.setTokenMode("server_error");
+      auth.setTokenMode("refused_other_code");
       const marked = written(() => typeof records.get(mcpUrl)?.renewalFailedAt === "number");
       release();
       await marked;
@@ -463,7 +523,7 @@ async function main() {
       assert.equal(records.get(mcpUrl)?.tokens?.refresh_token, "refresh-on-file");
       assert.equal(oauth.signedIn(mcpUrl), true);
       assert.equal(oauth.needsSignIn(mcpUrl), true);
-      return { needsSignInWhileWaiting: false, needsSignInAfterServerError: true };
+      return { needsSignInWhileWaiting: false, needsSignInAfterRefusal: true };
     },
     200,
   );
@@ -505,7 +565,7 @@ async function main() {
       const release = auth.holdToken();
       assert.equal(await runCauseEffect(oauth.refreshAccessToken(mcpUrl, "access-on-file")), null);
       const signedOut = runCauseEffect(oauth.signOut(mcpUrl));
-      auth.setTokenMode("server_error");
+      auth.setTokenMode("refused_other_code");
       const skipped = waitForLog("A failed MCP token renewal was not saved, because the sign-in changed.");
       release();
       await skipped;
@@ -564,7 +624,7 @@ async function main() {
     expiredRecord(auth.base),
     async (oauth, records, written) => {
       assert.equal(await runCauseEffect(oauth.refreshAccessToken(mcpUrl, "access-on-file")), null);
-      assert.equal(oauth.needsSignIn(mcpUrl), true);
+      assert.equal(oauth.needsSignIn(mcpUrl), false);
       const saved = written(() => records.get(mcpUrl)?.tokens?.access_token === "access-rotated");
       auth.setTokenMode("rotate");
       await saved;
@@ -601,6 +661,7 @@ async function main() {
     ["unsupported_grant_type", 1],
     ["limited", 1],
     ["limited_page", 1],
+    ["block_page", 1],
   ] as const) {
     auth.setTokenMode(mode);
     repeatLimits[mode] = await withOAuth(
@@ -774,6 +835,8 @@ async function main() {
     networkError,
     refusedForGood,
     unavailable,
+    renewalAnswers,
+    markOfOlderVersion,
     lateRenewal,
     lateRefusal,
     signOutDuringLateRefusal,
@@ -1361,6 +1424,12 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     const researchRoute = await endpointOf(gateway, direct, "agent-research");
     assert.notEqual(researchRoute.url, directRoute.url);
     assert.equal(await titleOf(researchRoute), "Research Bot (OpenBot)");
+    for (const suffix of ["/attempt-12", "?attempt=12"])
+      assert.equal(
+        await titleOf({ url: `${researchRoute.url}${suffix}`, bearer: researchRoute.bearer }),
+        "Research Bot (OpenBot)",
+        `The address of a later start did not work: ${suffix}`,
+      );
     assert.equal(await titleOf(chiefRoute), "Ops Bot (OpenBot)");
     const research = agents[0];
     assert.ok(research);
@@ -1611,11 +1680,23 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     staleToken();
     auth.setTokenMode("server_error");
     const unrenewed = await refusedCall("unrenewed");
-    auth.setTokenMode("rotate");
     resource.setRefusing(false);
     assert.ok(unrenewed instanceof McpError, "The unrenewed call did not fail with a JSON-RPC error.");
-    assert.ok(unrenewed.message.includes(sourceText("error.backend.mcpOAuthSignInNeeded")), unrenewed.message);
+    assert.ok(unrenewed.message.includes(sourceText("error.backend.mcpOAuthRenewalFailed")), unrenewed.message);
     assert.equal(records.get(direct.url)?.tokens?.access_token, "access-stale", "A failed renewal ended the sign-in.");
+    assert.equal(records.get(direct.url)?.renewalFailedAt, undefined);
+    assert.equal(oauth.needsSignIn(direct.url), false);
+    const unrenewedTest = await runCauseEffect(
+      gateway.test({ config: { ...direct, headers: [] } }, { storedCredentials: true }),
+    );
+    assert.equal(unrenewedTest.error, sourceText("error.backend.mcpSignInRenewalError"));
+    auth.setTokenMode("refused_other_code");
+    resource.setRefusing(true);
+    const refusedRenewal = await refusedCall("refused renewal");
+    auth.setTokenMode("rotate");
+    resource.setRefusing(false);
+    assert.ok(refusedRenewal instanceof McpError, "The refused renewal did not fail with a JSON-RPC error.");
+    assert.ok(refusedRenewal.message.includes(sourceText("error.backend.mcpOAuthSignInNeeded")));
     assert.equal(typeof records.get(direct.url)?.renewalFailedAt, "number");
     const failed = records.get(direct.url);
     assert.ok(failed);
@@ -1654,7 +1735,9 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
       code: refusal.code,
       signInKept: true,
       unrenewedKeepsRefreshToken: true,
-      unrenewedNeedsSignIn: true,
+      unrenewedNeedsSignIn: false,
+      refusedRenewalNeedsSignIn: true,
+      unrenewedTestSaysTryAgain: true,
       recoveredAfterRenewal: true,
       unreachedSignInServerKeepsSignIn: true,
       closedConnectionKeepsSignIn: true,
@@ -1789,7 +1872,7 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
       }),
     );
     assert.equal(oauth.signedIn(away.url), false);
-    assert.deepEqual(await endpointOf(gateway, away), { ...awayRoute, url: `${awayRoute.url}?attempt=1` });
+    assert.deepEqual(await endpointOf(gateway, away), { ...awayRoute, url: `${awayRoute.url}/attempt-1` });
     assert.equal(await runCauseEffect(gateway.proxyFingerprint(servers.listEnabled())), fingerprintBeforeExpiry);
     const expiredWithoutRefresh = { sameRoute: true, sameFingerprint: true };
 

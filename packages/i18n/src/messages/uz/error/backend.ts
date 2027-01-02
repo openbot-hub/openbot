@@ -444,6 +444,8 @@ export const messages = {
   "error.backend.mcpSignInRequired":
     "Ushbu server sizdan kirishingizni soʻraydi. Brauzeringizda davom etish uchun Kirish bandini tanlang.",
   "error.backend.mcpSignInOnHost": "Ushbu server kirishni soʻraydi. Xost kompyuteridagi OpenBotʼda unga kiring.",
+  "error.backend.mcpSignInRenewalError":
+    "Kirish xizmati xato qaytargani sababli OpenBot ushbu serverga kirishni hozir yangilay olmadi. Siz hali ham kirgansiz. Bir necha daqiqadan soʻng qayta urinib koʻring.",
   "error.backend.mcpSignInRenewalUnreached":
     "Kirish xizmati javob bermagani sababli OpenBot ushbu serverga kirishni hozir yangilay olmadi. Siz hali ham kirgansiz. Bir necha daqiqadan soʻng qayta urinib koʻring.",
   "error.backend.mcpSignInNeedsHttps":

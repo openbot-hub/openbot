@@ -47,6 +47,22 @@ export const WaitingForProvider: IndicatorStory = {
   },
 };
 
+export const WaitingForAnswer: IndicatorStory = {
+  args: {
+    agent: STORY_AGENTS[0],
+    label: "Thinking it through…",
+    since: Date.now() - 300_000,
+    plain: true,
+    waitingForAnswer: true,
+    stepsOpenByDefault: true,
+    steps: [
+      { id: "s1", kind: "progress", text: "Looking for the right tool…" },
+      { id: "s2", kind: "progress", text: "Reviewing the latest tool result…" },
+      { id: "s3", kind: "progress", text: "Working through the next tool-assisted step…" },
+    ],
+  },
+};
+
 export const Plain: IndicatorStory = {
   args: {
     agent: STORY_AGENTS[0],

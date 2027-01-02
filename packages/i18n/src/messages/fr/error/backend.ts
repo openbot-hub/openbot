@@ -452,6 +452,8 @@ export const messages = {
     "Ce serveur demande une connexion. Choisissez « Se connecter » pour continuer dans votre navigateur.",
   "error.backend.mcpSignInOnHost":
     "Ce serveur demande une connexion. Connectez-vous-y dans OpenBot sur l’ordinateur hôte.",
+  "error.backend.mcpSignInRenewalError":
+    "OpenBot n’a pas pu renouveler la connexion à ce serveur pour le moment, car son service de connexion a renvoyé une erreur. Vous êtes toujours connecté. Réessayez dans quelques minutes.",
   "error.backend.mcpSignInRenewalUnreached":
     "OpenBot n’a pas pu renouveler la connexion à ce serveur pour le moment, car son service de connexion n’a pas répondu. Vous êtes toujours connecté. Réessayez dans quelques minutes.",
   "error.backend.mcpSignInNeedsHttps":

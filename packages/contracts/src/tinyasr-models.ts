@@ -1,8 +1,8 @@
 import type { SpeechModelFile } from "./speech-models";
 
 const TINYASR_REVISION = "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239";
-const TINYASR_BASE_URL = `https://huggingface.co/TelegramMessenger/TinyASR/resolve/${TINYASR_REVISION}/models`;
-const TINYASR_RUNTIME_COMMIT = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84";
+const TINYASR_ENGLISH_REVISION = "92e3cd22052e233b2eec70f91f5fafb6ceda338b";
+const TINYASR_RUNTIME_COMMIT = "1aeee83863b9fd795a8b994965d379735dfdab67";
 const TINYASR_WASM_BASE_URL = `https://raw.githubusercontent.com/dkaraush/tinyasr/${TINYASR_RUNTIME_COMMIT}/web`;
 
 export const TINYASR_WASM_FILES: Readonly<{
@@ -12,14 +12,14 @@ export const TINYASR_WASM_FILES: Readonly<{
   standard: {
     name: "tinyasr.wasm",
     url: `${TINYASR_WASM_BASE_URL}/tinyasr.wasm`,
-    bytes: 885_977,
-    sha256: "feaf674f85b66ff80243397f3c10f103d5eef92ffae277490601ea45af2eb0e7",
+    bytes: 1_087_561,
+    sha256: "5affc51b68e54fbfe0038413557565fa387c620930b450ea6370bdfc7f7953a7",
   },
   relaxed: {
     name: "tinyasr-relaxed.wasm",
     url: `${TINYASR_WASM_BASE_URL}/tinyasr-relaxed.wasm`,
-    bytes: 881_201,
-    sha256: "02f5b68c069a71596817992adfdfeb1657e979b39fdb9463c48ecbef7acf1e1d",
+    bytes: 1_082_719,
+    sha256: "6e5703984f7df7751ee7a5e937fe02cfc422d8df75a2dde40fbc4f4ad2548e15",
   },
 };
 
@@ -35,11 +35,17 @@ export interface TinyAsrPack extends TinyAsrGzFile {
   tinyAsrCodes: Readonly<Record<string, string>>;
 }
 
-function gzFile(name: string, unpackedName: string, bytes: number, sha256: string): TinyAsrGzFile {
+function gzFile(
+  name: string,
+  unpackedName: string,
+  bytes: number,
+  sha256: string,
+  revision = TINYASR_REVISION,
+): TinyAsrGzFile {
   return {
     name,
     unpackedName,
-    url: `${TINYASR_BASE_URL}/${name}`,
+    url: `https://huggingface.co/TelegramMessenger/TinyASR/resolve/${revision}/models/${name}`,
     bytes,
     sha256,
   };
@@ -51,11 +57,12 @@ function pack(
   sha256: string,
   languages: readonly string[],
   tinyAsrCodes: Readonly<Record<string, string>> = {},
+  revision = TINYASR_REVISION,
 ): TinyAsrPack {
   const name = `${id}.tzf.gz`;
   return {
     id,
-    ...gzFile(name, `${id}.tzf`, bytes, sha256),
+    ...gzFile(name, `${id}.tzf`, bytes, sha256, revision),
     languages,
     tinyAsrCodes,
   };
@@ -83,14 +90,24 @@ export const TINYASR_VAD_FILE: TinyAsrGzFile = gzFile(
 );
 
 const TINYASR_DEFAULT_PACK: TinyAsrPack = pack(
+  "en",
+  35_370_459,
+  "90099a89382206519d84202a902d818cac6779187932e2b1f4571c48ba314574",
+  ["en"],
+  {},
+  TINYASR_ENGLISH_REVISION,
+);
+
+export const TINYASR_PREVIOUS_DEFAULT_PACK: TinyAsrPack = pack(
   "en-ru-uk",
   33_400_935,
   "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53",
-  ["en", "ru", "uk"],
+  ["ru", "uk"],
 );
 
 export const TINYASR_PACKS: readonly TinyAsrPack[] = [
   TINYASR_DEFAULT_PACK,
+  TINYASR_PREVIOUS_DEFAULT_PACK,
   pack("en-es-it-pt", 32_201_841, "7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20", [
     "es",
     "it",
@@ -173,7 +190,12 @@ export function tinyAsrPackById(id: string): TinyAsrPack | undefined {
   return PACK_BY_ID.get(id);
 }
 
-export const TINYASR_DEFAULT_PACK_ID = TINYASR_DEFAULT_PACK.id;
+const TINYASR_DEFAULT_PACK_ID = TINYASR_DEFAULT_PACK.id;
+
+export function tinyAsrPackRemovable(id: string, downloadedPacks: readonly string[]): boolean {
+  if (id === TINYASR_PREVIOUS_DEFAULT_PACK.id) return downloadedPacks.includes(TINYASR_DEFAULT_PACK_ID);
+  return id !== TINYASR_DEFAULT_PACK_ID;
+}
 
 const PACK_BY_LANGUAGE = new Map<string, TinyAsrPack>();
 for (const entry of TINYASR_PACKS) {
@@ -210,6 +232,18 @@ export function tinyAsrLibraryName(platform: string): "libtinyasr.dylib" | "tiny
 
 export function tinyAsrPackForLanguage(language: string): TinyAsrPack | undefined {
   return PACK_BY_LANGUAGE.get(normalizeTinyAsrLanguage(language));
+}
+
+export function tinyAsrPackToRead(
+  language: string,
+  isStored: (unpackedName: string) => boolean,
+): TinyAsrPack | undefined {
+  const entry = tinyAsrPackForLanguage(language);
+  const usesPrevious =
+    entry === TINYASR_DEFAULT_PACK &&
+    !isStored(entry.unpackedName) &&
+    isStored(TINYASR_PREVIOUS_DEFAULT_PACK.unpackedName);
+  return usesPrevious ? TINYASR_PREVIOUS_DEFAULT_PACK : entry;
 }
 
 export function tinyAsrCodeForLanguage(language: string): string | undefined {

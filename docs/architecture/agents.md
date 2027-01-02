@@ -429,7 +429,8 @@ it is missing (`restoreRunPermission`); when it cannot, the start fails and wake
 workspace-only agent's script runs in the same macOS sandbox as its
 provider (`confineSpawnTarget`), so the script has the agent's access, not the host's. When the last
 non-empty output line is the JSON object `{"wakeAgent": false}`, `RoutineScheduler` marks the run
-`succeeded` with no delivery, no model turn and no chat message. Any other output, an exit code other
+`succeeded` with no delivery, no model turn and no chat message. Such a run wakes no open wait, and the result of
+`await_event` says so when a routine that can wake the wait has a check script (#47571). Any other output, an exit code other
 than 0, a time-out, a missing file, or an agent that cannot be confined wakes the agent as before.
 Manual, Test, script and webhook runs never run the check script. When the script wakes the agent with
 non-empty output, OpenBot redacts secrets (`redactForAgent` / `redactSecrets`, keeping emails and large
@@ -2526,6 +2527,12 @@ not cover a changed file, a sent message or a passed test. After an earlier chec
 the earlier notes: at the end of the prompt, `gpt-6-luna` did not follow it. A native web search shows its query and
 the titles and addresses that it found. `scripts/finish-check-bench.ts` has these cases, and
 `scripts/codex-code-mode-mcp-e2e.ts` checks the outputs of a new and a resumed chat with the installed CLI.
+Codex reports a subagent as `subAgentActivity`, which only updates the card in the chat and is no tool step. The check
+then said that no subagent ran, asked for the finished review again and stopped the request (#47583). The check now
+gets the name and status of each subagent from the cards of the request, for all providers. It does not get their
+reports: with the cut reports, `gpt-6-luna` argued with their text and rejected a correct answer in 3 of 21 runs.
+The line above the list says that OpenBot recorded them and what each status means: a text that only said that they can
+be missing from the tool steps made the check ask for proof.
 After an instruction change, the check decides whether a promised action is due now or
 describes the new rule for future requests. It also checks a reply that gives a result and
 then says what the agent will do, unless the agent clearly names an immediate step. It can
@@ -3399,6 +3406,12 @@ turn ends after `ACP_QUIET_RUN_SETTLE_MS` (20 s) with no reply step. This is bef
 any other turn. No wake is planned and the chat shows no waiting row, so a report that the CLI writes after the
 command is not shown. A later turn with an answer in the agent's own chat plans the wake for it. The held command
 does not hold the next run in that session: a turn with no command of its own ends at its reply.
+
+An accepted `channel_result` tells an agent with `quietAnswerMarker` to answer only `[[no-update]]`, as
+`routine_no_update` does, and each other agent to write no more text. Before, the CLI refused the empty
+answer, and the model wrote a filler such as "Done.", which stayed in the channel history as a work note
+(#47585). `ChannelService` does not show a marker of a turn that posted its result, also in a routine run that
+shows a marker from its instructions.
 
 An accepted `channel_result` is the complete result of a channel task. So the turn that posted it also ends while
 its command runs (`channelResultPosted`, #44434): 3 s after the `usage_update` of the next response, also when that

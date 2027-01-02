@@ -3,12 +3,13 @@ import { type DynamicRecord, isDynamicRecord, isString, isValueArray } from "@op
 import { CLIENT_COMPUTER_LIMITS, type ClientComputerResult } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { Effect, Semaphore } from "effect";
 import { ClientComputerFailed } from "../backend/agent/client-computer-tools";
+import { processRuns } from "../backend/antigravity-app-data";
 import { compactCuaTool, HIDDEN_TOOLS, windowReadOf } from "./cua-driver-action-tap";
 import { type CuaDriverAnswer, CuaDriverDaemonClient, CuaDriverNoAnswer } from "./cua-driver-daemon-client";
 import type { CuaDriverFailure } from "./cua-driver-effects";
 
 const REMOTE_TURN_ID = "shared-computer";
-const REMOTE_SESSION_IDLE_MS = 300_000;
+const DEFAULT_TIMING: RemoteComputerUseTiming = { idleMs: 300_000, chromeMs: 3_600_000, refreshMs: 60_000 };
 const CALL_TIMEOUT_MS = 90_000;
 const BROWSER_PREPARE_TIMEOUT_MS = 150_000;
 const LIST_TIMEOUT_MS = 10_000;
@@ -63,6 +64,12 @@ export interface ComputerUseImage {
   sourceHeight: number;
 }
 
+export interface RemoteComputerUseTiming {
+  idleMs: number;
+  chromeMs: number;
+  refreshMs: number;
+}
+
 export interface RemoteComputerUseDriver {
   listAddress(): string | null;
   addressFor(tapId: string): string | null;
@@ -70,13 +77,20 @@ export interface RemoteComputerUseDriver {
   turnEnded(tapId: string, threadId: string): void;
   stopAgent(tapId: string): Effect.Effect<void>;
   releaseAgent?(tapId: string): void;
+  refreshSession?(connectionId: string, label: string): void;
   encodeImage(data: Buffer): ComputerUseImage | null;
 }
 
 interface RemoteSession {
   agent: RemoteComputerUseAgent;
   client: CuaDriverDaemonClient;
+  connectionId: string;
   idle: ReturnType<typeof setTimeout> | undefined;
+  lastCallAt: number;
+  paused: boolean;
+  buttonHeld: boolean;
+  chrome: Map<string, Set<number>>;
+  refresh: ReturnType<typeof setInterval> | undefined;
   turn: Semaphore.Semaphore;
   started: boolean;
 }
@@ -87,6 +101,19 @@ export function remoteComputerUseId(serverId: string, agentId: string): string {
 
 function driverSessionId(tapId: string): string {
   return `openbot-remote-${createHash("sha256").update(tapId).digest("hex").slice(0, 12)}-${randomUUID().slice(0, 8)}`;
+}
+
+function holdsButton(args: DynamicRecord, before: boolean): boolean {
+  const text = JSON.stringify(args);
+  const down = text.lastIndexOf('"hold":"down"');
+  const up = text.lastIndexOf('"hold":"up"');
+  return down === up ? before : down > up;
+}
+
+function attachedChrome(result: DynamicRecord): number | null {
+  const details = result.structuredContent;
+  if (!isDynamicRecord(details) || details.action !== "attached_existing_profile") return null;
+  return typeof details.prepared_pid === "number" ? details.prepared_pid : null;
 }
 
 function failed(message: string): ClientComputerFailed {
@@ -161,9 +188,11 @@ export class RemoteComputerUse {
   readonly #sessions = new Map<string, RemoteSession>();
   readonly #listeners = new Set<() => void>();
   readonly #stopped = new Map<string, string>();
+  readonly #timing: RemoteComputerUseTiming;
 
-  constructor(driver: RemoteComputerUseDriver) {
+  constructor(driver: RemoteComputerUseDriver, timing = DEFAULT_TIMING) {
     this.#driver = driver;
+    this.#timing = timing;
   }
 
   available(): boolean {
@@ -175,7 +204,15 @@ export class RemoteComputerUse {
   }
 
   active(): boolean {
-    return this.#sessions.size > 0;
+    return [...this.#sessions.values()].some((session) => !session.paused);
+  }
+
+  chromeAgents(): string[] {
+    return [...this.#sessions].flatMap(([tapId, session]) => (session.chrome.size > 0 ? [tapId] : []));
+  }
+
+  chromeServerIds(): string[] {
+    return [...this.#sessions.values()].flatMap(({ agent, chrome }) => (chrome.size > 0 ? [agent.serverId] : []));
   }
 
   label(tapId: string): RemoteComputerUseLabel | null {
@@ -201,7 +238,8 @@ export class RemoteComputerUse {
     const session = this.#sessions.get(tapId);
     if (!session) return;
     clearTimeout(session.idle);
-    session.idle = this.#idleTimer(tapId, session, 3_000);
+    session.idle = setTimeout(() => this.#endIfCurrent(tapId, session), 3_000);
+    session.idle.unref?.();
   }
 
   releaseSession(serverId: string, agentId: string): void {
@@ -216,6 +254,10 @@ export class RemoteComputerUse {
     for (const [tapId, session] of [...this.#sessions])
       if (session.agent.serverId === serverId) this.#end(tapId, session);
     for (const [tapId, owner] of [...this.#stopped]) if (owner === serverId) this.#stopped.delete(tapId);
+  }
+
+  endChromeSessions(): void {
+    for (const [tapId, session] of [...this.#sessions]) if (session.chrome.size > 0) this.#end(tapId, session);
   }
 
   endAll(): void {
@@ -395,6 +437,8 @@ export class RemoteComputerUse {
     const run = Effect.suspend(() => {
       if (this.#sessions.get(tapId) !== session) return Effect.fail(failed(STOPPED_BY_PERSON));
       this.#touch(tapId, session);
+      const heldBefore = session.buttonHeld;
+      if (holdsButton(args, false)) session.buttonHeld = true;
       const timeoutMs =
         tool === "browser_prepare"
           ? Math.min(BROWSER_PREPARE_TIMEOUT_MS, CALL_TIMEOUT_MS + Math.max(0, approvalDeadline - Date.now()))
@@ -405,6 +449,7 @@ export class RemoteComputerUse {
             .call(tool, withScreenshotSize(tool, args), timeoutMs)
             .pipe(Effect.mapError((error) => this.#callFailed(session, tool, error))),
         ),
+        Effect.tap((answer) => Effect.sync(() => this.#noteAnswer(tapId, session, args, answer, heldBefore))),
       );
     });
     return session.turn
@@ -414,18 +459,33 @@ export class RemoteComputerUse {
 
   #begin(tapId: string, agent: RemoteComputerUseAgent): RemoteSession {
     this.#stopped.delete(tapId);
+    const kept = this.#sessions.get(tapId);
+    if (kept && this.#chromeExpired(kept)) this.#end(tapId, kept);
     const session = this.#sessions.get(tapId);
     if (session) {
       session.agent = agent;
       this.#touch(tapId, session);
       return session;
     }
-    const client = new CuaDriverDaemonClient(() => this.#driver.addressFor(tapId), driverSessionId(tapId), {
+    const connectionId = driverSessionId(tapId);
+    const client = new CuaDriverDaemonClient(() => this.#driver.addressFor(tapId), connectionId, {
       timeoutMs: CALL_TIMEOUT_MS,
       maxResponseBytes: MAX_ANSWER_BYTES,
     });
     this.#driver.turnStarted(tapId, REMOTE_TURN_ID);
-    const created: RemoteSession = { agent, client, idle: undefined, turn: Semaphore.makeUnsafe(1), started: false };
+    const created: RemoteSession = {
+      agent,
+      client,
+      connectionId,
+      idle: undefined,
+      lastCallAt: Date.now(),
+      paused: false,
+      buttonHeld: false,
+      chrome: new Map(),
+      refresh: undefined,
+      turn: Semaphore.makeUnsafe(1),
+      started: false,
+    };
     this.#sessions.set(tapId, created);
     this.#touch(tapId, created);
     this.#changed();
@@ -479,13 +539,61 @@ export class RemoteComputerUse {
   #touch(tapId: string, session: RemoteSession): void {
     if (this.#sessions.get(tapId) !== session) return;
     clearTimeout(session.idle);
-    session.idle = this.#idleTimer(tapId, session);
+    session.idle = setTimeout(() => this.#pause(tapId, session), this.#timing.idleMs);
+    session.idle.unref?.();
+    session.lastCallAt = Date.now();
+    if (!session.paused) return;
+    session.paused = false;
+    this.#changed();
   }
 
-  #idleTimer(tapId: string, session: RemoteSession, delay = REMOTE_SESSION_IDLE_MS): ReturnType<typeof setTimeout> {
-    const timer = setTimeout(() => this.#endIfCurrent(tapId, session), delay);
-    timer.unref?.();
-    return timer;
+  #pause(tapId: string, session: RemoteSession): void {
+    if (this.#sessions.get(tapId) !== session) return;
+    if (session.chrome.size === 0 || session.buttonHeld) {
+      this.#end(tapId, session);
+      return;
+    }
+    session.paused = true;
+    this.#changed();
+  }
+
+  #noteAnswer(
+    tapId: string,
+    session: RemoteSession,
+    args: DynamicRecord,
+    answer: CuaDriverAnswer,
+    heldBefore: boolean,
+  ): void {
+    session.buttonHeld = heldBefore;
+    if (!answer.ok || !isDynamicRecord(answer.result) || answer.result.isError === true) return;
+    session.buttonHeld = holdsButton(args, heldBefore);
+    const pid = attachedChrome(answer.result);
+    if (pid === null || !isString(args.session) || this.#sessions.get(tapId) !== session) return;
+    session.chrome.set(args.session, (session.chrome.get(args.session) ?? new Set()).add(pid));
+    if (session.refresh) return;
+    session.refresh = setInterval(() => this.#refreshChrome(tapId, session), this.#timing.refreshMs);
+    session.refresh.unref?.();
+    this.#changed();
+  }
+
+  #chromeExpired(session: RemoteSession): boolean {
+    return session.paused && Date.now() - session.lastCallAt >= this.#timing.chromeMs;
+  }
+
+  #refreshChrome(tapId: string, session: RemoteSession): void {
+    if (this.#chromeExpired(session)) {
+      this.#endIfCurrent(tapId, session);
+      return;
+    }
+    for (const [label, pids] of session.chrome) {
+      if ([...pids].some(processRuns)) this.#driver.refreshSession?.(session.connectionId, label);
+      else session.chrome.delete(label);
+    }
+    if (session.chrome.size > 0) return;
+    clearInterval(session.refresh);
+    session.refresh = undefined;
+    if (session.paused) this.#endIfCurrent(tapId, session);
+    else this.#changed();
   }
 
   #endIfCurrent(tapId: string, session: RemoteSession): void {
@@ -494,6 +602,7 @@ export class RemoteComputerUse {
 
   #end(tapId: string, session: RemoteSession): void {
     clearTimeout(session.idle);
+    clearInterval(session.refresh);
     this.#sessions.delete(tapId);
     this.#driver.turnEnded(tapId, REMOTE_TURN_ID);
     Effect.runFork(Effect.ignore(session.client.close(true)));

@@ -20,6 +20,7 @@ export const LOCAL_SERVER_MEMBERS_REQUEST = "OPENBOT_LOCAL_SERVER_REQUEST member
 export const LOCAL_SERVER_WORKING_PREFIX = "OPENBOT_LOCAL_SERVER_WORKING ";
 const LOCAL_SERVER_WORKING_DELAY_MS = 100;
 const LOCAL_SERVER_KEY_TIMEOUT_MS = 30_000;
+const LOCAL_SERVER_RENAME_TIMEOUT_MS = 5_000;
 const LOCAL_SERVER_MEMBERS_TIMEOUT_MS = 30_000;
 const LOCAL_SERVER_MARKETPLACE_REQUEST_PREFIX = "OPENBOT_LOCAL_SERVER_REQUEST marketplace ";
 const LOCAL_SERVER_MARKETPLACE_TIMEOUT_MS = 60_000;
@@ -155,15 +156,18 @@ const decodeKeyRequest = Schema.decodeUnknownSync(
     id: Schema.String,
     handover: Schema.optional(Schema.Unknown),
     publicKey: Schema.optional(Schema.String),
+    serverName: Schema.optional(Schema.String),
   }),
 );
 
-export type LocalKeyRequest = { id: string } & ({ handover: HostKeyHandover } | { publicKey: string });
+type LocalKeyQuestion = { handover: HostKeyHandover } | { publicKey: string } | { serverName: string };
+export type LocalKeyRequest = { id: string } & LocalKeyQuestion;
 
 export function parseLocalKeyRequest(line: string): LocalKeyRequest | null {
   if (!line.startsWith(KEY_REQUEST_PREFIX)) return null;
   try {
-    const { id, handover, publicKey } = decodeKeyRequest(JSON.parse(line.slice(KEY_REQUEST_PREFIX.length)));
+    const { id, handover, publicKey, serverName } = decodeKeyRequest(JSON.parse(line.slice(KEY_REQUEST_PREFIX.length)));
+    if (serverName !== undefined) return { id, serverName };
     return publicKey === undefined ? { id, handover: decodeHostKeyHandover(handover) } : { id, publicKey };
   } catch {
     return null;
@@ -185,21 +189,33 @@ export class LocalServerKeys {
     if (pending) Deferred.doneUnsafe(pending, Exit.succeed(answer.result));
   }
 
-  readonly request = Effect.fn("LocalServerKeys.request")(function* (
+  readonly #ask = Effect.fn("LocalServerKeys.ask")(function* (
     this: LocalServerKeys,
-    request: { handover: HostKeyHandover } | { publicKey: string },
-  ): Effect.fn.Return<"accepted" | "refused", RemoteWorkflowError> {
+    request: LocalKeyQuestion,
+    timeoutMs: number,
+  ) {
     const id = randomUUID();
     const pending = Deferred.makeUnsafe<KeyAnswer["result"]>();
     this.#pending.set(id, pending);
     this.#write(`${KEY_REQUEST_PREFIX}${JSON.stringify({ id, ...request })}\n`);
-    const result = yield* Deferred.await(pending).pipe(
+    return yield* Deferred.await(pending).pipe(
       Effect.timeoutOrElse({
-        duration: LOCAL_SERVER_KEY_TIMEOUT_MS,
+        duration: timeoutMs,
         orElse: () => Effect.succeed("unavailable" as const),
       }),
       Effect.ensuring(Effect.sync(() => this.#pending.delete(id))),
     );
+  });
+
+  rename(serverName: string): Effect.Effect<void> {
+    return this.#ask({ serverName }, LOCAL_SERVER_RENAME_TIMEOUT_MS).pipe(Effect.asVoid);
+  }
+
+  readonly request = Effect.fn("LocalServerKeys.request")(function* (
+    this: LocalServerKeys,
+    request: { handover: HostKeyHandover } | { publicKey: string },
+  ): Effect.fn.Return<"accepted" | "refused", RemoteWorkflowError> {
+    const result = yield* this.#ask(request, LOCAL_SERVER_KEY_TIMEOUT_MS);
     if (result === "unavailable")
       return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.host.keyRotationUnavailable")) });
     return result;

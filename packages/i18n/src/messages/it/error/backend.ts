@@ -446,6 +446,8 @@ export const messages = {
   "error.backend.mcpSignInNotWebPage": "L’indirizzo di accesso non è una pagina web.",
   "error.backend.mcpSignInRequired": "Questo server richiede l'accesso. Scegli «Accedi» per continuare nel browser.",
   "error.backend.mcpSignInOnHost": "Questo server richiede un accesso. Accedi nell’OpenBot sul computer host.",
+  "error.backend.mcpSignInRenewalError":
+    "OpenBot non è riuscito a rinnovare ora l’accesso a questo server, perché il suo servizio di accesso ha restituito un errore. Sei ancora connesso. Riprova tra qualche minuto.",
   "error.backend.mcpSignInRenewalUnreached":
     "OpenBot non è riuscito a rinnovare ora l’accesso a questo server, perché il suo servizio di accesso non ha risposto. Sei ancora connesso. Riprova tra qualche minuto.",
   "error.backend.mcpSignInNeedsHttps":

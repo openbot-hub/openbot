@@ -404,7 +404,8 @@ async function run(workspace: string) {
     plots.push(spec.plot?.kind ?? spec.type);
     await call({ action: "add", title: spec.title || spec.type, chart, refresh: await fileRefresh(chart) });
   }
-  for (const expected of ["composed", "boxplot", "waterfall", "band", "lollipop"]) assert.ok(plots.includes(expected));
+  for (const expected of ["composed", "boxplot", "waterfall", "band", "lollipop", "gap", "target", "treemap"])
+    assert.ok(plots.includes(expected), expected);
   const json = blocks(source, "json");
   const filterExamples = json.filter((example) => /"action":"(?:set|remove)-filter"/u.test(example));
   const cards = json.filter((example) => !filterExamples.includes(example));
@@ -456,6 +457,10 @@ async function run(workspace: string) {
   assert.ok(saved && saved.markdown === markdown);
   const page = publishedDashboardPage({ ...saved, updatedAt: DATE }, { locale: "de", translate: translateFor("de") });
   await writeFile(join(OUT, "report.html"), page.html);
+  assert.equal(page.html.split('class="goal"').length - 1, 3);
+  assert.equal(page.html.split('class="cell"').length - 1, 5);
+  assert.match(page.html, /<g class="increase"><path class="gap" d="M[^"]+"/u);
+  assert.match(page.html, /<g class="decrease"><path class="gap" d="M[^"]+"/u);
   const amounts = [
     "type: bar",
     "Region,Revenue,Costs",

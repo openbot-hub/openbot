@@ -111,6 +111,7 @@ import {
 } from "../speech/speech-replies";
 import { cycleSpeechSpeed, speechSpeed } from "../speech/speech-speed";
 import { AgentFirstTasks } from "./AgentFirstTasks";
+import { questionHoldsTurn } from "./answered-prompt";
 import { createApprovalProgress } from "./approval-progress";
 import { ChatVisualReply } from "./ChatVisualReply";
 import { ConversationBrowserLocation } from "./ConversationBrowserLocation";
@@ -2357,6 +2358,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
                       latestStepInChat={turnSteps.latestStepInChat()}
                       stepsOpenByDefault={showAgentSteps()}
                       waitingFor={waitingProviderName()}
+                      waitingForAnswer={questionHoldsTurn(props.prompt, props.activeTurnId)}
                       plain={plainActivity()}
                       activity={activeStepActivity()}
                       thinkingAfterStep={thinkingAfterStep()}

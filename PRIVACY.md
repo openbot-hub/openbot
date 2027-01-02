@@ -2017,7 +2017,9 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   They contain no command text, output, messages or agent, chat or turn IDs. OpenBot keeps two
   log files of about 1 MB each on the host. It does not send these measurement lines to analytics.
   The same file holds the redacted reason when a Codex live voice call cannot start, stops with an error
-  or cannot say an answer.
+  or cannot say an answer. It also holds why OpenBot could not renew or end the sign-in of an MCP app:
+  the address of the app or its sign-in service, the status and the OAuth error code, never a token or
+  the text of the service.
 - OpenBot keeps crash dumps of its own processes in the `Crashpad` folder of its user data
   (`%APPDATA%\OpenBot\Crashpad` on Windows). A dump holds part of the memory of the process that
   crashed, which can include conversation text, tokens or other secrets, and cannot be redacted.
@@ -2382,8 +2384,9 @@ Network traffic can also occur when:
   the server gets up to three languages of the browser with the recording, and downloads the packs of
   these languages that it does not have.
   When a new version of OpenBot pins newer files of Parakeet TDT, OpenBot downloads them in the
-  background the next time it recognizes speech, and uses the files that it has until then. The
-  request carries no user data.
+  background the next time it recognizes speech, and uses the files that it has until then. OpenBot
+  does the same for the English pack of TinyASR, at the next start or the next time it recognizes
+  speech. The request carries no user data.
   Dictation audio from these models stays on the computer, and the chosen model and language are
   saved in `voice-preference.json` in the same folder;
 - the user selects ElevenLabs Scribe v2 Realtime in **Settings → Voice** and dictates or talks in

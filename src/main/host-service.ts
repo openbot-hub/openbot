@@ -287,7 +287,7 @@ interface HostServiceOptions {
     hostId: string,
     handover: HostKeyHandover,
   ) => Effect.Effect<"accepted" | "refused", RemoteWorkflowError>;
-  localKeys?: Pick<LocalServerKeys, "published" | "request">;
+  localKeys?: Pick<LocalServerKeys, "published" | "rename" | "request">;
   onKeyRotated?: () => void;
   onServerReplaced?: () => void;
   requireReplaceableServer?: () => void;
@@ -1078,7 +1078,11 @@ export class HostService extends EventEmitter<HostEvents> {
       });
       this.#api.refreshIdentity();
       if (input.appearance !== undefined) this.#api.refreshAppearance();
-      if (passwordOwner) return this.getStatus();
+      if (passwordOwner) {
+        if (input.serverName !== undefined && this.#options.localKeys)
+          yield* this.#options.localKeys.rename(identity.serverName);
+        return this.getStatus();
+      }
       const ownerMembershipId = yield* remoteDecode(() => this.#requiredOwnerMemberId());
       if (optionalRegisterRemoteHost) yield* this.#registerRemoteHost(optionalRegisterRemoteHost, ownerMembershipId);
       if (input.logo !== undefined && this.#isActiveHost(identity.serverId)) {
