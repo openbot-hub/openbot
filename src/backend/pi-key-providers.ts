@@ -95,6 +95,34 @@ export default function (pi) {${readKey("inception")}
   });
 }
 `,
+  greenpt: `${KEY_FILE_READER}
+export default function (pi) {${readKey("greenpt")}
+  const levels = { minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: "max" };
+  const shared = {
+    type: "chat", reasoning: true, input: ["text", "image"], contextWindow: 1000000,
+    compat: { supportsStore: false, supportsDeveloperRole: false, supportsLongCacheRetention: false },
+  };
+  pi.registerProvider("greenpt", {
+    name: "GreenPT",
+    baseUrl: "https://api.greenpt.ai/v1",
+    api: "openai-completions",
+    apiKey,
+    headers: { Authorization: "Bearer " + literal },
+    models: [
+      {
+        ...shared, id: "deepseek-v4.1-flash-1214", name: "DeepSeek V4.1 Flash 1214", maxTokens: 262144,
+        thinkingLevelMap: { ...levels, off: "none" },
+        cost: { input: 0.364922, output: 1.438222, cacheRead: 0.075131, cacheWrite: 0 },
+      },
+      {
+        ...shared, id: "glm-5.4", name: "GLM-5.4", maxTokens: 128000,
+        thinkingLevelMap: { ...levels, off: null },
+        cost: { input: 1.2834, output: 4.224525, cacheRead: 0.2139, cacheWrite: 0 },
+      },
+    ],
+  });
+}
+`,
   deepseek: String.raw`${KEY_FILE_READER}
 export default function (pi) {${readKey("deepseek")}
   pi.registerProvider("deepseek", { apiKey, headers: { Authorization: "Bearer " + literal } });

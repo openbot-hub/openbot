@@ -59,6 +59,7 @@ export const messages = {
   "onboarding.provider.museCodePlan": "Muse Code planı veya Meta API anahtarı",
   "onboarding.provider.inceptionKey": "Inception API anahtarıyla Mercury modelleri",
   "onboarding.provider.deepseekKey": "DeepSeek API anahtarıyla DeepSeek modelleri",
+  "onboarding.provider.greenptKey": "GreenPT API anahtarıyla GreenPT modelleri",
   "onboarding.provider.openrouterKey": "OpenRouter API anahtarıyla birçok model",
   "onboarding.provider.tryFree": "Bedava deneyin",
   "onboarding.provider.noSignIn": "Oturum açmak gerekmez",

@@ -6,6 +6,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { CustomProviderConfig } from "../src/backend/opencode-config";
 import { createPiCustomEndpointExtension } from "../src/backend/pi-custom-endpoints";
+import { createPiKeyExtension } from "../src/backend/pi-key-providers";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/pi-custom-endpoints-subagent");
 const KEY = "sk-e2e-subagent-key";
@@ -160,6 +161,15 @@ try {
   assert.deepEqual(await readdir(stateDirectory), [], "Closing every thread must remove every saved payload.");
 
   assert.equal(await runCauseEffect(createPiCustomEndpointExtension([], stateDirectory)), null);
+
+  const greenpt = await runCauseEffect(createPiKeyExtension("greenpt", KEY, stateDirectory));
+  const child = await runChild(runner, greenpt.path, "fresh", asyncEnvironment);
+  assert.deepEqual(child.registered, [{ id: "greenpt", apiKey: KEY, models: ["deepseek-v4.1-flash-1214", "glm-5.4"] }]);
+  assert.deepEqual(child.snapshot, [{ id: "openbot-greenpt-key", path: await realpath(greenpt.path) }]);
+  assert.equal(child.afterShutdown, false);
+  assert.ok(!(await readFile(greenpt.path, "utf8")).includes(KEY));
+  await runCauseEffect(greenpt.close());
+  assert.deepEqual(await readdir(stateDirectory), [], "Closing GreenPT must remove its API key.");
 
   report.passed = true;
 } catch (error) {

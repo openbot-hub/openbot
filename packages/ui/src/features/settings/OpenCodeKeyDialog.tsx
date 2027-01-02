@@ -56,6 +56,13 @@ const KEY_TEXT = {
     descriptionHost: "provider.inceptionKey.descriptionHost",
     label: "provider.inceptionKey.label",
   },
+  greenpt: {
+    name: "GreenPT",
+    title: "provider.greenptKey.title",
+    description: "provider.greenptKey.description",
+    descriptionHost: "provider.greenptKey.descriptionHost",
+    label: "provider.greenptKey.label",
+  },
   deepseek: {
     name: "DeepSeek",
     title: "provider.deepseekKey.title",

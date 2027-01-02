@@ -441,7 +441,7 @@ try {
   );
   pass(
     "Only providers with no PDF reader are told to use read_document first",
-    toldToRead.join() === "codex,pi,inception,deepseek,openrouter",
+    toldToRead.join() === "codex,pi,inception,greenpt,deepseek,openrouter",
     toldToRead.join(),
   );
 

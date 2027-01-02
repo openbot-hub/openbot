@@ -16,6 +16,7 @@ export const AGENT_PROVIDERS = [
   "pi",
   "muse",
   "inception",
+  "greenpt",
   "deepseek",
   "openrouter",
   "hermes",
@@ -412,6 +413,28 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
     approvalsInFullAccess: true,
     foldersInFullAccess: false,
   },
+  greenpt: {
+    id: "greenpt",
+    displayName: "GreenPT",
+    cliName: "Pi CLI",
+    onboardingDescription: "GreenPT models with a GreenPT API key",
+    signInMessage: "Add a GreenPT API key to continue.",
+    installGuideLink: null,
+    defaultModel: "deepseek-v4.1-flash-1214",
+    legacyModelPrefix: null,
+    pickerOrder: 17,
+    localCodeSignIn: null,
+    signInPageEnd: "callback",
+    skillFolders: [".agents/skills"],
+    homeSkills: "native",
+    workspaceInstructionFiles: ["AGENTS.md", "CLAUDE.md"],
+    workspaceEnforcement: "confined-process",
+    steer: "native",
+    concurrentTurns: true,
+    reportsUsage: false,
+    approvalsInFullAccess: true,
+    foldersInFullAccess: false,
+  },
   deepseek: {
     id: "deepseek",
     displayName: "DeepSeek",
@@ -600,6 +623,7 @@ export const LOCAL_ONLY_PROVIDERS = [
   "pi",
   "muse",
   "inception",
+  "greenpt",
   "deepseek",
   "openrouter",
   "hermes",
@@ -622,7 +646,12 @@ export function providerRunsToolless(provider: AgentProviderRef): boolean {
   return !isOneOf(TOOLLESS_REFUSED_PROVIDERS, provider);
 }
 
-export const KEY_ONLY_PROVIDERS = ["inception", "deepseek", "openrouter"] as const satisfies readonly AgentProviderId[];
+export const KEY_ONLY_PROVIDERS = [
+  "inception",
+  "greenpt",
+  "deepseek",
+  "openrouter",
+] as const satisfies readonly AgentProviderId[];
 export type KeyOnlyProviderId = (typeof KEY_ONLY_PROVIDERS)[number];
 
 export function isKeyOnlyProvider(provider: AgentProviderRef): provider is KeyOnlyProviderId {

@@ -9,6 +9,7 @@ export const CONTEXT_COMPACTION_SIZE_PROVIDERS = [
   "antigravity",
   "pi",
   "inception",
+  "greenpt",
   "deepseek",
   "openrouter",
 ] as const satisfies readonly AgentProviderId[];
