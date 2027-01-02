@@ -2201,6 +2201,14 @@ export const messages = {
   "marketplace.plugin.restream.prompt.viewers":
     "Quale delle mie destinazioni ha avuto più spettatori nella mia ultima diretta?",
   "marketplace.plugin.restream.prompt.recordings": "Trova le registrazioni delle mie dirette della settimana scorsa.",
+  "marketplace.plugin.risorgi.tagline": "Un'unica memoria per tutte le tue app IA",
+  "marketplace.plugin.risorgi.description":
+    "Risorgi è una base di conoscenza per te e le tue app IA: note, pagine, file e decisioni. Gli agenti possono cercarvi prima di rispondere e salvare ciò che servirà più avanti. Gli altri strumenti IA che colleghi a Risorgi condividono la stessa memoria. In Risorgi scegli se gli agenti possono salvare note, organizzarle o spostarle nel cestino, dove restano 30 giorni. Anche gli agenti OpenBot hanno la propria memoria. Ciò che gli agenti salvano va nel tuo account Risorgi.",
+  "marketplace.plugin.risorgi.app":
+    "Cerca, leggi, salva e organizza le tue note Risorgi tramite il server MCP di Risorgi con accesso dal browser.",
+  "marketplace.plugin.risorgi.prompt.recall": "Cerca in Risorgi cosa abbiamo deciso sui prezzi e perché.",
+  "marketplace.plugin.risorgi.prompt.save": "Salva in Risorgi quello che abbiamo deciso oggi, con i motivi.",
+  "marketplace.plugin.risorgi.prompt.plan": "Usa le mie note Risorgi su Kyoto per organizzare tre giorni lì.",
   "marketplace.plugin.riverside.tagline": "Registrazioni, clip e trascrizioni",
   "marketplace.plugin.riverside.description":
     "Riverside permette agli agenti di cercare nelle trascrizioni delle registrazioni, creare clip e modificare registrazioni negli studi dell'utente collegato. Richiede un piano Riverside Grow o superiore.",

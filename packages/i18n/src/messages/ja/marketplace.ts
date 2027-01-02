@@ -2135,6 +2135,14 @@ export const messages = {
   "marketplace.plugin.restream.prompt.upcoming": "予約している今後の配信を一覧表示してください。",
   "marketplace.plugin.restream.prompt.viewers": "前回の配信で、視聴者が最も多かった配信先はどれですか？",
   "marketplace.plugin.restream.prompt.recordings": "先週の私の配信の録画を探してください。",
+  "marketplace.plugin.risorgi.tagline": "すべての AI アプリのための 1 つのメモリー",
+  "marketplace.plugin.risorgi.description":
+    "Risorgi は、あなたと AI アプリのためのナレッジベースです。メモ、ページ、ファイル、決定事項を 1 か所にまとめます。エージェントは回答する前に検索し、後で大切になることを保存できます。Risorgi に接続した他の AI ツールも同じ記憶を共有します。エージェントがメモを保存したり、整理したり、ゴミ箱に移動したりできるかどうかは、Risorgi で選べます。ゴミ箱のメモは 30 日間残ります。OpenBot のエージェントにも独自の記憶があります。エージェントが保存した内容はあなたの Risorgi アカウントに送られます。",
+  "marketplace.plugin.risorgi.app":
+    "Risorgi の MCP サーバーで、ブラウザーでサインインして、Risorgi のメモを検索、読み取り、保存、整理します。",
+  "marketplace.plugin.risorgi.prompt.recall": "価格について決めたことと、その理由を Risorgi で検索してください。",
+  "marketplace.plugin.risorgi.prompt.save": "今日決めたことを、理由と一緒に Risorgi に保存してください。",
+  "marketplace.plugin.risorgi.prompt.plan": "京都についての Risorgi のメモを使って、3 日間の計画を立ててください。",
   "marketplace.plugin.riverside.tagline": "録画、クリップ、文字起こし",
   "marketplace.plugin.riverside.description":
     "Riverside を使うと、エージェントはサインイン中のユーザーのスタジオで、録画の文字起こしを検索し、クリップを作り、録画を編集できます。Riverside の Grow プラン以上が必要です。",

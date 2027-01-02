@@ -7389,6 +7389,39 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
+    slug: "risorgi",
+    name: "Risorgi",
+    tagline: "One memory for all your AI apps",
+    description:
+      "Risorgi is one knowledge base for you and your AI apps: notes, pages, files and decisions. Agents can search it before they answer and save what will matter later. Other AI tools that you connect to Risorgi share the same memory. You choose in Risorgi if agents can save notes, organize them or move them to the trash, where they stay for 30 days. OpenBot agents keep their own memory too. What agents save goes to your Risorgi account.",
+    category: "productivity",
+    creatorName: "Risorgi",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-recall", text: "Search Risorgi for what we decided about pricing, and why." },
+      { id: "prompt-save", text: "Save to Risorgi what we decided today, with the reasons." },
+      { id: "prompt-plan", text: "Use my Risorgi notes about Kyoto to plan three days there." },
+    ],
+    websiteUrl: "https://www.risorgi.com",
+    privacyPolicyUrl: "https://www.risorgi.com/privacy",
+    termsUrl: "https://www.risorgi.com/terms",
+    featured: false,
+    apps: [
+      {
+        id: "app-risorgi-mcp",
+        name: "Risorgi",
+        description:
+          "Search, read, save and organize your Risorgi notes, over Risorgi's MCP server with browser sign-in.",
+        server: {
+          name: "risorgi",
+          transport: "http",
+          url: "https://www.risorgi.com/mcp",
+          auth: [{ id: "risorgi-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
     slug: "riverside",
     name: "Riverside",
     tagline: "Recordings, clips, and transcripts",

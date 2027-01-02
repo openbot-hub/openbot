@@ -2139,6 +2139,15 @@ export const messages = {
   "marketplace.plugin.restream.prompt.viewers":
     "Tujuan saya mana yang paling banyak ditonton pada siaran terakhir saya?",
   "marketplace.plugin.restream.prompt.recordings": "Cari rekaman siaran saya dari minggu lalu.",
+  "marketplace.plugin.risorgi.tagline": "Satu memori untuk semua aplikasi AI Anda",
+  "marketplace.plugin.risorgi.description":
+    "Risorgi adalah basis pengetahuan untuk Anda dan aplikasi AI Anda: catatan, halaman, file, dan keputusan. Agen dapat mencari di dalamnya sebelum menjawab dan menyimpan hal yang akan penting nanti. Alat AI lain yang Anda hubungkan ke Risorgi berbagi memori yang sama. Di Risorgi, Anda memilih apakah agen dapat menyimpan catatan, menatanya, atau memindahkannya ke tempat sampah, tempat catatan bertahan selama 30 hari. Agen OpenBot juga memiliki memori sendiri. Informasi yang disimpan agen dikirim ke akun Risorgi Anda.",
+  "marketplace.plugin.risorgi.app":
+    "Cari, baca, simpan, dan tata catatan Risorgi Anda melalui server MCP Risorgi dengan proses masuk di browser.",
+  "marketplace.plugin.risorgi.prompt.recall": "Cari di Risorgi apa yang kita putuskan tentang harga dan alasannya.",
+  "marketplace.plugin.risorgi.prompt.save": "Simpan ke Risorgi apa yang kita putuskan hari ini beserta alasannya.",
+  "marketplace.plugin.risorgi.prompt.plan":
+    "Gunakan catatan Risorgi saya tentang Kyoto untuk merencanakan tiga hari di sana.",
   "marketplace.plugin.riverside.tagline": "Rekaman, klip, dan transkrip",
   "marketplace.plugin.riverside.description":
     "Riverside memungkinkan agen mencari transkrip rekaman, membuat klip, dan mengedit rekaman di studio milik pengguna yang masuk. Diperlukan paket Riverside Grow atau yang lebih tinggi.",

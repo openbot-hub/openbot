@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "339b7c200e0a8e34b5bfefb8fd7856040ad2517b851f8771e90d28f592f356ba",
+  catalogSha256: "10293b855a947ed46f126f4c018e4cb10826c55794812cfddf31e926834671d4",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -235,6 +235,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "readwise", version: "1.0.0", featured: false },
     { slug: "refero", version: "1.0.0", featured: false },
     { slug: "restream", version: "1.0.0", featured: false },
+    { slug: "risorgi", version: "1.0.0", featured: false },
     { slug: "riverside", version: "1.0.0", featured: false },
     { slug: "roam", version: "1.0.0", featured: false },
     { slug: "runpod", version: "1.0.0", featured: false },
@@ -8143,6 +8144,41 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://restream.io",
     privacyPolicyUrl: "https://restream.io/privacy-policy",
     termsUrl: "https://restream.io/terms-of-service",
+    skills: [],
+  },
+  risorgi: {
+    slug: "risorgi",
+    name: "Risorgi",
+    tagline: "One memory for all your AI apps",
+    description:
+      "Risorgi is one knowledge base for you and your AI apps: notes, pages, files and decisions. Agents can search it before they answer and save what will matter later. Other AI tools that you connect to Risorgi share the same memory. You choose in Risorgi if agents can save notes, organize them or move them to the trash, where they stay for 30 days. OpenBot agents keep their own memory too. What agents save goes to your Risorgi account.",
+    category: "productivity",
+    creatorName: "Risorgi",
+    iconUrl: "https://www.risorgi.com/icon.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-recall", text: "Search Risorgi for what we decided about pricing, and why." },
+      { id: "prompt-save", text: "Save to Risorgi what we decided today, with the reasons." },
+      { id: "prompt-plan", text: "Use my Risorgi notes about Kyoto to plan three days there." },
+    ],
+    apps: [
+      {
+        id: "app-risorgi-mcp",
+        name: "Risorgi",
+        description:
+          "Search, read, save and organize your Risorgi notes, over Risorgi's MCP server with browser sign-in.",
+        iconUrl: "https://www.risorgi.com/icon.png",
+        server: {
+          name: "risorgi",
+          transport: "http",
+          url: "https://www.risorgi.com/mcp",
+          auth: [{ id: "risorgi-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://www.risorgi.com",
+    privacyPolicyUrl: "https://www.risorgi.com/privacy",
+    termsUrl: "https://www.risorgi.com/terms",
     skills: [],
   },
   riverside: {

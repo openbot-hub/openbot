@@ -2207,6 +2207,14 @@ export const messages = {
   "marketplace.plugin.restream.prompt.viewers":
     "Welche meiner Ziele hatten bei meinem letzten Stream die meisten Zuschauer?",
   "marketplace.plugin.restream.prompt.recordings": "Finde die Aufnahmen meiner Streams von letzter Woche.",
+  "marketplace.plugin.risorgi.tagline": "Ein Gedächtnis für alle deine KI-Apps",
+  "marketplace.plugin.risorgi.description":
+    "Risorgi ist eine Wissensdatenbank für dich und deine KI-Apps: Notizen, Seiten, Dateien und Entscheidungen. Agenten können sie durchsuchen, bevor sie antworten, und speichern, was später wichtig ist. Andere KI-Tools, die du mit Risorgi verbindest, nutzen dasselbe Gedächtnis. In Risorgi legst du fest, ob Agenten Notizen speichern, ordnen oder in den Papierkorb verschieben dürfen, wo sie 30 Tage bleiben. OpenBot-Agenten haben auch ihr eigenes Gedächtnis. Was Agenten speichern, landet in deinem Risorgi-Konto.",
+  "marketplace.plugin.risorgi.app":
+    "Deine Risorgi-Notizen durchsuchen, lesen, speichern und ordnen, über den MCP-Server von Risorgi mit Anmeldung im Browser.",
+  "marketplace.plugin.risorgi.prompt.recall": "Suche in Risorgi, was wir zu den Preisen entschieden haben und warum.",
+  "marketplace.plugin.risorgi.prompt.save": "Speichere in Risorgi, was wir heute entschieden haben, mit den Gründen.",
+  "marketplace.plugin.risorgi.prompt.plan": "Plane drei Tage in Kyoto mit meinen Risorgi-Notizen darüber.",
   "marketplace.plugin.riverside.tagline": "Aufnahmen, Clips und Transkripte",
   "marketplace.plugin.riverside.description":
     "Mit Riverside können Agenten Aufnahme-Transkripte durchsuchen, Clips erstellen und Aufnahmen in den Studios der angemeldeten Person bearbeiten. Es braucht einen Riverside-Grow-Tarif oder höher.",

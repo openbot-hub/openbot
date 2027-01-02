@@ -214,6 +214,7 @@ export const MARKETPLACE_PLUGIN_SLUGS: ReadonlySet<string> = new Set([
   "readwise",
   "refero",
   "restream",
+  "risorgi",
   "riverside",
   "roam",
   "runpod",

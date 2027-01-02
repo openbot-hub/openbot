@@ -2010,6 +2010,14 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.restream.prompt.upcoming": "List my upcoming scheduled streams.",
   "marketplace.plugin.restream.prompt.viewers": "Which of my destinations had the most viewers on my last stream?",
   "marketplace.plugin.restream.prompt.recordings": "Find the recordings of my streams from last week.",
+  "marketplace.plugin.risorgi.tagline": "One memory for all your AI apps",
+  "marketplace.plugin.risorgi.description":
+    "Risorgi is one knowledge base for you and your AI apps: notes, pages, files and decisions. Agents can search it before they answer and save what will matter later. Other AI tools that you connect to Risorgi share the same memory. You choose in Risorgi if agents can save notes, organize them or move them to the trash, where they stay for 30 days. OpenBot agents keep their own memory too. What agents save goes to your Risorgi account.",
+  "marketplace.plugin.risorgi.app":
+    "Search, read, save and organize your Risorgi notes, over Risorgi's MCP server with browser sign-in.",
+  "marketplace.plugin.risorgi.prompt.recall": "Search Risorgi for what we decided about pricing, and why.",
+  "marketplace.plugin.risorgi.prompt.save": "Save to Risorgi what we decided today, with the reasons.",
+  "marketplace.plugin.risorgi.prompt.plan": "Use my Risorgi notes about Kyoto to plan three days there.",
   "marketplace.plugin.riverside.tagline": "Recordings, clips, and transcripts",
   "marketplace.plugin.riverside.description":
     "Riverside lets agents search recording transcripts, make clips, and edit recordings in the studios of the signed-in user. It needs a Riverside Grow plan or higher.",

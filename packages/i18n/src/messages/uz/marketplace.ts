@@ -2190,6 +2190,16 @@ export const messages = {
   "marketplace.plugin.restream.prompt.upcoming": "Kelgusi rejalashtirilgan efirlarimni sanab ber.",
   "marketplace.plugin.restream.prompt.viewers": "Oxirgi efirimda qaysi platformamda eng koʻp tomoshabin boʻldi?",
   "marketplace.plugin.restream.prompt.recordings": "Oʻtgan haftadagi efirlarim yozuvlarini top.",
+  "marketplace.plugin.risorgi.tagline": "Barcha AI ilovalaringiz uchun bitta xotira",
+  "marketplace.plugin.risorgi.description":
+    "Risorgi — siz va AI ilovalaringiz uchun bilimlar bazasi: qaydlar, sahifalar, fayllar va qarorlar. Agentlar javob berishdan oldin undan qidirishi va keyinchalik muhim boʻladigan narsalarni saqlashi mumkin. Risorgi ga ulagan boshqa AI vositalaringiz ham oʻsha xotirani ulashadi. Agentlar qaydlarni saqlashi, tartiblashi yoki savatga koʻchirishi mumkinligini Risorgi da siz tanlaysiz; qaydlar savatda 30 kun turadi. OpenBot agentlarining oʻz xotirasi ham bor. Agentlar saqlaydigan maʼlumotlar Risorgi hisobingizga boradi.",
+  "marketplace.plugin.risorgi.app":
+    "Brauzer orqali kiriladigan Risorgi MCP serveri orqali Risorgi qaydlaringizni qidirish, oʻqish, saqlash va tartiblash.",
+  "marketplace.plugin.risorgi.prompt.recall":
+    "Narxlash boʻyicha nima qaror qilganimizni va sababini Risorgi dan qidir.",
+  "marketplace.plugin.risorgi.prompt.save": "Bugun nima qaror qilganimizni sabablari bilan Risorgi ga saqla.",
+  "marketplace.plugin.risorgi.prompt.plan":
+    "Kioto haqidagi Risorgi qaydlarimdan foydalanib, u yerda uch kunlik reja tuz.",
   "marketplace.plugin.riverside.tagline": "Yozuvlar, kliplar va transkriptlar",
   "marketplace.plugin.riverside.description":
     "Riverside agentlarga kirilgan foydalanuvchi studiyalarida yozuv transkriptlarini qidirish, kliplar tayyorlash va yozuvlarni tahrirlash imkonini beradi. Unga Riverside Grow yoki undan yuqori tarif kerak.",

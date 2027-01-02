@@ -69,7 +69,7 @@ const GROUP_SLUGS: Partial<Record<AppGroup, readonly string[]>> = {
     "sunsama",
     "superhuman",
   ],
-  notes: ["airtable", "mem", "notion", "obsidian", "raindrop", "readwise", "roam", "typeform"],
+  notes: ["airtable", "mem", "notion", "obsidian", "raindrop", "readwise", "risorgi", "roam", "typeform"],
   tasks: [
     "apple-apps",
     "atlassian",

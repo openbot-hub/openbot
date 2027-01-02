@@ -1864,6 +1864,14 @@ export const messages = {
   "marketplace.plugin.restream.prompt.upcoming": "แสดงรายการสตรีมที่ตั้งเวลาไว้ในเร็ว ๆ นี้ของฉัน",
   "marketplace.plugin.restream.prompt.viewers": "ปลายทางไหนของฉันมีผู้ชมมากที่สุดในสตรีมล่าสุด",
   "marketplace.plugin.restream.prompt.recordings": "หาการบันทึกสตรีมของฉันจากสัปดาห์ที่แล้ว",
+  "marketplace.plugin.risorgi.tagline": "ความจำเดียวสำหรับแอป AI ทั้งหมดของคุณ",
+  "marketplace.plugin.risorgi.description":
+    "Risorgi เป็นฐานความรู้สำหรับคุณและแอป AI ของคุณ มีทั้งโน้ต หน้าเว็บ ไฟล์ และการตัดสินใจ เอเจนต์ค้นหาได้ก่อนตอบ และบันทึกสิ่งที่จะสำคัญในภายหลังได้ เครื่องมือ AI อื่นที่คุณเชื่อมต่อกับ Risorgi ใช้ความจำชุดเดียวกัน คุณเลือกใน Risorgi ได้ว่าจะให้เอเจนต์บันทึกโน้ต จัดระเบียบ หรือย้ายไปถังขยะหรือไม่ โน้ตจะอยู่ในถังขยะ 30 วัน เอเจนต์ OpenBot มีความจำของตัวเองด้วย สิ่งที่เอเจนต์บันทึกจะไปอยู่ในบัญชี Risorgi ของคุณ",
+  "marketplace.plugin.risorgi.app":
+    "ค้นหา อ่าน บันทึก และจัดระเบียบโน้ต Risorgi ของคุณผ่านเซิร์ฟเวอร์ MCP ของ Risorgi โดยลงชื่อเข้าใช้ผ่านเบราว์เซอร์",
+  "marketplace.plugin.risorgi.prompt.recall": "ค้นหาใน Risorgi ว่าเราตัดสินใจเรื่องราคาไว้อย่างไรและเพราะอะไร",
+  "marketplace.plugin.risorgi.prompt.save": "บันทึกลงใน Risorgi ว่าวันนี้เราตัดสินใจอะไรไปพร้อมเหตุผล",
+  "marketplace.plugin.risorgi.prompt.plan": "ใช้โน้ต Risorgi ของฉันเกี่ยวกับเกียวโตเพื่อวางแผนสามวันที่นั่น",
   "marketplace.plugin.riverside.tagline": "การบันทึก คลิป และบทถอดเสียง",
   "marketplace.plugin.riverside.description":
     "Riverside ให้เอเจนต์ค้นหาบทถอดเสียงของการบันทึก ทำคลิป และแก้ไขการบันทึกในสตูดิโอของผู้ใช้ที่ลงชื่อเข้าใช้ ต้องใช้แพ็กเกจ Riverside Grow ขึ้นไป",

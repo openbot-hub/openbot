@@ -1761,6 +1761,14 @@ export const messages = {
   "marketplace.plugin.restream.prompt.upcoming": "列出我即將進行的已安排直播。",
   "marketplace.plugin.restream.prompt.viewers": "在我上一場直播中，哪個推流目的地的觀眾最多？",
   "marketplace.plugin.restream.prompt.recordings": "找出我上週直播的錄製內容。",
+  "marketplace.plugin.risorgi.tagline": "你所有 AI 應用共用的記憶",
+  "marketplace.plugin.risorgi.description":
+    "Risorgi 是你和你的 AI 應用共用的知識庫，存放筆記、網頁、檔案和決定。助手可以在回答之前先搜尋，並儲存以後會用到的內容。你連線到 Risorgi 的其他 AI 工具共用同一份記憶。你可以在 Risorgi 中選擇助手能否儲存筆記、整理筆記或把筆記移到回收站，筆記會在回收站中保留 30 天。OpenBot 助手也有自己的記憶。助手儲存的內容會進入你的 Risorgi 帳戶。",
+  "marketplace.plugin.risorgi.app":
+    "透過 Risorgi 的 MCP 伺服器，用瀏覽器登入後搜尋、讀取、儲存和整理你的 Risorgi 筆記。",
+  "marketplace.plugin.risorgi.prompt.recall": "在 Risorgi 裡搜尋我們對定價是怎麼決定的，以及原因。",
+  "marketplace.plugin.risorgi.prompt.save": "把我們今天的決定和原因儲存到 Risorgi。",
+  "marketplace.plugin.risorgi.prompt.plan": "用我在 Risorgi 裡關於京都的筆記，安排三天的行程。",
   "marketplace.plugin.riverside.tagline": "錄製、片段與轉錄",
   "marketplace.plugin.riverside.description":
     "Riverside 讓助手可以在已登入使用者的工作室中搜尋錄製轉錄、製作片段並編輯錄制內容。它需要 Riverside Grow 或更高的方案。",

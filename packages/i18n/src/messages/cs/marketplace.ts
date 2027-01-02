@@ -2091,6 +2091,14 @@ export const messages = {
   "marketplace.plugin.restream.prompt.upcoming": "Vypiš moje nadcházející naplánované přenosy.",
   "marketplace.plugin.restream.prompt.viewers": "Který z mých cílů měl na posledním přenosu nejvíce diváků?",
   "marketplace.plugin.restream.prompt.recordings": "Najdi záznamy mých přenosů z minulého týdne.",
+  "marketplace.plugin.risorgi.tagline": "Jedna paměť pro všechny vaše AI aplikace",
+  "marketplace.plugin.risorgi.description":
+    "Risorgi je znalostní báze pro vás a vaše AI aplikace: poznámky, stránky, soubory a rozhodnutí. Agenti v ní mohou před odpovědí vyhledávat a ukládat do ní to, na čem bude později záležet. Ostatní AI nástroje, které připojíte k Risorgi, sdílejí stejnou paměť. V Risorgi si zvolíte, zda agenti mohou poznámky ukládat, uspořádávat nebo přesouvat do koše, kde zůstanou 30 dní. Agenti OpenBot mají i vlastní paměť. To, co agenti uloží, jde do vašeho účtu Risorgi.",
+  "marketplace.plugin.risorgi.app":
+    "Vyhledávání, čtení, ukládání a uspořádání poznámek v Risorgi přes server MCP služby Risorgi s přihlášením v prohlížeči.",
+  "marketplace.plugin.risorgi.prompt.recall": "Vyhledej v Risorgi, co jsme rozhodli ohledně cen a proč.",
+  "marketplace.plugin.risorgi.prompt.save": "Ulož do Risorgi, co jsme dnes rozhodli, i s důvody.",
+  "marketplace.plugin.risorgi.prompt.plan": "Naplánuj tři dny v Kjótu podle mých poznámek v Risorgi.",
   "marketplace.plugin.riverside.tagline": "Nahrávky, klipy a přepisy",
   "marketplace.plugin.riverside.description":
     "Riverside umožňuje agentům prohledávat přepisy nahrávek, vytvářet klipy a upravovat nahrávky ve studiích přihlášeného uživatele. Vyžaduje tarif Riverside Grow nebo vyšší.",

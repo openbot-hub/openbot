@@ -2110,6 +2110,14 @@ export const messages = {
   "marketplace.plugin.restream.prompt.viewers":
     "На какой из моих площадок было больше всего зрителей на последней трансляции?",
   "marketplace.plugin.restream.prompt.recordings": "Найдите записи моих трансляций за прошлую неделю.",
+  "marketplace.plugin.risorgi.tagline": "Одна память для всех ваших ИИ-приложений",
+  "marketplace.plugin.risorgi.description":
+    "Risorgi — это база знаний для вас и ваших ИИ-приложений: заметки, страницы, файлы и решения. Агенты могут искать в ней, прежде чем ответить, и сохранять то, что пригодится позже. Другие ИИ-инструменты, которые вы подключите к Risorgi, используют ту же память. В Risorgi вы решаете, могут ли агенты сохранять заметки, упорядочивать их или перемещать в корзину, где они остаются 30 дней. У агентов OpenBot есть и своя память. Всё, что сохраняют агенты, попадает в ваш аккаунт Risorgi.",
+  "marketplace.plugin.risorgi.app":
+    "Поиск, чтение, сохранение и упорядочивание ваших заметок Risorgi через сервер MCP Risorgi со входом через браузер.",
+  "marketplace.plugin.risorgi.prompt.recall": "Найдите в Risorgi, что мы решили насчёт цен и почему.",
+  "marketplace.plugin.risorgi.prompt.save": "Сохраните в Risorgi, что мы решили сегодня и почему.",
+  "marketplace.plugin.risorgi.prompt.plan": "Составьте план на три дня в Киото по моим заметкам в Risorgi.",
   "marketplace.plugin.riverside.tagline": "Записи, клипы и расшифровки",
   "marketplace.plugin.riverside.description":
     "Riverside позволяет агентам искать по расшифровкам записей, создавать клипы и редактировать записи в студиях текущего пользователя. Нужен план Riverside Grow или выше.",

@@ -2125,6 +2125,14 @@ export const messages = {
   "marketplace.plugin.restream.prompt.viewers":
     "Które z moich miejsc docelowych miały najwięcej widzów podczas ostatniej transmisji?",
   "marketplace.plugin.restream.prompt.recordings": "Znajdź nagrania moich transmisji z zeszłego tygodnia.",
+  "marketplace.plugin.risorgi.tagline": "Jedna pamięć dla wszystkich twoich aplikacji AI",
+  "marketplace.plugin.risorgi.description":
+    "Risorgi to baza wiedzy dla ciebie i twoich aplikacji AI: notatki, strony, pliki i decyzje. Agenci mogą ją przeszukać, zanim odpowiedzą, i zapisać to, co będzie ważne później. Inne narzędzia AI, które połączysz z Risorgi, korzystają z tej samej pamięci. W Risorgi wybierasz, czy agenci mogą zapisywać notatki, porządkować je lub przenosić do kosza, gdzie pozostają przez 30 dni. Agenci OpenBot mają też własną pamięć. To, co zapiszą agenci, trafia na twoje konto Risorgi.",
+  "marketplace.plugin.risorgi.app":
+    "Wyszukiwanie, czytanie, zapisywanie i porządkowanie twoich notatek w Risorgi przez serwer MCP Risorgi z logowaniem w przeglądarce.",
+  "marketplace.plugin.risorgi.prompt.recall": "Wyszukaj w Risorgi, co ustaliliśmy w sprawie cen i dlaczego.",
+  "marketplace.plugin.risorgi.prompt.save": "Zapisz w Risorgi, co dziś ustaliliśmy, razem z powodami.",
+  "marketplace.plugin.risorgi.prompt.plan": "Zaplanuj trzy dni w Kioto na podstawie moich notatek w Risorgi.",
   "marketplace.plugin.riverside.tagline": "Nagrania, klipy i transkrypcje",
   "marketplace.plugin.riverside.description":
     "Riverside pozwala agentom przeszukiwać transkrypcje nagrań, tworzyć klipy i edytować nagrania w studiach zalogowanego użytkownika. Wymaga planu Riverside Grow lub wyższego.",

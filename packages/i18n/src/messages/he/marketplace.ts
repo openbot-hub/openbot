@@ -1858,6 +1858,14 @@ export const messages = {
   "marketplace.plugin.restream.prompt.upcoming": "הצג את השידורים המתוזמנים הקרובים שלי.",
   "marketplace.plugin.restream.prompt.viewers": "באיזה מהיעדים שלי היו הכי הרבה צופים בשידור האחרון שלי?",
   "marketplace.plugin.restream.prompt.recordings": "מצא את ההקלטות של השידורים שלי מהשבוע שעבר.",
+  "marketplace.plugin.risorgi.tagline": "זיכרון אחד לכל אפליקציות ה-AI שלך",
+  "marketplace.plugin.risorgi.description":
+    "Risorgi הוא בסיס ידע אחד לך ולאפליקציות ה-AI שלך: הערות, דפים, קבצים והחלטות. הסוכנים יכולים לחפש בו לפני שהם עונים, ולשמור את מה שיהיה חשוב בהמשך. כלי AI אחרים שמחברים ל-Risorgi חולקים את אותו זיכרון. ב-Risorgi בוחרים אם הסוכנים יכולים לשמור הערות, לארגן אותן או להעביר אותן לאשפה, שם הן נשארות 30 יום. לסוכני OpenBot יש גם זיכרון משלהם. מה שהסוכנים שומרים נשלח לחשבון Risorgi שלך.",
+  "marketplace.plugin.risorgi.app":
+    "חיפוש, קריאה, שמירה וארגון של הערות Risorgi שלך, דרך שרת MCP של Risorgi עם התחברות בדפדפן.",
+  "marketplace.plugin.risorgi.prompt.recall": "חפש ב-Risorgi מה החלטנו לגבי התמחור ולמה.",
+  "marketplace.plugin.risorgi.prompt.save": "שמור ב-Risorgi את מה שהחלטנו היום, עם הסיבות.",
+  "marketplace.plugin.risorgi.prompt.plan": "תכנן שלושה ימים בקיוטו לפי ההערות שלי ב-Risorgi.",
   "marketplace.plugin.riverside.tagline": "הקלטות, קטעים ותמלילים",
   "marketplace.plugin.riverside.description":
     "Riverside מאפשר לסוכנים לחפש בתמלילי הקלטות, ליצור קטעים ולערוך הקלטות באולפנים של המשתמש המחובר. הוא דורש תוכנית Riverside Grow ומעלה.",

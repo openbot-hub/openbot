@@ -2126,6 +2126,14 @@ export const messages = {
   "marketplace.plugin.restream.prompt.viewers":
     "Welke van mijn bestemmingen had de meeste kijkers bij mijn laatste stream?",
   "marketplace.plugin.restream.prompt.recordings": "Zoek de opnames van mijn streams van vorige week.",
+  "marketplace.plugin.risorgi.tagline": "Eén geheugen voor al je AI-apps",
+  "marketplace.plugin.risorgi.description":
+    "Risorgi is een kennisbank voor jou en je AI-apps: notities, pagina's, bestanden en beslissingen. Agents kunnen erin zoeken voordat ze antwoorden en opslaan wat later van belang is. Andere AI-tools die je met Risorgi verbindt, delen hetzelfde geheugen. In Risorgi kies je of agents notities mogen opslaan, ordenen of naar de prullenbak verplaatsen, waar ze 30 dagen blijven. OpenBot-agents hebben ook hun eigen geheugen. Wat agents opslaan, komt in je Risorgi-account.",
+  "marketplace.plugin.risorgi.app":
+    "Doorzoek, lees, bewaar en orden je Risorgi-notities via de MCP-server van Risorgi met browserlogin.",
+  "marketplace.plugin.risorgi.prompt.recall": "Zoek in Risorgi wat we over de prijzen hebben besloten en waarom.",
+  "marketplace.plugin.risorgi.prompt.save": "Sla in Risorgi op wat we vandaag hebben besloten, met de redenen.",
+  "marketplace.plugin.risorgi.prompt.plan": "Gebruik mijn Risorgi-notities over Kyoto om daar drie dagen te plannen.",
   "marketplace.plugin.riverside.tagline": "Opnames, clips en transcripties",
   "marketplace.plugin.riverside.description":
     "Met Riverside doorzoeken agents transcripties van opnames, maken ze clips en bewerken ze opnames in de studio's van de ingelogde gebruiker. Een Riverside Grow-abonnement of hoger is nodig.",

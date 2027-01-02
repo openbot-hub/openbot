@@ -2086,6 +2086,15 @@ export const messages = {
   "marketplace.plugin.restream.prompt.upcoming": "Yaklaşan zamanlanmış yayınlarımı listele.",
   "marketplace.plugin.restream.prompt.viewers": "Son yayınımda hangi hedeflerim en çok izleyici aldı?",
   "marketplace.plugin.restream.prompt.recordings": "Geçen haftaki yayınlarımın kayıtlarını bul.",
+  "marketplace.plugin.risorgi.tagline": "Tüm yapay zekâ uygulamalarınız için tek hafıza",
+  "marketplace.plugin.risorgi.description":
+    "Risorgi, siz ve yapay zekâ uygulamalarınız için tek bir bilgi bankasıdır: notlar, sayfalar, dosyalar ve kararlar. Ajanlar yanıt vermeden önce burada arama yapabilir ve ileride önemli olacakları kaydedebilir. Risorgi'ye bağladığınız diğer yapay zekâ araçları aynı hafızayı paylaşır. Ajanların notları kaydetmesine, düzenlemesine veya 30 gün kalacakları çöp kutusuna taşımasına izin verip vermeyeceğinizi Risorgi'de siz seçersiniz. OpenBot ajanlarının kendi hafızası da vardır. Ajanların kaydettikleri Risorgi hesabınıza gider.",
+  "marketplace.plugin.risorgi.app":
+    "Tarayıcıyla oturum açarak, Risorgi'nin MCP sunucusu üzerinden Risorgi notlarınızı arayın, okuyun, kaydedin ve düzenleyin.",
+  "marketplace.plugin.risorgi.prompt.recall": "Fiyatlandırma hakkında ne karar verdiğimizi ve nedenini Risorgi'de ara.",
+  "marketplace.plugin.risorgi.prompt.save": "Bugün ne karar verdiğimizi nedenleriyle birlikte Risorgi'ye kaydet.",
+  "marketplace.plugin.risorgi.prompt.plan":
+    "Kyoto hakkındaki Risorgi notlarımı kullanarak orada üç günlük bir plan yap.",
   "marketplace.plugin.riverside.tagline": "Kayıtlar, klipler ve dökümler",
   "marketplace.plugin.riverside.description":
     "Riverside, ajanların oturum açan kullanıcının stüdyolarında kayıt dökümlerinde arama yapmasına, klip oluşturmasına ve kayıtları düzenlemesine olanak tanır. Riverside Grow planı veya üstü gerekir.",

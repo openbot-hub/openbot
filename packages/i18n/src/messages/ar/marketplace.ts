@@ -1984,6 +1984,14 @@ export const messages = {
   "marketplace.plugin.restream.prompt.upcoming": "اعرض عمليات البث المجدولة القادمة لدي.",
   "marketplace.plugin.restream.prompt.viewers": "أي وجهاتي حصلت على أكبر عدد من المشاهدين في آخر بث لي؟",
   "marketplace.plugin.restream.prompt.recordings": "ابحث عن تسجيلات بثوثي من الأسبوع الماضي.",
+  "marketplace.plugin.risorgi.tagline": "ذاكرة واحدة لكل تطبيقات الذكاء الاصطناعي لديك",
+  "marketplace.plugin.risorgi.description":
+    "Risorgi قاعدة معرفة لك ولتطبيقات الذكاء الاصطناعي لديك: ملاحظات وصفحات وملفات وقرارات. يستطيع الوكلاء البحث فيها قبل أن يجيبوا، وحفظ ما سيكون مهمًا لاحقًا. وتشارك أدوات الذكاء الاصطناعي الأخرى التي تربطها بـ Risorgi الذاكرة نفسها. تختار في Risorgi ما إذا كان بإمكان الوكلاء حفظ الملاحظات أو تنظيمها أو نقلها إلى سلة المهملات، حيث تبقى 30 يومًا. لوكلاء OpenBot ذاكرتهم الخاصة أيضًا. ما يحفظه الوكلاء يذهب إلى حساب Risorgi الخاص بك.",
+  "marketplace.plugin.risorgi.app":
+    "البحث في ملاحظات Risorgi الخاصة بك وقراءتها وحفظها وتنظيمها، عبر خادم MCP الخاص بـ Risorgi مع تسجيل الدخول عبر المتصفح.",
+  "marketplace.plugin.risorgi.prompt.recall": "ابحث في Risorgi عمّا قررناه بشأن التسعير ولماذا.",
+  "marketplace.plugin.risorgi.prompt.save": "احفظ في Risorgi ما قررناه اليوم مع الأسباب.",
+  "marketplace.plugin.risorgi.prompt.plan": "استخدم ملاحظاتي في Risorgi عن كيوتو لتخطيط ثلاثة أيام هناك.",
   "marketplace.plugin.riverside.tagline": "التسجيلات والمقاطع والنصوص",
   "marketplace.plugin.riverside.description":
     "يتيح Riverside للوكلاء البحث في نصوص التسجيلات وصنع المقاطع وتعديل التسجيلات في استوديوهات المستخدم المسجّل. يحتاج إلى خطة Riverside Grow أو أعلى.",

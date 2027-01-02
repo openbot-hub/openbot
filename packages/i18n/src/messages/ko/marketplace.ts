@@ -1886,6 +1886,14 @@ export const messages = {
   "marketplace.plugin.restream.prompt.upcoming": "예약된 내 다음 스트림을 나열해 줘.",
   "marketplace.plugin.restream.prompt.viewers": "내 마지막 스트림에서 시청자가 가장 많았던 송출 대상은 어디야?",
   "marketplace.plugin.restream.prompt.recordings": "지난주 내 스트림의 녹화를 찾아 줘.",
+  "marketplace.plugin.risorgi.tagline": "모든 AI 앱을 위한 하나의 메모리",
+  "marketplace.plugin.risorgi.description":
+    "Risorgi는 나와 내 AI 앱을 위한 지식 베이스예요. 노트, 페이지, 파일, 결정을 한곳에 모아요. 에이전트는 답하기 전에 검색하고, 나중에 중요해질 내용을 저장할 수 있어요. Risorgi에 연결한 다른 AI 도구도 같은 기억을 공유해요. 에이전트가 노트를 저장하거나 정리하거나 휴지통으로 옮길 수 있는지는 Risorgi에서 정해요. 휴지통의 노트는 30일 동안 남아 있어요. OpenBot 에이전트에도 자체 기억이 있어요. 에이전트가 저장하는 내용은 내 Risorgi 계정으로 가요.",
+  "marketplace.plugin.risorgi.app":
+    "브라우저 로그인 방식의 Risorgi MCP 서버로 내 Risorgi 노트를 검색하고, 읽고, 저장하고, 정리해요.",
+  "marketplace.plugin.risorgi.prompt.recall": "가격에 대해 우리가 뭘 결정했고 이유가 뭐였는지 Risorgi에서 검색해 줘.",
+  "marketplace.plugin.risorgi.prompt.save": "오늘 결정한 내용을 이유와 함께 Risorgi에 저장해 줘.",
+  "marketplace.plugin.risorgi.prompt.plan": "교토에 대한 내 Risorgi 노트를 써서 그곳에서 보낼 3일 일정을 짜 줘.",
   "marketplace.plugin.riverside.tagline": "녹화, 클립, 녹취록",
   "marketplace.plugin.riverside.description":
     "Riverside를 사용하면 에이전트가 로그인한 사용자의 스튜디오에서 녹화 녹취록을 검색하고, 클립을 만들고, 녹화를 편집할 수 있어요. Riverside Grow 이상의 요금제가 필요해요.",
