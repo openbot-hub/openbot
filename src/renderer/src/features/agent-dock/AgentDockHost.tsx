@@ -390,6 +390,11 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
       (agentListSettled() || agentList().length > 0) &&
       (seats().length > 0 || available().length > 0 || availableChannels().length > 0),
   );
+  const loading = createMemo(
+    () =>
+      !hasContent() &&
+      (!agentListSettled() || (channels.supported() && !channels.state.listed && channels.state.error === null)),
+  );
   createEffect(hasContent, (shown) => {
     if (!shown) setOpenSeat(null);
   });
@@ -794,6 +799,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
   return {
     agents: agentList,
     hasContent,
+    loading,
     seats,
     available,
     availableChannels,
@@ -1046,7 +1052,8 @@ function ScreenAgentDock(props: { serverId: string }) {
   const tuckedOverMainWindow = () => appFocused() && preference().display.kind === "window";
   const autoHide = () => preference().autoHide || tuckedOverMainWindow();
 
-  const presentation = createMemo((): AgentDockPresentation | null => {
+  const presentation = createMemo((): AgentDockPresentation | null | undefined => {
+    if (dock.loading()) return undefined;
     if (!dock.hasContent()) return null;
     return {
       serverId: props.serverId,
@@ -1153,7 +1160,9 @@ function ScreenAgentDock(props: { serverId: string }) {
       void drain();
     }, wait);
   };
-  createEffect(presentation, (next) => publish(next));
+  createEffect(presentation, (next) => {
+    if (next !== undefined) publish(next);
+  });
   onCleanup(() => {
     disposed = true;
     clearTimeout(publishTimer);
