@@ -5043,6 +5043,7 @@ export class TurnLifecycle {
           this.#clearCompactionDeadline(threadId);
           this.#compaction.observeCompaction(threadId, status === "completed" ? "completed" : "failed");
         }
+        if (status === "failed") this.#compaction.longChatNoteLost(threadId, turnId);
         this.#compaction.threadTurnEnded(threadId);
         if (this.#compaction.isCompactionTurn(threadId, turnId)) {
           this.#runningTurns.delete(turnId);
