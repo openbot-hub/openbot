@@ -17,7 +17,7 @@ import {
 import { estimateLabelWidth } from "./chart-scales";
 import { createSeriesState, type ShownSeries } from "./chart-series";
 import { createElementSize } from "./chart-size";
-import type { ChartFrameProps } from "./chart-types";
+import type { ChartFrameProps, ChartValueFormat } from "./chart-types";
 import { RadialCenter } from "./radial-center";
 import {
   angleFraction,
@@ -36,7 +36,8 @@ import { createRadialHover, createRadialTooltip, type RadialTooltipTarget } from
 import { cellAmount } from "./radial-rows";
 import "./radial-charts.css";
 
-export type RadialBarChartProps = Omit<ChartFrameProps, "aspectRatio">;
+export type RadialBarChartProps = Omit<ChartFrameProps, "aspectRatio"> &
+  Readonly<{ formatShortValue?: ChartValueFormat }>;
 
 type RadialSegment = Readonly<{
   key: string;
@@ -76,8 +77,14 @@ export function RadialBarChart(props: RadialBarChartProps) {
   const [size, measure] = createElementSize();
   const series = createSeriesState(() => props.series);
   const rowTitle = createRowTitle(props);
-  const { axisValueFormat, formatValue: defaultFormatValue } = useChartFormat();
+  const {
+    axisValueFormat,
+    formatShortValue: defaultFormatShortValue,
+    formatValue: defaultFormatValue,
+  } = useChartFormat();
   const format = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
+  const formatShort = (value: number) =>
+    (props.formatShortValue ?? props.formatValue ?? defaultFormatShortValue)(value);
   const animate = () => props.animate !== false;
 
   const amounts = createMemo(() =>
@@ -246,7 +253,7 @@ export function RadialBarChart(props: RadialBarChartProps) {
 
   const centerValue = () => {
     const row = hover.active();
-    return format(row === null ? grandTotal() : (totals()[row] ?? 0));
+    return formatShort(row === null ? grandTotal() : (totals()[row] ?? 0));
   };
   const centerLabel = () => {
     const row = hover.active();

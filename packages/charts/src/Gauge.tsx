@@ -31,6 +31,7 @@ export type GaugeProps = Readonly<{
   animate?: boolean;
   loading?: boolean;
   formatValue?: ChartValueFormat;
+  formatShortValue?: ChartValueFormat;
 }>;
 
 type GaugeFrame = Readonly<{
@@ -79,8 +80,10 @@ const NOTCH_ANGLES = Array.from({ length: NOTCHES }, (_, index) => {
 export function Gauge(props: GaugeProps) {
   const { t } = useText();
   const [size, measure] = createElementSize();
-  const { formatValue: defaultFormatValue, formatShare } = useChartFormat();
+  const { formatShortValue: defaultFormatShortValue, formatValue: defaultFormatValue, formatShare } = useChartFormat();
   const format = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
+  const formatShort = (value: number) =>
+    (props.formatShortValue ?? props.formatValue ?? defaultFormatShortValue)(value);
   const min = () => props.min ?? 0;
   const max = () => props.max ?? PERCENT;
 
@@ -146,8 +149,8 @@ export function Gauge(props: GaugeProps) {
     const below: Point = { x: 0, y: 1 };
     const middle = (view.inner + view.radius) / 2;
     return [
-      { key: "min", angle: START, text: format(min()) },
-      { key: "max", angle: END, text: format(max()) },
+      { key: "min", angle: START, text: formatShort(min()) },
+      { key: "max", angle: END, text: formatShort(max()) },
     ].map((entry) => {
       const at = polar(entry.angle, middle);
       return {
@@ -216,7 +219,7 @@ export function Gauge(props: GaugeProps) {
 
   const centerValue = () => {
     const part = activePart();
-    return format(part ? part.amount : props.value);
+    return formatShort(part ? part.amount : props.value);
   };
   const centerLabel = () => {
     const part = activePart();

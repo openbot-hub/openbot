@@ -628,6 +628,31 @@ async function main(): Promise<void> {
       await context.close();
     });
 
+    await check("donut center shortens large totals and the legend keeps the exact values", async () => {
+      const page = await browser.newPage({ viewport: { width: 700, height: CHART_HEIGHT + 40 } });
+      await openDocument(page, document);
+      const shown = [];
+      for (const unit of ["", "unit: USD"]) {
+        await showChart(page, {
+          source: ["type: pie", unit, "source,Visits", "Search,42310", "Social,26180", "Direct,17900", "Mail,13610"]
+            .filter((line) => line !== "")
+            .join("\n"),
+          title: "Visits",
+          height: CHART_HEIGHT,
+          locale: "en",
+          formatLocale: "en-US",
+          scheme: "dark",
+        });
+        await waitForMessage(page, "shown");
+        const center = page.locator(".openbot-chart-radial-center-value .rolling-number-text");
+        await center.filter({ hasText: unit === "" ? /^100K$/u : /^\$100K$/u }).waitFor({ timeout: WAIT_MS });
+        shown.push(await page.locator(".openbot-chart-radial-body").innerText());
+      }
+      assert.match(shown[0] ?? "", /42,310/u);
+      assert.match(shown[1] ?? "", /\$42,310/u);
+      await page.close();
+    });
+
     await check("a long daily line chart draws solid lines and distinct date labels", async () => {
       const page = await browser.newPage({ viewport: { width: WIDE_CARD_WIDTH, height: CHART_HEIGHT + 40 } });
       await openDocument(page, document);

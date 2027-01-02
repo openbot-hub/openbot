@@ -8,3 +8,4 @@
 - Charts are easier to read. Bars are wider, the activity calendar fills its card, the radar chart is larger with clearer lines, and the gauge has a ruler and a larger value.
 - Scatter charts use all of their space, so an axis does not always start at zero. Price candles are green when the price goes up and red when it goes down.
 - A donut chart shows the part that you point at in its center, with its share, and no longer opens a second box over it.
+- Large numbers in the center of donut, ring, radial and gauge charts are now short, such as 100K or $100K. The legend, or the box that opens when you point at a part, shows the exact number.
