@@ -10,6 +10,18 @@ export function reconcilePendingRequests<Item extends { requestId: string | numb
   return [...current.filter((item) => !namedAgents.has(item.agentId)), ...snapshotItems];
 }
 
+export function withListedRequests<Item extends { requestId: string | number }>(
+  current: readonly Item[],
+  listed: readonly Item[],
+): Item[] {
+  const known = new Set(current.map((item) => String(item.requestId)));
+  const places = new Map(listed.map((item, index) => [String(item.requestId), index]));
+  const place = (item: Item) => places.get(String(item.requestId)) ?? listed.length;
+  return [...current, ...listed.filter((item) => !known.has(String(item.requestId)))].sort(
+    (left, right) => place(left) - place(right),
+  );
+}
+
 export function approvalIsCut(approval: AgentApproval | AgentRuntimeApproval): approval is AgentRuntimeApproval {
   return "truncated" in approval && approval.truncated;
 }

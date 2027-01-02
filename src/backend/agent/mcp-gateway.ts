@@ -163,6 +163,7 @@ export interface McpGatewayOptions {
   agents?: () => ReadonlyArray<{ id: string; name: string; provider?: AgentProvider }>;
   providerVersion?: (provider: AgentProvider) => string | null;
   openCodeSendsMcpFormsSince?: string | null;
+  approvalProgressMs?: number;
   logger: Logger;
   hooks: McpGatewayHooks;
 }
@@ -274,6 +275,7 @@ export class McpGateway {
         return known ?? heldCallLimitMs(agent?.provider, options.providerVersion?.("opencode") ?? null);
       },
       resultsAsText: (agentKey) => agentOf(agentKey)?.provider === "antigravity",
+      ...(options.approvalProgressMs === undefined ? {} : { approvalProgressMs: options.approvalProgressMs }),
       hidesElicitation: (agentKey) =>
         agentOf(agentKey)?.provider === "opencode" &&
         openCodeHidesMcpForms(options.providerVersion?.("opencode") ?? null, sendsFormsSince),
