@@ -908,8 +908,13 @@ try {
     assert.match(await execute("B", "CREATE VIEW b_view AS SELECT body FROM notes"), /new views/);
     assert.match(await execute("A", "CREATE VIEW a_view AS SELECT body FROM notes"), /new views/);
     assert.match(await execute("A", "CREATE TEMP VIEW a_temp_view AS SELECT body FROM notes"), /new views/);
-    assert.match(await execute("A", "CREATE TEMP TABLE b_table (id INTEGER PRIMARY KEY)"), /refused/);
-    assert.match(await execute("A", "CREATE VIRTUAL TABLE temp.vt USING fts5(a)"), /refused/);
+    assert.match(await execute("A", "CREATE TEMP TABLE b_table (id INTEGER PRIMARY KEY)"), /temporary tables/);
+    assert.match(await execute("A", "CREATE TABLE temp.x (id INTEGER PRIMARY KEY)"), /temporary tables/);
+    assert.match(await execute("A", "CREATE TABLE temp.x AS SELECT 1 AS id"), /temporary tables/);
+    assert.match(await execute("A", "CREATE TABLE temp.notes (id INTEGER PRIMARY KEY)"), /temporary tables/);
+    assert.match(await execute("A", "CREATE VIRTUAL TABLE temp.vt USING fts5(a)"), /temporary tables/);
+    assert.equal(await execute("A", "CREATE TABLE temp_check_normal (id INTEGER PRIMARY KEY)"), "ok");
+    assert.equal(await execute("A", "DROP TABLE temp_check_normal"), "ok");
     assert.match(await execute("A", "WITH replace AS (SELECT 1) DELETE FROM notes"), /no WHERE clause/);
     assert.match(await execute("A", "WITH replace AS (SELECT 1) SELECT * FROM notes"), /Use query_data/);
     assert.match(await execute("A", "DELETE FROM notes\0 WHERE true"), /NUL/);

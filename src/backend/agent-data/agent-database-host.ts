@@ -100,6 +100,8 @@ function authorize(
         (second === null && first !== null && MODULE_PRAGMAS.has(first.toLowerCase()))
         ? constants.SQLITE_OK
         : constants.SQLITE_DENY;
+    case constants.SQLITE_CREATE_TABLE:
+      return database === "main" ? constants.SQLITE_OK : constants.SQLITE_DENY;
     case constants.SQLITE_CREATE_VTABLE:
       return database === "main" && second !== null && ALLOWED_VTABLE_MODULES.has(second.toLowerCase())
         ? constants.SQLITE_OK
@@ -426,7 +428,7 @@ function toFailure(error: unknown, request: AgentDatabaseStatement): AgentDataba
     return {
       kind: "not-authorized",
       message:
-        "SQLite refused part of this statement. ATTACH, DETACH, PRAGMA, VACUUM, extensions, new views, and TEMP triggers are not available, and a table another agent created cannot be dropped, altered, or have a trigger or index added or removed.",
+        "SQLite refused part of this statement. ATTACH, DETACH, PRAGMA, VACUUM, extensions, new views, temporary tables, and TEMP triggers are not available, and a table another agent created cannot be dropped, altered, or have a trigger or index added or removed.",
       ...(code === undefined ? {} : { sqliteCode: code }),
     };
   }
