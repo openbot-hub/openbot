@@ -48,6 +48,7 @@ interface Report {
     "older" | "olderStoppedOnce" | "damaged" | "none" | "installedCli" | "failingInstalledCli",
     BlockedTries
   >;
+  failedCheck?: { codexOn: string | null; codexOff: string | null; codexCheckedBefore: string | null };
   movedPin?: { fallback: string | null; afterDownloadFailure: string | null; afterChange: string | null };
   error?: string;
 }
@@ -224,6 +225,52 @@ async function runCancelledWait() {
   }
 }
 
+async function runFailedCheck() {
+  const latestCodex = `${lock.codex.repository.replace("https://github.com/", "https://api.github.com/repos/")}/releases/latest`;
+  const check = async (name: string, codexOn: boolean, checkedBefore: boolean) => {
+    let limited = !checkedBefore;
+    const manager = new ProviderRuntimeManager({
+      root: join(root, name, "store"),
+      downloadRoot: join(root, name, "downloads"),
+      platform: "linux",
+      architecture: "x64",
+      lock,
+      isProviderOn: (provider) => codexOn && provider === "codex",
+      fetchImpl: async (input) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url === `${lock.grok.distribution}/stable`) return new Response(lock.grok.version);
+        if (url.startsWith(`${lock.grok.distribution}/`))
+          return new Response("x", { status: 206, headers: { "content-range": "bytes 0-0/100" } });
+        if (limited || url !== latestCodex) return new Response("API rate limit exceeded", { status: 403 });
+        return Response.json({
+          tag_name: lock.codex.tag,
+          assets: [
+            { name: lock.codex.artifacts["linux-x64"].asset, digest: `sha256:${"a".repeat(64)}`, size: archive.length },
+          ],
+        });
+      },
+    });
+    const checkError = () =>
+      runCauseEffect(manager.checkForUpdates()).then(
+        () => null,
+        (error: unknown) => (error instanceof Error ? error.message : String(error)),
+      );
+    try {
+      await runCauseEffect(manager.initialize());
+      if (checkedBefore) assert.equal(await checkError(), null);
+      limited = true;
+      return await checkError();
+    } finally {
+      await runCauseEffect(manager.stop()).catch(() => undefined);
+    }
+  };
+  return {
+    codexOn: await check("failed-check-on", true, false),
+    codexOff: await check("failed-check-off", false, false),
+    codexCheckedBefore: await check("failed-check-later", true, true),
+  };
+}
+
 async function runMovedPin() {
   const options: ProviderRuntimeManagerOptions = {
     root: join(root, "moved-pin", "store"),
@@ -295,6 +342,12 @@ try {
   const cancelledWait = await runCancelledWait();
   report.cancelledWait = cancelledWait;
   report.movedPin = await runMovedPin();
+  report.failedCheck = await runFailedCheck();
+  assert.deepEqual(report.failedCheck, {
+    codexOn: sourceText("error.provider.releaseCheckFailed", { names: "ChatGPT" }),
+    codexOff: null,
+    codexCheckedBefore: null,
+  });
   report.blockedByWindows = {
     older: await runBlockedByWindows("blocked-older-copy", "usable"),
     olderStoppedOnce: await runBlockedByWindows("blocked-older-copy-stopped-once", "usable", null, true),

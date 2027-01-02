@@ -24,6 +24,8 @@ export const messages = {
   "update.provider.failed": "Pembaruan {name} gagal",
   "update.provider.settingUp": "Menyiapkan",
   "update.provider.failedRetry": "Pembaruan gagal. Coba lagi.",
+  "update.provider.checkFailed": "Gagal memeriksa pembaruan",
+  "update.provider.checkFailedRetry": "Coba lagi nanti.",
   "update.provider.unknownVersion": "versi tidak diketahui",
   "update.provider.remoteHost": "Pembaruan CLI penyedia dijalankan di komputer yang menjadi hostnya.",
   "update.provider.unavailable": "Pembaruan penyedia tidak tersedia.",

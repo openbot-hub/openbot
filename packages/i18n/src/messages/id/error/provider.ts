@@ -106,6 +106,7 @@ export const messages = {
   "error.provider.bunxDamaged": "Program untuk menjalankan pengelola paket Bun hilang atau rusak.",
   "error.provider.releaseSourcesUnreachable":
     "OpenBot gagal menghubungi sumber rilis penyedia. Periksa koneksi dan coba lagi.",
+  "error.provider.releaseCheckFailed": "OpenBot gagal memeriksa pembaruan {names}. Coba lagi nanti.",
   "error.provider.runtimesUnsupported": "Runtime penyedia tidak tersedia di platform ini.",
   "error.provider.closing": "OpenBot sedang ditutup.",
   "error.provider.removeWhileOn": "Nonaktifkan penyedia sebelum menghapus unduhannya.",

@@ -284,7 +284,7 @@ try {
   await mkdir(home, { recursive: true });
   announce("check for provider updates");
   await runCauseEffect(manager.initialize());
-  await runCauseEffect(manager.checkForUpdates());
+  await runCauseEffect(manager.checkForUpdates()).catch(() => undefined);
   for (const { provider, model } of FREE_MODELS) {
     report.results.push(await canary(manager, provider, model));
     await stopClients(clients.splice(0));

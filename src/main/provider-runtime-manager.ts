@@ -548,6 +548,20 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
         return yield* new ProviderRuntimeFailure({
           cause: new Error(sourceText("error.provider.releaseSourcesUnreachable")),
         });
+      const unchecked = PROVIDERS.filter(
+        (provider, index) =>
+          releases[index] !== undefined &&
+          Result.isFailure(releases[index]) &&
+          this.#runsHere(provider) &&
+          !configuredCliPath(provider) &&
+          !this.#latest.has(provider),
+      );
+      if (unchecked.length > 0)
+        return yield* new ProviderRuntimeFailure({
+          cause: new Error(
+            sourceText("error.provider.releaseCheckFailed", { names: unchecked.map(agentProviderName).join(", ") }),
+          ),
+        });
     });
   }
 
