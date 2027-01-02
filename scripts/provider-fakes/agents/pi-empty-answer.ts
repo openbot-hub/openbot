@@ -128,6 +128,10 @@ function toolStep(toolName = "read", args: RpcRecord = { path: "notes.txt" }, no
 }
 
 function turn(text: string): void {
+  if (text.includes("CRASH-TURN")) {
+    process.stderr.write("TypeError: the fake extension crashed\n    at extension.ts:1:1\n");
+    process.exit(1);
+  }
   const reactionTool = /REACT-WITH (\S+)/u.exec(text)?.[1];
   const answeredTool = /ANSWER-AFTER (\S+)/u.exec(text)?.[1];
   const blocked = guardrailError(text);

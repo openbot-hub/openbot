@@ -138,7 +138,14 @@ function piExitFailure(extensionFailure: string | null, deniedWrite: string | nu
   return denied ? deniedWriteMessage(text) : text;
 }
 
-export class PiProcessClosedError extends Error {}
+export class PiProcessClosedError extends Error {
+  constructor(
+    message: string,
+    readonly crashed = false,
+  ) {
+    super(message);
+  }
+}
 
 export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [string]; exit: [Error] }> {
   readonly #pending = new Map<string, (result: Effect.Effect<DynamicRecord, ProviderClientOperationError>) => void>();
@@ -169,10 +176,14 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
     limitProcessOutputDrain(child);
     const lines = new LineSplitter(() => new Error("Pi RPC record is too large."));
     let extensionFailure: string | null = null;
+    let lastRecord: string | null = null;
+    let lastCrash: string | null = null;
     let deniedWrite: string | null = null;
     const diagnostics = createDiagnosticStream({
       redact: this.redact,
-      emit: (line) => {
+      emit: (line, crashLine) => {
+        lastRecord = line;
+        lastCrash = crashLine ?? lastCrash;
         extensionFailure ??= PI_EXTENSION_FAILURE.exec(line.trim())?.[1] ?? null;
         if (confined && isDeniedWriteLine(line)) deniedWrite ??= line.trim();
         this.emit("diagnostic", line);
@@ -186,7 +197,7 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
       const safe =
         processLimitStart(agentProviderName(this.provider), error) ??
         (error instanceof PiProcessClosedError && !this.#stopping
-          ? withLowMemoryExit(child, new PiProcessClosedError(message))
+          ? withLowMemoryExit(child, new PiProcessClosedError(message, error.crashed))
           : new Error(message));
       for (const resume of this.#pending.values()) resume(Effect.fail(providerFailure(safe)));
       this.#pending.clear();
@@ -198,10 +209,13 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
     child.once("error", fail);
     child.once("close", (code, signal) => {
       diagnostics.flush();
-      const failure = code !== 0 && signal === null ? piExitFailure(extensionFailure, deniedWrite) : null;
+      const failedByItself = code !== 0 && signal === null;
+      const failure = failedByItself ? piExitFailure(extensionFailure, deniedWrite) : null;
+      const ending = `Pi process closed (${signal ?? code ?? "unknown"}).`;
+      const detail = failedByItself ? (lastCrash ?? lastRecord)?.slice(0, PI_FAILURE_DETAIL_LIMIT) : undefined;
       fail(
         failure === null
-          ? new PiProcessClosedError(`Pi process closed (${signal ?? code ?? "unknown"}).`)
+          ? new PiProcessClosedError(detail ? `${ending} ${detail}` : ending, failedByItself && lastCrash !== null)
           : new Error(failure),
       );
       if (this.#child === child) this.#child = null;

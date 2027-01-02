@@ -790,6 +790,8 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     error: Error,
   ) {
     logger.warn("A Pi process exited. Only its thread ends.", { provider: this.provider, error: error.message });
+    if (error instanceof PiProcessClosedError && error.crashed)
+      this.emit("diagnostic", error.message, { duringStop: false, shown: true });
     if (this.#threads.get(thread.id) !== thread) return;
     if (thread.configured) this.#released.set(thread.id, thread.params);
     this.#threads.delete(thread.id);
@@ -995,7 +997,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const keyProvider = this.options.keyProvider;
     if (keyProvider && !keyProvider.apiKey()) return [];
     const rpc = new PiRpc(this.#redact, this.provider);
-    rpc.on("diagnostic", (text) => this.emit("diagnostic", text));
+    rpc.on("diagnostic", (text) => this.emit("diagnostic", text, { duringStop: false, stderr: true }));
     rpc.on("record", (record) => cancelPiDialog(rpc, record));
     const inputs = yield* this.#modelListingInputs();
     const kept = this.#keptModelListing;
@@ -1275,7 +1277,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       const mcpServerKeys = piMcpServerKeys(handoff.servers);
       const refusedMcpServers = new Set<string>();
       const chat = mcpSessionChat(sessionMcpScope(params));
-      rpc.on("diagnostic", (text) => this.emit("diagnostic", text, { duringStop: thread?.closed ?? false }));
+      rpc.on("diagnostic", (text) =>
+        this.emit("diagnostic", text, { duringStop: thread?.closed ?? false, stderr: true }),
+      );
       rpc.on("record", (record) => {
         if (record.type === "extension_ui_request" && record.method === "notify")
           for (const name of this.#reportMcpStartFailures(mcpServerKeys, getString(record, "message") ?? "", chat))
@@ -2339,7 +2343,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       for (const secret of piCustomEndpointSecrets(this.options.customEndpoints?.() ?? [])) this.#secrets.add(secret);
     const rpc = new PiRpc(this.#redact, this.provider);
     let stopping = false;
-    rpc.on("diagnostic", (text) => this.emit("diagnostic", text, { duringStop: stopping }));
+    rpc.on("diagnostic", (text) => this.emit("diagnostic", text, { duringStop: stopping, stderr: true }));
     return yield* Effect.acquireUseRelease(
       providerSync(() => {
         this.#spawn(rpc, cwd, ["--no-tools", "--no-extensions", "--no-mcp"], {});
@@ -2456,7 +2460,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     const nulText = yield* writePiNulTextExtension(folder);
     const rpc = new PiRpc(this.#redact, this.provider);
     let stopping = false;
-    rpc.on("diagnostic", (text) => this.emit("diagnostic", text, { duringStop: stopping }));
+    rpc.on("diagnostic", (text) => this.emit("diagnostic", text, { duringStop: stopping, stderr: true }));
     rpc.on("record", (record) => cancelPiDialog(rpc, record));
     yield* Effect.acquireRelease(
       providerSync(() =>

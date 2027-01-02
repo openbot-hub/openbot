@@ -6,6 +6,18 @@ const ANSI_SEQUENCE = new RegExp(
   "gu",
 );
 
+export const CRASH_RECORD =
+  /\bpanicked at\b|^(?:\S+\s+)?FATAL\s|^(?:[A-Za-z]*Error|error|fatal)(?: ?\[[^\]]+\])?:\s*\S/u;
+
+function lastCrashLine(record: string): string | null {
+  return (
+    record
+      .split("\n")
+      .findLast((line) => CRASH_RECORD.test(line))
+      ?.trimEnd() ?? null
+  );
+}
+
 const DIAGNOSTIC_TEXT_LIMIT = 2_000;
 
 export function shortenDiagnostic(message: string): string {
@@ -19,7 +31,7 @@ export interface DiagnosticStream {
 
 export function createDiagnosticStream(options: {
   redact: (value: string) => string;
-  emit: (message: string) => void;
+  emit: (message: string, crashLine: string | null) => void;
   limit?: number | undefined;
 }): DiagnosticStream {
   const limit = options.limit ?? DEFAULT_LIMIT;
@@ -43,8 +55,11 @@ export function createDiagnosticStream(options: {
   }
 
   function emitRecord(record: string): void {
-    const message = options.redact(record.replace(ANSI_SEQUENCE, "").trim());
-    if (message) options.emit(message);
+    const plain = record.replace(ANSI_SEQUENCE, "");
+    const message = options.redact(plain.trim());
+    if (!message) return;
+    const crashLine = lastCrashLine(plain);
+    options.emit(message, crashLine === null ? null : options.redact(crashLine));
   }
 
   function takeRecord(end: number): void {

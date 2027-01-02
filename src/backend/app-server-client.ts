@@ -61,7 +61,7 @@ import {
 } from "./provider-history";
 import { endProcessGroupOnExit, PROVIDER_PROCESS_GROUP, withParentDeathSignal } from "./provider-process-group";
 import { registerProviderProcess } from "./provider-processes";
-import { createDiagnosticStream } from "./stderr-diagnostics";
+import { CRASH_RECORD, createDiagnosticStream } from "./stderr-diagnostics";
 import { TURN_SILENCE_NOTICE_MS, type TurnSilence, turnSilenceSince } from "./turn-silence";
 import { endProcessTree } from "./windows-process-tree";
 
@@ -93,7 +93,6 @@ export function codexMcpConnectionClosed(item: DynamicRecord): boolean {
 }
 
 export const CODEX_CLEAN_EXIT = "Codex App Server exited with code 0.";
-const CRASH_RECORD = /\bpanicked at\b|^(?:\S+\s+)?FATAL\s|^(?:[A-Za-z]*Error|error|fatal)(?: ?\[[^\]]+\])?:\s*\S/u;
 const PROCESS_CRASH_RECORD =
   /^thread '.*' (?:\(\d+\) )?panicked at \S|^fatal runtime error:\s*\S|^memory allocation of \d+ bytes failed\b|^FATAL ERROR:\s*\S/u;
 const CRASH_SIGNALS: ReadonlySet<string> = new Set(["SIGABRT", "SIGBUS", "SIGFPE", "SIGILL", "SIGSEGV", "SIGTRAP"]);
