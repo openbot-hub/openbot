@@ -239,6 +239,8 @@ export const messages = {
   "status.agent.browserPaying": "Ödeme gönderiliyor…",
   "status.agent.browserReviewing": "Web sayfası inceleniyor…",
   "status.agent.sharedComputerWaiting": "{computer} bekleniyor. Orada bir istek görünürse işleme orada izin ver.",
+  "status.agent.ownChromeWaiting":
+    "Chrome bekleniyor. Orada bir istek görünürse OpenBot yan panelinde işleme izin ver.",
   "status.agent.nextStepWaiting": "Sonraki adımdan önce bekleniyor…",
   "status.agent.thinkingAgain": "Üzerinde düşünülüyor…",
   "status.agent.memoriesSearching": "Belleklerinde arıyor…",

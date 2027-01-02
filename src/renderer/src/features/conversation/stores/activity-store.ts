@@ -28,6 +28,7 @@ const THINKING_AFTER_STEP_KEYS: ReadonlySet<string> = new Set<keyof SourceMessag
   "status.agent.toolUsing",
   "status.agent.appToolUsing",
   "status.agent.sharedComputerWaiting",
+  "status.agent.ownChromeWaiting",
 ]);
 const STEP_RESULT_PROGRESS = sourceText("status.agent.toolResultReviewing");
 const THINKING_AGAIN_PROGRESS = sourceText("status.agent.thinkingAgain");

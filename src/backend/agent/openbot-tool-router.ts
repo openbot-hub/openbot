@@ -989,6 +989,7 @@ export interface OpenBotToolRouterHooks {
   emitError(code: string, error: unknown, agentId?: string): void;
   showWaitLine(agentId: string, threadId: string, turnId: string, callId: string, text: string): void;
   endWaitLine(turnId: string, callId: string): void;
+  endStepWaitLine(agentId: string, threadId: string, turnId: string, callId: string): void;
   redactMcp(text: string): string;
   redactMcpForAgent(text: string): string;
   redactModelText(text: string): string;
@@ -1758,6 +1759,19 @@ export class OpenBotToolRouter {
                 turn.fromApp,
                 turn.chrome,
                 turn.selfStarted,
+                () => {
+                  const threadId = this.#conversation.publicThreadId(agentId, toolRequest.params.threadId);
+                  const { turnId, callId } = toolRequest.params;
+                  const waitId = `${callId}:${randomUUID()}`;
+                  this.#hooks.showWaitLine(
+                    agentId,
+                    threadId,
+                    turnId,
+                    waitId,
+                    sourceText("status.agent.ownChromeWaiting"),
+                  );
+                  return () => this.#hooks.endStepWaitLine(agentId, threadId, turnId, waitId);
+                },
               ).pipe(
                 Effect.flatMap((chromeResult) =>
                   toolRequest.params.tool === "screenshot"

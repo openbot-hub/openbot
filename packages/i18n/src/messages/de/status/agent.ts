@@ -252,6 +252,8 @@ export const messages = {
   "status.agent.browserReviewing": "Webseite wird geprüft…",
   "status.agent.sharedComputerWaiting":
     "Warte auf {computer}. Wenn dort eine Anfrage erscheint, erlaube die Aktion dort.",
+  "status.agent.ownChromeWaiting":
+    "Warte auf Chrome. Wenn dort eine Anfrage erscheint, erlaube die Aktion in der OpenBot-Seitenleiste.",
   "status.agent.nextStepWaiting": "Warte vor dem nächsten Schritt…",
   "status.agent.thinkingAgain": "Wird durchdacht…",
   "status.agent.memoriesSearching": "Erinnerungen werden durchsucht…",

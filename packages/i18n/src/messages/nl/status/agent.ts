@@ -246,6 +246,8 @@ export const messages = {
   "status.agent.browserReviewing": "Bekijkt de webpagina…",
   "status.agent.sharedComputerWaiting":
     "Wachten op {computer}. Als daar een verzoek verschijnt, sta de actie daar toe.",
+  "status.agent.ownChromeWaiting":
+    "Wachten op Chrome. Als daar een verzoek verschijnt, sta de actie toe in het OpenBot-zijpaneel.",
   "status.agent.nextStepWaiting": "Wachten tot de volgende stap…",
   "status.agent.thinkingAgain": "Even goed nadenken…",
   "status.agent.memoriesSearching": "Doorzoekt de herinneringen…",

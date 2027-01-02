@@ -1696,6 +1696,14 @@ export class TurnLifecycle {
     this.#runningTurns.get(turnId)?.waitLines.delete(callId);
   }
 
+  endStepWaitLine(agentId: string, threadId: string, turnId: string, callId: string): void {
+    const running = this.#runningTurns.get(turnId);
+    if (!running?.waitLines.delete(callId) || running.openRetry) return;
+    if (this.#repeatWaitLine(agentId, threadId, turnId)) return;
+    const step = [...running.openTools.values()].at(-1);
+    if (step) this.#emitTurnProgress(agentId, threadId, turnId, step.text, step.activity);
+  }
+
   turnStartedAt(turnId: string): number | null {
     return this.#runningTurns.get(turnId)?.startedAt ?? null;
   }

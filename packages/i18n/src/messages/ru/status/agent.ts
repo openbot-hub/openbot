@@ -250,6 +250,8 @@ export const messages = {
   "status.agent.browserPaying": "Отправка платежа…",
   "status.agent.browserReviewing": "Просмотр веб-страницы…",
   "status.agent.sharedComputerWaiting": "Ожидание {computer}. Если там появится запрос, разрешите действие там.",
+  "status.agent.ownChromeWaiting":
+    "Ожидание Chrome. Если там появится запрос, разрешите действие в боковой панели OpenBot.",
   "status.agent.nextStepWaiting": "Ожидание перед следующим шагом…",
   "status.agent.thinkingAgain": "Размышляю…",
   "status.agent.memoriesSearching": "Поиск в памяти…",

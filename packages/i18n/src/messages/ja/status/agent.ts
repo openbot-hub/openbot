@@ -241,6 +241,8 @@ export const messages = {
   "status.agent.browserPaying": "支払いを送信しています…",
   "status.agent.browserReviewing": "Web ページを確認しています…",
   "status.agent.sharedComputerWaiting": "{computer} を待っています。そこで確認が表示されたら、操作を許可してください。",
+  "status.agent.ownChromeWaiting":
+    "Chrome を待っています。確認が表示されたら、Chrome の OpenBot サイドパネルで操作を許可してください。",
   "status.agent.nextStepWaiting": "次の手順まで待機しています…",
   "status.agent.thinkingAgain": "よく考えています…",
   "status.agent.memoriesSearching": "メモリーを検索しています…",

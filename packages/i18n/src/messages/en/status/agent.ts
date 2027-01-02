@@ -335,6 +335,7 @@ export const messages = defineMessages("status.agent", {
   "status.agent.browserPaying": "Sending the payment…",
   "status.agent.browserReviewing": "Reviewing the web page…",
   "status.agent.sharedComputerWaiting": "Waiting for {computer}. If it asks, allow the action there.",
+  "status.agent.ownChromeWaiting": "Waiting for Chrome. If it asks, allow the action in the OpenBot side panel there.",
   "status.agent.nextStepWaiting": "Waiting before the next step…",
   "status.agent.thinkingAgain": "Thinking it through…",
   "status.agent.memoriesSearching": "Searching its memories…",

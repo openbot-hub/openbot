@@ -1569,7 +1569,11 @@ keep their place and stay pinned.
   that page still runs, the worker keeps its answer for 120 s, and the side panel, which uses the same
   remote session, sends it. Only a page with the same server and account gets the answer. A command also has a deadline 10 s before the host gives up on it
   (120 s from its arrival): after the deadline it does not act, so the agent is never told "timeout"
-  for an action that then runs. These ask every time, also on an allowed site, and have no "Always":
+  for an action that then runs. The extension does not tell the host that a card waits. Thus, when a command of a
+  message from the app has no answer after 3 s, the host sends the chat a wait line, as for a shared computer
+  (#47679). The host cannot know if a card is open, because a page can also be slow, so the line says "if". It ends with
+  the command, and the text of the step comes back. There is no line for `wait_for`, or for a message from the side
+  panel, where the card is in view. These ask every time, also on an allowed site, and have no "Always":
   typing into a password field, typing or choosing an option in a field with `autocomplete="cc-*"`, or a field inside a frame or a closed shadow root, which the extension cannot see into (card and login fields are often there); fields in an open shadow root are checked as usual; a download; and a click, key,
   `navigate` or `open` on an address whose path has `oauth` or `authorize` and that has a `client_id`
   parameter. `chrome.debugger` cannot stop downloads (`Page.setDownloadBehavior` is a browser-level

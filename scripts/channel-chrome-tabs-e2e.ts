@@ -4,8 +4,10 @@ import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { AGENT_PROVIDERS, defaultProviderModel } from "@openbot/contracts/ipc";
 import type { ClientBrowserCommand, ClientTab } from "@openbot/contracts/team-protocol/client-browser-v1";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { ClientBrowserHub } from "../src/main/client-browser-hub";
 import { readJsonLines } from "./complete-lines";
@@ -69,6 +71,7 @@ setInterval(() => {
     if (command.finish) { endTurn(command.turnId, "completed", command.answer); continue; }
     const id = "call-" + command.id;
     answers.set(id, command.id);
+    if (command.showsStep) write({ method: "item/started", params: { threadId: running.get(command.turnId).threadId, turnId: command.turnId, item: { type: "dynamicToolCall", id, namespace: command.namespace, tool: command.tool, arguments: command.arguments, status: "inProgress" } } });
     write({ id, method: "item/tool/call", params: { threadId: running.get(command.turnId).threadId, turnId: command.turnId, callId: id, namespace: command.namespace, tool: command.tool, arguments: command.arguments } });
   }
   read = lines.length;
@@ -211,10 +214,24 @@ const chromeOf = (session: string) => clientBrowser.sentFromChrome(session);
 annShares([ANN_TAB]);
 const chromeCommands: ClientBrowserCommand[] = [];
 const openedIn: string[] = [];
+let heldCommands: { kind: ClientBrowserCommand["kind"]; fail: () => void }[] | null = null;
 let shownPage: { address: string; url: string; text?: string } | null = null;
 clientBrowser.subscribe((memberId, sessionId, event) => {
   chromeCommands.push(event.command);
   if (event.command.kind === "open") openedIn.push(sessionId);
+  if (heldCommands) {
+    heldCommands.push({
+      kind: event.command.kind,
+      fail: () =>
+        clientBrowser.resolve(memberId, sessionId, {
+          id: event.id,
+          ok: false,
+          code: "timeout",
+          error: "The person did not answer in time. Ask the person in the chat first.",
+        }),
+    });
+    return true;
+  }
   const shown = shownPage;
   const tab = shown ? { ...AGENT_TAB, url: shown.address } : event.command.kind === "open" ? AGENT_TAB : null;
   const text =
@@ -265,7 +282,18 @@ async function createAgent(name: string, provider: "codex" | "claude" = "codex")
   return agent;
 }
 
-async function command(turnId: string, call: { namespace: string; tool: string; arguments: unknown }): Promise<string> {
+const progress: string[] = [];
+agents.on("event", (event) => {
+  if (event.type === "turn-progress") progress.push(event.detail);
+});
+const OPENING = sourceText("status.agent.browserOpening");
+const CHROME_WAIT = sourceText("status.agent.ownChromeWaiting");
+const WAIT_LINE_SEEN_MS = 4_000;
+
+async function command(
+  turnId: string,
+  call: { namespace: string; tool: string; arguments: unknown; showsStep?: boolean },
+): Promise<string> {
   const id = randomUUID();
   appendFileSync(commandFile, `${JSON.stringify({ id, turnId, ...call })}\n`);
   const answer = await waitFor(`the answer of ${call.tool}`, () => fakeEvents().find((event) => event.id === id));
@@ -277,6 +305,19 @@ const browserTool = (turnId: string, tool: string, args: unknown) =>
 const listTabs = (turnId: string) => browserTool(turnId, "list_tabs", {});
 const openInChrome = (turnId: string) =>
   browserTool(turnId, "open", { url: "https://example.org/", browser: "chrome" });
+
+async function unansweredInChrome(count: number, calls: () => Promise<string>[]) {
+  const from = progress.length;
+  const held: NonNullable<typeof heldCommands> = [];
+  heldCommands = held;
+  const answers = calls();
+  await waitFor("the commands to reach Chrome", () => held.length === count);
+  heldCommands = null;
+  await new Promise((done) => setTimeout(done, WAIT_LINE_SEEN_MS));
+  const shown = progress.slice(from);
+  for (const entry of held) entry.fail();
+  return { shown, answers: await Promise.all(answers), after: progress.slice(from + shown.length) };
+}
 const chromeTabId = (text: string) => /chrome:[0-9a-f]{8}:[0-9a-f]{6}:\d+/u.exec(text)?.[0] ?? "";
 
 async function openChannel(name: string, memberIds: string[]) {
@@ -520,6 +561,12 @@ try {
   const personTabId = chromeTabId(await listTabs(panelTurn));
   assert.ok(personTabId.endsWith(":7"), "The side panel turn did not list the person's tab.");
   assert.ok(!hasChromeNote(panelTurn), "The side panel turn got the note for the app.");
+  const panelWait = await unansweredInChrome(1, () => [openInChrome(panelTurn)]);
+  check(
+    "a side panel message gives the chat no wait line, because the card is in view there",
+    !panelWait.shown.includes(CHROME_WAIT),
+    panelWait,
+  );
   await finishTurn(panelTurn);
 
   annShares([OTHER_TAB], "session-other");
@@ -743,6 +790,23 @@ try {
       !seesTabs(withOwn) &&
       ownRead.includes("Ran snapshot."),
     [opened, withOwn, ownRead],
+  );
+  check("commands that Chrome answers at once give the chat no wait line", !progress.includes(CHROME_WAIT), progress);
+  const appWait = await unansweredInChrome(2, () => [
+    command(appTurn, {
+      namespace: "openbot_browser",
+      tool: "open",
+      arguments: { url: "https://example.org/", browser: "chrome" },
+      showsStep: true,
+    }),
+    browserTool(appTurn, "wait_for", { tabId: agentTabId, timeoutMs: 20_000 }),
+  ]);
+  check(
+    "while the person's Chrome does not answer a message from the app, the chat says once where to allow the action, and then shows the step again",
+    isDeepStrictEqual(appWait.shown, [OPENING, CHROME_WAIT]) &&
+      isDeepStrictEqual(appWait.after, [OPENING]) &&
+      (appWait.answers[0] ?? "").includes("open the OpenBot side panel in Chrome"),
+    appWait,
   );
   await finishTurn(appTurn);
 
