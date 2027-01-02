@@ -2602,7 +2602,7 @@ export class DrainScheduler {
             runtimeWorkspaceRoots,
             approvalPolicy: this.#threads.approvalPolicy(agent),
             ...(client.provider === "hermes" || client.provider === "acp"
-              ? { acceptsEdits: this.#hooks.acceptsEdits(agent.id) }
+              ? { acceptsEdits: () => this.#hooks.acceptsEdits(agent.id) }
               : {}),
             approvalsReviewer: this.#threads.approvalsReviewer(client),
             sandboxPolicy,
@@ -2626,14 +2626,7 @@ export class DrainScheduler {
               decodeTurnResponse,
               reminder ? () => ({ ...params, input: inputForThread(providerThreadId) }) : undefined,
             )
-            .pipe(
-              toDeliveryStartFailed,
-              Effect.ensuring(
-                Effect.sync(() => {
-                  if (!this.#hooks.acceptsEdits(agent.id)) client.askBeforeEdits?.((id) => id === providerThreadId);
-                }),
-              ),
-            );
+            .pipe(toDeliveryStartFailed);
         });
       if (isStudioProject(agent) && inOwnChat(threadId)) {
         this.#hooks.prepareGame(agent);

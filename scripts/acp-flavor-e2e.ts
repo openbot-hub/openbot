@@ -639,7 +639,7 @@ const HERMES_EDIT_APPROVALS: readonly {
   env?: Readonly<Record<string, string>>;
   lostTurn?: true;
   accepts: readonly (boolean | undefined)[];
-  switchOff?: "idle" | "while the turn opens" | "during the turn";
+  switchOff?: "idle" | "while the turn opens" | "while the session opens again" | "during the turn";
   steps: readonly string[];
   replies?: readonly string[];
 }[] = [
@@ -704,6 +704,12 @@ const HERMES_EDIT_APPROVALS: readonly {
     steps: ["set session", "set ask", "prompt ask", "set session", "prompt session"],
   },
   {
+    name: "auto-approve goes off while a session opens again",
+    accepts: [true, true],
+    switchOff: "while the session opens again",
+    steps: ["set session", "prompt session", "load session", "set ask", "prompt ask"],
+  },
+  {
     name: "auto-approve goes off during a turn",
     accepts: [true],
     switchOff: "during the turn",
@@ -738,24 +744,33 @@ async function runHermesEditApproval(
     client.start();
     const thread = await startThread(client, { cwd: workspace });
     const replies: string[] = [];
-    for (const acceptsEdits of agent.accepts) {
+    const switchStep = {
+      idle: null,
+      "while the turn opens": { turn: 0, after: "set session" },
+      "while the session opens again": { turn: 1, after: "load session" },
+      "during the turn": { turn: 0, after: "prompt session" },
+    }[agent.switchOff ?? "idle"];
+    for (const [index, accepts] of agent.accepts.entries()) {
+      let accepted = accepts === true;
+      if (agent.switchOff === "while the session opens again" && index === 1)
+        await runCauseEffect(client.releaseIdleThreads());
       const turn = runTurn(client, thread, {
         text: agent.switchOff === "during the turn" ? "HOLD" : "hello",
         timeoutMs: 15_000,
-        ...(acceptsEdits === undefined ? {} : { acceptsEdits }),
+        ...(accepts === undefined ? {} : { acceptsEdits: () => accepted }),
       }).then(
         ({ reply }) => replies.push(reply),
         (error: unknown) => replies.push(error instanceof Error ? error.message : String(error)),
       );
-      if (agent.switchOff && agent.switchOff !== "idle" && replies.length === 0) {
-        const step = agent.switchOff === "during the turn" ? "prompt session" : "set session";
-        await waitForProvider("the turn to start", async () => (await steps()).includes(step));
+      if (switchStep?.turn === index) {
+        await waitForProvider("the turn to start", async () => (await steps()).includes(switchStep.after));
+        accepted = false;
         client.askBeforeEdits(() => true);
       }
       await turn;
     }
     if (agent.switchOff === "idle") client.askBeforeEdits(() => true);
-    if (agent.switchOff && agent.switchOff !== "while the turn opens") {
+    if (agent.switchOff === "idle" || agent.switchOff === "during the turn") {
       await waitForProvider("Hermes to ask again", async () => (await steps()).includes("set ask"));
       const order = (await entries()).map(({ event, text }) => `${event} ${text}`);
       assert.ok(order.indexOf("end session") < order.indexOf("set ask"), `${agent.name}: Hermes ends its turn first.`);

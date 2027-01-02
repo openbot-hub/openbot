@@ -33,7 +33,7 @@ serveFakeAcpAgent({
     peer.reply(request, {
       protocolVersion: 1,
       agentInfo: { name: "hermes-agent", version: "1.1.3" },
-      agentCapabilities: { loadSession: true },
+      agentCapabilities: { loadSession: true, sessionCapabilities: { close: {} } },
     }),
   "session/new": (request, peer) =>
     peer.reply(request, {
@@ -41,6 +41,16 @@ serveFakeAcpAgent({
       models: { availableModels: [{ modelId: "scripted", name: "Scripted" }], currentModelId: "scripted" },
       configOptions: configOptions(),
     }),
+  "session/close": (request, peer) => peer.reply(request, {}),
+  "session/load": async (request, peer) => {
+    logEntry({ event: "load", text: current });
+    await new Promise((next) => setTimeout(next, 500));
+    peer.reply(request, {
+      models: { availableModels: [{ modelId: "scripted", name: "Scripted" }], currentModelId: "scripted" },
+      modes: { currentModeId: "default", availableModes: [] },
+      configOptions: configOptions(),
+    });
+  },
   "session/set_config_option": async (request, peer) => {
     const value = String(request.params.value);
     const busy = value === "ask" && busySets > 0;

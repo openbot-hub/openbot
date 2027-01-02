@@ -1276,7 +1276,7 @@ export class DelegatedSubagentRunner {
           ...(sandboxPolicy ? { sandboxPolicy } : {}),
           ...(client.provider === "hermes" || client.provider === "acp"
             ? {
-                acceptsEdits:
+                acceptsEdits: () =>
                   useTools && !readOnly && !workspaceAccessEnforced(parent) && this.#deps.autoApproves(parent.id),
               }
             : {}),
