@@ -133,6 +133,8 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
       }
       const preparation = this.#preparation;
       if (!preparation) continue;
+      if (!options?.replacePrevious && (yield* isDone()))
+        return { modelId: this.modelId, phase: "ready" as const, progress: 100, message: null };
       if (!background) this.#backgroundOnly = false;
       const running = yield* Fiber.join(preparation);
       if (running.phase !== "ready" || (yield* isDone())) return running;
@@ -151,7 +153,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
           return this.#copyStatus();
         }
         if (this.#cancelled) {
-          this.#setStatus({ phase: "missing", progress: null, message: null });
+          yield* this.#setCancelledStatus(explicitLanguage);
           return this.#copyStatus();
         }
         const controller = new AbortController();
@@ -178,7 +180,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
           }).pipe(Effect.ensuring(Effect.sync(() => controller.abort()))),
         );
         if (Result.isFailure(downloaded) && this.#cancelled) {
-          this.#setStatus({ phase: "missing", progress: null, message: null });
+          yield* this.#setCancelledStatus(explicitLanguage);
         } else if (Result.isFailure(downloaded)) {
           const cause = downloaded.failure.cause;
           const stopped = cause instanceof Error && cause.name === "AbortError";
@@ -232,6 +234,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     );
     if ((yield* wanted).length === 0) return false;
     const download = Effect.gen({ self: this }, function* () {
+      if (this.#preparation) yield* Fiber.await(this.#preparation);
       const missing = yield* wanted;
       const english = required.filter((file) => file.unpackedName === TINYASR_DEFAULT_PACK_NAME);
       if (!(yield* this.#isUsable(english))) return;
@@ -457,6 +460,18 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
           : { phase: "missing", progress: null, message: null };
         return this.#copyStatus();
       }),
+    );
+  }
+
+  #setCancelledStatus(explicitLanguage?: string | null): Effect.Effect<void, VoiceOperationError> {
+    return this.#isUsable(this.#requiredFiles(explicitLanguage)).pipe(
+      Effect.map((usable) =>
+        this.#setStatus(
+          usable
+            ? { phase: "ready", progress: 100, message: null }
+            : { phase: "missing", progress: null, message: null },
+        ),
+      ),
     );
   }
 
