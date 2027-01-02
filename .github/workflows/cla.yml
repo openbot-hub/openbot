@@ -5,12 +5,22 @@ name: CLA
 # email; a maintainer then records the signature with `bun scripts/cla.ts record`, which also sets
 # the status. This workflow only reads the record.
 #
-# `pull_request_target` gives a fork's pull request a token that can comment and set a status. It is
-# safe here because no step checks out or runs the pull request's code: the job checks out the
-# default branch and reads the pull request only through the API.
+# GitHub blocks `pull_request_target` in public repositories (effective 2026-12-02), so the old
+# trigger failed with `startup_failure` before any job started. `pull_request` avoids that
+# restriction, but its token is read-only on fork pull requests, so this workflow cannot publish
+# the `CLA` status or its sticky comment there. `workflow_run` runs on the default branch with a
+# write token and reads the pull request only through the API, so no pull request code is executed.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize]
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request number to check"
+        required: true
 
 permissions:
   contents: read
@@ -22,8 +32,15 @@ jobs:
   cla:
     # Not "CLA": that is the name of the commit status that the script sets.
     name: Check CLA signatures
+    if: >-
+      (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository) ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.conclusion != 'skipped')
     concurrency:
-      group: cla-${{ github.event.pull_request.number }}
+      group: cla-${{ github.event.pull_request.number || inputs.pr || github.event.workflow_run.pull_requests[0].number || 'sweep' }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -43,5 +60,9 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: bun scripts/cla.ts pr "$PR_NUMBER"
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr || github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          case "${PR_NUMBER:-}" in
+            ''|*[!0-9]*) echo "No pull request number; skipping."; exit 0 ;;
+          esac
+          bun scripts/cla.ts pr "$PR_NUMBER"
