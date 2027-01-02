@@ -2736,6 +2736,17 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.orders": "Toʻlangan, lekin hali joʻnatilmagan doʻkon buyurtmalarini sanab ber.",
   "marketplace.plugin.plugent.prompt.invoices":
     "Oʻtgan oydagi KSeF xarid hisob-fakturalarini sotuvchilar boʻyicha umumlashtir.",
+  "marketplace.plugin.studioscope.tagline": "Mijoz tasdiqlari, jadvallar va narx takliflari",
+  "marketplace.plugin.studioscope.description":
+    "Studioscope — foto, video va dizayn studiyalari mijozlar loyihalarini yuritadigan joy. Agentlar tasdiqlar va mijozlar fikrini tekshirishi, jadval tuzishi, narx takliflari qoralamasini tayyorlashi va mijozlarga fayl yuborishi mumkin. Har bir foydalanuvchi oʻz Studioscope hisobiga kiradi va agentlar shu foydalanuvchining rolini oladi. Agent fayl yuborganda mijozga email boradi va buni bekor qilib boʻlmaydi. Natijalarda mijozlarning ismlari, izohlari va email manzillari boʻlishi mumkin.",
+  "marketplace.plugin.studioscope.app":
+    "Studiyangizning loyihalari, jadvallari, narx takliflari qoralamalari va mijoz koʻriklari, brauzer orqali kirish bilan.",
+  "marketplace.plugin.studioscope.prompt.waiting":
+    "Qaysi fayllar mijoz tasdigʻini kutmoqda va mijoz eng soʻnggi versiya haqida nima dedi?",
+  "marketplace.plugin.studioscope.prompt.schedule":
+    "Ushbu emaildagi suratga olish kunlari va muddatlarni loyiha jadvaliga qoʻsh.",
+  "marketplace.plugin.studioscope.prompt.quote":
+    "Ushbu qoʻngʻiroq qaydlaridan narxlar roʻyxatimizdagi narxlar bilan narx taklifi qoralamasini tayyorla.",
   "marketplace.plugin.customerioEu.tagline": "Mijozlarga xabar yuborish maʼlumotlari",
   "marketplace.plugin.customerioEu.description":
     "Customer.io EU agentlarga foydalanuvchi tanlagan ish maydonlarida odamlar, segmentlar, kampaniyalar, tarqatmalar va xabar metrikalarini oʻqish imkonini beradi. Har bir foydalanuvchi brauzer orqali EU mintaqasidagi oʻz Customer.io hisobiga kiradi va administrator avval hisob uchun MCP ni yoqishi kerak. AQSH mintaqasidagi hisob uchun Customer.io ilovasidan foydalaning.",

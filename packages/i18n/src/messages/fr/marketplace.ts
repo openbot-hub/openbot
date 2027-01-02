@@ -2805,6 +2805,17 @@ export const messages = {
     "Comparez le trafic de notre site web par canal entre cette semaine et la semaine dernière.",
   "marketplace.plugin.plugent.prompt.orders": "Listez les commandes de la boutique qui sont payées mais pas expédiées.",
   "marketplace.plugin.plugent.prompt.invoices": "Résumez par vendeur les factures d’achat du mois dernier dans KSeF.",
+  "marketplace.plugin.studioscope.tagline": "Validations clients, plannings et devis",
+  "marketplace.plugin.studioscope.description":
+    "Studioscope permet aux studios photo, vidéo et design de gérer leurs projets clients. Les agents peuvent consulter les validations et les retours des clients, planifier, préparer des devis et envoyer des fichiers aux clients. Chaque utilisateur se connecte à son propre compte Studioscope, et les agents reçoivent le rôle de cet utilisateur. Quand un agent envoie un fichier, le client reçoit un e-mail et l’envoi ne peut pas être annulé. Les résultats peuvent contenir des noms, des commentaires et des adresses e-mail de clients.",
+  "marketplace.plugin.studioscope.app":
+    "Les projets, plannings, brouillons de devis et révisions clients de votre studio, avec connexion dans le navigateur.",
+  "marketplace.plugin.studioscope.prompt.waiting":
+    "Quels fichiers attendent la validation d’un client, et qu’a dit le client sur la dernière version ?",
+  "marketplace.plugin.studioscope.prompt.schedule":
+    "Ajoutez au planning du projet les jours de tournage et les échéances de cet e-mail.",
+  "marketplace.plugin.studioscope.prompt.quote":
+    "Préparez un devis à partir de ces notes d’appel avec les prix de notre grille tarifaire.",
   "marketplace.plugin.customerioEu.tagline": "Données de messagerie client",
   "marketplace.plugin.customerioEu.description":
     "Customer.io EU permet aux agents de lire les personnes, les segments, les campagnes, les diffusions et les métriques de messages dans les espaces de travail que l’utilisateur choisit. Chaque utilisateur se connecte à son propre compte Customer.io de la région UE par le navigateur, et un administrateur doit d’abord activer MCP pour le compte. Pour un compte dans la région États-Unis, utilisez l’app Customer.io.",

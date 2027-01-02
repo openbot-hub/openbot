@@ -2674,6 +2674,16 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.traffic": "ウェブサイトのチャネル別トラフィックを、今週と先週で比較してください。",
   "marketplace.plugin.plugent.prompt.orders": "支払い済みでまだ発送していないショップの注文を一覧にしてください。",
   "marketplace.plugin.plugent.prompt.invoices": "KSeF の先月の仕入請求書を、販売者ごとにまとめてください。",
+  "marketplace.plugin.studioscope.tagline": "クライアントの承認、スケジュール、見積もり",
+  "marketplace.plugin.studioscope.description":
+    "Studioscope は、写真、映像、デザインのスタジオがクライアント案件を進める場所です。エージェントは承認状況とクライアントのフィードバックの確認、スケジュールの作成、見積もりの下書き、クライアントへのファイル送信ができます。各ユーザーは自分の Studioscope アカウントにサインインし、エージェントにはそのユーザーの権限が与えられます。エージェントがファイルを送ると、クライアントにメールが届き、取り消すことはできません。結果にはクライアントの名前、コメント、メールアドレスが含まれることがあります。",
+  "marketplace.plugin.studioscope.app":
+    "スタジオのプロジェクト、スケジュール、見積もりの下書き、クライアントのレビューを、ブラウザーでのサインインで利用します。",
+  "marketplace.plugin.studioscope.prompt.waiting":
+    "クライアントの承認を待っているファイルはどれですか。最新バージョンについてクライアントは何と言っていますか。",
+  "marketplace.plugin.studioscope.prompt.schedule":
+    "このメールにある撮影日と締め切りをプロジェクトのスケジュールに入れてください。",
+  "marketplace.plugin.studioscope.prompt.quote": "この通話メモから、当社の料金表の価格で見積もりを下書きしてください。",
   "marketplace.plugin.customerioEu.tagline": "顧客向けメッセージのデータ",
   "marketplace.plugin.customerioEu.description":
     "Customer.io EU を使うと、エージェントはユーザーが選んだワークスペースで、人、セグメント、キャンペーン、ブロードキャスト、メッセージの指標を読み取れます。各ユーザーはブラウザーで、EU リージョンにある自分の Customer.io アカウントにサインインします。先に管理者が、アカウントで MCP をオンにする必要があります。米国リージョンのアカウントでは、Customer.io アプリを使ってください。",

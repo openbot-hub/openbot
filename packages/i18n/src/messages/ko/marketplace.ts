@@ -2346,6 +2346,15 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.traffic": "우리 웹사이트의 채널별 트래픽을 이번 주와 지난주로 비교해 줘.",
   "marketplace.plugin.plugent.prompt.orders": "결제됐지만 아직 발송되지 않은 쇼핑몰 주문을 나열해 줘.",
   "marketplace.plugin.plugent.prompt.invoices": "KSeF의 지난달 매입 청구서를 판매자별로 요약해 줘.",
+  "marketplace.plugin.studioscope.tagline": "고객 승인, 일정 및 견적",
+  "marketplace.plugin.studioscope.description":
+    "Studioscope는 사진, 영상, 디자인 스튜디오가 고객 프로젝트를 진행하는 곳이에요. 에이전트는 승인 상태와 고객 피드백을 확인하고, 일정을 짜고, 견적 초안을 쓰고, 고객에게 파일을 보낼 수 있어요. 사용자는 각자 자신의 Studioscope 계정으로 로그인하고, 에이전트는 그 사용자의 역할을 받아요. 에이전트가 파일을 보내면 고객에게 이메일이 가고, 되돌릴 수 없어요. 결과에 고객 이름, 댓글, 이메일 주소가 들어갈 수 있어요.",
+  "marketplace.plugin.studioscope.app":
+    "스튜디오의 프로젝트, 일정, 견적 초안, 고객 검토를 브라우저 로그인으로 이용해요.",
+  "marketplace.plugin.studioscope.prompt.waiting":
+    "고객 승인을 기다리는 파일은 무엇이고, 고객이 최신 버전에 대해 뭐라고 했어?",
+  "marketplace.plugin.studioscope.prompt.schedule": "이 이메일에 있는 촬영일과 마감일을 프로젝트 일정에 넣어 줘.",
+  "marketplace.plugin.studioscope.prompt.quote": "이 통화 메모로 우리 요금표의 가격을 써서 견적 초안을 만들어 줘.",
   "marketplace.plugin.customerioEu.tagline": "고객 메시징 데이터",
   "marketplace.plugin.customerioEu.description":
     "Customer.io EU를 사용하면 에이전트가 사용자가 고른 워크스페이스에서 사람, 세그먼트, 캠페인, 브로드캐스트, 메시지 지표를 읽을 수 있어요. 사용자는 각자 브라우저에서 EU 리전에 있는 자신의 Customer.io 계정으로 로그인하며, 먼저 관리자가 계정에서 MCP를 켜야 해요. 미국 리전의 계정이라면 Customer.io 앱을 사용하세요.",

@@ -2603,6 +2603,17 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.traffic": "Porovnej návštěvnost našeho webu podle kanálů za tento a minulý týden.",
   "marketplace.plugin.plugent.prompt.orders": "Vypiš objednávky z e-shopu, které jsou zaplacené, ale ještě neodeslané.",
   "marketplace.plugin.plugent.prompt.invoices": "Shrň nákupní faktury za minulý měsíc z KSeF podle dodavatele.",
+  "marketplace.plugin.studioscope.tagline": "Schválení klientů, harmonogramy a nabídky",
+  "marketplace.plugin.studioscope.description":
+    "Studioscope je místo, kde fotografická, video a designová studia řídí klientské projekty. Agenti mohou kontrolovat schválení a zpětnou vazbu klientů, plánovat harmonogramy, připravovat koncepty nabídek a posílat soubory klientům. Každý uživatel se přihlásí ke svému účtu Studioscope a agenti získají jeho roli. Když agent pošle soubor, klient dostane e-mail a nelze to vrátit zpět. Výsledky mohou obsahovat jména, komentáře a e-mailové adresy klientů.",
+  "marketplace.plugin.studioscope.app":
+    "Projekty, harmonogramy, koncepty nabídek a klientské revize vašeho studia s přihlášením v prohlížeči.",
+  "marketplace.plugin.studioscope.prompt.waiting":
+    "Které soubory čekají na schválení klientem a co klient řekl k nejnovější verzi?",
+  "marketplace.plugin.studioscope.prompt.schedule":
+    "Přidej natáčecí dny a termíny z tohoto e-mailu do harmonogramu projektu.",
+  "marketplace.plugin.studioscope.prompt.quote":
+    "Připrav koncept nabídky z těchto poznámek z hovoru s cenami z našeho ceníku.",
   "marketplace.plugin.customerioEu.tagline": "Data zákaznické komunikace",
   "marketplace.plugin.customerioEu.description":
     "Customer.io EU umožňuje agentům číst lidi, segmenty, kampaně, rozesílky a metriky zpráv v pracovních prostorech, které uživatel vybere. Každý uživatel se přihlásí ke svému účtu Customer.io v regionu EU v prohlížeči a správce musí pro účet nejprve zapnout MCP. Pro účet v regionu USA použijte aplikaci Customer.io.",

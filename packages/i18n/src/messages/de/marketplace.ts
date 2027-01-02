@@ -2767,6 +2767,17 @@ export const messages = {
     "Liste die Shop-Bestellungen auf, die bezahlt, aber noch nicht versendet sind.",
   "marketplace.plugin.plugent.prompt.invoices":
     "Fasse die Eingangsrechnungen des letzten Monats aus KSeF nach Verkäufer zusammen.",
+  "marketplace.plugin.studioscope.tagline": "Kundenfreigaben, Zeitpläne und Angebote",
+  "marketplace.plugin.studioscope.description":
+    "Mit Studioscope steuern Foto-, Video- und Designstudios ihre Kundenprojekte. Agenten können Freigaben und Kundenfeedback prüfen, Zeitpläne erstellen, Angebote entwerfen und Dateien an Kunden senden. Jeder Nutzer meldet sich bei seinem eigenen Studioscope-Konto an, und Agenten erhalten die Rolle dieses Nutzers. Wenn ein Agent eine Datei sendet, bekommt der Kunde eine E-Mail. Das lässt sich nicht rückgängig machen. Ergebnisse können Namen, Kommentare und E-Mail-Adressen von Kunden enthalten.",
+  "marketplace.plugin.studioscope.app":
+    "Projekte, Zeitpläne, Angebotsentwürfe und Kundenprüfungen deines Studios mit Anmeldung im Browser.",
+  "marketplace.plugin.studioscope.prompt.waiting":
+    "Welche Dateien warten auf die Freigabe eines Kunden, und was hat der Kunde zur neuesten Version gesagt?",
+  "marketplace.plugin.studioscope.prompt.schedule":
+    "Trage die Drehtage und Fristen aus dieser E-Mail in den Projektzeitplan ein.",
+  "marketplace.plugin.studioscope.prompt.quote":
+    "Entwirf aus diesen Gesprächsnotizen ein Angebot mit den Preisen aus unserer Preisliste.",
   "marketplace.plugin.customerioEu.tagline": "Daten zur Kundenkommunikation",
   "marketplace.plugin.customerioEu.description":
     "Mit Customer.io EU können Agenten Personen, Segmente, Kampagnen, Broadcasts und Nachrichtenmetriken in den Workspaces lesen, die die Person auswählt. Jede Person meldet sich im Browser bei ihrem eigenen Customer.io-Konto in der EU-Region an, und ein Admin muss zuerst MCP für das Konto einschalten. Für ein Konto in der US-Region verwende die App Customer.io.",

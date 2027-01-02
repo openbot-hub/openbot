@@ -2177,6 +2177,13 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.traffic": "按渠道比較我們網站本週和上週的流量。",
   "marketplace.plugin.plugent.prompt.orders": "列出已付款但未發貨的店鋪訂單。",
   "marketplace.plugin.plugent.prompt.invoices": "按賣家彙總 KSeF 中上個月的採購發票。",
+  "marketplace.plugin.studioscope.tagline": "客戶審批、日程和報價",
+  "marketplace.plugin.studioscope.description":
+    "Studioscope 是攝影、影片和設計工作室管理客戶專案的地方。智慧體可以檢視審批狀態和客戶回饋、規劃日程、起草報價，並向客戶傳送檔案。每位使用者登入自己的 Studioscope 帳號，智慧體獲得該使用者的角色。智慧體傳送檔案時，客戶會收到郵件，且無法撤銷。結果可能包含客戶的姓名、評論和電子郵件地址。",
+  "marketplace.plugin.studioscope.app": "你工作室的專案、日程、報價草稿和客戶審閱，使用瀏覽器登入。",
+  "marketplace.plugin.studioscope.prompt.waiting": "哪些檔案在等待客戶審批？客戶對最新版本有什麼意見？",
+  "marketplace.plugin.studioscope.prompt.schedule": "把這封郵件裡的拍攝日期和截止日期加入專案日程。",
+  "marketplace.plugin.studioscope.prompt.quote": "根據這些通話記錄，用我們價目表裡的價格起草一份報價。",
   "marketplace.plugin.customerioEu.tagline": "客戶訊息資料",
   "marketplace.plugin.customerioEu.description":
     "Customer.io EU 讓助手可以在使用者選擇的工作區中讀取人員、細分、活動、廣播和訊息指標。每位使用者透過瀏覽器登入自己在歐盟區域的 Customer.io 帳戶，並且管理員必須先為該帳戶開啟 MCP。如果帳戶位於美國區域，請使用 Customer.io 應用。",

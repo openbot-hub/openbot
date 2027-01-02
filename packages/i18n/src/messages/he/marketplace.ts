@@ -2292,6 +2292,15 @@ export const messages = {
   "marketplace.plugin.plugent.prompt.traffic": "השווה את התנועה באתר שלנו לפי ערוץ בין השבוע הזה לשבוע שעבר.",
   "marketplace.plugin.plugent.prompt.orders": "הצג את ההזמנות בחנות ששולמו אך טרם נשלחו.",
   "marketplace.plugin.plugent.prompt.invoices": "סכם לפי מוכר את חשבוניות הרכש מהחודש שעבר ב-KSeF.",
+  "marketplace.plugin.studioscope.tagline": "אישורי לקוחות, לוחות זמנים והצעות מחיר",
+  "marketplace.plugin.studioscope.description":
+    "Studioscope הוא המקום שבו סטודיו לצילום, לווידאו ולעיצוב מנהל פרויקטים של לקוחות. סוכנים יכולים לבדוק אישורים ומשוב מלקוחות, לתכנן לוחות זמנים, להכין טיוטות של הצעות מחיר ולשלוח קבצים ללקוחות. כל משתמש מתחבר לחשבון Studioscope שלו, והסוכנים מקבלים את התפקיד של אותו משתמש. כשסוכן שולח קובץ, הלקוח מקבל אימייל ואי אפשר לבטל זאת. התוצאות יכולות לכלול שמות, הערות וכתובות אימייל של לקוחות.",
+  "marketplace.plugin.studioscope.app":
+    "הפרויקטים, לוחות הזמנים, טיוטות הצעות המחיר וסקירות הלקוחות של הסטודיו שלך, עם התחברות בדפדפן.",
+  "marketplace.plugin.studioscope.prompt.waiting": "אילו קבצים מחכים לאישור של לקוח, ומה הלקוח אמר על הגרסה האחרונה?",
+  "marketplace.plugin.studioscope.prompt.schedule":
+    "הוסף ללוח הזמנים של הפרויקט את ימי הצילום ואת מועדי היעד מהאימייל הזה.",
+  "marketplace.plugin.studioscope.prompt.quote": "הכן טיוטה של הצעת מחיר מסיכום השיחה הזה עם המחירים מהמחירון שלנו.",
   "marketplace.plugin.customerioEu.tagline": "נתוני הודעות ללקוחות",
   "marketplace.plugin.customerioEu.description":
     "Customer.io EU מאפשר לסוכנים לקרוא אנשים, סגמנטים, קמפיינים, שידורים ומדדי הודעות בסביבות העבודה שהמשתמש בוחר. כל משתמש מתחבר לחשבון Customer.io שלו באזור האיחוד האירופי דרך הדפדפן, ומנהל צריך קודם להפעיל MCP בחשבון. לחשבון באזור ארצות הברית יש להשתמש באפליקציה Customer.io.",

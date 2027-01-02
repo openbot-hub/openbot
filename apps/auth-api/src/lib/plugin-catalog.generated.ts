@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "339b7c200e0a8e34b5bfefb8fd7856040ad2517b851f8771e90d28f592f356ba",
+  catalogSha256: "320b51de69b8288ad5c859e054e0c091204455569e278de077f1ae653ceda057",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -254,6 +254,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "speko", version: "1.0.0", featured: false },
     { slug: "square", version: "1.0.0", featured: false },
     { slug: "statsig", version: "1.0.0", featured: false },
+    { slug: "studioscope", version: "1.0.0", featured: false },
     { slug: "sunsama", version: "1.0.0", featured: false },
     { slug: "superhuman", version: "1.0.0", featured: false },
     { slug: "superme", version: "1.0.0", featured: false },
@@ -8807,6 +8808,43 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://statsig.com",
     privacyPolicyUrl: "https://statsig.com/privacy",
     termsUrl: "https://statsig.com/terms",
+    skills: [],
+  },
+  studioscope: {
+    slug: "studioscope",
+    name: "Studioscope",
+    tagline: "Client approvals, schedules and quotes",
+    description:
+      "Studioscope is where photo, video and design studios run client projects. Agents can check approvals and client feedback, plan schedules, draft quotes and send files to clients. Each user signs in to their own Studioscope account, and agents get the role of that user. When an agent sends a file, the client gets an email, and you cannot undo it. Results can contain client names, comments and email addresses.",
+    category: "productivity",
+    creatorName: "Studioscope",
+    iconUrl: "https://studioscope.app/icons/512",
+    version: "1.0.0",
+    prompts: [
+      {
+        id: "prompt-waiting",
+        text: "Which files wait for a client's approval, and what did the client say about the latest version?",
+      },
+      { id: "prompt-schedule", text: "Put the shoot days and deadlines from this email on the project schedule." },
+      { id: "prompt-quote", text: "Draft a quote from these call notes with the prices from our rate card." },
+    ],
+    apps: [
+      {
+        id: "app-studioscope-mcp",
+        name: "Studioscope",
+        description: "The projects, schedules, draft quotes and client reviews of your studio, with browser sign-in.",
+        iconUrl: "https://studioscope.app/icons/512",
+        server: {
+          name: "studioscope",
+          transport: "http",
+          url: "https://studioscope.app/api/mcp",
+          auth: [{ id: "studioscope-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://studioscope.app",
+    privacyPolicyUrl: "https://studioscope.app/privacy",
+    termsUrl: "https://studioscope.app/terms",
     skills: [],
   },
   sunsama: {
