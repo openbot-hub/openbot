@@ -322,7 +322,7 @@ export interface DeveloperInstructionOptions {
   skillRevision?: boolean;
 }
 
-export type InstructionsFileText = Pick<PromptInstructionsFile, "fileName" | "text" | "truncated">;
+export type InstructionsFileText = Pick<PromptInstructionsFile, "fileName" | "text" | "truncated" | "digest">;
 
 export function escapeInstructionsTags(text: string): string {
   return text.replace(/<(\/?(?:openbot_)?agent_instructions)/giu, "&lt;$1");
@@ -381,7 +381,7 @@ export function sharedInstructionsSection(
 
 export function sameInstructionsFile(a: InstructionsFileText | null, b: InstructionsFileText | null): boolean {
   if (!a || !b) return a === b;
-  return a.fileName === b.fileName && a.text === b.text && a.truncated === b.truncated;
+  return a.fileName === b.fileName && a.text === b.text && a.truncated === b.truncated && a.digest === b.digest;
 }
 
 export function instructionsFileUpdate(

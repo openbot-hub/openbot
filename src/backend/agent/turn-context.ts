@@ -518,5 +518,10 @@ function readSectionTeammates(value: unknown): SectionTeammates | null {
 function readInstructionsFile(value: unknown): InstructionsFileText | null {
   if (!isDynamicRecord(value) || !isOneOf(AGENT_INSTRUCTION_FILE_NAMES, value.fileName)) return null;
   if (!isString(value.text) || value.text.length === 0 || typeof value.truncated !== "boolean") return null;
-  return { fileName: value.fileName, text: value.text, truncated: value.truncated };
+  return {
+    fileName: value.fileName,
+    text: value.text,
+    truncated: value.truncated,
+    ...(isString(value.digest) ? { digest: value.digest } : {}),
+  };
 }

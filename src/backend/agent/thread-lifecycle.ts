@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { isGameStudioProfile } from "@openbot/contracts/game-studio";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_INSTRUCTION_FILE_NAMES,
   type AgentInstructionFileName,
@@ -143,6 +144,7 @@ import {
   missingInstructionFileNames,
   type PromptInstructionsFile,
   promptInstructionsFile,
+  SESSION_INSTRUCTIONS_CHARACTERS,
 } from "./workspace-instructions";
 import {
   agentWriteAreas,
@@ -1708,7 +1710,7 @@ export class ThreadLifecycle {
             sessionTextStates(params),
           );
         } else if (instructionsFixedAtStart(client)) {
-          yield* this.#writeToolManifest(externalThreadId, instructionsFingerprint(instructionsFile), []);
+          yield* this.#writeToolManifest(externalThreadId, instructionsFingerprint(instructionsFile.found), []);
         } else if (client.mcpToolsFixedAtStart?.(externalThreadId)) {
           yield* this.#writeToolManifest(externalThreadId, mcpSet, []);
         }
@@ -2346,7 +2348,7 @@ export class ThreadLifecycle {
     return JSON.stringify([
       this.#sectionTeammates(agent.id),
       this.#passwordVaultConnected(),
-      file && [file.fileName, file.text, file.truncated],
+      file && [file.fileName, file.text, file.truncated, file.digest],
       instructionsFile?.found?.readByCli === true,
       agentContextKey,
     ]);
@@ -2531,7 +2533,14 @@ export class ThreadLifecycle {
     if (this.#activeTurnOf(agent.id, this.#conversation.publicThreadId(agent.id, sessionId)) !== null) return true;
     if (client.backgroundWorkThreads?.().includes(sessionId)) return true;
     const instructionsFile = yield* this.#instructionsFile(agent, client);
-    return yield* this.#manifestMatches(sessionId, instructionsFingerprint(instructionsFile));
+    const fingerprint = instructionsFingerprint(instructionsFile.found);
+    if (yield* this.#manifestMatches(sessionId, fingerprint)) return true;
+    if (
+      !(yield* this.#manifestMatches(sessionId, instructionsFingerprint(olderInstructionsFile(instructionsFile.found))))
+    )
+      return false;
+    yield* this.#writeToolManifest(sessionId, fingerprint, []);
+    return true;
   });
 
   readonly #manifestMatches = Effect.fn("ThreadLifecycle.manifestMatches")(function* (
@@ -2632,15 +2641,19 @@ export class ThreadLifecycle {
     this: ThreadLifecycle,
     client: AgentClient,
     sessionId: string,
-    params: DynamicRecord,
+    params: DynamicRecord & { instructionsFile?: PromptInstructionsFile | null },
   ) {
     if (!this.#agentContextUpdates(client)) return {};
     const stored = yield* Effect.result(threadIo(() => readFile(this.toolManifestPath(sessionId), "utf8")));
     if (Result.isFailure(stored) && !missingSessionFile(stored.failure.cause)) return yield* stored.failure;
     const [fingerprint = "", approvals = "", ...states] = Result.isSuccess(stored) ? stored.success.split("\n") : [];
     const known = states.length === SESSION_TEXTS;
+    const older = sessionTextStates({
+      ...params,
+      instructionsFile: olderInstructionsFile(params.instructionsFile ?? null),
+    });
     const next = sessionTextStates(params).map((current, index) =>
-      states[index] === AS_STARTED || states[index] === current ? current : CHANGED_SINCE_START,
+      [AS_STARTED, current, older[index]].includes(states[index]) ? current : CHANGED_SINCE_START,
     );
     if (known && next.some((state, index) => state !== states[index]))
       yield* threadIo(() =>
@@ -2809,7 +2822,7 @@ export class ThreadLifecycle {
       client.provider === "claude" && enforced
         ? []
         : agentProviderDescriptor(client.provider).workspaceInstructionFiles;
-    const file = yield* promptInstructionsFile(agent.workspacePath, read);
+    const file = yield* promptInstructionsFile(agent.workspacePath, read, SESSION_INSTRUCTIONS_CHARACTERS);
     const sent = file && !file.readByCli ? file : null;
     const cliReadsProjectFiles = client.provider === "claude" && !enforced;
     const missing = cliReadsProjectFiles ? yield* missingInstructionFileNames(agent.workspacePath) : [];
@@ -3529,16 +3542,25 @@ function instructionsFixedAtStart(client: AgentClient): boolean {
   return client.provider === "hermes";
 }
 
-function instructionsFingerprint({ found }: InstructionsFileInPrompt): string {
+function olderInstructionsFile(file: PromptInstructionsFile | null): PromptInstructionsFile | null {
+  if (!file) return null;
+  const { digest: _digest, ...rest } = file;
+  const text = file.text.slice(0, INPUT_LIMITS.agentInstructionsFile);
+  return { ...rest, text, truncated: file.truncated || text.length < file.text.length };
+}
+
+function instructionsFingerprint(found: PromptInstructionsFile | null): string {
   return createHash("sha256")
-    .update(JSON.stringify(found && [found.fileName, found.text, found.truncated]))
+    .update(
+      JSON.stringify(found && [found.fileName, found.text, found.truncated, ...(found.digest ? [found.digest] : [])]),
+    )
     .digest("hex");
 }
 
 function instructionsFileEntries({ fileName, found }: InstructionsFileInPrompt): string[][] {
   return [
     ...(fileName === "AGENTS.md" ? [] : [["instructions-file", fileName]]),
-    ...(found?.text ? [["instructions", found.text]] : []),
+    ...(found?.text ? [["instructions", found.text.slice(0, INPUT_LIMITS.agentInstructionsFile)]] : []),
   ];
 }
 

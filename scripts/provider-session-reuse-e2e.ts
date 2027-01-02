@@ -715,6 +715,17 @@ try {
     assert.ok(file.text.includes("- Answer in short sentences."));
     assert.deepEqual(blocks(await send("instructions-delivered")), none, "The changed file was sent twice.");
 
+    for (const characters of [60_000, 140_000]) {
+      const long = "- Check each step before you go on.\n".repeat(Math.ceil(characters / 36));
+      await writeFile(instructionsPath, long);
+      assert.deepEqual(blocks(await send(`long-${characters}`)), { context: false, file: true });
+      await writeFile(instructionsPath, `${long}- New rule at the end.\n`);
+      const added = await send(`long-${characters}-rule-added`);
+      assert.deepEqual(blocks(added), { context: false, file: true }, "A rule at the end of a long file was not sent.");
+      assert.ok(added.text.includes(characters < 128_000 ? "- New rule at the end." : "read the rest in AGENTS.md"));
+      assert.deepEqual(blocks(await send(`long-${characters}-delivered`)), none, "A long file was sent twice.");
+    }
+
     await restart();
     assert.deepEqual(
       blocks(await send("restart-changed")),

@@ -340,6 +340,13 @@ lost, and the model got only excerpts of the chat. The start instructions stay i
 - A change of access, folders, memory provider, MCP servers or visible tools still starts a new session,
   because it changes the sandbox or the tools.
 
+For each provider, a session gets at most the first 128,000 characters of the instruction file
+(`SESSION_INSTRUCTIONS_CHARACTERS`), and a note to read the rest in the file. A longer file also has a hash of
+the full file in each change check, so a change after that point is sent too. Side questions, the finish check
+and the editor keep the limit of 32,000 characters. Versions before this limit saved a hash of the first 32,000
+characters: `olderInstructionsFile` accepts that hash, so an update does not replace a Hermes session or send
+an unchanged file to Codex again.
+
 `scripts/provider-session-reuse-e2e.ts` (`codex-profile-change-keeps-session`) and
 `scripts/codex-turn-context-e2e.ts` test this.
 
