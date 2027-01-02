@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { McpServerConfig } from "@openbot/contracts/ipc";
-import { redactText, registerSecretValue, replaceSecretValueGroup } from "@openbot/logging";
+import { redactPostText, redactText, registerSecretValue, replaceSecretValueGroup } from "@openbot/logging";
 import { Effect } from "effect";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { McpHandoffLog } from "./mcp-handoff-log";
@@ -14,6 +14,8 @@ import {
   redactMcpRecord,
   redactMcpValues,
 } from "./mcp-redaction";
+import { startStdioMcpRelay } from "./mcp-stdio-relay";
+import { startMcpToolFilterRelay } from "./mcp-tool-filter-relay";
 import { piCustomEndpointSecrets } from "./pi-custom-endpoints";
 import { createPiMcpExtension } from "./pi-mcp";
 
@@ -422,5 +424,44 @@ describe("an app value that holds a saved number", () => {
 
   it("keeps the address of a link whose path has the number next to a label", () => {
     expect(redactText("https://example.com/pin/1299 opens")).toBe("https://example.com[redacted] opens");
+  });
+});
+
+describe("the token of an MCP relay", () => {
+  const startHttp = async () => {
+    const { server, close } = await Effect.runPromise(
+      startMcpToolFilterRelay({ type: "http", name: "relay", url: "http://127.0.0.1:9/mcp", headers: [] }),
+    );
+    return { token: server.headers[0]?.value.slice("Bearer ".length) ?? "", close };
+  };
+  const startStdio = async () => {
+    const relay = await Effect.runPromise(
+      startStdioMcpRelay({ command: process.execPath, args: ["-e", ""], env: {}, cwd: tmpdir() }),
+    );
+    return { token: relay.token, close: relay.close() };
+  };
+
+  it.each([
+    ["HTTP", startHttp],
+    ["stdio", startStdio],
+  ])("leaves the mask list when the %s relay closes, and every other secret stays masked", async (_name, start) => {
+    const saved = "saved-relay-secret-4471";
+    registerSecretValue(saved);
+    const [closing, open] = await Promise.all([start(), start()]);
+    try {
+      expect(closing.token).toHaveLength(43);
+      for (const mask of [redactText, redactPostText])
+        expect(mask(`a ${closing.token} b ${open.token} c`)).toBe("a [redacted] b [redacted] c");
+      await Effect.runPromise(closing.close);
+      for (const mask of [redactText, redactPostText]) {
+        expect(mask(`a ${closing.token} b`)).toBe(`a ${closing.token} b`);
+        expect(mask(`a Bearer ${closing.token} b`)).not.toContain(closing.token);
+        expect(mask(`a ${open.token} b ${saved} c sk-ant-0123456789abcdef d`)).toBe(
+          "a [redacted] b [redacted] c [redacted] d",
+        );
+      }
+    } finally {
+      await Effect.runPromise(open.close);
+    }
   });
 });

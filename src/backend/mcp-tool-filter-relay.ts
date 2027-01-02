@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { createServer, type IncomingHttpHeaders, type IncomingMessage, type ServerResponse } from "node:http";
 import { buffer } from "node:stream/consumers";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { createOpenBotLogger, registerSecretValue, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { runCauseEffect } from "./effect-boundary";
 import { McpOperationError, mcpCall } from "./mcp-effects";
@@ -18,6 +18,7 @@ import {
 } from "./mcp-oauth-proxy";
 import { MCP_STDIO_PROBE_TIMEOUT_MS } from "./mcp-probe";
 import type { AcpMcpServer, McpToolFilter } from "./mcp-provider-shapes";
+import { maskRelayToken } from "./mcp-redaction";
 import {
   asksForInitialize,
   asksForToolCall,
@@ -54,7 +55,7 @@ export const startMcpToolFilterRelay = Effect.fn("McpToolFilterRelay.start")(fun
   options?: McpHttpRelayOptions,
 ) {
   const bearer = randomBytes(32).toString("base64url");
-  registerSecretValue(bearer);
+  const releaseToken = maskRelayToken(bearer);
   const pages = new McpResultPages();
   const ownsPageTool = options?.ownsPageTool === true;
   const resultsAsText = options?.resultsAsText === true;
@@ -171,9 +172,10 @@ export const startMcpToolFilterRelay = Effect.fn("McpToolFilterRelay.start")(fun
           resolve();
         });
       }),
-  );
+  ).pipe(Effect.onError(() => Effect.sync(releaseToken)));
   const address = server.address();
   if (!address || isString(address)) {
+    releaseToken();
     server.close();
     return yield* new McpOperationError({ cause: new Error("The MCP tool filter has no loopback port.") });
   }
@@ -189,7 +191,7 @@ export const startMcpToolFilterRelay = Effect.fn("McpToolFilterRelay.start")(fun
     pages.clearAll();
     server.close(() => resume(Effect.void));
     server.closeAllConnections();
-  });
+  }).pipe(Effect.ensuring(Effect.sync(releaseToken)));
   return { server: relayed, close, connected: () => session?.connected() ?? Promise.resolve(true) };
 });
 
