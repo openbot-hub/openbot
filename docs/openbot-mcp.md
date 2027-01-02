@@ -128,8 +128,11 @@ When one account owns two or more servers, the owner or an admin of those server
   an archived thread opens it again.
 - The thread stays with its person. The linked server cannot stop or close it, and cannot answer a question
   that the agent asks the person: the call returns `waiting_for_person`. While the agent works on a message
-  from a linked server, OpenBot tools are off, as in each task from another server. They are on again for the
-  next message of the person.
+  from a linked server, OpenBot tools are off. A message that the person sends during this work waits for the
+  next turn, and OpenBot tools are on again there.
+- The agent keeps the apps, MCP servers and Computer Use of that thread during this work, as it does for
+  `send_chat_message` in the main chat. A task that the linked server starts with `start_task` does not have
+  them. To keep an agent away from linked servers, hide it.
 - Threads of routines, workflows, other agents and other MCP clients are not in the list. An API key does not
   get these two tools.
 - In `list_mcp_servers`, the field `serverLink` tells agents that an entry is a linked server.

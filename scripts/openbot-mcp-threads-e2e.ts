@@ -145,7 +145,19 @@ export async function checkLinkedThreads(host: LinkedThreadsHost) {
       forwarded.text,
     );
     await finished(own.id);
-    await say(own.id, "STEP:link-person");
+    const busy = sentSchema.parse((await send(own.id, "STEP:held-link-busy", "busy", 0)).value);
+    await waitFor("the linked turn to start", () => working(own.id));
+    const said = await say(own.id, "STEP:link-person");
+    release("held-link-busy");
+    await finished(own.id);
+    const turnOf = (deliveryId: string) => mailbox.getDelivery(deliveryId)?.delivery.turnId;
+    const linkedTurn = turnOf(busy.receipt);
+    const personTurn = turnOf(said.deliveries[0]?.id ?? "");
+    pass(
+      "A message of the person does not go into the running turn of a linked message",
+      typeof linkedTurn === "string" && typeof personTurn === "string" && linkedTurn !== personTurn,
+      JSON.stringify({ linkedTurn, personTurn }),
+    );
     const personal = await stepResult("link-person");
     pass("The person keeps OpenBot tools in the same thread", personal.success, personal.text);
     await finished(own.id);
@@ -210,6 +222,20 @@ export async function checkLinkedThreads(host: LinkedThreadsHost) {
         resumed.answer === "Done." &&
         (await threads())[0]?.archived === false,
       JSON.stringify({ archived, resumed }),
+    );
+    await runCauseEffect(agents.closeTask({ agentId, taskId: own.id }));
+    const followed = await call("send_task_message", {
+      taskRef: resumed.taskRef,
+      text: "Finish the plan.",
+      requestId: "follow",
+      waitSeconds: 20,
+    });
+    pass(
+      "A linked follow-up with the receipt also opens the archived thread again",
+      followed.code === null &&
+        sentSchema.parse(followed.value).answer === "Done." &&
+        (await threads())[0]?.archived === false,
+      JSON.stringify(followed),
     );
 
     const { connection } = await Effect.runPromise(

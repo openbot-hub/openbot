@@ -13772,6 +13772,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     if (!steers) return yield* notSteered("recipient-queues");
     if (ownTurn) return yield* notSteered(ownTurn);
+    if (task && !answersQuestion && this.#turnServesLinkedServer(agent.id, steerTurnId, task)) {
+      if (explain) yield* this.#markSteerFallback(agent.id, deliveryId, "steer-failed");
+      return yield* notSteered("recipient-queues");
+    }
     if (explain && !answersQuestion && this.#servesAgentRequest(agent.id, steerTurnId, task?.taskId ?? null)) {
       yield* this.#markSteerFallback(agent.id, deliveryId, "steer-failed");
       return yield* notSteered("recipient-queues");
@@ -13993,6 +13997,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ? undefined
         : this.#conversation.workingTaskSnapshots(agentId).find((candidate) => candidate.threadId === threadId);
     return threadId !== null && snapshot ? { taskId, threadId, snapshot } : null;
+  }
+
+  #turnServesLinkedServer(
+    agentId: string,
+    turnId: string,
+    { taskId, threadId }: Pick<AgentThreadRecord, "taskId" | "threadId">,
+  ): boolean {
+    if (this.#tasks.isMcpTaskThread(threadId)) return false;
+    return this.#turnDeliveries(agentId, turnId, taskId).some(({ delivery }) => {
+      const sender = this.#mailbox.senderMember(delivery.messageId);
+      return sender !== undefined && isMcpTaskSender(sender.id);
+    });
   }
 
   #servesAgentRequest(agentId: string, turnId: string, taskId: string | null): boolean {

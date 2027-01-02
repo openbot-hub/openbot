@@ -120,6 +120,7 @@ let limited = false;`,
           finish(params.threadId, ownTurnId, "The build is complete.");
         });
       }
+      if (step === "held-link-busy") steerable.set(turnId, () => {});
       if (step?.startsWith("held-")) return whenReleased(step, () => finish(params.threadId, turnId, "Result of " + step));
       if (step === "reads-found") return finish(params.threadId, turnId, "STEP:reads-report");
       if (step === "reads-released") return whenReleased(step, () => finish(params.threadId, turnId));

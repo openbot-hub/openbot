@@ -149,8 +149,10 @@ publishing it. Keep the grant and receipt records on the receiving host.
   Only a link grant gets `list_threads` and `send_thread_message`. They reach the threads that `message_task`
   accepts (`AgentTasks.messageThreads`). The stored message has `joinsThread: true`, so its sender does not
   become a sender of the thread (`MailboxStore`): the thread stays a thread of the person, with their apps and
-  tools. Only the turn of the linked message has the tool limits of an MCP task. The message goes in the queue
-  and never into a running turn. `stop_task`, `close_task` and `reopen_task` refuse a thread that the link did
+  tools. In the turn of the linked message, the tool router refuses OpenBot tools as in an MCP task, but the
+  provider session keeps the apps, MCP servers and Computer Use of the thread, as for `send_chat_message` in the
+  main chat. The message goes in the queue and never into a running turn, and a message of the person does not go
+  into the running turn of a linked message (`AgentService.#turnServesLinkedServer`). `stop_task`, `close_task` and `reopen_task` refuse a thread that the link did
   not start.
 - **Private hosts.** A local adapter or peer needs an encrypted path to a joined host.
   Evaluate [Team transport](team-api.md) for this path. Its [current ticket](../../src/main/team-webrtc-host-peer.ts)

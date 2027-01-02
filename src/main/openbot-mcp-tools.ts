@@ -343,7 +343,8 @@ export function openBotMcpToolServer(
     const existing = "taskRef" in request ? owned(request.taskRef) : null;
     const target = "agentId" in request ? request.agentId : existing?.agentId;
     if (!target || !allowed(target)) return refused("not_found");
-    const joined = "threadRef" in request ? agents.messageThread(target, request.threadRef) : null;
+    const threadId = "threadRef" in request ? request.threadRef : existing?.taskId;
+    const joined = threadId ? agents.messageThread(target, threadId) : null;
     if ("threadRef" in request && !joined) return refused("not_found");
     const taskId = existing?.taskId ?? joined?.taskId ?? null;
     if (request.files && !has("files")) return refused("access_denied");
