@@ -3428,6 +3428,7 @@ export class DrainScheduler {
     this.#conversation.registerTaskThread(agentId, taskThreadId);
     if (!this.#conversation.isExecutionThread(taskThreadId)) return null;
     const snapshot = this.#conversation.ensureSnapshot(agentId, taskThreadId);
+    this.#mailboxSync.showEndedDeliveries(snapshot.messages);
     if (snapshot.activeTurnId) return null;
     const deliveryIds = this.#pushStartingMessages(snapshot, batch, channelDelivery);
     if (deliveryIds.length === 0) return null;
