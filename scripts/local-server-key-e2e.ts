@@ -209,6 +209,7 @@ async function check() {
   const registrations: string[] = [];
   const registeredNames: string[] = [];
   let failedRegistrations = 0;
+  let heldRegistration: Promise<void> | null = null;
   const handovers: HostKeyHandover[] = [];
   let mode: "accept" | "refuse" | "lose-reply" = "accept";
   let accountId: string | null = "owner";
@@ -246,9 +247,12 @@ async function check() {
             failedRegistrations--;
             return Effect.fail(new RemoteWorkflowError({ cause: new Error("The account service is not available.") }));
           }
-          registrations.push(devicePublicKey);
-          registeredNames.push(name);
-          return Effect.void;
+          const held = heldRegistration;
+          return Effect.promise(async () => {
+            await held;
+            registrations.push(devicePublicKey);
+            registeredNames.push(name);
+          });
         }),
       registerRetryAfterMs: () => 0,
       credential: () => "test-machine-token",
@@ -322,10 +326,19 @@ async function check() {
     await rename("Name after a failure");
     assert.equal(failedRegistrations, 0);
     await registeredAs("Name after a failure", original);
+    const slowAccount = Promise.withResolvers<void>();
+    heldRegistration = slowAccount.promise;
+    const renamedAt = Date.now();
+    await rename("Name during a slow answer");
+    assert.ok(Date.now() - renamedAt < 10000, "The rename waited too long for the account.");
+    assert.equal(registeredNames.length, 3);
+    heldRegistration = null;
+    slowAccount.resolve();
+    await registeredAs("Name during a slow answer", original);
     accountId = null;
     await runCauseEffect(locals.accountChanged());
     await rename("Signed out name");
-    assert.equal(registeredNames.length, 3);
+    assert.equal(registeredNames.length, 4);
     accountId = "owner";
     await runCauseEffect(locals.accountChanged());
     await published();
@@ -438,7 +451,7 @@ async function check() {
         "verified handovers",
         "sign out and back in",
         "rename reaches the account before the answer",
-        "rename after an account failure, while signed out and during a key change",
+        "rename after an account failure, during a slow answer, while signed out and during a key change",
       ],
       registrations: registrations.length,
     };

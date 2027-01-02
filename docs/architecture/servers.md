@@ -3583,8 +3583,9 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
 - **Rename.** The `host-admin` identity route, as on any joined server that the user owns. The child has
   no account session, so it skips the account owner check (`passwordOwner`) (#5092). It sends the new name to
   the desktop app (`OPENBOT_LOCAL_SERVER_REQUEST key` with `serverName`), which registers the server again, and
-  answers after that, so the web client then reads the new name from the account (#47563). When the account
-  service does not answer, the rename still succeeds and the registration is tried again, as below.
+  answers after that, so the web client then reads the new name from the account (#47563). The child waits
+  at most 5 s, less than the 15 s limit of the desktop app's own request. When the account service does not
+  answer, the rename still succeeds and the registration is tried again, as below.
 - **Account.** While the desktop app is signed in, `LocalServers` registers each running server for
   the account (`centralAuth.registerRemoteHost`), with the child's key, its name, and its owner member
   as the owner membership. The ready line carries that member id. The desktop app keeps the machine

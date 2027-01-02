@@ -783,7 +783,7 @@ export class LocalServers {
       account.onKeyRotated?.();
     }
     ready.keyPending = false;
-    if (!this.#published.has(id)) yield* this.#publishUnlocked(entry, running);
+    if (!this.#registered(id, running)) yield* this.#publishUnlocked(entry, running);
     return "accepted";
   });
 
