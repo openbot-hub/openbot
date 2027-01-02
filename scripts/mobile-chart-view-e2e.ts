@@ -426,7 +426,12 @@ async function main(): Promise<void> {
             await page.getByText("$147,000").waitFor();
             assert.ok((await names.allInnerTexts()).includes("Ads"));
             await page.getByRole("button", { name: "All", exact: true }).click();
-            await page.getByRole("button", { name: /Engineering/u }).waitFor();
+            await page.getByRole("button", { name: /Engineering/u }).press("Enter");
+            await page.getByText("$305,000").waitFor();
+            await page.keyboard.press("ArrowRight");
+            assert.match(await tooltip.innerText(), /Engineering/u);
+            await page.keyboard.press("Escape");
+            await page.getByText("$586,100").waitFor();
           } else if (id === "gap") {
             await plot.press("Home");
             assert.match(await tooltip.innerText(), /3,000/u);
@@ -825,6 +830,78 @@ async function main(): Promise<void> {
       assert.notDeepEqual(await page.locator(".openbot-chart-tick").allInnerTexts(), before);
       await page.close();
       assert.equal(withoutButton, 0, "the chart selects a range with no button down");
+    });
+
+    await check("a goal shows on a row with no value, and a chat chart names the goal marks", async () => {
+      const page = await browser.newPage({ viewport: { width: WIDE_CARD_WIDTH, height: CHART_HEIGHT + 80 } });
+      await openDocument(page, document);
+      await showChart(page, {
+        source: "type: bar\nvariant: target\nMonth,Sales,Goal\nJan,10,12\nFeb,,15\nMar,9,8",
+        title: "Sales",
+        height: CHART_HEIGHT,
+        scheme: "dark",
+      });
+      await waitForMessage(page, "shown");
+      await waitForStillChart(page);
+      const shown = {
+        bars: await page.locator("path.openbot-chart-bar").count(),
+        goals: await page.locator("line.is-outline").count(),
+        names: await page.getByText("Goal", { exact: true }).count(),
+      };
+      await page.close();
+      assert.equal(shown.bars, 2);
+      assert.equal(shown.goals, 3);
+      assert.ok(shown.names > 0);
+      return shown;
+    });
+
+    await check("a scatter chart with a long column name keeps its horizontal numbers", async () => {
+      const page = await browser.newPage({ viewport: { width: PHONE_CARD_WIDTH, height: PHONE_HEIGHT } });
+      await openDocument(page, document);
+      const name = "Average monthly recurring revenue per account";
+      await showChart(page, {
+        source: `type: scatter\n${name},Score\n10,3\n25,4\n40,9\n55,7\n80,12`,
+        title: "Accounts",
+        height: CHART_HEIGHT,
+        scheme: "dark",
+      });
+      await waitForMessage(page, "shown");
+      await waitForStillChart(page);
+      const title = await page.locator(".openbot-chart-scatter-axis-title", { hasText: name }).boundingBox();
+      assert.ok(title);
+      const ticks = await page
+        .locator(".openbot-chart-tick")
+        .evaluateAll((labels) =>
+          labels.map((label) => label.getBoundingClientRect()).map(({ y, right }) => [y, right]),
+        );
+      const row = ticks.filter(([y]) => Math.abs((y ?? 0) - title.y) < 4);
+      await page.close();
+      assert.ok(row.length >= 2, `${row.length} numbers on the horizontal axis`);
+      assert.ok(row.every(([, right]) => (right ?? 0) <= title.x));
+      return { numbers: row.length };
+    });
+
+    await check("a range slider move closes the drag comparison", async () => {
+      const card = MOCK_DASHBOARD_ALL_CHARTS.cards.find((candidate) => candidate.id === "brush");
+      assert.ok(card && card.body.kind === "chart");
+      const page = await browser.newPage({ viewport: { width: WIDE_CARD_WIDTH, height: CHART_HEIGHT + 80 } });
+      await openDocument(page, document);
+      await showChart(page, { source: card.body.source, title: card.title, height: CHART_HEIGHT, scheme: "dark" });
+      await waitForMessage(page, "shown");
+      await waitForStillChart(page);
+      const plot = await page.locator(".openbot-chart-plot").boundingBox();
+      assert.ok(plot);
+      const y = plot.y + plot.height / 2;
+      await page.mouse.move(plot.x + plot.width * 0.2, y);
+      await page.mouse.down();
+      await page.mouse.move(plot.x + plot.width * 0.4, y, { steps: 6 });
+      await page.mouse.up();
+      const zoom = page.getByRole("button", { name: "Zoom in" });
+      await zoom.waitFor();
+      await page.getByRole("slider", { name: "Range start" }).press("ArrowRight");
+      await zoom.waitFor({ state: "detached", timeout: WAIT_MS });
+      assert.equal(await page.locator(".is-selecting").count(), 0);
+      await page.close();
     });
 
     await check("the page reports the height of a chart with its legend below", async () => {

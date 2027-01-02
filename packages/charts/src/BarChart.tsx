@@ -375,16 +375,16 @@ export function BarChart(props: BarChartProps) {
 
   const targets = createMemo((): TargetTick[] => {
     const frame = layout();
-    return shape().bars.flatMap((bar) => {
-      const value = targetValue(props.data[bar.band]);
-      if (value === null || bar.thickness <= 0) return [];
+    const { width } = barGroup(frame.bandwidth, stacked() ? 1 : series.visible().length, horizontal());
+    return props.data.flatMap((row, band) => {
+      const value = targetValue(row);
+      const center = frame.centers[band];
+      if (value === null || center === undefined || width <= 0) return [];
       const at = frame.value(value);
-      const start = bar.crossStart - TARGET_OVERHANG;
-      const end = bar.crossStart + bar.thickness + TARGET_OVERHANG;
+      const start = center - width / 2 - TARGET_OVERHANG;
+      const end = center + width / 2 + TARGET_OVERHANG;
       return [
-        frame.horizontal
-          ? { band: bar.band, x1: at, x2: at, y1: start, y2: end }
-          : { band: bar.band, x1: start, x2: end, y1: at, y2: at },
+        frame.horizontal ? { band, x1: at, x2: at, y1: start, y2: end } : { band, x1: start, x2: end, y1: at, y2: at },
       ];
     });
   });
@@ -556,7 +556,11 @@ export function BarChart(props: BarChartProps) {
 
   return (
     <figure class="openbot-chart" aria-busy={ariaFlag(props.loading === true)}>
-      <ChartHeader legend={!props.intervals && showLegend(props)} series={series} keys={legendKeys()} />
+      <ChartHeader
+        legend={!props.intervals && (props.target ? (props.legend ?? true) : showLegend(props))}
+        series={series}
+        keys={legendKeys()}
+      />
       <div
         ref={measure}
         class="openbot-chart-plot"

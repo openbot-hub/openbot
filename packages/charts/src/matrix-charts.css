@@ -93,6 +93,8 @@
 
 .openbot-chart-scatter-axis-title {
   position: absolute;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--chart-label);
   font-size: var(--openbot-text-xs);
   line-height: var(--openbot-leading-xs);

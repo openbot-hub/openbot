@@ -26,6 +26,7 @@ const MARGIN_BOTTOM = 30;
 const BARE_MARGIN = 8;
 const LABEL_GAP = 12;
 const X_LABEL_OFFSET = 8;
+const X_TITLE_SHARE = 0.45;
 const AXIS_TITLE_ROOM = 16;
 const POINT_RADIUS = 6;
 const RANGE_PADDING = 10;
@@ -154,6 +155,8 @@ export function ScatterChart(props: ScatterChartProps) {
     return frame.yTicks.map((tick) => ({ x1: frame.left, x2: frame.right, y1: tick.position, y2: tick.position }));
   });
 
+  const titleRoom = () => (layout().right - layout().left) * X_TITLE_SHARE;
+
   const tickLabels = createMemo((): Label[] => {
     const frame = layout();
     const yLabels = frame.yTicks.map((tick) => ({
@@ -163,7 +166,7 @@ export function ScatterChart(props: ScatterChartProps) {
     const titleStart =
       props.xLabel === undefined
         ? Number.POSITIVE_INFINITY
-        : frame.right - estimateLabelWidth([props.xLabel]) - LABEL_GAP;
+        : frame.right - Math.min(estimateLabelWidth([props.xLabel]), titleRoom()) - LABEL_GAP;
     const fitting = frame.xTicks.filter((tick) => tick.position + estimateLabelWidth([tick.label]) / 2 < titleStart);
     const xLabels = fitting.map((tick) => ({
       text: tick.label,
@@ -179,7 +182,12 @@ export function ScatterChart(props: ScatterChartProps) {
     if (props.xLabel !== undefined) {
       titles.push({
         text: props.xLabel,
-        style: { left: `${frame.right}px`, top: `${frame.bottom + X_LABEL_OFFSET}px`, transform: "translateX(-100%)" },
+        style: {
+          left: `${frame.right}px`,
+          top: `${frame.bottom + X_LABEL_OFFSET}px`,
+          "max-width": `${titleRoom()}px`,
+          transform: "translateX(-100%)",
+        },
       });
     }
     return titles;

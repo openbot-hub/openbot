@@ -550,7 +550,8 @@ function horizontalBars(spec: ChatChartSpec): string {
       const thickness = single ? rowHeight - 10 : (rowHeight - 8) / series.length;
       const bars = row
         .map((value, seriesIndex) => {
-          if (value === null || (value <= 0 && spec.plot?.kind !== "lollipop")) return "";
+          const goal = hasGoal && seriesIndex === 1;
+          if (value === null || (value <= 0 && !goal && spec.plot?.kind !== "lollipop")) return "";
           const width = ((right - left) * value) / max;
           const x = spec.stacked ? start : left;
           const y = single ? top : top + thickness * seriesIndex;
@@ -558,10 +559,10 @@ function horizontalBars(spec: ChatChartSpec): string {
           const tip = tooltip(
             `${pointName(labels[index] ?? "", series.length > 1 ? (series[seriesIndex] ?? "") : "")}: ${withUnit(fullNumber.format(value), spec.unit)}`,
           );
-          if (hasGoal && seriesIndex === 1) return goalTick(x + width, y - 3, x + width, y + thickness + 2, tip);
+          if (goal) return goalTick(x + width, y - 3, x + width, y + thickness + 2, tip);
           if (spec.plot?.kind === "lollipop")
             return lollipop(seriesIndex, x, y + thickness / 2, x + width, y + thickness / 2, tip);
-          return `<rect class="bar ${seriesClass(seriesIndex)}" x="${round(x)}" y="${round(y)}" width="${round(Math.max(width, 1))}" height="${round(Math.max(thickness - 1, 2))}" rx="2">${tip}</rect>`;
+          return `<rect class="bar ${spec.plot?.kind === "profit-loss" ? "increase" : seriesClass(seriesIndex)}" x="${round(x)}" y="${round(y)}" width="${round(Math.max(width, 1))}" height="${round(Math.max(thickness - 1, 2))}" rx="2">${tip}</rect>`;
         })
         .join("");
       const total = totals[index] ?? 0;

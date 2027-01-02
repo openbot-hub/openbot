@@ -628,8 +628,10 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
     isActive() &&
     Math.abs(position - hoverX()) <
       (estimateLabelWidth([shownTitle()]) + estimateLabelWidth([label])) / 2 + LABEL_CLEAR_GAP;
-  const selectRange = (next: RowWindow) =>
+  const selectRange = (next: RowWindow) => {
+    setDragRange(null);
     setSelection(next.start === 0 && next.end === props.data.length - 1 ? null : next);
+  };
   const canDragZoom = () => props.data.length > 3 && layout().plotWidth > 0;
   const nearestHoverable = (clientX: number, bounds: DOMRect) => {
     const indexes = hoverable();
@@ -932,7 +934,7 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
                       />
                     )}
                   </For>
-                  <Show when={props.variant === "area"}>
+                  <Show when={props.variant === "area" && !props.gap}>
                     <For each={areas()} keyed={false}>
                       {(fill) => (
                         <path

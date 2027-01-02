@@ -192,8 +192,8 @@ export function TreemapChart(props: TreemapChartProps) {
   const openCell = (cell: Cell | undefined) => {
     if (cell && !opened() && canOpen(cell.group)) show(cell.group);
   };
-  const goBack = () => {
-    show(null);
+  const showFromButton = (group: TreemapGroup | null) => {
+    show(group);
     plot?.focus({ preventScroll: true });
   };
 
@@ -250,7 +250,7 @@ export function TreemapChart(props: TreemapChartProps) {
           <Show when={opened()} fallback={<span>{props.labelHeader}</span>}>
             {(group) => (
               <>
-                <Button variant="ghost" size="xs" onClick={goBack}>
+                <Button variant="ghost" size="xs" onClick={() => showFromButton(null)}>
                   {t("chart.treemap.all")}
                 </Button>
                 <span aria-hidden="true">/</span>
@@ -345,6 +345,9 @@ export function TreemapChart(props: TreemapChartProps) {
                     style={{ ...boxStyle(cell().box), ...introStyle(cell().index) }}
                     aria-hidden="true"
                     onPointerEnter={() => hover.select(cell().index, null)}
+                    onPointerMove={() => {
+                      if (activeIndex() !== cell().index) hover.select(cell().index, null);
+                    }}
                     onClick={() => openCell(cell())}
                   >
                     <Show when={fits(LABEL_MIN_WIDTH, LABEL_MIN_HEIGHT)}>
@@ -368,7 +371,7 @@ export function TreemapChart(props: TreemapChartProps) {
                   disabled={heading().hidden || !canOpen(heading().group)}
                   aria-label={t("chart.treemap.open", { name: heading().group.label })}
                   onPointerEnter={() => hover.clear()}
-                  onClick={() => show(heading().group)}
+                  onClick={() => showFromButton(heading().group)}
                 >
                   <span class="openbot-chart-treemap-heading-name">{heading().group.label}</span>
                   <Show when={heading().box.width >= HEADING_VALUE_WIDTH}>
