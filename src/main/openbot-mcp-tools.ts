@@ -73,6 +73,7 @@ export interface OpenBotMcpOptions {
     | "stopTask"
     | "closeTask"
     | "reopenTask"
+    | "archiveAfterFailedSend"
     | "taskWaitsForPerson"
     | "listMessageThreads"
     | "messageThread"
@@ -369,23 +370,30 @@ export function openBotMcpToolServer(
         [];
       if (attachments.some((item) => containsSecret(item.name) || containsSecret(item.bytes.toString("utf8"))))
         return refused("sensitive_attachment");
-      const drafts = yield* mailbox.prepareImportedAttachments([], attachments);
-      const input = { agentId: target, text, clientMessageId, attachmentDraftIds: drafts.map((draft) => draft.id) };
       const delegated = existing
         ? mailbox.senderMember(existing.delivery.messageId)?.name.startsWith("MCP ↳ ")
         : "delegated" in request && request.delegated;
       const requester = delegated ? { ...sender, name: `MCP ↳ ${grant.name}` } : sender;
-      if (taskId && joined?.archived) {
-        const reopened = yield* mcpSync(() => agents.reopenTask({ agentId: target, taskId })).pipe(Effect.result);
+      const archived = taskId && joined?.archived ? { agentId: target, taskId } : null;
+      if (archived) {
+        const reopened = yield* mcpSync(() => agents.reopenTask(archived)).pipe(Effect.result);
         if (Result.isFailure(reopened)) return refused("thread_limit");
       }
       const sent = yield* Effect.gen(function* () {
-        yield* access.record(recordKey, hash, false);
-        if (taskId) yield* agents.sendMessage({ ...input, taskId }, requester, undefined, null, false);
-        else yield* agents.startTask(input, requester);
+        const drafts = yield* mailbox.prepareImportedAttachments([], attachments);
+        const input = { agentId: target, text, clientMessageId, attachmentDraftIds: drafts.map((draft) => draft.id) };
+        yield* Effect.gen(function* () {
+          yield* access.record(recordKey, hash, false);
+          if (taskId) yield* agents.sendMessage({ ...input, taskId }, requester, undefined, null, false);
+          else yield* agents.startTask(input, requester);
+        }).pipe(
+          Effect.onError(() =>
+            Effect.forEach(drafts, (draft) => mailbox.discardDraft(draft.id).pipe(Effect.ignore), { discard: true }),
+          ),
+        );
       }).pipe(
         Effect.onError(() =>
-          Effect.forEach(drafts, (draft) => mailbox.discardDraft(draft.id).pipe(Effect.ignore), { discard: true }),
+          archived ? mcpSync(() => agents.archiveAfterFailedSend(archived)).pipe(Effect.ignore) : Effect.void,
         ),
         Effect.result,
       );

@@ -13044,6 +13044,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#drain.scheduleDrain(input.agentId);
   }
 
+  archiveAfterFailedSend(input: AgentTaskInput): void {
+    this.#tasks.archiveAfterFailedRetry(this.#tasks.require(input.agentId, input.taskId));
+  }
+
   renameTask(input: AgentTaskInput, title: string): void {
     this.#tasks.rename(this.#tasks.require(input.agentId, input.taskId), title);
   }

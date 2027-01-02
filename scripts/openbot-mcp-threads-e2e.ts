@@ -3,6 +3,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { AgentService } from "../src/backend/agent-service";
+import { AgentThreadLimitError } from "../src/backend/agent-tasks/agent-tasks";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { MailboxStore } from "../src/backend/mailbox-store";
 import type { McpToolArguments } from "../src/backend/mcp-probe";
@@ -236,6 +237,48 @@ export async function checkLinkedThreads(host: LinkedThreadsHost) {
         sentSchema.parse(followed.value).answer === "Done." &&
         (await threads())[0]?.archived === false,
       JSON.stringify(followed),
+    );
+
+    await runCauseEffect(agents.closeTask({ agentId, taskId: own.id }));
+    const sendFile = (requestId: string) =>
+      call("send_thread_message", {
+        agentId,
+        threadRef: own.id,
+        text: "Read the file.",
+        requestId,
+        files: [{ name: "plan.txt", mimeType: "text/plain", data: Buffer.from("A plan").toString("base64") }],
+      });
+    const draftIds: string[] = [];
+    const { prepareImportedAttachments } = mailbox;
+    const { reopenTask, sendMessage } = agents;
+    mailbox.prepareImportedAttachments = (...args) =>
+      prepareImportedAttachments(...args).pipe(
+        Effect.tap((drafts) => Effect.sync(() => draftIds.push(...drafts.map((draft) => draft.id)))),
+      );
+    const leftDrafts = async () =>
+      (await Promise.all(draftIds.map((id) => runCauseEffect(mailbox.draftFile(id))))).filter((draft) => draft !== null)
+        .length;
+    agents.reopenTask = () => {
+      throw new AgentThreadLimitError();
+    };
+    const full = await sendFile("full");
+    agents.reopenTask = reopenTask;
+    pass(
+      "A linked message that finds no free thread place leaves no file on the host",
+      full.code === "thread_limit" && (await leftDrafts()) === 0 && (await threads())[0]?.archived === true,
+      JSON.stringify({ full, left: await leftDrafts() }),
+    );
+    Object.assign(agents, { sendMessage: () => Effect.die(new Error("The provider cannot start")) });
+    const failed = await sendFile("failed");
+    Object.assign(agents, { sendMessage });
+    mailbox.prepareImportedAttachments = prepareImportedAttachments;
+    pass(
+      "A linked message that fails leaves the thread archived and no file on the host",
+      failed.code !== null &&
+        draftIds.length > 0 &&
+        (await leftDrafts()) === 0 &&
+        (await threads())[0]?.archived === true,
+      JSON.stringify({ failed, left: await leftDrafts(), archived: (await threads())[0]?.archived }),
     );
 
     const { connection } = await Effect.runPromise(

@@ -16,6 +16,7 @@ export const refusingMcpHost = {
     stopTask: refused,
     closeTask: refused,
     reopenTask: refused,
+    archiveAfterFailedSend: refused,
     taskWaitsForPerson: refused,
     listMessageThreads: refused,
     messageThread: refused,
