@@ -2843,8 +2843,9 @@ first request (`src/renderer/src/agent-task-cards.ts`, `AgentTaskCards`). It is 
 progress, the reply, or why the agent waits. A row opens the thread in the side panel, beside the sender's
 chat ([Side panel](side-panel.md)), or the chat of the agent. Requests to channels, and replies whose request
 is not loaded, show in a card of their own. While the work runs and the card is out of view, the bar at the
-top of the chat shows the same header. A card with one task has no header: the card and the bar show only the
-row. A thread shows the cards of its own requests.
+top of the chat shows the same header. The bar also stays while a question of an agent has no answer, until
+the user writes the next message in that chat; running work shows before it. A card with one task has no
+header: the card and the bar show only the row. A thread shows the cards of its own requests.
 
 A question or a card leaves its turn after 10 minutes (`USER_ANSWER_LIMIT_MS`), or just before the
 provider stops the call, and stays open in the chat. A later answer reaches the agent as a new message.

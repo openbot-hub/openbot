@@ -40,6 +40,7 @@ export interface AgentTaskRow {
   progress?: string;
   replyDeliveryId?: string;
   wait?: SidebarAgentWait;
+  awaitsUser?: boolean;
 }
 
 export interface AgentTaskCardData {
@@ -114,12 +115,16 @@ export function createAgentTaskCards(input: AgentTaskCardsInput): AgentTaskCards
   });
   const barCardIds = createMemo(
     () => {
-      const active = input
+      const rank = (card: AgentTaskCardData) => {
+        if (!card.rows.some(isActive)) return 2;
+        return card.rows.some((row) => rowState(row) === "blocked") ? 0 : 1;
+      };
+      return input
         .cards()
-        .filter((card) => card.rows.some(isActive))
-        .reverse();
-      const isBlocked = (card: AgentTaskCardData) => card.rows.some((row) => rowState(row) === "blocked");
-      return [...active.filter(isBlocked), ...active.filter((card) => !isBlocked(card))].map((card) => card.anchorId);
+        .filter((card) => card.rows.some((row) => isActive(row) || row.awaitsUser))
+        .reverse()
+        .sort((left, right) => rank(left) - rank(right))
+        .map((card) => card.anchorId);
     },
     { equals: (left, right) => left.length === right.length && left.every((id, index) => id === right[index]) },
   );
