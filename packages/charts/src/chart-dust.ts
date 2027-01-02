@@ -182,18 +182,25 @@ function addLayer(
 ): CanvasRenderingContext2D | null {
   const outer = host.getBoundingClientRect();
   const inner = plot.getBoundingClientRect();
+  const layer = document.createElement("div");
+  layer.className = "openbot-chart-dust";
+  layer.style.left = `${inner.left - outer.left}px`;
+  layer.style.top = `${inner.top - outer.top}px`;
+  layer.style.width = `${marks.width}px`;
+  layer.style.height = `${marks.height}px`;
   const canvas = document.createElement("canvas");
   canvas.className = `openbot-chart-dust-${name}`;
   canvas.setAttribute("aria-hidden", "true");
   canvas.width = Math.round((marks.width + BLEED * 2) * ratio);
   canvas.height = Math.round((marks.height + BLEED * 2) * ratio);
-  canvas.style.left = `${inner.left - outer.left - BLEED}px`;
-  canvas.style.top = `${inner.top - outer.top - BLEED}px`;
+  canvas.style.left = `${-BLEED}px`;
+  canvas.style.top = `${-BLEED}px`;
   canvas.style.width = `${marks.width + BLEED * 2}px`;
   canvas.style.height = `${marks.height + BLEED * 2}px`;
   const context = canvas.getContext("2d");
   context?.setTransform(ratio, 0, 0, ratio, BLEED * ratio, BLEED * ratio);
-  host.append(canvas);
+  layer.append(canvas);
+  host.append(layer);
   return context;
 }
 
@@ -204,6 +211,14 @@ async function drawnPlot(host: HTMLElement): Promise<HTMLElement | null> {
     await new Promise(requestAnimationFrame);
   }
   return null;
+}
+
+async function ancestorsAtRest(host: HTMLElement): Promise<void> {
+  const moving: Promise<Animation>[] = [];
+  for (let element = host.parentElement; element; element = element.parentElement)
+    for (const animation of element.getAnimations())
+      if (Number.isFinite(Number(animation.effect?.getComputedTiming().endTime))) moving.push(animation.finished);
+  await Promise.allSettled(moving);
 }
 
 function isInView({ intersectionRatio, intersectionRect, rootBounds }: IntersectionObserverEntry): boolean {
@@ -231,7 +246,7 @@ export function playChartDust(host: HTMLElement): () => void {
     resized?.disconnect();
     showMarks();
     delete host.dataset.waiting;
-    for (const layer of host.querySelectorAll(":scope > canvas")) layer.remove();
+    for (const layer of host.querySelectorAll(":scope > .openbot-chart-dust")) layer.remove();
   };
 
   const run = (stage: Stage) => {
@@ -254,6 +269,8 @@ export function playChartDust(host: HTMLElement): () => void {
   };
 
   const play = async (plot: HTMLElement) => {
+    await ancestorsAtRest(host);
+    if (ended) return;
     const read = await readChartMarks(plot);
     if (ended) return;
     if (!read) {

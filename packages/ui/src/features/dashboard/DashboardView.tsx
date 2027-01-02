@@ -148,6 +148,7 @@ export type DashboardViewProps = Readonly<{
   cardTabs?: DashboardCardTabsControl | undefined;
   filters?: DashboardFiltersControl | undefined;
   registerSearch?: ((open: () => void) => void) | undefined;
+  takeChartArrival?: ((cardId: string) => boolean) | undefined;
 }>;
 
 type GridSize = { cols: number; rows: number };
@@ -745,6 +746,7 @@ function CardBody(props: {
   onOpenLink: (url: string) => void;
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
   onOpenSharedFile: DashboardSharedFileOpener | undefined;
+  takeChartArrival: DashboardViewProps["takeChartArrival"];
 }) {
   const { t } = useText();
   const body = () => props.card.body;
@@ -800,6 +802,7 @@ function CardBody(props: {
             spec={props.chart}
             showTable={props.showTable}
             title={props.chart?.title ?? props.card.title}
+            takeArrival={() => props.takeChartArrival?.(props.card.id) === true}
             fit={{
               height: props.height,
               legend: props.card.rows > 1,
@@ -873,6 +876,7 @@ function DashboardGridCard(props: {
   chatLinkAgent?: DashboardChatLinkAgent | undefined;
   onOpenSharedFile: DashboardSharedFileOpener | undefined;
   moveToTab: MoveCardToTab | undefined;
+  takeChartArrival: DashboardViewProps["takeChartArrival"];
 }) {
   const { t, format } = useText();
   const agent = () => props.agentName(props.card.agentId);
@@ -1013,6 +1017,7 @@ function DashboardGridCard(props: {
           onOpenLink={props.onOpenLink}
           chatLinkAgent={props.chatLinkAgent}
           onOpenSharedFile={props.onOpenSharedFile}
+          takeChartArrival={props.takeChartArrival}
         />
         {buttonRow("side")}
         {buttonRow("bottom")}
@@ -1204,6 +1209,7 @@ function DashboardCards(
                 chatLinkAgent={props.chatLinkAgent}
                 onOpenSharedFile={props.onOpenSharedFile}
                 moveToTab={props.moveToTab}
+                takeChartArrival={props.takeChartArrival}
               />
             )}
           </For>
