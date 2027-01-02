@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
+import { messageCountsAsUnread } from "@openbot/contracts/conversation-read";
 import {
   AGENT_RUNTIME_TEXT_LIMIT,
   type ChannelCommand,
@@ -361,9 +361,7 @@ export class WatchRelayCommands {
   ) {
     const page = yield* this.#api.agents.readConversationPageFor(agentId, member.id, undefined, READ_PAGE_LIMIT);
     const messages = page.messages;
-    const boundary =
-      messages.findLast((message) => message.author !== "user" && itemTypeCountsAsUnread(message.itemType)) ??
-      messages.at(-1);
+    const boundary = messages.findLast(messageCountsAsUnread) ?? messages.at(-1);
     return boundary?.id ?? null;
   });
 

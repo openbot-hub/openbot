@@ -13,7 +13,7 @@ import {
   type TurnTimelineEntry,
 } from "@openbot/contracts/conversation-narration";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
-import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
+import { messageCountsAsUnread } from "@openbot/contracts/conversation-read";
 import { coordinatorText } from "@openbot/contracts/coordinator-text";
 import { type CustomWidgetEventAction, customWidgetEvent } from "@openbot/contracts/custom-widgets";
 import { feedbackIssueUrl, feedbackRequest, feedbackSentIssue } from "@openbot/contracts/feedback";
@@ -2002,7 +2002,7 @@ function visualReply(message: Parameters<typeof chatVisualReply>[0]): { visual?:
 }
 
 export function latestReadBoundaryMessage(messages: ConversationMessage[]) {
-  return messages.findLast((message) => message.author !== "user" && itemTypeCountsAsUnread(message.itemType));
+  return messages.findLast(messageCountsAsUnread);
 }
 
 const projectedChannelMessages = new WeakMap<
