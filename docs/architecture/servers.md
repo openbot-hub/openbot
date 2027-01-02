@@ -598,10 +598,33 @@ host sends the name. `POST /v1/file-info` takes `{ kind: "workspace", agentId, p
 `{ kind: "shared", path }`, with the access rules of the file routes, and answers `{ name, size, version }`.
 `GET /v1/workspace-files` and `GET /v1/shared-files` then take `offset`, `length` (at most 8 MB) and `version`, and
 send only those bytes. A file that changed after the client read its information answers 409, so one playback never
-mixes the bytes of two versions. The 100 MB limit of the file routes stays. The desktop main process gives the
+mixes the bytes of two versions. A request without a range gets at most 100 MB, and a range works for a file of up
+to 1 GB: see [Large chat files](#large-chat-files). The desktop main process gives the
 player an `openbot-remote-attachment://<server>/file-<hash>?size=<bytes>` address
 (`src/main/remote-file-streams.ts`) and uses the piece cache and the read-ahead of chat attachments. For an older
 host, the desktop downloads the full file first. The web client and the phone also download the full file.
+
+### Large chat files
+
+A chat file can be up to 1 GB and the files of one message up to 2 GB (`ATTACHMENT_LIMITS`). Code that loads a
+whole file in memory keeps 100 MB and 250 MB (`LOADED_FILE_LIMITS`): pasted data, previews, generated media,
+workflow files and "Download all". One WebRTC file transfer stays at 100 MB
+(`TEAM_PROTOCOL_V2_MAX_FILE_BYTES`), so a larger file crosses the connection in parts.
+
+- **Upload:** `attachment-upload-parts-v1` (protocol 10, host only) has four `POST` routes under
+  `/v1/attachment-uploads/`. `begin` takes `{ name, size }` and answers `{ uploadId, partBytes }`. `part` takes
+  one raw part of 8 MiB with `uploadId`, `index` and `sha256` in the query. The client can send a part again.
+  `finish` answers the same draft attachment as `POST /v1/attachments`, and a second `finish` gives the same
+  answer. `abort` deletes the parts. The parts stay in `attachment-uploads` in the app data folder
+  (`src/main/attachment-uploads.ts`). The host deletes them after 30 minutes with no part and at the first upload
+  after a start. `begin` refuses a file when the disk has less than two times the size free, because the host copies
+  the finished file to the drafts. Only the member who began an upload can continue it.
+- **Download:** the client reads ranges of 8 MiB with `attachment-ranges-v1` or `file-ranges-v1`. A request for a
+  whole file over 100 MB answers 413. The desktop writes the ranges to a `.part` file and renames it at the end. The
+  web client joins them as `Blob` parts.
+- **Older peers:** a file of up to 100 MB uses the old routes. With an older host, the client refuses a larger file
+  before it sends it (`error.remote.hostFileTooLarge`). An older client shows a larger file in the chat, and its
+  download gives the 413 text. The phone shows such a file, and tells the person to open it on a computer.
 
 ### Conversation files
 
@@ -1442,8 +1465,8 @@ node registry (`workflowIdFields`) decide what changes. An agent or a channel id
 `agent-1`, and `references` gives its name (and the agent title). A connection and its place are
 cleared, and `links` names each step that needs a new link. A media account is cleared. A schedule
 with no timezone gets the timezone of the host. An asset file id becomes a key such as `file-1`, and
-`assets` holds the bytes as base64, at most `ATTACHMENT_LIMITS.fileBytes` for each file and
-`ATTACHMENT_LIMITS.totalBytes` for all. Export refuses a file with a secret in a text field and lists
+`assets` holds the bytes as base64, at most `LOADED_FILE_LIMITS.fileBytes` for each file and
+`LOADED_FILE_LIMITS.totalBytes` for all. Export refuses a file with a secret in a text field and lists
 the fields; the host gives the secret test. Decode refuses an id of a host, a key with no reference,
 and asset data that is not base64. It gives "update required", with the names of the steps that it
 does not know, for a newer file version, a newer graph format, an unknown property or an unknown step

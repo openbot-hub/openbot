@@ -137,6 +137,8 @@ export function mockWebRuntimeFor(mock: MockOpenBotControls, events: WebRuntimeE
     downloadPoster: async () => {
       throw new Error("The preview has no video posters.");
     },
+    largeAttachment: () => null,
+    saveHostFile: async () => ({ name: "preview.txt", blob: new Blob(["OpenBot file preview"]) }),
     sharedFile: async () => ({ name: "preview.txt", mimeType: "text/plain", base64: btoa("OpenBot file preview") }),
     workspaceFile: async () => ({ name: "preview.txt", mimeType: "text/plain", base64: btoa("OpenBot file preview") }),
     studioHistory: (input) => mock.api.gameStudio.history(input),

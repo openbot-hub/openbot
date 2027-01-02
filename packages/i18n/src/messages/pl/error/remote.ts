@@ -116,6 +116,8 @@ export const messages = {
   "error.remote.malformedKnownEvent": "Host zwrócił uszkodzone znane zdarzenie.",
   "error.remote.fileTransportIsStopped": "Transport plików WebRTC jest zatrzymany.",
   "error.remote.fileTooLarge": "Plik jest większy niż 100 MB.",
+  "error.remote.hostFileTooLarge":
+    "Ten serwer przyjmuje pliki do 100 MB. Zaktualizuj OpenBot na serwerze, aby wysyłać większe pliki.",
   "error.remote.fileSetTooLarge": "Aktywny zestaw plików jest większy niż 250 MB.",
   "error.remote.fileSetBusy":
     "Zbyt wiele dużych plików jest przesyłanych jednocześnie. Poczekaj, aż się zakończą, i spróbuj ponownie.",

@@ -357,7 +357,7 @@ export function createStorageUsage(target: () => StorageTarget | null, calls: ()
   function saveFiles(files: readonly StoredFileRow[], onProgress?: (done: number) => void): Promise<number> {
     return eachFile(
       files,
-      (file, serverId) => calls().storage.openFile({ fileId: file.id, action: "save" }, serverId),
+      (file, serverId) => calls().storage.openFile({ fileId: file.id, action: "save", size: file.size }, serverId),
       onProgress,
     );
   }

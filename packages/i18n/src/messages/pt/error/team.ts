@@ -204,6 +204,9 @@ export const messages = {
   "error.team.attachmentNotFound": "Não encontramos o anexo.",
   "error.team.sharedFileTooLarge": "O arquivo compartilhado passa do limite de 100 MB.",
   "error.team.workspaceFileTooLarge": "O arquivo do espaço de trabalho passa do limite de 100 MB.",
+  "error.team.fileOverOneGb": "Um arquivo do servidor pode ter até 1 GB.",
+  "error.team.attachmentNeedsParts":
+    "Este arquivo tem mais de 100 MB. Baixe-o no OpenBot mais recente em um computador.",
   "error.team.browserViewUnavailable": "A visualização ao vivo do navegador não está disponível.",
   "error.team.browserSessionNotFound": "Não encontramos a sessão de visualização do navegador.",
   "error.team.mcpUnsupported": "Os servidores MCP não são compatíveis com esta conexão.",

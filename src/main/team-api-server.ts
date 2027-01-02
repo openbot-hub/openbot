@@ -104,6 +104,10 @@ import {
   ATTACHMENT_THUMBHASH_CAPABILITY,
   type AttachmentThumbhashLookup,
 } from "@openbot/contracts/team-protocol/attachment-thumbhash-v1";
+import {
+  ATTACHMENT_UPLOAD_PARTS_CAPABILITY,
+  ATTACHMENT_UPLOAD_PARTS_ROUTES,
+} from "@openbot/contracts/team-protocol/attachment-upload-parts-v1";
 import { BACKGROUND_COMPACTION_CAPABILITY } from "@openbot/contracts/team-protocol/background-compaction-v1";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "@openbot/contracts/team-protocol/background-processes-v1";
 import { BROWSER_APP_LINKS_CAPABILITY } from "@openbot/contracts/team-protocol/browser-app-links-v1";
@@ -775,6 +779,7 @@ import { agentVoicesOf, routeAgentVoices, visibleAgentVoices } from "./team-api/
 import { routeAgentWaits } from "./team-api/route-agent-waits";
 import { routeAgents } from "./team-api/route-agents";
 import { routeAppStudio } from "./team-api/route-app-studio-setting";
+import { routeAttachmentUploads } from "./team-api/route-attachment-uploads";
 import { routeAttentionQueue } from "./team-api/route-attention-queue";
 import { routeBackgroundCompaction } from "./team-api/route-background-compaction";
 import { routeBackgroundProcesses } from "./team-api/route-background-processes";
@@ -2117,6 +2122,7 @@ export class TeamApiServer {
       if ((await this.#routeDirect(context)) === "handled") return;
       if ((await this.#routeBrowser(context)) === "handled") return;
       if ((await this.#routeFiles(context, hidden)) === "handled") return;
+      if ((await routeAttachmentUploads(context, this.#options.attachmentUploads)) === "handled") return;
       const { channels, agents } = this.#options;
       if ((await routeChannels(context, channels, agents, hidden)) === "handled") return;
       if ((await routeChannelThreads(context, channels, hidden)) === "handled") return;
@@ -5200,6 +5206,7 @@ export class TeamApiServer {
         if (capability === AGENT_IMPORT_CAPABILITY || capability === AGENT_IMPORT_V2_CAPABILITY)
           return this.#options.agentImport !== undefined;
         if (capability === HERMES_IMPORT_CAPABILITY) return this.#options.hermesImport !== undefined;
+        if (capability === ATTACHMENT_UPLOAD_PARTS_CAPABILITY) return this.#options.attachmentUploads !== undefined;
         if (capability === INSTANCE_TRANSFER_CAPABILITY) return this.#options.instanceTransfer !== undefined;
         if (capability === INSTANCE_TRANSFER_CHUNKS_CAPABILITY) return this.#options.instanceTransfer !== undefined;
         if (capability === INSTANCE_TRANSFER_FULL_COPY_CAPABILITY) return this.#options.instanceTransfer !== undefined;
@@ -5575,7 +5582,10 @@ function syncChanges(event: AgentEvent): readonly SyncChange[] {
   }
 }
 
+const ATTACHMENT_UPLOAD_PATHS: ReadonlySet<string> = new Set(Object.values(ATTACHMENT_UPLOAD_PARTS_ROUTES));
+
 function answersWithoutAgentList(method: string, path: string): boolean {
+  if (ATTACHMENT_UPLOAD_PATHS.has(path)) return method === "POST";
   if (path === TEAM_API_ROUTES.attachments) return method === "POST";
   if (path.startsWith(`${TEAM_API_ROUTES.attachments}/`)) return method === "DELETE";
   return isAgentMessageRoute(method, path);

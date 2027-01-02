@@ -4,7 +4,7 @@ import {
   decodeExtensionSignInRequests,
 } from "@openbot/contracts/extension-sign-in";
 import { decodeGoogleAppsUsage } from "@openbot/contracts/google-apps-usage";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { ATTACHMENT_LIMITS, INPUT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentIpcRequest,
   type AttachmentImportEvent,
@@ -721,17 +721,21 @@ async function importFiles(files: File[]): Promise<void> {
   if (files.length === 0) return;
   const serverId = selectedServerId;
   const named = files.map((file) => ({ file, name: file.name || `pasted-${Date.now()}.png` }));
-  const fits = ({ file }: NamedFile) => file.size <= ATTACHMENT_LIMITS.fileBytes;
+  const fits = ({ file }: NamedFile) =>
+    file.size <= (webUtils.getPathForFile(file) ? ATTACHMENT_LIMITS : LOADED_FILE_LIMITS).fileBytes;
   const fitting = named.filter(fits);
   const tooLarge = named.filter((file) => !fits(file));
+  const total = (items: NamedFile[]) => items.reduce((sum, { file }) => sum + file.size, 0);
+  const totalBytes = total(fitting);
   const overLimit =
     files.length > INPUT_LIMITS.messageAttachments ||
-    fitting.reduce((sum, { file }) => sum + file.size, 0) > ATTACHMENT_LIMITS.totalBytes;
+    totalBytes > ATTACHMENT_LIMITS.totalBytes ||
+    total(fitting.filter(({ file }) => !webUtils.getPathForFile(file))) > LOADED_FILE_LIMITS.totalBytes;
   if (overLimit) {
     await runAttachmentImport(crypto.randomUUID(), serverId, named, false);
     return;
   }
-  const imports = fitting.map((file) => runAttachmentImport(crypto.randomUUID(), serverId, [file], true));
+  const imports = fitting.map((file) => runAttachmentImport(crypto.randomUUID(), serverId, [file], true, totalBytes));
   const refusals = tooLarge.map((file) => runAttachmentImport(crypto.randomUUID(), serverId, [file], false));
   await Promise.all([...imports, ...refusals]);
 }
@@ -741,6 +745,7 @@ async function runAttachmentImport(
   serverId: string,
   named: NamedFile[],
   retryable: boolean,
+  totalBytes = 0,
 ): Promise<void> {
   if (retryable) attachmentImportFiles.set(requestId, { serverId, files: named });
   emitAttachmentImport({
@@ -755,16 +760,16 @@ async function runAttachmentImport(
     refused: !retryable,
   });
   try {
-    const input: ImportAttachmentsInput = { paths: [], data: [], requestId };
+    const input: ImportAttachmentsInput = { paths: [], data: [], requestId, totalBytes };
+    let loaded = 0;
     for (const { file, name } of named) {
       const path = webUtils.getPathForFile(file);
       if (path) input.paths.push(path);
       else {
-        input.data.push({
-          name,
-          mimeType: file.type,
-          bytes: new Uint8Array(await file.arrayBuffer()),
-        });
+        const bytes = new Uint8Array(await file.slice(0, LOADED_FILE_LIMITS.fileBytes + 1).arrayBuffer());
+        input.data.push({ name, mimeType: file.type, bytes });
+        loaded += bytes.byteLength;
+        if (loaded > LOADED_FILE_LIMITS.totalBytes) break;
       }
     }
     const attachments = await invokeAgentForServer(

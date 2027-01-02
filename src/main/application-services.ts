@@ -277,7 +277,9 @@ import { APP_BEHAVIOR_PREFERENCE_FILE, AppBehaviorService } from "./app-behavior
 import { type AppStudioControl, appStudioControl, createAppStudioPreferenceStore } from "./app-studio-preference-store";
 import { APPEARANCE_PREFERENCE_FILE, AppearanceService } from "./appearance-service";
 import { ApprovalAutomation, readApprovalAutomation } from "./approval-automation-store";
+import { ArchiveOperationError, archiveFailure } from "./archive-effects";
 import { AttachmentPreviews } from "./attachment-previews";
+import { AttachmentUploads } from "./attachment-uploads";
 import { AutomationServer } from "./automation-server";
 import { automationTeammateCreator } from "./automation-teammate";
 import {
@@ -2858,6 +2860,10 @@ export async function createApplicationServices({
       },
     },
     hideFromWindowSwitchers: hidePanelFromWindowSwitchers,
+    agentDownloadsRoot: (agentId) => {
+      const agent = store.get(agentId);
+      return agent && !isStudioProject(agent) ? join(agent.workspacePath, "Downloads") : null;
+    },
   });
   teardown.push(TEARDOWN_ORDER.browser, "the browser", () => runCauseEffect(browser.destroy()));
   await runCauseEffect(browser.restore(store.list().map((agent) => ({ id: agent.id, threadId: agent.threadId }))));
@@ -5071,6 +5077,15 @@ export async function createApplicationServices({
     () => serverTimezone.effective(),
     join(app.getPath("userData"), "agent-import-uploads"),
   );
+  const attachmentUploads = new AttachmentUploads(join(app.getPath("userData"), "attachment-uploads"), (path) =>
+    service.prepareImportedAttachments([path], [], { preserveOnRestart: true }).pipe(
+      Effect.mapError(({ cause }) => new ArchiveOperationError({ cause })),
+      Effect.flatMap(([attachment]) =>
+        attachment ? Effect.succeed(attachment) : archiveFailure(new Error("The attachment was not prepared.")),
+      ),
+    ),
+  );
+  void startInBackground(runCauseEffect(attachmentUploads.prepareDirectory()));
   const hermesImport = new HermesImportService(
     {
       listAgents: () => service.listAgents(),
@@ -5609,6 +5624,7 @@ export async function createApplicationServices({
       apply: (input) => hermesImport.apply(input),
       discard: (token) => hermesImport.discard(token),
     },
+    attachmentUploads,
     instanceTransfer,
     routineFlows: routineFlowRuntime,
     workflows: {

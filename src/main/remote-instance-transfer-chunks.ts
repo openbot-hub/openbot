@@ -18,20 +18,15 @@ import {
   fullCopyExportBody,
   instanceTransferSizeRefusal,
 } from "@openbot/team-client/team-api-requests";
-import { Effect, Schedule } from "effect";
+import { Effect } from "effect";
 import { type ArchiveOperationError, archiveCall, archiveFailure } from "./archive-effects";
 import { readFully, sha256Hex, writeFully } from "./instance-transfer-chunks";
-import { RemoteProtocolError, RemoteRequestError } from "./remote-server-errors";
+import { isStall, progressReporter, retryPart, STALLED_PART_RETRIES } from "./remote-file-parts";
 import { AGENT_IMPORT_UPLOAD_TIMEOUT_MS, type RemoteServerManager } from "./remote-server-manager";
-import { RemoteWorkflowError } from "./remote-service-effects";
-import { isUploadStall } from "./team-webrtc-file-transfer";
+import type { RemoteWorkflowError } from "./remote-service-effects";
 
 type Remote = Pick<RemoteServerManager, "request" | "sendInstanceTransferPart" | "readInstanceTransferPart">;
 type TransferError = ArchiveOperationError | RemoteWorkflowError;
-
-const PART_RETRIES = 3;
-const STALLED_PART_RETRIES = 1;
-const PROGRESS_INTERVAL_MS = 200;
 
 interface ExportState {
   exportId: string;
@@ -62,37 +57,6 @@ function decodeExportState(value: unknown): ExportState {
   }
 }
 
-function isRefusal(error: TransferError): boolean {
-  if (!(error instanceof RemoteWorkflowError)) return false;
-  const { cause } = error;
-  return (
-    cause instanceof RemoteProtocolError ||
-    (cause instanceof RemoteRequestError &&
-      cause.status >= 400 &&
-      cause.status < 500 &&
-      cause.status !== 408 &&
-      cause.status !== 429)
-  );
-}
-
-function isStall(error: TransferError): boolean {
-  return error instanceof RemoteWorkflowError && isUploadStall(error.cause);
-}
-
-function retryPart<A>(
-  part: Effect.Effect<A, TransferError>,
-  stallRetries = PART_RETRIES,
-): Effect.Effect<A, TransferError> {
-  let stalls = 0;
-  return part.pipe(
-    Effect.retry({
-      times: PART_RETRIES,
-      schedule: Schedule.exponential("1 second"),
-      while: (error) => !isRefusal(error) && (!isStall(error) || stalls++ < stallRetries),
-    }),
-  );
-}
-
 function stalledUpload(error: TransferError): TransferError {
   return isStall(error) ? archiveFailure(new Error(sourceText("error.import.transferStalled"))) : error;
 }
@@ -110,19 +74,6 @@ async function hashFile(handle: FileHandle, size: number, buffer: Buffer): Promi
   for (let position = 0; position < size; position += buffer.length)
     hash.update(await readFully(handle, buffer, position, Math.min(buffer.length, size - position)));
   return hash.digest("hex");
-}
-
-function progressReporter(size: number, report: ((sent: number, total: number) => void) | undefined) {
-  let reported = -1;
-  let reportedAt = 0;
-  return (sent: number, force = false, restarted = false) => {
-    if (!report || (sent <= reported && !restarted)) return;
-    const now = Date.now();
-    if (!force && now - reportedAt < PROGRESS_INTERVAL_MS) return;
-    reported = sent;
-    reportedAt = now;
-    report(Math.min(sent, size), size);
-  };
 }
 
 export const uploadTransferInParts = Effect.fn("RemoteInstanceTransfer.upload")(function* (

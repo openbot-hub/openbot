@@ -18,7 +18,7 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative } from "node:path";
 import { attachmentMimeTypeForName, isSupportedAttachmentName } from "@openbot/contracts/attachment-files";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { ATTACHMENT_LIMITS, INPUT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AttachmentDataInput,
   AttachmentKind,
@@ -351,7 +351,7 @@ export class AttachmentFiles {
             throw new Error(
               copied.size === 0
                 ? sourceText("error.attachment.emptyFile", { name })
-                : sourceText("error.attachment.namedFileTooLarge", { name }),
+                : sourceText("error.attachment.namedFileOverOneGb", { name }),
             );
           }
           total += copied.size;
@@ -359,7 +359,7 @@ export class AttachmentFiles {
             yield* attachmentCall(() => rm(targetDirectory, { recursive: true, force: true })).pipe(
               Effect.uninterruptible,
             );
-            throw new Error(sourceText("error.attachment.totalTooLarge"));
+            throw new Error(sourceText("error.attachment.totalOverTwoGb"));
           }
           prepared.push({
             ...attachmentRecord(
@@ -377,11 +377,11 @@ export class AttachmentFiles {
           const { bytes } = item;
           const name = sanitizeName(item.name || "pasted-image.png");
           if (bytes.byteLength === 0) throw new Error(sourceText("error.attachment.emptyFile", { name }));
-          if (bytes.byteLength > MAX_FILE_BYTES) {
+          if (bytes.byteLength > LOADED_FILE_LIMITS.fileBytes) {
             throw new Error(sourceText("error.attachment.namedFileTooLarge", { name: item.name }));
           }
           total += bytes.byteLength;
-          if (total > MAX_TOTAL_BYTES) throw new Error(sourceText("error.attachment.totalTooLarge"));
+          if (total > MAX_TOTAL_BYTES) throw new Error(sourceText("error.attachment.totalOverTwoGb"));
           const id = randomUUID();
           const targetDirectory = join(this.#draftsRoot, id);
           preparedRoots.push(targetDirectory);
@@ -468,9 +468,9 @@ export class AttachmentFiles {
             if ((yield* this.supportsHardLinks()) && this.#hasCandidateSize(source.size, batchStored)) {
               expectedSource = yield* storedFileEffect(source.path);
               if (expectedSource.size > MAX_FILE_BYTES)
-                throw new Error(sourceText("error.attachment.namedFileTooLarge", { name }));
+                throw new Error(sourceText("error.attachment.namedFileOverOneGb", { name }));
               if (total + expectedSource.size > MAX_TOTAL_BYTES)
-                throw new Error(sourceText("error.attachment.totalTooLarge"));
+                throw new Error(sourceText("error.attachment.totalOverTwoGb"));
               const candidates = this.#candidates(expectedSource.size, expectedSource.sha256, batchStored);
               if (candidates.length > 0) {
                 storedName = yield* linkTransferFileEffect(
@@ -496,8 +496,8 @@ export class AttachmentFiles {
               targetPath = join(temporaryRoot, storedName);
               copied = yield* repairedCopyEffect(source.path, targetPath, name, expectedSource ?? undefined);
               if (copied.size > MAX_FILE_BYTES)
-                throw new Error(sourceText("error.attachment.namedFileTooLarge", { name }));
-              if (total + copied.size > MAX_TOTAL_BYTES) throw new Error(sourceText("error.attachment.totalTooLarge"));
+                throw new Error(sourceText("error.attachment.namedFileOverOneGb", { name }));
+              if (total + copied.size > MAX_TOTAL_BYTES) throw new Error(sourceText("error.attachment.totalOverTwoGb"));
             }
             total += copied.size;
             const mimeType = yield* heifSafeFileMimeType(name, targetPath);
@@ -564,14 +564,16 @@ export class AttachmentFiles {
               new Error(sourceText("error.backend.attachmentNotFile", { path: source.path })),
             );
           if (metadata.size > MAX_FILE_BYTES)
-            return yield* attachmentFailure(new Error(`${basename(source.path)} exceeds the 100 MB limit.`));
+            return yield* attachmentFailure(
+              new Error(sourceText("error.attachment.namedFileOverOneGb", { name: basename(source.path) })),
+            );
           return { ...source, size: metadata.size, savedName: yield* this.#savedName(source.path) };
         }),
       { concurrency: "unbounded" },
     );
     const total = sources.reduce((sum, source) => sum + source.size, 0);
     if (total > MAX_TOTAL_BYTES)
-      return yield* attachmentFailure(new Error(sourceText("error.attachment.totalTooLarge")));
+      return yield* attachmentFailure(new Error(sourceText("error.attachment.totalOverTwoGb")));
 
     const usedNames = new Set<string>();
     const entries = sources.map((source) => {
@@ -658,7 +660,7 @@ export class AttachmentFiles {
     const tooLargeText = sourceText(
       input.kind === "video" ? "error.backend.generatedVideoTooLarge" : "error.backend.generatedImageTooLarge",
     );
-    if (size > MAX_FILE_BYTES) return yield* attachmentFailure(new Error(tooLargeText));
+    if (size > LOADED_FILE_LIMITS.fileBytes) return yield* attachmentFailure(new Error(tooLargeText));
 
     const name = sanitizeName(input.name ?? (source ? basename(source.path) : "generated-image.png"));
     const generatedRoot = join(this.#transfersRoot, "generated", id);
@@ -681,7 +683,7 @@ export class AttachmentFiles {
                 ? { size: bytes.byteLength, sha256: yield* sha256BytesEffect(bytes) }
                 : null;
             if (expectedSource) {
-              if (expectedSource.size > MAX_FILE_BYTES) throw new Error(tooLargeText);
+              if (expectedSource.size > LOADED_FILE_LIMITS.fileBytes) throw new Error(tooLargeText);
               const candidates = this.#candidates(expectedSource.size, expectedSource.sha256, []);
               if (
                 candidates.length > 0 &&
@@ -706,7 +708,7 @@ export class AttachmentFiles {
             stored = source
               ? yield* repairedCopyEffect(source.path, targetPath, name, expectedSource ?? undefined)
               : yield* storedFileEffect(targetPath);
-            if (stored.size > MAX_FILE_BYTES) throw new Error(tooLargeText);
+            if (stored.size > LOADED_FILE_LIMITS.fileBytes) throw new Error(tooLargeText);
           }
           const generatedAttachment: StoredGeneratedAttachment = {
             ...attachmentRecord(id, name, stored.size, targetPath, stored.sha256, input.mimeType),
@@ -1265,7 +1267,7 @@ const inspectSourceEffect = Effect.fn("Attachments.inspectSource")(function* (
     );
   if (metadata.size > MAX_FILE_BYTES)
     return yield* attachmentFailure(
-      new Error(sourceText("error.attachment.namedFileTooLarge", { name: basename(path) })),
+      new Error(sourceText("error.attachment.namedFileOverOneGb", { name: basename(path) })),
     );
   return { path, size: metadata.size };
 });
@@ -1297,7 +1299,7 @@ async function savedNameBeside(path: string): Promise<string | null> {
   return saved?.attachments.find(({ relativePath }) => relativePath === basename(path))?.name ?? null;
 }
 
-function sanitizeName(path: string): string {
+export function sanitizeName(path: string): string {
   return safeName(path.normalize("NFC"), NAME_UNITS, NAME_BYTES, "attachment");
 }
 
@@ -1681,9 +1683,10 @@ const hashOpenedFileEffect = Effect.fn("Attachments.hashOpenedFile")(function* (
     const { bytesRead } = yield* attachmentCall(() => source.read(buffer, 0, buffer.byteLength, position));
     if (bytesRead === 0) return { size: position, sha256: hash.digest("hex") };
     const nextPosition = position + bytesRead;
-    if (nextPosition > MAX_FILE_BYTES) return yield* attachmentFailure(new Error(`${name} exceeds the 100 MB limit.`));
+    if (nextPosition > MAX_FILE_BYTES)
+      return yield* attachmentFailure(new Error(sourceText("error.attachment.namedFileOverOneGb", { name })));
     if (nextPosition > remainingTotalBytes)
-      return yield* attachmentFailure(new Error(sourceText("error.attachment.totalTooLarge")));
+      return yield* attachmentFailure(new Error(sourceText("error.attachment.totalOverTwoGb")));
     hash.update(buffer.subarray(0, bytesRead));
     position = nextPosition;
   }
@@ -1716,9 +1719,9 @@ const copyOpenedFileEffect = Effect.fn("Attachments.copyOpenedFile")(
             if (bytesRead === 0) return hash.digest("hex");
             const nextPosition = position + bytesRead;
             if (nextPosition > MAX_FILE_BYTES)
-              return yield* attachmentFailure(new Error(`${name} exceeds the 100 MB limit.`));
+              return yield* attachmentFailure(new Error(sourceText("error.attachment.namedFileOverOneGb", { name })));
             if (nextPosition > remainingTotalBytes)
-              return yield* attachmentFailure(new Error(sourceText("error.attachment.totalTooLarge")));
+              return yield* attachmentFailure(new Error(sourceText("error.attachment.totalOverTwoGb")));
             hash.update(buffer.subarray(0, bytesRead));
             let written = 0;
             while (written < bytesRead) {

@@ -104,6 +104,7 @@ export const messages = {
   "error.remote.malformedKnownEvent": "該主機返回了格式錯誤的已知事件。",
   "error.remote.fileTransportIsStopped": "WebRTC 檔案傳輸通道已停止。",
   "error.remote.fileTooLarge": "該檔案超過 100 MB。",
+  "error.remote.hostFileTooLarge": "此伺服器接受最大 100 MB 的檔案。要傳送更大的檔案，請更新伺服器上的 OpenBot。",
   "error.remote.fileSetTooLarge": "目前的檔案集超過 250 MB。",
   "error.remote.fileSetBusy": "同時傳輸的大檔案過多。請等待傳輸完成後重試。",
   "error.remote.fileTransferTimeout": "透過 WebRTC 傳輸檔案時超時。",

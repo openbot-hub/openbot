@@ -1294,6 +1294,15 @@ A click outside it does not answer it, and OK has the focus. Escape answers Canc
 is on the sheet or the page, not in the chat box or the address. Before the first
 frame, the page area says that the page waits for the answer. The phone shows it in `Alert.alert`.
 
+### Files that the browser downloads
+
+A download in a tab of an agent saves in `Downloads` in the workspace of that agent. The file stays there, the
+agent reads it as each other workspace file, and a runner gets it with the workspace. A tab with no agent and a
+tab of an App Studio project save in `Downloads` in the OpenBot folder, because OpenBot publishes the workspace
+of a project. OpenBot uses that folder also when it cannot make the folder in the workspace
+(`agentDownloadsRoot` in `BrowserHost`). Files from before this change stay where they are. The limit for one
+download is 2 GB.
+
 ### Files that an agent uploads
 
 `upload_files` (`src/backend/agent/browser-uploads.ts`) makes a temporary copy of the files and gives the

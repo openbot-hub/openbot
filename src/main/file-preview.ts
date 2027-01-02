@@ -2,7 +2,7 @@ import { readFile, realpath } from "node:fs/promises";
 import { dirname } from "node:path";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
 import { isChatVisualMimeType } from "@openbot/contracts/chat-visual";
-import { ATTACHMENT_LIMITS, PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
+import { LOADED_FILE_LIMITS, PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import { type FilePreview, filePreviewKindForFile } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
@@ -32,7 +32,7 @@ export function filePreviewFromBytes(
   generation: number,
   remoteFiles?: RemotePageFiles,
 ): FilePreview {
-  if (bytes.byteLength > ATTACHMENT_LIMITS.fileBytes) throw new Error(sourceText("error.attachment.previewTooLarge"));
+  if (bytes.byteLength > LOADED_FILE_LIMITS.fileBytes) throw new Error(sourceText("error.attachment.previewTooLarge"));
   const mimeType = attachmentMimeTypeForName(name);
   const kind = previewKindForSize(name, mimeType, bytes.byteLength);
   if (kind === "none") return { name, size: bytes.byteLength, mimeType, previewKind: kind, bytes: null };
@@ -49,10 +49,10 @@ export const localFilePreview = Effect.fn("FilePreview.local")(function* (
   name: string,
   size: number,
   generation: number,
-  maxBytes: number = ATTACHMENT_LIMITS.fileBytes,
+  maxBytes: number = LOADED_FILE_LIMITS.fileBytes,
 ) {
   const mimeType = attachmentMimeTypeForName(name);
-  const limit = Math.min(maxBytes, ATTACHMENT_LIMITS.fileBytes);
+  const limit = Math.min(maxBytes, LOADED_FILE_LIMITS.fileBytes);
   const previewKind = size > limit ? "none" : previewKindForSize(name, mimeType, size);
   const preview: FilePreview = { name, size, mimeType, previewKind, bytes: null };
   if (previewKind === "none") return preview;

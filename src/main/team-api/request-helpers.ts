@@ -657,6 +657,16 @@ function requiredCreateText(value: unknown, field: string, maximum: number): str
   return value;
 }
 
+export function queryIndex(value: string | null): number {
+  if (value === null || !/^\d{1,4}$/u.test(value)) throw new HttpError(400, "index is required.");
+  return Number(value);
+}
+
+export function querySha256(value: string | null): string {
+  if (value === null || !/^[0-9a-f]{64}$/u.test(value)) throw new HttpError(400, "sha256 is required.");
+  return value;
+}
+
 const BINARY_READ_IDLE_TIMEOUT_MS = 30_000;
 
 export async function readBinary(

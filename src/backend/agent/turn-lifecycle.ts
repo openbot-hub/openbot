@@ -123,6 +123,7 @@ import {
   type AcknowledgedRequest,
   HANDOFF_START,
   informationalTaskTurn,
+  isInlinePicture,
   isPastedTextFile,
   requestPreview,
 } from "./delivery-content";
@@ -567,7 +568,7 @@ function shortSafetyReason(reason: string, limit: number): string {
 function userPictures(deliveries: readonly DeliveryContext[]): string[] {
   return deliveries.flatMap(({ delivery, managedAttachments }) =>
     delivery.sender.kind === "user"
-      ? managedAttachments.filter((attachment) => attachment.kind === "image").map((attachment) => attachment.path)
+      ? managedAttachments.filter(isInlinePicture).map((attachment) => attachment.path)
       : [],
   );
 }

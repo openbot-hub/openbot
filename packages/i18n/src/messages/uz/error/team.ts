@@ -231,6 +231,8 @@ export const messages = {
   "error.team.attachmentNotFound": "Biriktirma topilmadi.",
   "error.team.sharedFileTooLarge": "Umumiy fayl 100 MB chegarasidan oshib ketdi.",
   "error.team.workspaceFileTooLarge": "Ish maydoni fayli 100 MB chegarasidan oshib ketdi.",
+  "error.team.fileOverOneGb": "Serverdagi fayl 1 GB gacha bo‘lishi mumkin.",
+  "error.team.attachmentNeedsParts": "Bu fayl 100 MB dan katta. Uni kompyuterdagi eng so‘nggi OpenBot’da yuklab oling.",
   "error.team.browserViewUnavailable": "Jonli brauzer koʻrinishi mavjud emas.",
   "error.team.browserSessionNotFound": "Brauzer koʻrinishi seansi topilmadi.",
   "error.team.mcpUnsupported": "MCP serverlari ushbu ulanish tomonidan qoʻllab-quvvatlanmaydi.",

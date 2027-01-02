@@ -26,4 +26,10 @@ export const messages = {
   "error.attachment.svgUnsupported":
     "Bu sunucu SVG eklerini desteklemiyor. Ana makinedeki OpenBot'u güncelleyin ve tekrar deneyin.",
   "error.attachment.previewTooLarge": "Dosya boyutu 100 MB sınırının üzerinde.",
+  "error.attachment.fileOverOneGb": "Her dosya en fazla 1 GB olabilir.",
+  "error.attachment.namedFileOverOneGb": "{name} 1 GB’den büyük.",
+  "error.attachment.totalOverTwoGb": "Bir iletideki dosyalar toplam en fazla 2 GB olabilir.",
+  "error.attachment.serverNoSpace": "Sunucuda bu dosya için yeterli boş disk alanı yok.",
+  "error.attachment.uploadClosed": "Dosyanın yüklenmesi durdu. Tekrar deneyin.",
+  "error.attachment.uploadPartInvalid": "Dosyanın bir bölümü doğru ulaşmadı. Tekrar deneyin.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -3,7 +3,7 @@ import { constants } from "node:fs";
 import { appendFile, mkdir, mkdtemp, open, readdir, readFile, rm, truncate, utimes, writeFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { BrowserBounds } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
@@ -934,12 +934,22 @@ async function main(): Promise<void> {
     window.focus();
     await window.loadURL("about:blank");
     const downloadsRoot = join(temporaryRoot, "downloads");
+    const agentDownloads = join(temporaryRoot, "agent-workspace", "Downloads");
+    await mkdir(dirname(agentDownloads));
     const statePath = join(temporaryRoot, "browser-tabs.json");
     const browser = new BrowserHost(window, downloadsRoot, statePath, {
       recordingDurationMs: scenario === "secret-handoff" ? 60_000 : 500,
       recordingMaxConcurrent: 1,
       recordingMaxAggregateBytes: 100 * 1024 * 1024,
       downloadStallMs: STALLED_DOWNLOAD_MS,
+      agentDownloadsRoot: (agentId) =>
+        agentId === "download-agent"
+          ? agentDownloads
+          : agentId === "blocked-download-agent"
+            ? join(statePath, "Downloads")
+            : agentId === "moved-download-agent"
+              ? join(temporaryRoot, "moved-workspace", "Downloads")
+              : null,
     });
     if (scenario === "background") await runBackgroundScenario(browser, origin);
     if (!scenario) await runUnlessTask("background", () => runBackgroundScenario(browser, origin));
@@ -2636,6 +2646,23 @@ async function main(): Promise<void> {
       }),
     );
     await expectDownloadedFile(await thirdDownload, join(downloadsRoot, "openbot-smoke (3).txt"), "third");
+    for (const [agentId, expectedPath] of [
+      ["download-agent", join(agentDownloads, "openbot-smoke.txt")],
+      ["blocked-download-agent", join(downloadsRoot, "openbot-smoke (4).txt")],
+      ["moved-download-agent", join(downloadsRoot, "openbot-smoke (5).txt")],
+    ] as const) {
+      const { tab: agentPage, contents: agentContents } = await openTabWithContents(browser, origin, {
+        threadId: `${agentId}-thread`,
+        agentId,
+      });
+      const agentDownload = nextDownloadDone(agentContents, `the browser download of ${agentId}`);
+      agentContents.downloadURL(`${origin}/download`);
+      await expectDownloadedFile(await agentDownload, expectedPath, agentId);
+      await runCauseEffect(browser.close(agentPage.id));
+    }
+    if ((await readdir(temporaryRoot)).includes("moved-workspace"))
+      throw new Error("A download made the missing workspace of an agent again.");
+    process.stdout.write("BrowserHost: agent download folder passed.\n");
 
     const toolResult = await runCauseEffect(
       browser.handleDynamicTool({

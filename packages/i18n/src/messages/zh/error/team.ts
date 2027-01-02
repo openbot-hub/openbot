@@ -189,6 +189,8 @@ export const messages = {
   "error.team.attachmentNotFound": "找不到该附件。",
   "error.team.sharedFileTooLarge": "该共享文件超过 100 MB 的上限。",
   "error.team.workspaceFileTooLarge": "该工作区文件超过 100 MB 的上限。",
+  "error.team.fileOverOneGb": "服务器上的文件最大 1 GB。",
+  "error.team.attachmentNeedsParts": "此文件超过 100 MB。请在电脑上的最新版 OpenBot 中下载。",
   "error.team.browserViewUnavailable": "实时浏览器视图不可用。",
   "error.team.browserSessionNotFound": "找不到浏览器视图会话。",
   "error.team.mcpUnsupported": "此连接不支持 MCP 服务器。",

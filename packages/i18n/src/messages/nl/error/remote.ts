@@ -119,6 +119,8 @@ export const messages = {
   "error.remote.malformedKnownEvent": "De host gaf een misvormd bekend event terug.",
   "error.remote.fileTransportIsStopped": "Het WebRTC-bestandstransport is gestopt.",
   "error.remote.fileTooLarge": "Het bestand is groter dan 100 MB.",
+  "error.remote.hostFileTooLarge":
+    "Deze server accepteert bestanden tot 100 MB. Werk OpenBot op de server bij om grotere bestanden te versturen.",
   "error.remote.fileSetTooLarge": "De actieve set bestanden is groter dan 250 MB.",
   "error.remote.fileSetBusy":
     "Er worden te veel grote bestanden tegelijk overgezet. Wacht tot ze klaar zijn en probeer het dan opnieuw.",

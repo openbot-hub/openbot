@@ -322,7 +322,7 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
 
   const refusedPath = resolve(out, "too-large.mov");
   writeFileSync(refusedPath, "");
-  truncateSync(refusedPath, 101 * 1024 * 1024);
+  truncateSync(refusedPath, 1025 * 1024 * 1024);
   const refusedDraft = await freshDraft("Chief");
   await refusedDraft.fill("Look at my video");
   const picker = await page.context().newCDPSession(page);
@@ -331,7 +331,7 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   });
   assert(pickerInput.objectId);
   await picker.send("DOM.setFileInputFiles", { files: [refusedPath], objectId: pickerInput.objectId });
-  await page.getByText("too-large.mov is larger than the 100 MB limit.", { exact: true }).waitFor();
+  await page.getByText("too-large.mov is larger than 1 GB.", { exact: true }).waitFor();
   const sendButton = page.getByRole("button", { name: "Send message", exact: true });
   assert.equal(await sendButton.isDisabled(), true);
   assert.equal(await page.getByRole("button", { name: "Retry too-large.mov", exact: true }).count(), 0);
@@ -342,7 +342,7 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   );
   await refusedDraft.fill("");
   rmSync(refusedPath);
-  results.push("A file over 100 MB shows its reason and holds Send until it is removed.");
+  results.push("A file over 1 GB shows its reason and holds Send until it is removed.");
   await openAgent("Builder");
 
   const combined = await layout(destination);

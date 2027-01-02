@@ -54,6 +54,7 @@ import { AGENT_USAGE_LIMIT_CODECS } from "./agent-usage-limit-v1";
 import { AGENT_VOICES_CODECS } from "./agent-voices-v1";
 import { AGENT_WAITS_CODECS } from "./agent-waits-v1";
 import { APP_STUDIO_SETTING_CODECS } from "./app-studio-setting-v1";
+import { ATTACHMENT_UPLOAD_PARTS_CODECS } from "./attachment-upload-parts-v1";
 import { ATTENTION_QUEUE_CODECS } from "./attention-queue-v1";
 import { BACKGROUND_COMPACTION_CODECS } from "./background-compaction-v1";
 import { BACKGROUND_PROCESSES_CODECS } from "./background-processes-v1";
@@ -390,6 +391,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...WORKSPACE_PATH_FIND_CODECS,
   ...SPREADSHEET_CELLS_CODECS,
   ...FILE_RANGES_CODECS,
+  ...ATTACHMENT_UPLOAD_PARTS_CODECS,
   ...AGENT_HOST_SETTINGS_CODECS,
   ...AGENT_BACKUP_MODELS_CODECS,
   ...AGENT_TASK_LIMIT_CODECS,

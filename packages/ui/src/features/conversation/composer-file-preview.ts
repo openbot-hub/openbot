@@ -1,8 +1,8 @@
 import { attachmentMimeTypeForName, rasterImageMimeType } from "@openbot/contracts/attachment-files";
-import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
+import { LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 
 export function composerFilePreview(file: File, name = file.name): Promise<string | null> | undefined {
-  if (!file.size || file.size > ATTACHMENT_LIMITS.fileBytes) return;
+  if (!file.size || file.size > LOADED_FILE_LIMITS.fileBytes) return;
   if (rasterImageMimeType(name)) return imagePreview(file).catch(() => null);
   if (attachmentMimeTypeForName(name).startsWith("video/")) return videoPreview(file).catch(() => null);
 }

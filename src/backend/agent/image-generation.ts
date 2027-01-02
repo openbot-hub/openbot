@@ -1,4 +1,4 @@
-import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
+import { LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import { type ConversationMessage, isImageGenerationAspectRatio } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { getRecord, getString, type ThreadItem } from "../protocol";
@@ -57,7 +57,7 @@ export function generatedVideoName(savedPath: string, prompt?: string | null): s
 
 export function decodeGeneratedImage(value: string): Uint8Array {
   const payload = value.match(/^data:[^,]+,([\s\S]*)$/)?.[1] ?? value;
-  const maxEncodedBytes = Math.ceil((ATTACHMENT_LIMITS.fileBytes * 4) / 3) + 8;
+  const maxEncodedBytes = Math.ceil((LOADED_FILE_LIMITS.fileBytes * 4) / 3) + 8;
   if (payload.length > maxEncodedBytes || payload.length % 4 === 1) {
     throw new Error("Generated image exceeds the 100 MB limit.");
   }
@@ -65,7 +65,7 @@ export function decodeGeneratedImage(value: string): Uint8Array {
     throw new Error("Generated image data is invalid.");
   }
   const bytes = Buffer.from(payload, "base64");
-  if (bytes.byteLength === 0 || bytes.byteLength > ATTACHMENT_LIMITS.fileBytes) {
+  if (bytes.byteLength === 0 || bytes.byteLength > LOADED_FILE_LIMITS.fileBytes) {
     throw new Error("Generated image data is invalid or too large.");
   }
   return bytes;

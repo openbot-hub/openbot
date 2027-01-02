@@ -196,6 +196,8 @@ export const messages = {
   "error.team.attachmentNotFound": "הקובץ המצורף לא נמצא.",
   "error.team.sharedFileTooLarge": "הקובץ המשותף חורג ממגבלת 100 MB.",
   "error.team.workspaceFileTooLarge": "קובץ סביבת העבודה חורג ממגבלת 100 MB.",
+  "error.team.fileOverOneGb": "קובץ מהשרת יכול להיות עד 1 GB.",
+  "error.team.attachmentNeedsParts": "הקובץ הזה גדול מ-100 MB. הורידו אותו בגרסה האחרונה של OpenBot במחשב.",
   "error.team.browserViewUnavailable": "תצוגת הדפדפן החיה אינה זמינה.",
   "error.team.browserSessionNotFound": "סשן תצוגת הדפדפן לא נמצא.",
   "error.team.mcpUnsupported": "שרתי MCP אינם נתמכים בחיבור הזה.",

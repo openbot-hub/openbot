@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { open, readFile, truncate, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { open, readdir, readFile, truncate, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import {
   assertSupportedAttachmentName,
   isOpenableAttachmentName,
   isSupportedAttachmentNameFor,
 } from "@openbot/contracts/attachment-files";
+import { ATTACHMENT_RANGE_MAX_BYTES } from "@openbot/contracts/team-protocol/attachment-ranges-v1";
+import { ATTACHMENT_UPLOAD_PARTS_CAPABILITY } from "@openbot/contracts/team-protocol/attachment-upload-parts-v1";
 import {
   legacyTeamCapabilities,
   TEAM_ANY_FILE_ATTACHMENTS_CAPABILITY,
@@ -15,8 +17,12 @@ import {
   teamCapabilitiesForProtocol,
 } from "@openbot/contracts/team-protocol/current";
 import { TEAM_PROTOCOL_V9_CAPABILITY_LIMIT } from "@openbot/contracts/team-protocol/v9";
+import { sourceText } from "@openbot/i18n/source";
 import { plugin } from "bun";
 import { Effect } from "effect";
+import { saveRangesTo } from "../src/main/remote-file-parts";
+import { RemoteProtocolError } from "../src/main/remote-server-errors";
+import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { digest, runAttachmentCase } from "./attachment-e2e-fixture";
 
 const profile = new TextEncoder().encode("client\ndev tun\nproto udp\nremote vpn.example.com 1195\n");
@@ -58,33 +64,50 @@ async function checkJoinedServerUploads(sources: string) {
   });
   const { attachmentIpcHandlers } = await import("../src/main/ipc/attachment-handlers");
   const received: { name: string; sha256: string }[] = [];
+  const inParts: string[] = [];
+  let hostTakesParts = true;
+  const held = { bytes: 0, uploads: 0, mostBytes: 0, mostUploads: 0 };
+  const holding = (bytes: number, done: () => void) =>
+    Effect.gen(function* () {
+      held.bytes += bytes;
+      held.uploads++;
+      held.mostBytes = Math.max(held.mostBytes, held.bytes);
+      held.mostUploads = Math.max(held.mostUploads, held.uploads);
+      yield* Effect.sleep("20 millis");
+      held.bytes -= bytes;
+      held.uploads--;
+      done();
+    });
   const stub = <Methods extends object>(methods: Methods) => Object.assign(Object.create(null), methods);
   const { agentAttachments, attachmentImports } = attachmentIpcHandlers(
     stub({
       getMainWindow: () => null,
       translate: (key: string) => key,
       remoteServers: {
-        supportsCapability: () => true,
+        supportsCapability: (_serverId: string, capability: string) =>
+          capability !== ATTACHMENT_UPLOAD_PARTS_CAPABILITY || hostTakesParts,
         uploadAttachment: (name: string, _mimeType: string, bytes: Uint8Array) =>
-          Effect.sync(() => received.push({ name, sha256: digest(bytes) })),
+          holding(bytes.byteLength, () => received.push({ name, sha256: digest(bytes) })),
+        uploadAttachmentInParts: (file: { path: string }) => holding(0, () => inParts.push(basename(file.path))),
       },
     }),
   );
   agentAttachments.chooseAttachments("choose");
   attachmentImports.importAttachments("import");
-  const invoke = (channel: string, payload: unknown) => {
+  const invoke = async (channel: string, payload: unknown) => {
     const listener = listeners.get(channel);
     assert.ok(listener);
-    return Promise.resolve(
-      listener({ senderFrame: { url: "openbot-app://app/" } }, { serverId: JOINED_SERVER, payload }),
-    );
+    return listener({ senderFrame: { url: "openbot-app://app/" } }, { serverId: JOINED_SERVER, payload });
   };
   const choose = (paths: string[]) => {
     picker.filePaths = paths;
     return invoke("choose", { filter: "all" });
   };
-  const importFiles = (paths: string[], data: { name: string; mimeType: string; bytes: Uint8Array }[] = []) =>
-    invoke("import", { paths, data });
+  const importFiles = (
+    paths: string[],
+    data: { name: string; mimeType: string; bytes: Uint8Array }[] = [],
+    totalBytes?: number,
+  ) => invoke("import", { paths, data, ...(totalBytes === undefined ? {} : { totalBytes }) });
   const sized = async (name: string, size: number) => {
     const path = join(sources, name);
     await writeFile(path, "");
@@ -96,15 +119,22 @@ async function checkJoinedServerUploads(sources: string) {
   await writeFile(small, binary);
   const empty = await sized("empty.bin", 0);
   const veryLarge = await sized("large.bin", GIB);
+  const overLimit = await sized("over-limit.bin", GIB + 1);
+  const half = await sized("half.bin", GIB / 2);
   const parts = await Promise.all(["a.bin", "b.bin", "c.bin"].map((name) => sized(name, 90 * MIB)));
   const missing = join(sources, "missing.bin");
-  const fileTooLarge = { message: "A file exceeds the 100 MB limit." };
+  const fileTooLarge = { message: "Each file can be up to 1 GB." };
+  const messageTooLarge = { message: "The files of one message can be up to 2 GB together." };
+  const oldHostRefuses = { message: sourceText("error.remote.hostFileTooLarge") };
   const totalTooLarge = { message: "Attachments exceed the 250 MB total limit." };
 
   const peakBefore = process.resourceUsage().maxRSS;
   for (const send of [choose, importFiles]) {
-    await assert.rejects(send([small, veryLarge]), fileTooLarge);
-    await assert.rejects(send([...parts, veryLarge]), fileTooLarge);
+    hostTakesParts = true;
+    await assert.rejects(send([small, overLimit]), fileTooLarge);
+    await assert.rejects(send([veryLarge, half, half, small]), messageTooLarge);
+    hostTakesParts = false;
+    await assert.rejects(send([small, veryLarge]), oldHostRefuses);
     await assert.rejects(send(parts), totalTooLarge);
     await assert.rejects(send([veryLarge, missing]), /ENOENT/u);
     await assert.rejects(send([sources]), /EISDIR/u);
@@ -113,12 +143,33 @@ async function checkJoinedServerUploads(sources: string) {
   assert.ok(refusedPeakMiB < 100, `Refused files used ${refusedPeakMiB} MiB of memory.`);
   const pasted = { name: "pasted.bin", mimeType: "", bytes: new Uint8Array(90 * MIB) };
   await assert.rejects(importFiles(parts.slice(1), [pasted]), totalTooLarge);
+  await assert.rejects(importFiles([small], [], 270 * MIB), totalTooLarge);
+  hostTakesParts = true;
+  await assert.rejects(importFiles([], [pasted, pasted, pasted]), totalTooLarge);
+  await assert.rejects(importFiles([small], [], 2 * GIB + 1), messageTooLarge);
   if (process.platform !== "win32") {
     const pipe = join(sources, "pipe");
     execFileSync("mkfifo", [pipe]);
     await assert.rejects(choose([pipe]), { message: "Only regular files can be attached: pipe" });
   }
+  assert.deepEqual([received, inParts], [[], []]);
+
+  hostTakesParts = true;
+  const sentPeakBefore = process.resourceUsage().maxRSS;
+  await Promise.all(Array.from({ length: 12 }, () => importFiles([veryLarge], [], 2 * GIB)));
+  const sentPeakMiB = Math.round((process.resourceUsage().maxRSS - sentPeakBefore) / 1024);
+  assert.deepEqual(
+    inParts,
+    Array.from({ length: 12 }, () => "large.bin"),
+  );
   assert.deepEqual(received, []);
+  assert.ok(sentPeakMiB < 100, `Files sent in parts used ${sentPeakMiB} MiB of memory.`);
+  assert.equal(held.mostUploads, 8);
+
+  await Promise.all([...parts, ...parts].map((path) => importFiles([path], [], 540 * MIB)));
+  assert.equal(received.length, 6);
+  assert.equal(held.mostBytes, 180 * MIB);
+  received.length = 0;
 
   await choose([small, empty]);
   await importFiles([small], [{ name: "profile.ovpn", mimeType: "", bytes: profile }]);
@@ -132,7 +183,24 @@ async function checkJoinedServerUploads(sources: string) {
       { name: "profile.ovpn", sha256: digest(profile) },
     ].sort(byName),
   );
-  return { refusedPeakMiB, received };
+  const range = new Uint8Array(ATTACHMENT_RANGE_MAX_BYTES + 5).fill(7);
+  const download = join(sources, "film.mov");
+  const ownPart = `${download}.part`;
+  await writeFile(ownPart, "my own file");
+  const read = ({ start, length }: { start: number; length: number }) =>
+    Effect.succeed(range.subarray(start, start + length));
+  const save = saveRangesTo(download, range.length, read);
+  await Effect.runPromise(Effect.all([save, save], { concurrency: 2 }));
+  assert.equal(digest(await readFile(download)), digest(range));
+  const refusal = new RemoteWorkflowError({ cause: new RemoteProtocolError("protocol_error", "refused") });
+  await assert.rejects(Effect.runPromise(saveRangesTo(download, range.length, () => Effect.fail(refusal))));
+  assert.equal(digest(await readFile(download)), digest(range));
+  assert.equal(await readFile(ownPart, "utf8"), "my own file");
+  assert.deepEqual(
+    (await readdir(sources)).filter((name) => name.startsWith(".openbot-save-")),
+    [],
+  );
+  return { refusedPeakMiB, sentPeakMiB, held, inParts: inParts.length, received };
 }
 
 const heif = ftyp("mif1", "mif1", "heic");

@@ -3,7 +3,7 @@ import { chmod, copyFile, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/pr
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
+import { LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { Effect, Exit, Fiber, Scope } from "effect";
 import {
@@ -80,9 +80,9 @@ const removeUploadRoot = Effect.fn("BrowserUploads.removeRoot")((path: string) =
 const logger = createOpenBotLogger("browser-uploads");
 
 const MAX_BROWSER_UPLOAD_INPUTS_PER_TAB = 10;
-const MAX_BROWSER_UPLOAD_BYTES_PER_TAB = ATTACHMENT_LIMITS.totalBytes;
-const MAX_BROWSER_UPLOAD_BYTES_PER_CHAT = ATTACHMENT_LIMITS.totalBytes * 2;
-const MAX_BROWSER_UPLOAD_BYTES_TOTAL = ATTACHMENT_LIMITS.totalBytes * 8;
+const MAX_BROWSER_UPLOAD_BYTES_PER_TAB = LOADED_FILE_LIMITS.totalBytes;
+const MAX_BROWSER_UPLOAD_BYTES_PER_CHAT = LOADED_FILE_LIMITS.totalBytes * 2;
+const MAX_BROWSER_UPLOAD_BYTES_TOTAL = LOADED_FILE_LIMITS.totalBytes * 8;
 
 const REUSE_SETTLED_MS = 5_000;
 const PERSON_INPUT_ID = "person";
@@ -178,7 +178,7 @@ export class BrowserUploads {
             const sizes = stats.map((metadata) => Number(metadata.size));
             const totalBytes = sizes.reduce((total, size) => total + size, 0);
             const usesOriginals =
-              totalBytes > ATTACHMENT_LIMITS.totalBytes || sizes.some((size) => size > ATTACHMENT_LIMITS.fileBytes);
+              totalBytes > LOADED_FILE_LIMITS.totalBytes || sizes.some((size) => size > LOADED_FILE_LIMITS.fileBytes);
             const stagedBytes = usesOriginals ? 0 : totalBytes;
             const key = usesOriginals ? null : uploadKey(sources, stats, Date.now());
             yield* Effect.gen({ self: this }, function* () {

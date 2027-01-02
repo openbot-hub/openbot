@@ -129,6 +129,10 @@ import { AGENT_THREAD_UNREAD_ROUTE } from "@openbot/contracts/team-protocol/agen
 import { AGENT_THREADS_ARCHIVE_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-archive-v1";
 import { AGENT_THREADS_ROUTES } from "@openbot/contracts/team-protocol/agent-threads-v1";
 import {
+  ATTACHMENT_UPLOAD_PARTS_ROUTES,
+  attachmentUploadPartPath,
+} from "@openbot/contracts/team-protocol/attachment-upload-parts-v1";
+import {
   ATTENTION_QUEUE_ROUTES,
   type AttentionQueueSnapshot,
   decodeAttentionQueueResponse,
@@ -203,7 +207,7 @@ import { decodeThreadModel, THREAD_MODELS_ROUTES } from "@openbot/contracts/team
 import { decodeTeamProtocolV2Json, type TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
 import { VOICE_AGENT_PREPARE_ROUTE } from "@openbot/contracts/team-protocol/voice-agent-prepare-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect, Schema } from "effect";
+import { Effect, Schedule, Schema } from "effect";
 import { base64ToBytes, bytesToBase64 } from "./base64";
 import { decodeChannelThreadPage, readChannelThreadPages } from "./channel-thread-pages";
 import type { RemoteFileUpload, RemoteFileUploadSource } from "./file-upload";
@@ -252,6 +256,67 @@ export const uploadAttachmentDraft = Effect.fn("TeamClient.uploadAttachmentDraft
   const query = new URLSearchParams({ name: upload.name, mime: upload.mimeType });
   return yield* teamCall(() =>
     request("POST", `${TEAM_API_ROUTES.attachments}?${query}`, decodeAttachment, undefined, upload),
+  );
+});
+
+export interface AttachmentUploadSource extends TransferFileParts {
+  digest(bytes: Uint8Array<ArrayBuffer>): Promise<string>;
+  active(): boolean;
+}
+
+const decodeAttachmentUpload = (value: unknown): { uploadId: string; partBytes: number } => {
+  if (!isDynamicRecord(value) || !isString(value.uploadId) || !isPartBytes(value.partBytes))
+    throw new Error("The host returned an invalid attachment upload.");
+  return { uploadId: value.uploadId, partBytes: value.partBytes };
+};
+
+const FILE_PART_RETRIES = 2;
+
+export const teamFilePart = <A>(operation: () => Promise<A>, retries: (cause: unknown) => boolean) =>
+  teamCall(operation).pipe(
+    Effect.retry({
+      times: FILE_PART_RETRIES,
+      schedule: Schedule.exponential("1 second"),
+      while: (error) => retries(error.cause),
+    }),
+  );
+
+export const uploadAttachmentInParts = Effect.fn("TeamClient.uploadAttachmentInParts")(function* (
+  request: TeamApiRequest,
+  file: AttachmentUploadSource,
+  onProgress?: (sent: number, total: number) => void,
+): Effect.fn.Return<AttachmentSummary, TeamRequestError> {
+  const { uploadId, partBytes } = yield* teamCall(() =>
+    request("POST", ATTACHMENT_UPLOAD_PARTS_ROUTES.begin, decodeAttachmentUpload, { name: file.name, size: file.size }),
+  );
+  onProgress?.(0, file.size);
+  return yield* Effect.gen(function* () {
+    for (let offset = 0; offset < file.size; offset += partBytes) {
+      const length = Math.min(partBytes, file.size - offset);
+      const bytes = new Uint8Array(yield* teamCall(() => file.readBytes(offset, length)));
+      const path = attachmentUploadPartPath(uploadId, offset / partBytes, yield* teamCall(() => file.digest(bytes)));
+      yield* teamFilePart(
+        () =>
+          request("POST", path, ignoreResponse, undefined, {
+            name: file.name,
+            mimeType: "application/octet-stream",
+            base64: "",
+            bytes,
+            maxBytes: partBytes,
+          }),
+        () => file.active(),
+      );
+      onProgress?.(offset + length, file.size);
+    }
+    return yield* teamCall(() =>
+      request("POST", ATTACHMENT_UPLOAD_PARTS_ROUTES.finish, decodeAttachment, { uploadId }),
+    );
+  }).pipe(
+    Effect.onError(() =>
+      teamCall(() => request("POST", ATTACHMENT_UPLOAD_PARTS_ROUTES.abort, ignoreResponse, { uploadId })).pipe(
+        Effect.ignore,
+      ),
+    ),
   );
 });
 

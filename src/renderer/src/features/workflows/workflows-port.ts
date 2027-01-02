@@ -1,4 +1,4 @@
-import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
+import { LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentAccessLevels,
   type AgentEvent,
@@ -135,7 +135,7 @@ export interface WorkflowHost {
   onSpot(changed: (event: WorkflowSpotEvent) => void): () => void;
   pictures(): Promise<readonly StoredFileRow[]>;
   uploadPicture(file: File): Promise<StoredFileRow>;
-  downloadMedia?(attachmentId: string): Promise<void>;
+  downloadMedia?(attachmentId: string, size?: number): Promise<void>;
   mediaUrl(attachmentId: string, kind: WorkflowFileMediaKind): string | null | undefined;
   mediaPreviewUrl(attachmentId: string): string | null | undefined;
   githubConnector: GitHubConnectorPort;
@@ -402,7 +402,7 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
       );
     },
     async uploadPicture(file) {
-      const mimeType = checkPicture(file, ATTACHMENT_LIMITS.fileBytes, clipsSupported());
+      const mimeType = checkPicture(file, LOADED_FILE_LIMITS.fileBytes, clipsSupported());
       const bytes = new Uint8Array(await file.arrayBuffer());
       const [draft] = await window.openbot.agent.importAttachmentData([{ name: file.name, mimeType, bytes }], serverId);
       if (!draft) throw new Error(currentText().t("error.workflow.pictureMissing"));
@@ -414,8 +414,11 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
         });
       return keptPicture(fileId, file, mimeType, mediaUrl(fileId));
     },
-    downloadMedia: (attachmentId) =>
-      window.openbot.agent.openAttachment({ attachmentId, action: "download" }, serverId),
+    downloadMedia: (attachmentId, size) =>
+      window.openbot.agent.openAttachment(
+        { attachmentId, action: "download", ...(size === undefined ? {} : { size }) },
+        serverId,
+      ),
     githubSupported,
     githubManageSupported: () => githubSupported() && serverCanAdminister(server()),
     mediaSupported,

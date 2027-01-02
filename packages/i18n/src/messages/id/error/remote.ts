@@ -115,6 +115,8 @@ export const messages = {
   "error.remote.malformedKnownEvent": "Host mengembalikan peristiwa yang dikenal dengan format yang salah.",
   "error.remote.fileTransportIsStopped": "Transport file WebRTC dalam keadaan berhenti.",
   "error.remote.fileTooLarge": "Ukuran file melebihi 100 MB.",
+  "error.remote.hostFileTooLarge":
+    "Server ini menerima file hingga 100 MB. Perbarui OpenBot di server untuk mengirim file yang lebih besar.",
   "error.remote.fileSetTooLarge": "Ukuran kumpulan file aktif melebihi 250 MB.",
   "error.remote.fileSetBusy":
     "Terlalu banyak file besar yang sedang ditransfer bersamaan. Tunggu hingga selesai, lalu coba lagi.",

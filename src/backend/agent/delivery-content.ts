@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { attachmentReferenceIds, expandAttachmentReferences } from "@openbot/contracts/attachment-references";
 import { chatTagReferences, expandChatTagReferences } from "@openbot/contracts/chat-tag-references";
 import { feedbackRequest, feedbackSentIssue } from "@openbot/contracts/feedback";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentProviderId,
   AgentSummary,
@@ -617,6 +617,10 @@ const PROVIDERS_WITHOUT_PDF_READER: ReadonlySet<AgentProviderId | undefined> = n
 ]);
 const PASTED_TEXT_FILE_NAME = /^pasted-text(?:-\d+)?\.txt$/iu;
 const MOST_UTF8_BYTES_PER_UTF16_UNIT = 3;
+
+export function isInlinePicture({ kind, size }: Pick<DeliveryContext["managedAttachments"][number], "kind" | "size">) {
+  return kind === "image" && size <= LOADED_FILE_LIMITS.fileBytes;
+}
 
 export function isPastedTextFile(
   attachment: Pick<DeliveryContext["managedAttachments"][number], "name" | "mimeType">,
@@ -1606,7 +1610,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     ...prompt,
     ...managedAttachments.map(
       (attachment): DeliveryInputItem =>
-        attachment.kind === "image" && !linkedPictures.has(attachment)
+        isInlinePicture(attachment) && !linkedPictures.has(attachment)
           ? { type: "localImage", path: attachment.path }
           : { type: "mention", name: attachment.name, path: attachment.path },
     ),

@@ -822,8 +822,8 @@ export function createWorkflowBuilderSession(options: {
     openUrl: (url: string) => {
       void host.openUrl(url).catch(errorToast);
     },
-    openAttachment: (attachmentId: string) => {
-      void host.downloadMedia?.(attachmentId).catch(errorToast);
+    openAttachment: ({ id, size }: { id: string; size: number }) => {
+      void host.downloadMedia?.(id, size).catch(errorToast);
     },
   };
 }

@@ -744,8 +744,9 @@ rules for new modules.
 
 ## Chat attachments
 
-Attach MP3 audio and MOV video through the file picker or drag and drop. The limits are 100 MB per
-file, 250 MB per message, and 50 files per message (10 on a server with an older version). OpenBot
+Attach MP3 audio and MOV video through the file picker or drag and drop. The limits are 1 GB per
+file, 2 GB per message, and 50 files per message. A server with an older version takes 100 MB per
+file, and can take only 10 files per message. The phone app sends files of up to 100 MB. OpenBot
 gives the agent the original file; it does not play, decode, transcribe, or validate the recording during import. Damaged recordings can be
 attached for inspection. Analysis depends on the tools available to the agent. Other audio or video
 formats attach as files of other types do (see below). Remote hosts must advertise the

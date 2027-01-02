@@ -1,4 +1,4 @@
-import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
+import { LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AttachmentDataInput,
   BrowserLiveViewEvent,
@@ -189,7 +189,7 @@ export class BrowserViewClient {
     if (view?.owner !== owner) {
       return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.backend.browserViewEnded")) });
     }
-    if (input.files.reduce((total, file) => total + file.bytes.byteLength, 0) > ATTACHMENT_LIMITS.totalBytes) {
+    if (input.files.reduce((total, file) => total + file.bytes.byteLength, 0) > LOADED_FILE_LIMITS.totalBytes) {
       return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.attachment.totalTooLarge")) });
     }
     const attachmentIds: string[] = [];

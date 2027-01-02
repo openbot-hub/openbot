@@ -76,7 +76,13 @@ export interface StorageIpcDependencies extends Omit<OpenAttachmentDependencies,
   gameEngine: Pick<GameEngine, "size" | "remove"> | undefined;
   remoteServers: Pick<
     RemoteServerManager,
-    "downloadAttachment" | "forgetCachedAttachments" | "request" | "supportsCapability"
+    | "downloadAttachment"
+    | "downloadAttachmentPiece"
+    | "forgetCachedAttachments"
+    | "request"
+    | "saveAttachmentTo"
+    | "supportsAttachmentRanges"
+    | "supportsCapability"
   >;
   agents: () => StorageAgent[];
   openPath: (path: string) => Promise<string>;

@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, rm, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { DISCORD_ORCHESTRATOR_AVATAR } from "@openbot/contracts/discord-app";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AddMessagingOrchestratorInput,
   AddTelegramOrchestratorInput,
@@ -2166,7 +2166,7 @@ export class MessagingService {
         skipped.set(file, "the chat app did not give this file");
         continue;
       }
-      if (file.size > ATTACHMENT_LIMITS.fileBytes || total + file.size > ATTACHMENT_LIMITS.totalBytes) {
+      if (file.size > LOADED_FILE_LIMITS.fileBytes || total + file.size > LOADED_FILE_LIMITS.totalBytes) {
         skipped.set(file, "too large");
         continue;
       }
@@ -2175,7 +2175,7 @@ export class MessagingService {
           yield* messagingIo(() => mkdir(join(staging, String(index)), { recursive: true, mode: 0o700 }));
           const destination = join(staging, String(index), basename(file.name) || "file");
           yield* adapter
-            .download(file, destination, Math.min(ATTACHMENT_LIMITS.fileBytes, ATTACHMENT_LIMITS.totalBytes - total))
+            .download(file, destination, Math.min(LOADED_FILE_LIMITS.fileBytes, LOADED_FILE_LIMITS.totalBytes - total))
             .pipe(
               toMessagingOperationFailed,
               Effect.timeoutOrElse({
@@ -3486,7 +3486,7 @@ function approvalBody(
 const filesOverLimit = Effect.fnUntraced(function* (adapter: MessagingAdapter, files: MessagingAnswerFile[]) {
   const oversize: SkippedUpload[] = [];
   for (const file of files) {
-    const limit = adapter.fileBytesLimit?.(file) ?? ATTACHMENT_LIMITS.fileBytes;
+    const limit = adapter.fileBytesLimit?.(file) ?? LOADED_FILE_LIMITS.fileBytes;
     const size = yield* Effect.promise(() =>
       stat(file.path).then(
         (info) => info.size,
