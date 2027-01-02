@@ -22,7 +22,7 @@ interface RememberedMcpSessionOptions {
 const rememberedServers = new Map<string, Map<string, Answer>>();
 
 export function rememberedServerKey(url: string, headers: Record<string, string>, scope: readonly unknown[]): string {
-  const identity = [url.replace(/\?attempt=\d+$/u, ""), Object.entries(headers).sort(), scope];
+  const identity = [url.replace(/\/attempt-\d+$/u, ""), Object.entries(headers).sort(), scope];
   return createHash("sha256").update(JSON.stringify(identity)).digest("hex");
 }
 

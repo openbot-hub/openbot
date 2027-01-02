@@ -1361,6 +1361,12 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     const researchRoute = await endpointOf(gateway, direct, "agent-research");
     assert.notEqual(researchRoute.url, directRoute.url);
     assert.equal(await titleOf(researchRoute), "Research Bot (OpenBot)");
+    for (const suffix of ["/attempt-12", "?attempt=12"])
+      assert.equal(
+        await titleOf({ url: `${researchRoute.url}${suffix}`, bearer: researchRoute.bearer }),
+        "Research Bot (OpenBot)",
+        `The address of a later start did not work: ${suffix}`,
+      );
     assert.equal(await titleOf(chiefRoute), "Ops Bot (OpenBot)");
     const research = agents[0];
     assert.ok(research);
@@ -1789,7 +1795,7 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
       }),
     );
     assert.equal(oauth.signedIn(away.url), false);
-    assert.deepEqual(await endpointOf(gateway, away), { ...awayRoute, url: `${awayRoute.url}?attempt=1` });
+    assert.deepEqual(await endpointOf(gateway, away), { ...awayRoute, url: `${awayRoute.url}/attempt-1` });
     assert.equal(await runCauseEffect(gateway.proxyFingerprint(servers.listEnabled())), fingerprintBeforeExpiry);
     const expiredWithoutRefresh = { sameRoute: true, sameFingerprint: true };
 
