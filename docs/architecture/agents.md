@@ -2527,6 +2527,12 @@ not cover a changed file, a sent message or a passed test. After an earlier chec
 the earlier notes: at the end of the prompt, `gpt-6-luna` did not follow it. A native web search shows its query and
 the titles and addresses that it found. `scripts/finish-check-bench.ts` has these cases, and
 `scripts/codex-code-mode-mcp-e2e.ts` checks the outputs of a new and a resumed chat with the installed CLI.
+Codex reports a subagent as `subAgentActivity`, which only updates the card in the chat and is no tool step. The check
+then said that no subagent ran, asked for the finished review again and stopped the request (#47583). The check now
+gets the name and status of each subagent from the cards of the request, for all providers. It does not get their
+reports: with the cut reports, `gpt-6-luna` argued with their text and rejected a correct answer in 3 of 21 runs.
+The line above the list says that OpenBot recorded them and what each status means: a text that only said that they can
+be missing from the tool steps made the check ask for proof.
 After an instruction change, the check decides whether a promised action is due now or
 describes the new rule for future requests. It also checks a reply that gives a result and
 then says what the agent will do, unless the agent clearly names an immediate step. It can
