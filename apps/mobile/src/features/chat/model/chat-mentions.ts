@@ -39,10 +39,13 @@ export function editMentionDraft(source: string, next: string): string {
   return result;
 }
 
+const FULL_WIDTH_PUNCTUATION = String.raw`\u3001-\u3003\u3008-\u3011\u3014-\u301f\u30fb\uff01-\uff03\uff05-\uff0f\uff1a-\uff1f\uff3b-\uff3d\uff5b-\uff65`;
+const MENTION_QUERY = new RegExp(String.raw`(?:^|[\s${FULL_WIDTH_PUNCTUATION}])([@$])([^@$\n]*)$`, "u");
+
 export function mentionQuery(source: string, cursor: number) {
   if (cursor < 0) return null;
   const draft = mentionDraft(source);
-  const match = /(?:^|\s)([@$])([^@$\n]*)$/u.exec(draft.text.slice(0, cursor));
+  const match = MENTION_QUERY.exec(draft.text.slice(0, cursor));
   const query = match?.[2];
   if (query === undefined) return null;
   const start = cursor - query.length - 1;
@@ -70,7 +73,9 @@ export function insertMention(
 }
 
 export function insertEveryone(source: string, range: { start: number; end: number }) {
-  return replaceQuery(source, range, EVERYONE_MENTION);
+  const needsSpace = /\S$/u.test(mentionDraft(source).text.slice(0, range.start));
+  const mention = needsSpace ? ` ${EVERYONE_MENTION}` : EVERYONE_MENTION;
+  return { text: replaceQuery(source, range, mention), cursor: range.start + mention.length + 1 };
 }
 
 function replaceQuery(source: string, range: { start: number; end: number }, wire: string) {
