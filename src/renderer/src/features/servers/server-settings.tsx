@@ -275,8 +275,13 @@ const ServerSettings = createSimpleContext({
     }
 
     async function setServerPublished(published: boolean): Promise<void> {
-      if (serverSettingsTarget()?.kind !== "local")
-        throw new Error(currentText().t("server.settings.publicationLocalOnly"));
+      const server = serverSettingsTarget();
+      if (server?.removedFromAccount && published) {
+        await serversPort().localServers.publish(server.id);
+        if (serverSettingsTargetId() === server.id) await refreshServerSettings(server.id);
+        return;
+      }
+      if (server?.kind !== "local") throw new Error(currentText().t("server.settings.publicationLocalOnly"));
       await setLocalServerPublished(published);
     }
 

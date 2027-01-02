@@ -315,6 +315,7 @@ function server(summary: DynamicRecord): ServerSummary {
     customPlan,
     keyChangedAt,
     thisComputer,
+    removedFromAccount,
     sharedWithAnotherAccount,
     mobileConnectAvailable,
     hidden,
@@ -352,6 +353,7 @@ function server(summary: DynamicRecord): ServerSummary {
   if (mobileConnectAvailable !== undefined && mobileConnectAvailable !== true)
     throw new Error("Invalid mobileConnectAvailable.");
   if (thisComputer !== undefined && thisComputer !== true) throw new Error("Invalid thisComputer.");
+  if (removedFromAccount !== undefined && removedFromAccount !== true) throw new Error("Invalid removedFromAccount.");
   if (sharedWithAnotherAccount !== undefined && sharedWithAnotherAccount !== true)
     throw new Error("Invalid sharedWithAnotherAccount.");
   if (hidden !== undefined && !isBoolean(hidden)) throw new Error("Invalid hidden.");
@@ -407,6 +409,7 @@ function server(summary: DynamicRecord): ServerSummary {
     ...(keyChangedAt === undefined ? {} : { keyChangedAt }),
     ...(mobileConnectAvailable === undefined ? {} : { mobileConnectAvailable }),
     ...(thisComputer === undefined ? {} : { thisComputer }),
+    ...(removedFromAccount === undefined ? {} : { removedFromAccount }),
     ...(sharedWithAnotherAccount === undefined ? {} : { sharedWithAnotherAccount }),
     ...(hidden === undefined ? {} : { hidden }),
   };

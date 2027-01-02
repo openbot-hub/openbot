@@ -6542,6 +6542,7 @@ export async function createApplicationServices({
       Effect.runFork(localServers.accountChanged());
     });
     remoteServers?.setThisComputerMembersListener((serverId) => localServers.sendMembers(serverId));
+    remoteServers?.setThisComputerRegistrations(localServers);
     await Effect.runPromise(localServers.load());
   }
   if (remoteServers) await runCauseEffect(remoteServers.initialize());

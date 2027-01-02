@@ -517,6 +517,12 @@ export function createMockTeam(
       emitServers();
       return clone(server);
     },
+    publish: async (serverId) => {
+      servers = servers.map((server) =>
+        server.id === serverId ? { ...server, removedFromAccount: undefined } : server,
+      );
+      emitServers();
+    },
     restart: async (serverId) => {
       if (!servers.some((server) => server.id === serverId && server.thisComputer)) throw new Error("Server not found");
     },

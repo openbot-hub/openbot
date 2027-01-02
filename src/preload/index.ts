@@ -1650,6 +1650,7 @@ const openbotApi: OpenBotDesktopApi = {
     restoreDefault: decodeVoid,
     discardDefault: decodeVoid,
     create: decodeServer,
+    publish: decodeVoid,
     restart: decodeVoid,
     delete: decodeVoid,
   }),
