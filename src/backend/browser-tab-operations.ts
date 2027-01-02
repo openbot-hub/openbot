@@ -42,7 +42,7 @@ const PAINT_NUDGE_AREA = { x: 0, y: 0, width: 1, height: 1 };
 const NUDGES_UNDRAWN_PAGES = process.platform === "darwin" || process.platform === "win32";
 const paintNudgesInFlight = new WeakMap<WebContents, number>();
 const SILENT_PAGE_ADVICE =
-  "The page does not answer because a script on it keeps running. Reload the tab with navigate direction=reload, which ends the stuck page first, or close the tab.";
+  "The page did not respond in time. A large or slow page may still be busy. Wait briefly and check the page before repeating an action. If it still does not respond, reload the tab with navigate direction=reload or close it.";
 
 const logger = createOpenBotLogger("browser-tab-operations");
 

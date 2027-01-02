@@ -2898,7 +2898,10 @@ async function runStuckClickWithLiveViewScenario(browser: BrowserHost, origin: s
     const stuckRead = await answerWithin("a snapshot of the stuck page", "snapshot", { image: "never" });
     const stuckReadMs = Date.now() - started;
     assert(!stuckRead.success);
-    const stuckReadNamesReload = toolError(stuckRead).includes("Reload the tab with navigate direction=reload");
+    const stuckReadError = toolError(stuckRead);
+    assert.doesNotMatch(stuckReadError, /a script on it keeps running/i);
+    assert.match(stuckReadError, /wait.*check the page/i);
+    const stuckReadNamesReload = stuckReadError.includes("reload the tab with navigate direction=reload");
     await new Promise<void>((resolve) => contents.debugger.once("detach", () => resolve()));
     releasePage();
     const pageState = await contents.executeJavaScript(
