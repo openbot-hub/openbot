@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { DatabaseSync } from "node:sqlite";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
@@ -30,6 +31,7 @@ import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { applyOpenBotMigrations, LATEST_SCHEMA_VERSION } from "../src/backend/openbot-database-schema";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
 import { stubElectron } from "./electron-stub";
 import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
@@ -498,6 +500,67 @@ await check("Another process locks the database during the repair: a later delet
   assert.equal(await deleteAgent(work.host, work.one.id), "deleted");
   await work.host.stop();
   assert.deepEqual(sqlite(work.databasePath, [{ check: true }]).problems, ["ok"]);
+});
+
+const namedIndexes = (db: DatabaseSync) =>
+  db
+    .prepare("SELECT name, tbl_name, sql FROM sqlite_schema WHERE type = 'index' AND sql IS NOT NULL ORDER BY name")
+    .all()
+    .map((row) => ({ ...row }));
+const firstRow = (db: DatabaseSync, sql: string) => ({ ...db.prepare(sql).get() });
+
+async function startWithLostIndexes(name: string, fromVersion: number, damage: string) {
+  const userData = join(root, name);
+  mkdirSync(userData);
+  const file = new DatabaseSync(join(userData, "openbot.db"));
+  applyOpenBotMigrations(file, { throughVersion: fromVersion });
+  file.exec("CREATE TABLE kept_probe(value TEXT); INSERT INTO kept_probe VALUES ('kept')");
+  const before = namedIndexes(file);
+  const drops = before.map((row) => `DROP INDEX ${row.name};`).join(" ");
+  file.exec(damage === "all" ? drops : damage);
+  assert.deepEqual(firstRow(file, "PRAGMA integrity_check"), { integrity_check: "ok" });
+  file.close();
+  const database = new OpenBotDatabase(userData);
+  await runCauseEffect(database.initialize());
+  try {
+    const { connection } = database;
+    assert.deepEqual(firstRow(connection, "SELECT value FROM kept_probe"), { value: "kept" });
+    assert.deepEqual(firstRow(connection, "PRAGMA integrity_check"), { integrity_check: "ok" });
+    assert.deepEqual(firstRow(connection, "SELECT MAX(version) AS version FROM schema_migrations"), {
+      version: LATEST_SCHEMA_VERSION,
+    });
+    return { before, after: namedIndexes(connection) };
+  } finally {
+    database.close();
+  }
+}
+
+await check("All indexes lost: the next start creates each one again", async () => {
+  const { before, after } = await startWithLostIndexes("lost-indexes", LATEST_SCHEMA_VERSION, "all");
+  assert.deepEqual(after, before);
+  return after.length;
+});
+
+await check("An index that a migration reads is lost before an upgrade: the upgrade finishes", async () => {
+  const { after } = await startWithLostIndexes("lost-before-upgrade", 91, "DROP INDEX thread_messages_turn");
+  const complete = new DatabaseSync(":memory:");
+  applyOpenBotMigrations(complete);
+  assert.deepEqual(after, namedIndexes(complete));
+  complete.close();
+});
+
+await check("A lost index with duplicate rows: the start goes on and creates the other one", async () => {
+  const { before, after } = await startWithLostIndexes(
+    "lost-unique-index",
+    LATEST_SCHEMA_VERSION,
+    `DROP INDEX browser_proxies_computer; DROP INDEX thread_messages_turn;
+      INSERT INTO browser_proxies (proxy_id, kind, member_id, created_at, updated_at)
+      VALUES ('${"a".repeat(32)}', 'computer', 'same', '', ''), ('${"b".repeat(32)}', 'computer', 'same', '', '')`,
+  );
+  assert.deepEqual(
+    after,
+    before.filter((row) => row.name !== "browser_proxies_computer"),
+  );
 });
 
 await check("The new texts show in each language", async () => {

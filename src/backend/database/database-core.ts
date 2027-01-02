@@ -13,6 +13,7 @@ import {
 import { storedIO, storedSync } from "../stored-state-effects";
 import { databaseRow, databaseRows, errorCode, requiredNumberColumn, requiredStringColumn } from "./database-rows";
 import { MessageSearchIndexer } from "./message-search-indexer";
+import { restoreMissingIndexes } from "./missing-indexes";
 import { observeCommits, rollbackAbandonedTransaction, withTransaction } from "./sqlite-transaction";
 import { cachedStatement, forgetStatements } from "./statement-cache";
 import { registerTextFunctions } from "./text-functions";
@@ -111,6 +112,7 @@ export class DatabaseCore {
         });
         const inspection = yield* storedSync(() => inspectOpenBotSchema(db));
         if (!closedCleanly && !inspection.needsMigration) yield* this.#assertIntact(db, false);
+        yield* storedSync(() => restoreMissingIndexes(db, inspection.appliedVersions.at(-1) ?? 0));
         let didReadAhead = false;
         if (inspection.hasSchema && inspection.needsMigration && inspection.needsReadAhead && this.#readAhead) {
           yield* this.#readAhead(this.path);

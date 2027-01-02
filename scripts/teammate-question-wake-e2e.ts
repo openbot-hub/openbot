@@ -999,6 +999,52 @@ try {
     check("A turn with work continues after the answer limit", limit?.resumed === true, limit?.status);
     check("A turn with work continues after a restart", restart?.resumed === true, restart?.status);
   });
+
+  await scenario("missing database index", async (check) => {
+    const [lead, worker] = [await create("Lead19"), await create("Worker19")];
+    const routine = agents.createRoutine({
+      agentId: worker.id,
+      name: "Daily check",
+      instruction: "Check the wall. STEP:i-routine",
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "03:00" },
+    });
+    plan["i-routine"] = { hold: true, text: "The wall is blue." };
+    plan["i-send"] = ask(worker.id, "i-work");
+    savePlan();
+    await runCauseEffect(agents.testRoutine({ agentId: worker.id, routineId: routine.id }));
+    await waitFor("the routine turn", () => stepInput("i-routine"));
+    database.connection.exec("DROP INDEX thread_messages_turn");
+    release("i-routine");
+    await idle(worker.id);
+    await send(lead.id, "STEP:i-send");
+    await stepResult("i-send");
+    const blocked = await waitFor("the message to fail", () =>
+      fromAgent(worker.id, lead.id).find((delivery) => delivery.status === "failed"),
+    );
+    check("Without the index the message does not start", blocked.error?.includes("no such index") === true);
+    await idle(lead.id);
+    await runCauseEffect(agents.stop());
+    database.close();
+    agents = createService();
+    watch();
+    const started = await runCauseEffect(agents.initialize()).then(
+      () => "started",
+      (error) => String(error),
+    );
+    check("The agents start after a restart", started === "started", started);
+    const runs = agents.listRoutineRuns({ agentId: worker.id, routineId: routine.id }).map((run) => run.status);
+    check("The routine run ends after the restart", runs.join() === "succeeded", runs.join());
+    plan["i-again"] = ask(worker.id, "i-more");
+    savePlan();
+    await send(lead.id, "STEP:i-again");
+    await stepResult("i-again");
+    const received = await waitFor("the new message", () => stepInput("i-more"), WAIT_MS).catch(() => null);
+    check("The teammate gets a new message after the restart", received !== null);
+    await idle(worker.id);
+    await idle(lead.id);
+  });
 } catch (error) {
   report.checks.push({
     scenario: "setup",

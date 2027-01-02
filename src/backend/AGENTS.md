@@ -4,6 +4,7 @@
 
 - Released migration files in `src/backend/migrations/` are immutable (`bun run check:migrations`). Repair mistakes with a new numbered migration.
 - Every migration needs data-preservation tests for affected released schemas plus failure, rollback, retry, downgrade, and integrity tests. Use `schemaVersionsThatChange` in focused tests instead of looping every version. Never add automatic full-DB backups.
+- Each start creates missing indexes again before the migrations (`database/missing-indexes.ts`, names from `openbot-database-schema-history.json`): `INDEXED BY` fails without its index, and `quick_check` and `integrity_check` do not report a missing one.
 - `kept-data` stores hard links, not backups; never open SQLite via a `kept-data` path because it misses the WAL.
 - On large tables (`orchestration_events`, `provider_history_staging`, `projection_thread_messages`), prefer `ADD COLUMN`, a new table, or a partial index over table rebuilds. Use `vacuumAfterCommit` only after major deletes (needs 2x free disk), and run `migration-large-db-e2e.ts` for data-only rewrites on large tables.
 - Do not use `imported` to locate retired provider-history rows; run the matching `retired-provider-history`, `thread-event-compaction`, or `thread-event-compaction-activities` E2E when changing them.
