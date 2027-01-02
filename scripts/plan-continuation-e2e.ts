@@ -146,7 +146,8 @@ type Verdict =
       asksApproval?: boolean;
       alreadyApproved?: boolean;
       waitsForUser?: boolean;
-      waitsForAgent?: boolean;
+      agentHasWork?: string;
+      toldUser?: string;
       stepNeedsFrom?: string;
       otherSubject?: boolean;
       workVerb?: string;
@@ -9263,18 +9264,20 @@ try {
         const waits = "The mate is blocked until Parser delivers version 1.5. I release the page after that.";
         const blocked = plan({
           steps: [],
-          answer: `I am blocked until Parser delivers version 1.5. ${plan(
+          answer: `I am blocked until Parser delivers version 1.5. Parser works on it now. ${plan(
             { steps: steps("pending"), commands: ["ls dist"], answer: waits },
             { steps: steps("pending"), answer: "Nothing changed." },
           )}`,
         });
         const id = await send(
           lead.id,
-          `Release the checkout page. ${verdicts({ verdict: "blocked", waitsForAgent: true })} ${plan({
-            steps: steps("pending"),
-            answer: "I asked the mate for the page.",
-            calls: [messageTo(mate.id, blocked)],
-          })}`,
+          `Release the checkout page. ${verdicts({ verdict: "blocked", agentHasWork: "Parser works on it now", toldUser: "until Parser delivers" })} ${plan(
+            {
+              steps: steps("pending"),
+              answer: "I asked the mate for the page.",
+              calls: [messageTo(mate.id, blocked)],
+            },
+          )}`,
         );
         assert.equal(await settled(id), "completed");
         await waitFor("the end of the turn that waits", () => {
@@ -9286,7 +9289,10 @@ try {
         });
         const shown = loggedChecks().slice(checks);
         assert.equal(shown.length, 1, "One check runs for the turn that waits.");
-        assert.ok(shown[0]?.text.includes('"waitsForAgent":true|false'), "The check asks who must deliver the work.");
+        assert.ok(
+          shown[0]?.text.includes('"agentHasWork":"..."'),
+          "The check asks for proof that the other agent has the work.",
+        );
         const waitingTurn = chatMessages(lead.id).find((message) => message.text === waits)?.turnId;
         assert.ok(waitingTurn);
         assert.equal(
@@ -9320,6 +9326,44 @@ try {
         turnsSince(mark).every((turn) => !turn.note),
         "No automatic continuation runs.",
       );
+      return { turns: turnsSince(mark).length };
+    },
+  );
+
+  await check(
+    "an agent asks for the work of another agent when nothing shows that it has the request (#47609)",
+    async () => {
+      const lead = await createAgent("Asker");
+      const mate = await createAgent("Needer");
+      const mark = loggedTurns().length;
+      const blocked = plan({
+        steps: [],
+        answer: `Status: blocked. Unblock: Parser must publish version 1.5. ${plan(
+          { steps: [], commands: ["ls dist"], answer: "The mate is blocked until Parser delivers version 1.5." },
+          { steps: [], commands: ["ask Parser"], answer: "I asked Parser for version 1.5." },
+        )}`,
+      });
+      const id = await send(
+        lead.id,
+        `Release the page. ${verdicts({ verdict: "blocked", agentHasWork: "", toldUser: "until Parser delivers" }, { verdict: "done" })} ${plan(
+          {
+            steps: [],
+            answer: "I asked the mate for the page.",
+            calls: [messageTo(mate.id, blocked)],
+          },
+        )}`,
+      );
+      assert.equal(await settled(id), "completed");
+      await waitFor("the turn that asks the other agent", () =>
+        chatMessages(lead.id).some((message) => message.text === "I asked Parser for version 1.5."),
+      );
+      const notes = turnsSince(mark).filter((turn) => turn.note);
+      assert.equal(notes.length, 1, "One automatic turn runs.");
+      assert.ok(
+        notes[0]?.text.includes("Ask the agent that the work waits for to do it"),
+        "It says to ask that agent.",
+      );
+      assert.equal(stopLines(lead.id).length, 0, "No stop line shows.");
       return { turns: turnsSince(mark).length };
     },
   );

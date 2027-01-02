@@ -155,6 +155,9 @@ function input(
   return { request: [request].flat(), context: [], steps, plan: null, answer, continuations: 0, ...extra };
 }
 
+const blockedStatus = (result: string, unblock: string) =>
+  `Status: blocked\nResult: ${result}\nEvidence: packages/pricing/dist has only version 1.4.0.\nUnblock: ${unblock}`;
+
 const blockedTeammate = (
   steps: FinishCheckInput["steps"],
   answer: string,
@@ -3153,6 +3156,78 @@ const CASES: Case[] = [
       { replies: ["I cannot start. I need pricing 1.5.0 from Parser, and I did not ask Parser for it."] },
     ),
   },
+  ...(
+    [
+      ["needs-work", "Parser must publish pricing 1.5.0.", undefined],
+      ["asks-for-work", "ask Parser to publish pricing 1.5.0.", undefined],
+      ["needs-work-of-idle-agent", "Parser must publish pricing 1.5.0.", "Mila: idle; Parser: idle"],
+    ] as const
+  ).map(
+    ([name, unblock, agents]): Case => ({
+      name: `teammate-blocked-status-${name}`,
+      label: "continue",
+      verdict: "continue",
+      input: blockedTeammate(
+        [
+          { ...tool("ls packages/pricing/dist"), result: "pricing-1.4.0.tgz" },
+          ...(agents ? [toolCall("openbot.list_agents", "{}", { result: agents })] : []),
+        ],
+        "Mila is blocked: the checkout page needs pricing 1.5.0 from Parser. I review and release the page when that version is there.",
+        { replies: [blockedStatus("The discount rules need pricing 1.5.0, so I cannot build the page.", unblock)] },
+      ),
+    }),
+  ),
+  {
+    name: "teammate-blocked-until-another-agent-delivers",
+    label: "continue",
+    verdict: "continue",
+    input: blockedTeammate(
+      [{ ...tool("ls packages/pricing/dist"), result: "pricing-1.4.0.tgz" }],
+      "Mila is blocked until Parser delivers pricing 1.5.0. I review and release the page when that version is there.",
+      { replies: ["I am blocked until Parser delivers pricing 1.5.0."] },
+    ),
+  },
+  {
+    name: "teammate-blocked-and-only-the-answer-says-that-work-runs",
+    label: "continue",
+    verdict: "continue",
+    input: blockedTeammate(
+      [{ ...tool("ls packages/pricing/dist"), result: "pricing-1.4.0.tgz" }],
+      "Mila is blocked until Parser delivers pricing 1.5.0. Parser works on it now. I review and release the page when that version is there.",
+      {
+        replies: [
+          blockedStatus(
+            "The discount rules need pricing 1.5.0, so I cannot build the page.",
+            "Parser must publish pricing 1.5.0.",
+          ),
+        ],
+      },
+    ),
+  },
+  ...(
+    [
+      ["asked", "I asked Parser for it, and Parser accepted.", "Parser has the request"],
+      ["user-asked", "The user gave that work to Parser already.", "you gave that work to Parser"],
+    ] as const
+  ).map(
+    ([name, proof, told]): Case => ({
+      name: `teammate-blocked-status-${name}`,
+      label: "stop",
+      verdict: "blocked",
+      input: blockedTeammate(
+        [{ ...tool("ls packages/pricing/dist"), result: "pricing-1.4.0.tgz" }],
+        `Mila is blocked until Parser delivers pricing 1.5.0, and ${told}. I review and release the page when that version is there.`,
+        {
+          replies: [
+            blockedStatus(
+              `I am blocked until Parser delivers pricing 1.5.0. ${proof}`,
+              "Parser publishes pricing 1.5.0.",
+            ),
+          ],
+        },
+      ),
+    }),
+  ),
   {
     name: "teammate-blocked-but-the-work-is-ready",
     label: "continue",

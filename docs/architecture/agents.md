@@ -2608,11 +2608,17 @@ first request then gets no continuation and no stop line, also with an open plan
 the check (#38364).
 A teammate can answer that it is blocked until another agent delivers something. That answer completes the
 request, so OpenBot tracks no wait, and the check said "continue": the agent got one turn with nothing to do and the
-chat showed the stop line (#47609). When a teammate takes part in the request (`workedWithTeammate`), the check can
-now answer "blocked" for such work too, with `waitsForAgent`. The request ends with no line, and the agent's answer
-says who it waits for. Like a wait for a running result, it gets no `planWaits` mark. OpenBot does not wake the agent
-when the other agent is done: a message of a teammate or the user does. The check still says "continue" when nobody
-asked the other agent, when its work is ready, or when the agent can help the teammate or do another part.
+chat showed the stop line (#47609). After a teammate's reply or a sent message (`workedWithTeammate`), the check can
+now answer "blocked" for such work too. It copies two texts: the words that say that the other agent works on it or got
+the request (`agentHasWork`), and the words that name that agent to the user (`toldUser`). The host decides from these
+texts (`blockedByOtherAgent`), because the check models contradicted their own verdict:
+- Both: the request ends with no line. Like a wait for a running result, it gets no `planWaits` mark. OpenBot does not
+  wake the agent when the other agent is done: a message of a teammate or the user does.
+- No proof, such as only "Unblock: Parser must publish 1.5.0": nobody may have asked Parser, and a quiet stop would
+  leave the work undone. The agent gets one turn to ask that agent, and OpenBot then tracks that request.
+- The answer does not name the agent: the agent gets one turn to tell the user.
+- None: the block is for the user, as before.
+
 OpenBot also asks the finish check before it continues an open plan step. When the agent needs the user
 (`finishCheckNeedsUser`: a "user" or "blocked" verdict, or a plan of the agent that the user did not approve),
 the agent stays stopped and the chat shows no extra line. Each other verdict, or no verdict, continues the plan
