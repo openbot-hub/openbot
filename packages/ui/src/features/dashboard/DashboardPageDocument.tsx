@@ -1486,12 +1486,22 @@ export function DashboardPageDocument(props: DashboardPageDocumentProps) {
               aria-label={t("dashboard.doc.ask.label", { agent: agent() })}
             />
             <div class="dashboard-ask-footer">
-              <Show when={props.modelPicker}>
-                {(picker) => (
-                  <div class="dashboard-ask-model">
-                    <ProviderModelPicker {...picker()} />
-                  </div>
-                )}
+              <Show
+                when={pendingChoices().length > 0}
+                fallback={
+                  <Show when={props.modelPicker}>
+                    {(picker) => (
+                      <div class="dashboard-ask-model">
+                        <ProviderModelPicker {...picker()} />
+                      </div>
+                    )}
+                  </Show>
+                }
+              >
+                <span class="dashboard-ask-recipient">
+                  <Bot class="dashboard-ask-recipient-icon" aria-hidden="true" />
+                  <span>{t("dashboard.doc.ask.label", { agent: agent() })}</span>
+                </span>
               </Show>
               <div class="dashboard-ask-buttons">
                 <Show when={canClose()}>

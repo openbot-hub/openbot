@@ -1959,6 +1959,27 @@
   min-width: 0;
 }
 
+.dashboard-ask-recipient {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  min-width: 0;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-xs);
+}
+
+.dashboard-ask-recipient-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.dashboard-ask-recipient > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .dashboard-ask-model .provider-model-trigger {
   max-width: 280px;
   border-color: transparent;
