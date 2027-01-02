@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { View } from "react-native";
 import Svg, { Defs, FeColorMatrix, Filter, Image as SvgImage } from "react-native-svg";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -54,7 +54,12 @@ export function AgentPhoto({
     initialData: avatarForQuery(serverId, agentId, avatarUrl),
     staleTime: Infinity,
   });
-  const uri = imageUrl === undefined ? photo.data : imageUrl;
+  const identity = JSON.stringify([...queryScope, serverId, agentId]);
+  const last = useRef<{ identity: string; uri: string } | null>(null);
+  if (!avatarUrl) last.current = null;
+  else if (photo.data) last.current = { identity, uri: photo.data };
+  const loaded = last.current?.identity === identity ? last.current.uri : null;
+  const uri = imageUrl === undefined ? loaded : imageUrl;
   const [failed, setFailed] = useState<string | null>(null);
   const filterId = `photo-offline-${useId().replaceAll(":", "")}`;
   if (!uri || uri === failed) return children;
@@ -63,7 +68,7 @@ export function AgentPhoto({
       <Image
         source={{ uri }}
         contentFit="cover"
-        recyclingKey={uri}
+        recyclingKey={imageUrl ?? identity}
         style={{ width: size, height: size, opacity: disconnected ? 0 : 1 }}
         onError={() => setFailed(uri)}
       />
