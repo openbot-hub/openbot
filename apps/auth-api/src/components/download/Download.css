@@ -155,7 +155,7 @@
   font-size: 15px;
   font-weight: 500;
   line-height: 1.25;
-  text-align: left;
+  text-align: start;
   white-space: normal;
   transition:
     background-color var(--openbot-duration-normal) ease,
