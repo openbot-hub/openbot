@@ -194,6 +194,7 @@ export class TurnContext {
   >();
   readonly #instructionsFiles = new Map<string, SessionText<InstructionsFileText | null>>();
   readonly #instructionsReadByCli = new Set<string>();
+  readonly #otherRules = new Map<string, readonly string[]>();
   readonly #savedLogins = new Map<string, { current: boolean; delivered: boolean | undefined }>();
   readonly #agentContexts = new Map<string, SessionText<string>>();
   readonly #styleReminders = new Set<string>();
@@ -258,6 +259,8 @@ export class TurnContext {
           (a, b) => a === b,
         ),
       );
+    if (isDynamicRecord(params) && Array.isArray(params.otherRules))
+      this.#otherRules.set(threadId, params.otherRules.filter(isString));
     if (isDynamicRecord(params) && "instructionsFile" in params) {
       const currentFile = readInstructionsFile(params.instructionsFile);
       const known = this.#instructionsFiles.get(threadId);
@@ -383,12 +386,10 @@ export class TurnContext {
           this.#memoryMoved.get(threadId) ?? null,
           teammates ? sectionTeammatesUpdate(teammates.delivered, teammates.current) : null,
           file
-            ? instructionsFileUpdate(
-                file.delivered,
-                file.current,
-                this.#instructionsReadByCli.has(threadId),
-                [context?.current ?? "", ...(memory?.current.memories.map(({ text }) => text) ?? [])].join("\n"),
-              )
+            ? instructionsFileUpdate(file.delivered, file.current, this.#instructionsReadByCli.has(threadId), [
+                ...(this.#otherRules.get(threadId) ?? []),
+                ...(memory?.current.memories.map(({ text }) => text) ?? []),
+              ])
             : null,
           logins ? savedLoginsUpdate(logins.delivered, logins.current) : null,
           pictureNote,
@@ -474,6 +475,7 @@ export class TurnContext {
     this.#teammates.delete(threadId);
     this.#instructionsFiles.delete(threadId);
     this.#instructionsReadByCli.delete(threadId);
+    this.#otherRules.delete(threadId);
     this.#savedLogins.delete(threadId);
     this.#agentContexts.delete(threadId);
     this.#styleReminders.delete(threadId);

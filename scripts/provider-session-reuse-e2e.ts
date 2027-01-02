@@ -701,7 +701,11 @@ try {
     assert.deepEqual(blocks(await send("second-restart")), none, "The history read marked the session as changed.");
 
     await runCauseEffect(
-      current.agents.updateAgent({ agentId: agent.id, title: "Release lead", description: "Checks each release." }),
+      current.agents.updateAgent({
+        agentId: agent.id,
+        title: "Release lead",
+        description: 'Checks each release. Says "Done" last. Never uses emojis.',
+      }),
     );
     const changed = await send("profile-changed");
     assert.deepEqual(blocks(changed), { context: true, file: false });
@@ -732,12 +736,13 @@ try {
         "Only a file that the agent has in full can name its removed lines.",
       );
       assert.deepEqual(blocks(removed), { context: false, file: true });
-      await writeFile(instructionsPath, `${long}- Checks each release.\n`);
+      await writeFile(instructionsPath, `${long}- Says "Done" last.\n- Uses emojis.\n`);
       await send(`long-${characters}-rule-of-profile-added`);
       await writeFile(instructionsPath, long);
       const moved = await send(`long-${characters}-rule-of-profile-removed`);
+      assert.equal(moved.text.includes("- Uses emojis."), characters < 128_000, "A removed rule was not named.");
       assert.ok(
-        moved.file && !moved.text.includes("Removed from this file"),
+        moved.file && !moved.text.includes('- Says "Done" last.'),
         "A rule that the profile still has was named as removed.",
       );
       await writeFile(instructionsPath, `- New rule at the top.\n${long}`);

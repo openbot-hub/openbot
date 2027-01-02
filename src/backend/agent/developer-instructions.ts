@@ -386,17 +386,28 @@ export function sameInstructionsFile(a: InstructionsFileText | null, b: Instruct
 
 const CHANGED_LINES_CHARACTERS = 4_000;
 
-function comparableRule(text: string): string {
-  return text
-    .replace(/^(?:[-*+]|\d+[.)]|#+)\s+/u, "")
-    .replace(/\s+/gu, " ")
-    .toLowerCase();
+function ruleSentences(text: string): string[] {
+  return escapeInstructionsTags(redactPostText(text))
+    .split("\n")
+    .flatMap((line) =>
+      line
+        .trim()
+        .replace(/^(?:[-*+]|\d+[.)]|#+)\s+/u, "")
+        .split(/(?<=[.!?])\s+|(?<=[。！？])/u),
+    )
+    .map((sentence) =>
+      sentence
+        .replace(/\s+/gu, " ")
+        .replace(/[\s.!?。！？]+$/u, "")
+        .toLowerCase(),
+    )
+    .filter(Boolean);
 }
 
 function changedInstructionLines(
   before: InstructionsFileText,
   after: InstructionsFileText,
-  otherInstructions: string,
+  otherRules: readonly string[],
 ): string[] {
   if (before.truncated || after.truncated) return [];
   const lines = ({ text }: InstructionsFileText) =>
@@ -407,8 +418,10 @@ function changedInstructionLines(
   const old = new Set(lines(before));
   const current = new Set(lines(after));
   const added = [...current].filter((line) => !old.has(line));
-  const elsewhere = comparableRule(otherInstructions);
-  const removed = [...old].filter((line) => !current.has(line) && !elsewhere.includes(comparableRule(line)));
+  const elsewhere = new Set(otherRules.flatMap(ruleSentences));
+  const removed = [...old].filter(
+    (line) => !current.has(line) && !ruleSentences(line).every((rule) => elsewhere.has(rule)),
+  );
   if ([...added, ...removed].join("\n").length > CHANGED_LINES_CHARACTERS) return [];
   return [
     ...(added.length > 0 ? ["New in this file since your last copy. Follow these lines from now on:", ...added] : []),
@@ -425,7 +438,7 @@ export function instructionsFileUpdate(
   delivered: InstructionsFileText | null | undefined,
   current: InstructionsFileText | null,
   readByCli = false,
-  otherInstructions = "",
+  otherRules: readonly string[] = [],
 ): string | null {
   if (delivered !== undefined && sameInstructionsFile(delivered, current)) return null;
   return [
@@ -440,7 +453,7 @@ export function instructionsFileUpdate(
             ? "Your instruction file is loaded from your workspace now. The text in earlier blocks like this one no longer applies: do not follow it."
             : "Your instruction file is gone or empty. Its earlier text no longer applies.",
         ]),
-    ...(delivered && current ? changedInstructionLines(delivered, current, otherInstructions) : []),
+    ...(delivered && current ? changedInstructionLines(delivered, current, otherRules) : []),
     "</openbot_agent_instructions>",
   ].join("\n");
 }

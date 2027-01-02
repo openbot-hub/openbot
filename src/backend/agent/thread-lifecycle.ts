@@ -2762,6 +2762,7 @@ export class ThreadLifecycle {
         partOptions,
       );
     const { instructions: ownInstructions, agentContext } = instructionParts(options);
+    const shared = options.sharedInstructions;
     const runner = client.onRunner && agent.runnerId ? this.#hooks.runnerInstructions?.(agent.runnerId) : undefined;
     const instructions = runner ? `${ownInstructions}\n\n${runner}` : ownInstructions;
     return client.turnContext === true
@@ -2771,6 +2772,7 @@ export class ThreadLifecycle {
           ...(externalMemory ? { memoryApp: externalMemory.app } : {}),
           sectionTeammates: section,
           savedLogins: options.passwordVault,
+          otherRules: [agent.description, ...(shared?.enabled ? [shared.aboutUser, shared.rules] : [])],
           ...(options.instructionsFileInTurns
             ? {
                 instructionsFile: options.instructionsFile,
