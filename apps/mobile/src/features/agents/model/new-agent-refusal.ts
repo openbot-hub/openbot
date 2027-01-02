@@ -31,6 +31,7 @@ const REFUSAL_KEYS: ReadonlyMap<string, NewAgentRefusal> = new Map<string, NewAg
   ["error.provider.mistralSignIn", "provider_signed_out"],
   ["error.provider.hermesSignIn", "provider_signed_out"],
   ["error.provider.piSetup", "provider_signed_out"],
+  ["error.provider.piNoTerminal", "provider_signed_out"],
   ["error.provider.piSignIn", "provider_signed_out"],
   ["error.provider.museSignIn", "provider_signed_out"],
   ["error.provider.museAuthUnverified", "provider_signed_out"],

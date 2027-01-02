@@ -969,6 +969,8 @@ export const messages = {
   "error.provider.piSignIn": "Gunakan /login di Pi pada komputer host. Tutup Pi setelah proses masuk selesai.",
   "error.provider.piSetup":
     "Pi belum memiliki model. Buka Penyedia (Pengaturan server > Penyedia di server), buka “Penyedia khusus”, klik “Tambah”, lalu atur “Berjalan di” ke Pi. Di server, pemilik atau admin melakukannya di aplikasi desktop atau web. Anda juga dapat menggunakan /login di Pi pada komputer host. Tutup Pi setelah proses masuk selesai.",
+  "error.provider.piNoTerminal":
+    "OpenBot tidak dapat membuka jendela terminal untuk Pi di komputer host. Siapkan Pi tanpa terminal: buka Penyedia (Pengaturan server > Penyedia di server), buka “Penyedia khusus”, klik “Tambah”, lalu atur “Berjalan di” ke Pi. Di server, pemilik atau admin melakukannya di aplikasi desktop atau web.",
   "error.provider.museBusy": "Sesi Muse Code sedang sibuk.",
   "error.provider.museStopped": "Klien Muse Code tidak berjalan.",
   "error.provider.museUnexpectedProvider": "Muse Code mengembalikan penyedia model yang tidak sesuai.",

@@ -962,6 +962,8 @@ export const messages = {
   "error.provider.piSignIn": "호스트 컴퓨터의 Pi에서 /login을 사용하세요. 로그인이 끝나면 Pi를 닫으세요.",
   "error.provider.piSetup":
     "Pi에 아직 모델이 없어요. 제공자(서버에서는 서버 설정 > 제공자)에서 ‘사용자 지정 제공자’를 열고 ‘추가’를 클릭한 다음 ‘실행 환경’을 Pi로 설정하세요. 서버에서는 소유자 또는 관리자가 데스크톱 앱이나 웹 앱에서 이 작업을 해요. 호스트 컴퓨터의 Pi에서 /login을 사용할 수도 있어요. 로그인이 끝나면 Pi를 닫으세요.",
+  "error.provider.piNoTerminal":
+    "호스트 컴퓨터에서 Pi용 터미널 창을 열 수 없었어요. 터미널 없이 Pi를 설정하려면 제공자(서버에서는 서버 설정 > 제공자)에서 ‘사용자 지정 제공자’를 열고 ‘추가’를 클릭한 다음 ‘실행 환경’을 Pi로 설정하세요. 서버에서는 소유자 또는 관리자가 데스크톱 앱이나 웹 앱에서 이 작업을 해요.",
   "error.provider.museBusy": "Muse Code 세션이 바빠요.",
   "error.provider.museStopped": "Muse Code 클라이언트가 실행 중이 아니에요.",
   "error.provider.museUnexpectedProvider": "Muse Code가 예상하지 못한 모델 제공자를 반환했어요.",

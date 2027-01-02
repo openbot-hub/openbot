@@ -866,6 +866,8 @@ export const messages = {
   "error.provider.piSignIn": "請在主機電腦上的 Pi 中使用 /login。登入完成後關閉 Pi。",
   "error.provider.piSetup":
     "Pi 還沒有模型。開啟「供應商」（在伺服器上為「伺服器選項 > 供應商」），開啟「自建供應商」，點選「新增」，並將「執行於」設為 Pi。在伺服器上，由所有者或管理員在桌面應用或網頁應用中完成該操作。你也可以在主機電腦上的 Pi 中使用 /login。登入完成後關閉 Pi。",
+  "error.provider.piNoTerminal":
+    "OpenBot 無法在主機電腦上為 Pi 開啟終端視窗。你可以不用終端設定 Pi：開啟「供應商」（在伺服器上為「伺服器選項 > 供應商」），開啟「自建供應商」，點選「新增」，並將「執行於」設為 Pi。在伺服器上，由所有者或管理員在桌面應用或網頁應用中完成該操作。",
   "error.provider.museBusy": "Muse Code 會話正忙，請稍候。",
   "error.provider.museStopped": "Muse Code 用戶端沒有執行。",
   "error.provider.museUnexpectedProvider": "Muse Code 返回了意外的模型供應商。",

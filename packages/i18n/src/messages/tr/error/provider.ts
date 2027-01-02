@@ -969,6 +969,8 @@ export const messages = {
   "error.provider.piSignIn": "Ana makinede Pi içinde /login komutunu kullanın. Oturum açma tamamlanınca Pi'yi kapatın.",
   "error.provider.piSetup":
     "Pi'nin henüz modeli yok. Sağlayıcılar'ı açın (sunucuda Sunucunun ayarları > Model sağlayıcıları), “Kendi sağlayıcınız” satırını açın, “Ekle”ye tıklayın ve “Çalıştığı yer” alanını Pi yapın. Sunucuda bunu bir sahip veya yönetici masaüstü ya da web uygulamasında yapar. Ana makinede Pi içinde /login komutunu da kullanabilirsiniz. Oturum açma tamamlanınca Pi'yi kapatın.",
+  "error.provider.piNoTerminal":
+    "OpenBot, ana makinede Pi için bir terminal penceresi açamadı. Pi'yi terminal olmadan kurun: Sağlayıcılar'ı açın (sunucuda Sunucunun ayarları > Model sağlayıcıları), “Kendi sağlayıcınız” satırını açın, “Ekle”ye tıklayın ve “Çalıştığı yer” alanını Pi yapın. Sunucuda bunu bir sahip veya yönetici masaüstü ya da web uygulamasında yapar.",
   "error.provider.museBusy": "Muse Code oturumu meşgul.",
   "error.provider.museStopped": "Muse Code istemcisi çalışmıyor.",
   "error.provider.museUnexpectedProvider": "Muse Code beklenmeyen bir model sağlayıcısı döndürdü.",

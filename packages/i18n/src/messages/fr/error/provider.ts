@@ -992,6 +992,8 @@ export const messages = {
   "error.provider.piSignIn": "Utilisez /login dans Pi sur l’ordinateur hôte. Fermez Pi une fois la connexion terminée.",
   "error.provider.piSetup":
     "Pi n’a pas encore de modèle. Ouvrez Fournisseurs (Réglages du serveur > Fournisseurs sur un serveur), ouvrez « Fournisseur personnalisé », cliquez sur « Ajouter » et réglez « S’exécute avec » sur Pi. Sur un serveur, un propriétaire ou un administrateur le fait dans l’app de bureau ou web. Vous pouvez aussi utiliser /login dans Pi sur l’ordinateur hôte. Fermez Pi une fois la connexion terminée.",
+  "error.provider.piNoTerminal":
+    "OpenBot n’a pas pu ouvrir de fenêtre de terminal pour Pi sur l’ordinateur hôte. Configurez Pi sans terminal : ouvrez Fournisseurs (Réglages du serveur > Fournisseurs sur un serveur), ouvrez « Fournisseur personnalisé », cliquez sur « Ajouter » et réglez « S’exécute avec » sur Pi. Sur un serveur, un propriétaire ou un administrateur le fait dans l’app de bureau ou web.",
   "error.provider.museBusy": "La session Muse Code est occupée.",
   "error.provider.museStopped": "Le client Muse Code n’est pas en cours d’exécution.",
   "error.provider.museUnexpectedProvider": "Muse Code a renvoyé un fournisseur de modèles inattendu.",

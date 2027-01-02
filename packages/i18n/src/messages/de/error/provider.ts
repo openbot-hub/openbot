@@ -999,6 +999,8 @@ export const messages = {
     "Verwende /login in Pi auf dem Host-Computer. Schließe Pi, wenn die Anmeldung abgeschlossen ist.",
   "error.provider.piSetup":
     "Pi hat noch kein Modell. Öffne Anbieter (auf einem Server: Servereinstellungen > Anbieter), öffne „Eigener Anbieter“, klicke auf „Hinzufügen“ und setze „Läuft mit“ auf Pi. Auf einem Server macht das ein Eigentümer oder Admin in der Desktop- oder Web-App. Du kannst auch /login in Pi auf dem Host-Computer verwenden. Schließe Pi, wenn die Anmeldung abgeschlossen ist.",
+  "error.provider.piNoTerminal":
+    "OpenBot konnte auf dem Host-Computer kein Terminalfenster für Pi öffnen. So richtest du Pi ohne Terminal ein: Öffne Anbieter (auf einem Server: Servereinstellungen > Anbieter), öffne „Eigener Anbieter“, klicke auf „Hinzufügen“ und setze „Läuft mit“ auf Pi. Auf einem Server macht das ein Eigentümer oder Admin in der Desktop- oder Web-App.",
   "error.provider.museBusy": "Die Muse-Code-Sitzung ist beschäftigt.",
   "error.provider.museStopped": "Der Muse-Code-Client läuft nicht.",
   "error.provider.museUnexpectedProvider": "Muse Code hat einen unerwarteten Modellanbieter zurückgegeben.",

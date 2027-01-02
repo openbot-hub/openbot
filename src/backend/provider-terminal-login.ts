@@ -1,11 +1,17 @@
-import { execFile, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { delimiter, isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, type Scope } from "effect";
 import type { CliLoginProcess } from "./agent/cli-login-flow";
 import { waitForSuccessfulProcess } from "./agent/provider-status";
-import { type AgentCliInfo, cliPathEnvironment } from "./cli";
-import { type ProviderClientOperationError, providerCall, providerSync } from "./provider-client-effects";
+import { type AgentCliInfo, cliPathEnvironment, isExecutable } from "./cli";
+import {
+  type ProviderClientOperationError,
+  providerCall,
+  providerFailure,
+  providerSync,
+} from "./provider-client-effects";
 import { stopProcessTree } from "./windows-process-tree";
 
 const execute = promisify(execFile);
@@ -49,6 +55,50 @@ function terminalLoginCommand(executable: string): string {
   return `'${executable.replaceAll("'", "'\\''")}'`;
 }
 
+interface LinuxTerminal {
+  command: string;
+  args: readonly string[];
+}
+
+const LINUX_TERMINALS: readonly LinuxTerminal[] = [
+  { command: "xterm", args: ["-e"] },
+  { command: "xdg-terminal-exec", args: [] },
+  { command: "ptyxis", args: ["--standalone", "--"] },
+  { command: "gnome-terminal", args: ["--wait", "--"] },
+  { command: "kgx", args: ["-e"] },
+  { command: "konsole", args: ["-e"] },
+  { command: "xfce4-terminal", args: ["--disable-server", "-x"] },
+  { command: "mate-terminal", args: ["--disable-factory", "-x"] },
+  { command: "ghostty", args: ["-e"] },
+  { command: "kitty", args: [] },
+  { command: "alacritty", args: ["-e"] },
+  { command: "foot", args: [] },
+  { command: "x-terminal-emulator", args: ["-e"] },
+];
+
+const noTerminal = (cause?: Error) =>
+  providerFailure(new Error(sourceText("error.provider.piNoTerminal"), cause ? { cause } : {}));
+
+const findLinuxTerminal = Effect.fn("ProviderTerminalLogin.findLinuxTerminal")(function* (searchPath: string) {
+  const folders = searchPath.split(delimiter).filter((folder) => isAbsolute(folder));
+  for (const terminal of LINUX_TERMINALS)
+    for (const folder of folders) {
+      const executable = join(folder, terminal.command);
+      if (yield* isExecutable(executable)) return { executable, args: terminal.args };
+    }
+  return yield* noTerminal();
+});
+
+const openLinuxTerminal = Effect.fn("ProviderTerminalLogin.openLinuxTerminal")(function* (cli: AgentCliInfo) {
+  const env = { ...process.env, ...cliPathEnvironment(cli) };
+  const terminal = yield* findLinuxTerminal(env.PATH ?? "");
+  return yield* Effect.callback<ChildProcess, ProviderClientOperationError>((resume) => {
+    const child = spawn(terminal.executable, [...terminal.args, cli.executable], { stdio: "ignore", env });
+    child.once("spawn", () => resume(Effect.succeed(child)));
+    child.once("error", (cause) => resume(Effect.fail(noTerminal(cause))));
+  });
+});
+
 export const startProviderTerminalLogin = Effect.fn("ProviderTerminalLogin.start")(function* (
   cli: AgentCliInfo,
   timeoutMs: number,
@@ -77,9 +127,9 @@ export const startProviderTerminalLogin = Effect.fn("ProviderTerminalLogin.start
     return { child, done: waitForSuccessfulProcess(child, timeoutMs) };
   }
   const child = yield* Effect.acquireRelease(
-    providerSync(() =>
-      process.platform === "win32"
-        ? spawn(
+    process.platform === "win32"
+      ? providerSync(() =>
+          spawn(
             "powershell.exe",
             [
               "-NoProfile",
@@ -92,12 +142,9 @@ export const startProviderTerminalLogin = Effect.fn("ProviderTerminalLogin.start
               windowsHide: true,
               env: { ...process.env, ...cliPathEnvironment(cli), OPENBOT_LOGIN_EXECUTABLE: cli.executable },
             },
-          )
-        : spawn("xterm", ["-e", cli.executable], {
-            stdio: "ignore",
-            env: { ...process.env, ...cliPathEnvironment(cli) },
-          }),
-    ),
+          ),
+        )
+      : openLinuxTerminal(cli),
     (child) => stopProcessTree(child).pipe(Effect.ignore),
   );
   return { child, done: waitForSuccessfulProcess(child, timeoutMs) };

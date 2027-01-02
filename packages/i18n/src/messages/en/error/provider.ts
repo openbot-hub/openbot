@@ -947,6 +947,8 @@ export const messages = defineMessages("error.provider", {
   "error.provider.piSignIn": "Use /login in Pi on the host computer. Close Pi when sign-in is complete.",
   "error.provider.piSetup":
     "Pi has no model yet. Open Providers (Server settings > Providers on a server), open “Custom provider”, click “Add” and set “Runs on” to Pi. On a server, an owner or admin does this in the desktop or web app. You can also use /login in Pi on the host computer. Close Pi when sign-in is complete.",
+  "error.provider.piNoTerminal":
+    "OpenBot could not open a terminal window for Pi on the host computer. Set up Pi without a terminal: open Providers (Server settings > Providers on a server), open “Custom provider”, click “Add” and set “Runs on” to Pi. On a server, an owner or admin does this in the desktop or web app.",
   "error.provider.museBusy": "Muse Code session is busy.",
   "error.provider.museStopped": "Muse Code client is not running.",
   "error.provider.museUnexpectedProvider": "Muse Code returned an unexpected model provider.",
