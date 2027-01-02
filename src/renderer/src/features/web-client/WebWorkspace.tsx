@@ -9,6 +9,7 @@ import type { FollowUpPreferences } from "@openbot/contracts/follow-up-preferenc
 import { HOSTED_SERVER_CONTACT_URL } from "@openbot/contracts/hosted-servers";
 import {
   type AddedAgent,
+  type AgentEvent,
   type AgentModelChoice,
   type AgentProviderId,
   type AgentStatus,
@@ -52,6 +53,7 @@ import {
   type ServerConnectionState,
   type ServerSummary,
   STORAGE_CAPABILITY,
+  type TeamRealtimeEvent,
   withAgentVoiceChange,
 } from "@openbot/contracts/ipc";
 import { licenseOrganizations, type PricingOrder } from "@openbot/contracts/license";
@@ -3103,39 +3105,21 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       workspace.runtime.channels?.focusSync?.(channelId);
     },
   );
-  onCleanup(
-    workspace.onHostEvent((event) => {
-      if (event.type !== "notification-rules-changed") return;
-      const hostId = server()?.id;
-      if (!hostId) return;
-      applyNotificationRules(hostId, event.rules);
-      notificationSettings.rules.applyRules(hostId, event.rules);
-    }),
-  );
-  onCleanup(
-    workspace.onHostEvent((event) => {
-      if (event.type !== "agent-notification-levels-changed") return;
-      const hostId = server()?.id;
-      if (!hostId) return;
+  const applyNotificationEvent = (hostId: string, event: AgentEvent | TeamRealtimeEvent) => {
+    if (event.type === "notification-rules-changed") rememberNotificationRules(hostId, event.rules);
+    else if (event.type === "agent-notification-levels-changed") {
       const levels = { server: event.server, agents: event.agents };
       notificationSettings.applyLevels(hostId, levels);
       applyAgentLevels(hostId, levels);
-    }),
-  );
+    }
+  };
   onCleanup(
-    workspace.onHostNotice((hostId, event) => {
-      if (event.type === "notification-rules-changed") {
-        applyNotificationRules(hostId, event.rules);
-        notificationSettings.rules.applyRules(hostId, event.rules);
-        return;
-      }
-      if (event.type === "agent-notification-levels-changed") {
-        const levels = { server: event.server, agents: event.agents };
-        notificationSettings.applyLevels(hostId, levels);
-        applyAgentLevels(hostId, levels);
-      }
+    workspace.onHostEvent((event) => {
+      const hostId = server()?.id;
+      if (hostId) applyNotificationEvent(hostId, event);
     }),
   );
+  onCleanup(workspace.onHostNotice(applyNotificationEvent));
   const isMainThread = (agentId: string, threadId: string) =>
     workspace.state.agents.some((agent) => agent.id === agentId && agent.threadId === threadId);
   const ownsSuggestion = (agentId: string, threadId: string) =>
