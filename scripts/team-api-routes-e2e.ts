@@ -35543,6 +35543,20 @@ try {
       pageId: "page-1",
       markdown: 'Prices\n```json\n[{"price": 1.50, "key": "item-1"}]\n```',
     });
+    const writeMarkdown = (text: string) =>
+      tool("agent-ada", { action: "write", pageId: "page-1", markdown: `# Report\n\n${text}` });
+    const proseAfterLabel = await writeMarkdown("Design tokens: colours now match.");
+    const boldProseLabel = await writeMarkdown("**Cookies:** the banner shows once.");
+    replaceSecretValueGroup("dashboard-page-e2e", [
+      { values: ["moonlight"], allowShort: true },
+      { values: ["blue magpie"], allowShort: true, onlyBeforePublish: true },
+    ]);
+    const secretsAfterLabel = [
+      await writeMarkdown("Design tokens: moonlight now matches."),
+      await writeMarkdown("Design tokens: blue magpie now matches."),
+      await writeMarkdown("Design tokens: sk-ant-e2esample47521 now matches."),
+    ];
+    replaceSecretValueGroup("dashboard-page-e2e", []);
     const afterRefused = dashboardPagesStore.getSnapshot();
     const keptPage = await readPage(bobToken, "page-1");
     const cidPage = await tool("agent-ada", { action: "write", pageId: "page-1", html: keyedItems("cid") });
@@ -35551,6 +35565,8 @@ try {
     const restoredRead = await readPage(bobToken, "page-1");
     const maskedRefusal = (field: string, line: number, column: number) =>
       sourceText("error.backend.dashboardPageMasked", { field, line, column });
+    const labelRefusal = (label: string, line: number, column: number) =>
+      sourceText("error.backend.dashboardPageMaskedLabel", { field: "markdown", line, column, label });
     check(
       "a write that the read masking would change is refused with the place of the hidden part and keeps the page, and the same items under another field name keep distinct ids",
       !keyedNew.success &&
@@ -35558,7 +35574,7 @@ try {
         !keyedUpdate.success &&
         keyedUpdate.result.error === maskedRefusal("html", 1, 39) &&
         !labeledSecret.success &&
-        labeledSecret.result.error === maskedRefusal("markdown", 1, 17) &&
+        labeledSecret.result.error === labelRefusal("password", 1, 17) &&
         !String(labeledSecret.result.error).includes("sample-value-31804") &&
         !savedValueInColour.success &&
         savedValueInColour.result.error === maskedRefusal("html", 2, 18) &&
@@ -35587,6 +35603,21 @@ try {
         restored,
         summary(restoredRead),
       ],
+    );
+
+    const proseWithoutColon = await writeMarkdown("Design tokens now match the colours.");
+    await tool("agent-ada", { action: "write", pageId: "page-1", markdown });
+    check(
+      "a refused write names the label that hides ordinary words, and not when a saved value, a login that is not used yet or a key follows it",
+      !proseAfterLabel.success &&
+        proseAfterLabel.result.error === labelRefusal("tokens", 3, 16) &&
+        !boldProseLabel.success &&
+        boldProseLabel.result.error === labelRefusal("Cookies", 3, 11) &&
+        secretsAfterLabel.every(
+          (refused) => !refused.success && refused.result.error === maskedRefusal("markdown", 3, 16),
+        ) &&
+        proseWithoutColon.success,
+      [proseAfterLabel, boldProseLabel, ...secretsAfterLabel, proseWithoutColon],
     );
 
     const longRow = '<p class="row">Выручка "выросла" 📈 in this region.</p>\n';

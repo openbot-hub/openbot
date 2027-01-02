@@ -572,6 +572,8 @@ export const messages = {
   "error.backend.dashboardPageContent": "عنوان الصفحة أو نصها فارغ أو طويل جدًا، أو مصادرها أو روتينها غير صالحة.",
   "error.backend.dashboardPageMasked":
     "يخفي OpenBot الأسرار عندما يعرض صفحة، وكان سيخفي جزءًا من نص {field} عند السطر {line}، الحرف {column}. قد تكون هناك كلمة مرور أو رمز PIN أو مفتاح محفوظ جزءًا من كلمة أو لون، أو قد يحمل حقل هناك اسمًا سريًا مثل key. غيّر هذا الجزء، ثم اكتب الصفحة مرة أخرى.",
+  "error.backend.dashboardPageMaskedLabel":
+    "يخفي OpenBot الأسرار عندما يعرض صفحة، وكان سيخفي الكلمة التي تلي “{label}” في نص {field} عند السطر {line}، الحرف {column}. وهو يخفي الكلمة التالية بعد كل تسمية تحتوي على token أو secret أو cookie أو password أو credential أو authorization مع نقطتين رأسيتين. إذا كانت هذه الكلمة سرًا حقيقيًا، فاحذفها. وإذا كانت نصًا عاديًا، فاكتبه دون النقطتين أو استخدم تسمية أخرى، وكذلك في المواضع المشابهة الأخرى. ثم اكتب الصفحة مرة أخرى.",
   "error.backend.workflowFolderLimit": "يمكن أن يحتوي الخادم على {limit} من مجلدات مسارات العمل كحد أقصى.",
   "error.backend.workflowFolderPlacementLimit": "توجد مسارات عمل كثيرة جدًا في المجلدات.",
   "error.backend.sectionNameDuplicate": "يجب أن تكون أسماء الأقسام فريدة.",

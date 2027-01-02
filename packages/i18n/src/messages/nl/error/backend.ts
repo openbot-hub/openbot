@@ -624,6 +624,8 @@ export const messages = {
     "De titel of tekst van de pagina is leeg of te lang, of de bronnen of routine zijn ongeldig.",
   "error.backend.dashboardPageMasked":
     "OpenBot verbergt geheimen wanneer het een pagina toont en zou een deel van de tekst in {field} verbergen op regel {line}, teken {column}. Daar kan een opgeslagen wachtwoord, pincode of sleutel deel zijn van een woord of een kleur, of kan een veld een geheime naam hebben zoals key. Wijzig dat deel en schrijf de pagina daarna opnieuw.",
+  "error.backend.dashboardPageMaskedLabel":
+    "OpenBot verbergt geheimen wanneer het een pagina toont en zou het woord na ‘{label}’ verbergen in de tekst in {field} op regel {line}, teken {column}. Het verbergt het volgende woord na elk label met token, secret, cookie, password, credential of authorization en een dubbele punt. Als dat woord een echt geheim is, laat het dan weg. Als het gewone tekst is, schrijf die dan zonder de dubbele punt of gebruik een ander label, ook op de andere plaatsen zoals deze. Schrijf de pagina daarna opnieuw.",
   "error.backend.workflowFolderLimit": "Een server kan maximaal {limit} workflowmappen hebben.",
   "error.backend.workflowFolderPlacementLimit": "Er staan te veel workflows in mappen.",
   "error.backend.sectionNameDuplicate": "Namen van secties moeten uniek zijn.",

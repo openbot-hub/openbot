@@ -15,7 +15,14 @@ import {
   withoutDashboardPageAgents,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, redactSecrets, redactText, toLogValue } from "@openbot/logging";
+import {
+  containsSecret,
+  createOpenBotLogger,
+  redactSecrets,
+  redactText,
+  redactTextBeforePublish,
+  toLogValue,
+} from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
 import {
@@ -178,6 +185,7 @@ interface HiddenPart {
   field: (typeof SHOWN_TEXT_FIELDS)[number];
   line: number;
   column: number;
+  label?: string;
 }
 
 function hiddenPartWhenShown(args: DashboardPageToolArguments): HiddenPart | undefined {
@@ -185,9 +193,32 @@ function hiddenPartWhenShown(args: DashboardPageToolArguments): HiddenPart | und
     const text = args[field];
     if (text === undefined) continue;
     const shown = redactSecrets(text);
-    if (shown !== text) return { field, ...lineAndColumn(text, hiddenPartStart(text, shown)) };
+    if (shown === text) continue;
+    const start = hiddenPartStart(text, shown);
+    const label = labelThatHides(text, start);
+    return { field, ...lineAndColumn(text, start), ...(label === undefined ? {} : { label }) };
   }
   return undefined;
+}
+
+const LABEL_REACH = 200;
+const LABEL_BEFORE = /(?:^|[^\p{L}\p{N}_.-])([\p{L}\p{N}_.-]+):\s*$/u;
+const UNQUOTED_WORD = /^[^\s"'`{[]\S*/u;
+
+function labelThatHides(text: string, start: number): string | undefined {
+  const after = text.slice(start);
+  const label = LABEL_BEFORE.exec(text.slice(Math.max(0, start - LABEL_REACH), start))?.[1];
+  const word = UNQUOTED_WORD.exec(after)?.[0];
+  if (label === undefined || word === undefined || containsSecret(label)) return undefined;
+  const ordinary = `${label}: word`;
+  if (redactSecrets(ordinary) === ordinary) return undefined;
+  return redactTextBeforePublish(after).startsWith(word) ? label : undefined;
+}
+
+function hiddenPartError({ label, ...place }: HiddenPart): string {
+  return label === undefined
+    ? sourceText("error.backend.dashboardPageMasked", { ...place })
+    : sourceText("error.backend.dashboardPageMaskedLabel", { ...place, label });
 }
 
 const MASK_START = "[redacted";
@@ -300,7 +331,7 @@ function writeChange(
   if (existing && existing.agentId !== agentId) return { error: NOT_YOURS };
   if (args.markdown !== undefined && args.html !== undefined) return { error: "Give markdown or html, not both." };
   const hiddenPart = hiddenPartWhenShown(args);
-  if (hiddenPart) return { error: sourceText("error.backend.dashboardPageMasked", { ...hiddenPart }) };
+  if (hiddenPart) return { error: hiddenPartError(hiddenPart) };
   const title = args.title ?? existing?.title;
   const replacing = args.replace === undefined ? undefined : replacement(args.replace, args, existing);
   if (replacing && "error" in replacing) return replacing;

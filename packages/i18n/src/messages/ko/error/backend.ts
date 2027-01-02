@@ -587,6 +587,8 @@ export const messages = {
     "페이지 제목이나 본문이 비어 있거나 너무 길어요. 또는 출처나 루틴이 올바르지 않아요.",
   "error.backend.dashboardPageMasked":
     "OpenBot은 페이지를 보여 줄 때 비밀 값을 숨기므로 {field} 텍스트의 {line}번째 줄, {column}번째 문자부터 일부가 숨겨져요. 그곳에서 저장된 비밀번호, PIN 또는 키가 단어나 색상의 일부이거나, 필드 이름이 key 같은 비밀 이름일 수 있어요. 그 부분을 바꾼 다음 페이지를 다시 작성하세요.",
+  "error.backend.dashboardPageMaskedLabel":
+    "OpenBot은 페이지를 보여 줄 때 비밀 값을 숨기므로 {field} 텍스트의 {line}번째 줄, {column}번째 문자에서 “{label}” 다음 단어가 숨겨져요. token, secret, cookie, password, credential 또는 authorization이 들어 있고 콜론이 붙은 라벨 다음에 오는 단어는 항상 숨겨져요. 그 단어가 실제 비밀 값이면 빼 주세요. 일반 텍스트이면 비슷한 다른 곳도 함께 콜론 없이 쓰거나 다른 라벨을 사용하세요. 그런 다음 페이지를 다시 작성하세요.",
   "error.backend.workflowFolderLimit": "서버 하나에는 워크플로 폴더를 최대 {limit}개까지 둘 수 있어요.",
   "error.backend.workflowFolderPlacementLimit": "폴더에 있는 워크플로가 너무 많아요.",
   "error.backend.sectionNameDuplicate": "섹션 이름은 고유해야 해요.",

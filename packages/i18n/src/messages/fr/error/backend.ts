@@ -627,6 +627,8 @@ export const messages = {
     "Le titre ou le texte de la page est vide ou trop long, ou ses sources ou sa routine ne sont pas valides.",
   "error.backend.dashboardPageMasked":
     "OpenBot masque les secrets quand il affiche une page et masquerait une partie du texte de {field} à la ligne {line}, caractère {column}. À cet endroit, un mot de passe, un code PIN ou une clé enregistrés peuvent faire partie d’un mot ou d’une couleur, ou un champ peut avoir un nom secret comme key. Modifiez cette partie, puis écrivez de nouveau la page.",
+  "error.backend.dashboardPageMaskedLabel":
+    "OpenBot masque les secrets quand il affiche une page et masquerait le mot qui suit « {label} » dans le texte de {field} à la ligne {line}, caractère {column}. Il masque le mot qui suit chaque libellé contenant token, secret, cookie, password, credential ou authorization et un deux-points. Si ce mot est un vrai secret, retirez-le. Si c’est du texte ordinaire, écrivez-le sans le deux-points ou utilisez un autre libellé, y compris aux autres endroits semblables. Écrivez ensuite de nouveau la page.",
   "error.backend.workflowFolderLimit": "Un serveur peut avoir jusqu’à {limit} dossiers de workflows.",
   "error.backend.workflowFolderPlacementLimit": "Il y a trop de workflows dans les dossiers.",
   "error.backend.sectionNameDuplicate": "Les noms de section doivent être uniques.",

@@ -622,6 +622,8 @@ export const messages = defineMessages("error.backend", {
     "The page title or text is empty or too long, or its sources or routine are not valid.",
   "error.backend.dashboardPageMasked":
     "OpenBot hides secrets when it shows a page, and it would hide part of the {field} text at line {line}, character {column}. A saved password, PIN or key can be part of a word or a colour there, or a field there can have a secret name such as key. Change that part, then write the page again.",
+  "error.backend.dashboardPageMaskedLabel":
+    "OpenBot hides secrets when it shows a page, and it would hide the word after “{label}” in the {field} text at line {line}, character {column}. It hides the next word after each label with token, secret, cookie, password, credential or authorization and a colon. If that word is a real secret, leave it out. If it is ordinary text, write it without the colon or use another label, also in the other places like this. Then write the page again.",
   "error.backend.workflowFolderLimit": "A server can have up to {limit} workflow folders.",
   "error.backend.workflowFolderPlacementLimit": "Too many workflows are in folders.",
   "error.backend.sectionNameDuplicate": "Section names must be unique.",

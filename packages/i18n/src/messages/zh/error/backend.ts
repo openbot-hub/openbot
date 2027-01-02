@@ -530,6 +530,8 @@ export const messages = {
   "error.backend.dashboardPageContent": "页面标题或正文为空或过长，或者其来源或例行任务无效。",
   "error.backend.dashboardPageMasked":
     "OpenBot 显示页面时会隐藏密钥，{field} 文本中第 {line} 行第 {column} 个字符处的一部分会被隐藏。那里可能有已保存的密码、PIN 或密钥是某个单词或颜色的一部分，或者某个字段的名称是 key 这样的机密名称。请修改该部分，然后重新写入页面。",
+  "error.backend.dashboardPageMaskedLabel":
+    "OpenBot 显示页面时会隐藏密钥，{field} 文本中第 {line} 行第 {column} 个字符处“{label}”后面的词会被隐藏。只要标签包含 token、secret、cookie、password、credential 或 authorization 并带有冒号，OpenBot 就会隐藏它后面的词。如果这个词是真正的机密，请将其删除。如果它是普通文本，请去掉冒号或换用其他标签，其他类似的地方也要这样修改。然后重新写入页面。",
   "error.backend.workflowFolderLimit": "一台服务器最多可有 {limit} 个工作流文件夹。",
   "error.backend.workflowFolderPlacementLimit": "文件夹中的工作流过多。",
   "error.backend.sectionNameDuplicate": "分区名称不能重复。",
