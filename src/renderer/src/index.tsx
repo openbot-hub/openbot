@@ -59,6 +59,7 @@ render(
               chatWindow={readAgentWindowTarget(window.location.search, "chat")}
               emailWindow={readServerWindowTarget(window.location.search, "email")}
               dashboardWindow={readServerWindowTarget(window.location.search, "dashboard")}
+              serverWindow={readServerWindowTarget(window.location.search, "server")}
             />
           </WindowBackdropBubbles>
         </AppShortcutContext>

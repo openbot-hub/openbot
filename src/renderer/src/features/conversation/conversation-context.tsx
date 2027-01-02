@@ -236,7 +236,7 @@ const Conversation = createSimpleContext({
   name: "Conversation",
   init: () => {
     const windowPage = useWindowPage();
-    const { appFocused, chatWindow, landingPreview } = usePlatform();
+    const { appFocused, landingPreview, singleViewWindow } = usePlatform();
     const { activeServerId, activeServer } = useServers();
     const { agentChatsToMarkRead, agentChatsToRetryRead, autoReadAgentMessages } = useAgentReadTracking();
     const scopeIsCurrent = createScopeGuard();
@@ -2193,7 +2193,7 @@ const Conversation = createSimpleContext({
       markAllAgentMessagesRead,
       presentPromptResolution,
       watchConversation,
-      setTeamTyping: chatWindow ? () => undefined : notifyTeamTyping,
+      setTeamTyping: singleViewWindow ? () => undefined : notifyTeamTyping,
     };
   },
 });

@@ -34,14 +34,14 @@ export interface DynamicIslandIpcDependencies {
     | "getLayout"
     | "drag"
   >;
-  chatRendererIds: () => ReadonlySet<number>;
+  conversationWindowServers: () => ReadonlyMap<number, string>;
   setXWayland: (enabled: boolean) => Effect.Effect<void, { readonly cause: unknown }>;
   keepXWayland: () => Effect.Effect<void, { readonly cause: unknown }>;
 }
 
 export function dynamicIslandIpcHandlers({
   dynamicIsland,
-  chatRendererIds,
+  conversationWindowServers,
   setXWayland,
   keepXWayland,
 }: DynamicIslandIpcDependencies): Pick<IpcGroupHandlers, "dynamicIsland"> {
@@ -49,8 +49,8 @@ export function dynamicIslandIpcHandlers({
     requireDynamicIslandSender(event.sender.id, dynamicIsland.mainRendererIds, "main renderer");
   const fromOverlayRenderer = (event: IpcMainInvokeEvent) =>
     requireDynamicIslandSender(event.sender.id, dynamicIsland.overlayRendererIds, "Dynamic Island renderer");
-  const fromChatWindow = (event: IpcMainInvokeEvent) =>
-    requireDynamicIslandSender(event.sender.id, chatRendererIds(), "chat windows");
+  const fromConversationWindow = (event: IpcMainInvokeEvent) =>
+    requireDynamicIslandSender(event.sender.id, new Set(conversationWindowServers().keys()), "chat windows");
   let publishWake: ReturnType<typeof setTimeout> | undefined;
   const wakeAfter = (sender: WebContents, token: number, delayMs: number) => {
     clearTimeout(publishWake);
@@ -111,9 +111,11 @@ export function dynamicIslandIpcHandlers({
       performAction: authorizedHandler(fromOverlayRenderer, parseDynamicIslandAction, (_event, action) =>
         runCauseEffect(dynamicIsland.performAction(action)),
       ),
-      openBrowserTakeover: authorizedHandler(fromChatWindow, parseBrowserTakeoverPage, (_event, page) =>
-        runCauseEffect(dynamicIsland.performAction({ type: "open-browser-takeover", ...page })),
-      ),
+      openBrowserTakeover: authorizedHandler(fromConversationWindow, parseBrowserTakeoverPage, (event, page) => {
+        if (conversationWindowServers().get(event.sender.id) !== page.serverId)
+          throw new Error("The browser takeover page is on a different server.");
+        return runCauseEffect(dynamicIsland.performAction({ type: "open-browser-takeover", ...page }));
+      }),
       performHaptic: eventHandler((event) => {
         fromOverlayRenderer(event);
         dynamicIsland.performHaptic();

@@ -811,7 +811,7 @@ try {
       const forwarders = createRendererForwarders({
         getMainWindow: () => mainWindow,
         getSecondaryWindows: () => [],
-        chatWindowTarget: () => null,
+        secondaryWindowTarget: () => null,
         getAgentService: () => null,
         getHostService: () => null,
         getHostAnalytics: () => null,

@@ -90,7 +90,7 @@ export function WorkspaceShell(props: {
   const chatWindow = platform.chatWindow !== null;
   const emailWindow = platform.emailWindow;
   const dashboardWindow = platform.dashboardWindow;
-  const secondaryWindow = platform.secondaryWindow;
+  const { secondaryWindow, serverWindow, singleViewWindow } = platform;
   const { sourceText, t, errorMessage } = useText();
   const scope = useServerScope();
   const settings = useSettings();
@@ -157,6 +157,14 @@ export function WorkspaceShell(props: {
       () => agentListSettled() && !agentList().some((agent) => agent.id === platform.chatWindow?.agentId),
       (gone) => {
         if (gone) window.close();
+      },
+    );
+  }
+  if (serverWindow) {
+    createEffect(
+      () => activeServer()?.name,
+      (name) => {
+        if (name) document.title = name;
       },
     );
   }
@@ -244,7 +252,7 @@ export function WorkspaceShell(props: {
   });
   const answerDrafts = createOpenAnswerDrafts(() => activeServer()?.id, controller);
   const fullScreenServer = () => planScreenShown() || paywall.server() !== null;
-  const sidebarShown = () => !secondaryWindow && !fullScreenServer();
+  const sidebarShown = () => !singleViewWindow && !fullScreenServer();
   const topRowControls = () => {
     const server = activeServer();
     const topRowShown = sidebarShown() && !layout.narrowWindow();
@@ -354,7 +362,7 @@ export function WorkspaceShell(props: {
       activeServer()?.state === "connecting" ||
       (activeServer()?.state === "offline" && !activeServer()?.issue));
   const frameNarrowPane = () => {
-    if (secondaryWindow) return undefined;
+    if (singleViewWindow) return undefined;
     return windowPage.page() === "agents" ? layout.narrowPane() : "conversation";
   };
   const connectionBarVisible = () =>
@@ -519,7 +527,7 @@ export function WorkspaceShell(props: {
           ]
         : [],
     );
-  if (!secondaryWindow) {
+  if (!singleViewWindow) {
     useWorkspaceShortcuts({
       canCreateAgent: () => Boolean(activeServer()) && !platform.landingPreview,
       newAgent: () => {
@@ -533,6 +541,8 @@ export function WorkspaceShell(props: {
       },
       showShortcuts: () => settings.openAppSettings(undefined, "keyboard"),
     });
+  }
+  if (!secondaryWindow) {
     createGlobalShortcutToasts((tab) => settings.openAppSettings(undefined, tab));
     createHostRestartToasts(() => remoteHosts().filter((host) => !followsServerUpdate(host.id)));
     createRoutineTimezonePrompt(() => desktopRoutineZoneTargets(servers()));
@@ -551,13 +561,13 @@ export function WorkspaceShell(props: {
         remoteContent={serversLoaded() && servers().every((server) => remoteChatContent.enabled(server.id))}
       />
       <div class="app-window">
-        <WorkspacePageRail hidden={secondaryWindow || remoteDesktopWorkspaceVisible() || noServers()} />
+        <WorkspacePageRail hidden={singleViewWindow || remoteDesktopWorkspaceVisible() || noServers()} />
         <WorkspaceFrame
           class={frameClass()}
           empty={emptyWorkspace() ? <WorkspaceServerChoices /> : undefined}
           compact={layout.leftPanelCompact()}
           narrowPane={frameNarrowPane()}
-          narrowEdge={!secondaryWindow}
+          narrowEdge={!singleViewWindow}
           pageLoading={conversationMissing()}
           loadingCover={loadingCover() === "pane"}
           initialLoading={!serversLoaded() || (!scope.connection.synced && !savedWorkspaceShown())}
@@ -596,8 +606,10 @@ export function WorkspaceShell(props: {
           windowPage={windowPage.page()}
           topRowControls={topRowControls()}
           left={
-            <Show when={!secondaryWindow}>
-              <WorkspaceServerRail />
+            <Show when={!singleViewWindow}>
+              <Show when={!serverWindow}>
+                <WorkspaceServerRail />
+              </Show>
               <Show when={!fullScreenServer() && !noServers()}>
                 <WorkspaceSidebar
                   peopleEnabled={activePeopleEnabled()}

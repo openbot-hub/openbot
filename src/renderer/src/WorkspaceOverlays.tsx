@@ -1048,7 +1048,7 @@ function ServerSettings() {
           ? currentText().t("app.host.thisMac")
           : currentText().t("app.host.thisComputer")
         : server.name,
-    opensApps: !platform.secondaryWindow && usage.gameStudioAvailable(server),
+    opensApps: !platform.singleViewWindow && usage.gameStudioAvailable(server),
     onOpenAgent: (agentId) => openOnServer(server, agentId, () => selectAgent(agentId)),
     onShowMessage: (agentId, messageId) =>
       openOnServer(server, agentId, () => selectGlobalSearchMessage(agentId, messageId)),
@@ -1073,6 +1073,7 @@ function ServerSettings() {
       {(server) => (
         <ServerSettingsOverlay
           open={serverSettingsVisible()}
+          remoteDesktopTest={!platform.secondaryWindow}
           onClose={() => setServerSettingsOpen(false)}
           page={windowPage.settingsPlacement("server")}
           sectionQuery={windowPage.serverSettingsQuery()}

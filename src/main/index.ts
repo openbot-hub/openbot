@@ -659,7 +659,7 @@ const {
 } = createRendererForwarders({
   getMainWindow: () => windowHolder.current,
   getSecondaryWindows: () => windows.getSecondaryWindows(),
-  chatWindowTarget: (window) => windows.chatWindowTarget(window),
+  secondaryWindowTarget: (window) => windows.secondaryWindowTarget(window),
   getAgentService: () => services?.service ?? null,
   getHostService: () => services?.host ?? null,
   getHostAnalytics: () => services?.analytics ?? null,
@@ -1191,6 +1191,11 @@ async function registerIpcHandlers(
       },
       openChatWindow: windows.openChatWindow,
       openEmailWindow: windows.openEmailWindow,
+      openServerWindow: (target) => {
+        if (!remoteServers.list().some((server) => server.id === target.serverId))
+          throw new Error("The server is not in the list.");
+        windows.openServerWindow(target);
+      },
       openDashboardWindow: windows.openDashboardWindow,
       chatWindowTargets: windows.chatWindowTargets,
       trace,
@@ -1216,7 +1221,13 @@ async function registerIpcHandlers(
     }),
     ...dynamicIslandIpcHandlers({
       dynamicIsland,
-      chatRendererIds: () => new Set(windows.getChatWindows().map((window) => window.webContents.id)),
+      conversationWindowServers: () =>
+        new Map(
+          windows.getConversationWindows().flatMap((window) => {
+            const target = windows.secondaryWindowTarget(window);
+            return target ? [[window.webContents.id, target.serverId] as const] : [];
+          }),
+        ),
       setXWayland: (enabled) => setAboveAppsXWayland(app.getPath("userData"), "dynamic-island", enabled),
       keepXWayland: () => keepAboveAppsXWayland(app.getPath("userData"), "dynamic-island"),
     }),

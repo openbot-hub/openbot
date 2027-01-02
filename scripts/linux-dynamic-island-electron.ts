@@ -157,7 +157,7 @@ startApp("<p style='margin:120px 40px'>Window under the Dynamic Island</p>", asy
       getLayout: (rendererId) => controller.getLayout(rendererId),
       drag: (rendererId, input) => controller.drag(rendererId, input),
     },
-    chatRendererIds: () => new Set(),
+    conversationWindowServers: () => new Map(),
     setXWayland: () => Effect.void,
     keepXWayland: () => Effect.void,
   });

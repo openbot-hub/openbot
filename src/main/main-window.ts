@@ -15,6 +15,7 @@ import {
   LOCAL_SERVER_ID,
   type MacPermissionId,
   type QuitGuard,
+  type ServerWindowTarget,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey, AppTranslate, LayoutDirection } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
@@ -174,10 +175,29 @@ export interface MainWindowContext {
   onHiddenWhileWorking: (hidden: boolean) => void;
 }
 
-interface AgentWindow {
-  target: ChatWindowTarget;
+type AgentWindowTarget = ChatWindowTarget & { kind: "chat" | "game" };
+type ServerPageWindowTarget = ServerWindowTarget & { kind: "email" | "dashboard" | "server" };
+
+export type SecondaryWindowTarget = AgentWindowTarget | ServerPageWindowTarget;
+
+type SecondaryWindowKind = SecondaryWindowTarget["kind"];
+
+interface SecondaryWindow {
+  target: SecondaryWindowTarget;
   window: BrowserWindow;
 }
+
+const SECONDARY_WINDOW_SIZES: Readonly<
+  Record<SecondaryWindowKind, { width: number; height: number; minWidth: number; minHeight: number }>
+> = {
+  chat: { width: 560, height: 760, minWidth: 380, minHeight: 480 },
+  game: { width: 1100, height: 720, minWidth: 380, minHeight: 320 },
+  email: { width: 1180, height: 780, minWidth: 900, minHeight: 480 },
+  dashboard: { width: 1180, height: 780, minWidth: 900, minHeight: 480 },
+  server: { width: 1200, height: 820, ...MAIN_WINDOW_MINIMUM_SIZE },
+};
+
+const LIVE_CONVERSATION_WINDOWS: ReadonlySet<SecondaryWindowKind> = new Set(["chat", "game", "server"]);
 
 export class BlockedWindowError extends Error {}
 
@@ -188,10 +208,10 @@ interface EarlyRendererLoad {
 
 export interface MainWindowController {
   getMainWindow: () => BrowserWindow | null;
-  getChatWindows: () => BrowserWindow[];
+  getConversationWindows: () => BrowserWindow[];
   getSecondaryWindows: () => BrowserWindow[];
   applyInterfaceSize: (zoomFactor: number) => void;
-  chatWindowTarget: (window: BrowserWindow) => ChatWindowTarget | null;
+  secondaryWindowTarget: (window: BrowserWindow) => SecondaryWindowTarget | null;
   chatWindowTargets: () => ChatWindowTarget[];
   openChatWindow: (target: ChatWindowTarget) => void;
   gameWindowTargets: () => ChatWindowTarget[];
@@ -201,6 +221,7 @@ export interface MainWindowController {
   toggleGameFullScreen: (contents: WebContents) => void;
   openEmailWindow: (target: EmailWindowTarget) => void;
   openDashboardWindow: (target: DashboardWindowTarget) => void;
+  openServerWindow: (target: ServerWindowTarget) => void;
   closeWindowsOfMissingServers: (serverIds: ReadonlySet<string>) => void;
   openMainWindow: () => BrowserWindow;
   ensureMainWindow: () => Promise<BrowserWindow>;
@@ -348,7 +369,7 @@ export function createMainWindowController({
     window.setFullScreen(false);
   }
 
-  function applyMainWindowMinimumSize(window: BrowserWindow): void {
+  function applyWorkspaceMinimumSize(window: BrowserWindow): void {
     const interfaceSize = getServices()?.interfaceSize;
     if (!interfaceSize || window.isDestroyed()) return;
     const { minWidth, minHeight } = windowMinimumSize(MAIN_WINDOW_MINIMUM_SIZE);
@@ -358,7 +379,7 @@ export function createMainWindowController({
     );
   }
 
-  function applyMainWindowZoom(window: BrowserWindow): void {
+  function applyWorkspaceZoom(window: BrowserWindow): void {
     const interfaceSize = getServices()?.interfaceSize;
     if (!interfaceSize || window.isDestroyed()) return;
     const zoom = desktopLayoutZoomFactor(window.getContentBounds().width, interfaceSize.zoomFactor);
@@ -437,23 +458,20 @@ export function createMainWindowController({
     keepDockWhileWindowShows(window);
     window.on("closed", () => {
       if (holder.current === window) holder.current = null;
-      for (const chat of chatWindows.values()) chat.window.close();
-      for (const game of gameWindows.values()) game.window.close();
-      for (const email of serverWindows.email.values()) email.close();
-      for (const dashboard of serverWindows.dashboard.values()) dashboard.close();
+      for (const secondary of secondaryWindowList()) secondary.close();
     });
     window.on("move", () => rememberMainWindowBounds(window.getNormalBounds()));
     window.on("resize", () => {
       rememberMainWindowBounds(window.getNormalBounds());
-      applyMainWindowZoom(window);
+      applyWorkspaceZoom(window);
     });
 
     if (onTilingLinuxDesktop) window.webContents.setZoomMode("isolated");
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     window.webContents.on("did-navigate", () => {
       onRendererLoadStarted();
-      applyMainWindowZoom(window);
-      applyMainWindowMinimumSize(window);
+      applyWorkspaceZoom(window);
+      applyWorkspaceMinimumSize(window);
     });
     window.webContents.once("destroyed", onRendererGone);
     window.webContents.on("render-process-gone", (_event, details) => {
@@ -502,55 +520,35 @@ export function createMainWindowController({
     return window;
   }
 
-  const chatWindows = new Map<string, AgentWindow>();
-  const gameWindows = new Map<string, AgentWindow>();
+  const secondaryWindows = new Map<string, SecondaryWindow>();
 
-  function chatWindowTargets(): ChatWindowTarget[] {
-    return [...chatWindows.values()].map(({ target }) => target);
+  function openSecondaryWindows(...kinds: SecondaryWindowKind[]): SecondaryWindow[] {
+    return [...secondaryWindows.values()].filter(
+      ({ target, window }) => !window.isDestroyed() && (kinds.length === 0 || kinds.includes(target.kind)),
+    );
   }
 
-  function announceChatWindows(): void {
-    sendToRenderer(holder.current, IPC_ENDPOINTS.app.chatWindows, chatWindowTargets());
-    followWindowServers();
+  function secondaryWindowList(...kinds: SecondaryWindowKind[]): BrowserWindow[] {
+    return openSecondaryWindows(...kinds).map(({ window }) => window);
   }
 
-  function gameWindowTargets(): ChatWindowTarget[] {
-    return [...gameWindows.values()].map(({ target }) => target);
+  function agentWindowTargets(kind: AgentWindowTarget["kind"]): ChatWindowTarget[] {
+    return [...secondaryWindows.values()].flatMap(({ target }) =>
+      target.kind === kind ? [{ serverId: target.serverId, agentId: target.agentId }] : [],
+    );
   }
 
-  function announceGameWindows(): void {
-    sendToRenderer(holder.current, IPC_ENDPOINTS.gameStudio.windowTargets, gameWindowTargets());
-    followWindowServers();
-  }
-
-  function followWindowServers(): void {
-    const targets = [...chatWindowTargets(), ...gameWindowTargets()];
-    getServices()?.remoteServers?.setChatWindowServers(new Set(targets.map((target) => target.serverId)));
+  function announceSecondaryWindows(kind: SecondaryWindowKind): void {
+    if (kind === "chat") sendToRenderer(holder.current, IPC_ENDPOINTS.app.chatWindows, agentWindowTargets("chat"));
+    if (kind === "game")
+      sendToRenderer(holder.current, IPC_ENDPOINTS.gameStudio.windowTargets, agentWindowTargets("game"));
+    if (!LIVE_CONVERSATION_WINDOWS.has(kind)) return;
+    const live = [...secondaryWindows.values()].filter(({ target }) => LIVE_CONVERSATION_WINDOWS.has(target.kind));
+    getServices()?.remoteServers?.setChatWindowServers(new Set(live.map(({ target }) => target.serverId)));
   }
 
   function gameWindowOf(contents: WebContents): BrowserWindow | undefined {
-    return gameWindowList().find((window) => window.webContents === contents);
-  }
-
-  const serverWindows = {
-    email: new Map<string, BrowserWindow>(),
-    dashboard: new Map<string, BrowserWindow>(),
-  };
-
-  function serverWindowList(kind: keyof typeof serverWindows): BrowserWindow[] {
-    return [...serverWindows[kind].values()].filter((window) => !window.isDestroyed());
-  }
-
-  function secondaryWindowList(): BrowserWindow[] {
-    return [...chatWindowList(), ...gameWindowList(), ...serverWindowList("email"), ...serverWindowList("dashboard")];
-  }
-
-  function chatWindowList(): BrowserWindow[] {
-    return [...chatWindows.values()].map((chat) => chat.window).filter((window) => !window.isDestroyed());
-  }
-
-  function gameWindowList(): BrowserWindow[] {
-    return [...gameWindows.values()].map((game) => game.window).filter((window) => !window.isDestroyed());
+    return secondaryWindowList("game").find((window) => window.webContents === contents);
   }
 
   function focusExistingWindow(window: BrowserWindow | undefined): boolean {
@@ -621,58 +619,58 @@ export function createMainWindowController({
     });
   }
 
-  function openChatWindow(target: ChatWindowTarget): void {
-    const key = chatWindowKey(target);
-    if (focusExistingWindow(chatWindows.get(key)?.window)) return;
-    const query = { window: "chat", server: target.serverId, agent: target.agentId };
+  function openSecondaryWindow(
+    target: SecondaryWindowTarget,
+    attach: (window: BrowserWindow) => void = () => undefined,
+  ): void {
+    const { kind } = target;
+    const key = secondaryWindowKey(target);
+    if (focusExistingWindow(secondaryWindows.get(key)?.window)) return;
     const window = createSecondaryWindow({
-      width: 560,
-      height: 760,
-      minWidth: 380,
-      minHeight: 480,
+      ...SECONDARY_WINDOW_SIZES[kind],
       onClosed: () => {
-        if (chatWindows.get(key)?.window === window) chatWindows.delete(key);
-        announceChatWindows();
+        if (secondaryWindows.get(key)?.window === window) secondaryWindows.delete(key);
+        announceSecondaryWindows(kind);
       },
     });
-    chatWindows.set(key, { target: { serverId: target.serverId, agentId: target.agentId }, window });
-    announceChatWindows();
-    loadSecondaryWindow(window, query, "Could not load the chat window");
+    attach(window);
+    secondaryWindows.set(key, { target, window });
+    announceSecondaryWindows(kind);
+    const query = { window: kind, server: target.serverId, ...("agentId" in target ? { agent: target.agentId } : {}) };
+    loadSecondaryWindow(window, query, `Could not load the ${kind} window`);
   }
 
-  function openGameWindow(target: ChatWindowTarget): void {
-    const key = chatWindowKey(target);
-    if (focusExistingWindow(gameWindows.get(key)?.window)) return;
-    const previewPages = new Set<string>();
-    const window = createSecondaryWindow({
-      width: 1100,
-      height: 720,
-      minWidth: 380,
-      minHeight: 320,
-      onClosed: () => {
+  function openGameWindow({ serverId, agentId }: ChatWindowTarget): void {
+    openSecondaryWindow({ kind: "game", serverId, agentId }, (window) => {
+      const previewPages = new Set<string>();
+      window.on("closed", () => {
         for (const page of previewPages) filePreviewPages.release(page);
-        if (gameWindows.get(key)?.window === window) gameWindows.delete(key);
-        announceGameWindows();
-      },
+      });
+      window.webContents.on("did-frame-navigate", (_event, url, _code, _status, isMainFrame) => {
+        if (isMainFrame || !URL.canParse(url)) return;
+        const page = new URL(url);
+        page.search = "";
+        page.hash = "";
+        if (isFilePreviewPageUrl(page.href)) previewPages.add(page.href);
+      });
+      window.webContents.on("will-prevent-unload", (event) => event.preventDefault());
+      window.on("enter-full-screen", () => sendToRenderer(window, IPC_ENDPOINTS.gameStudio.fullScreen, true));
+      window.on("leave-full-screen", () => sendToRenderer(window, IPC_ENDPOINTS.gameStudio.fullScreen, false));
     });
-    window.webContents.on("did-frame-navigate", (_event, url, _code, _status, isMainFrame) => {
-      if (isMainFrame || !URL.canParse(url)) return;
-      const page = new URL(url);
-      page.search = "";
-      page.hash = "";
-      if (isFilePreviewPageUrl(page.href)) previewPages.add(page.href);
-    });
-    window.webContents.on("will-prevent-unload", (event) => event.preventDefault());
-    window.on("enter-full-screen", () => sendToRenderer(window, IPC_ENDPOINTS.gameStudio.fullScreen, true));
-    window.on("leave-full-screen", () => sendToRenderer(window, IPC_ENDPOINTS.gameStudio.fullScreen, false));
-    gameWindows.set(key, { target: { serverId: target.serverId, agentId: target.agentId }, window });
-    announceGameWindows();
-    const query = { window: "game", server: target.serverId, agent: target.agentId };
-    loadSecondaryWindow(window, query, "Could not load the game window");
   }
 
-  function closeGameWindow(target: ChatWindowTarget): Promise<void> {
-    const window = gameWindows.get(chatWindowKey(target))?.window;
+  function openServerWindow({ serverId }: ServerWindowTarget): void {
+    openSecondaryWindow({ kind: "server", serverId }, (window) => {
+      window.on("resize", () => applyWorkspaceZoom(window));
+      window.webContents.on("did-navigate", () => {
+        applyWorkspaceZoom(window);
+        applyWorkspaceMinimumSize(window);
+      });
+    });
+  }
+
+  function closeGameWindow({ serverId, agentId }: ChatWindowTarget): Promise<void> {
+    const window = secondaryWindows.get(secondaryWindowKey({ kind: "game", serverId, agentId }))?.window;
     if (!window || window.isDestroyed()) return Promise.resolve();
     return new Promise((resolve) => {
       window.once("closed", () => resolve());
@@ -680,33 +678,9 @@ export function createMainWindowController({
     });
   }
 
-  function openServerWindow(kind: keyof typeof serverWindows, serverId: string): void {
-    const windows = serverWindows[kind];
-    if (focusExistingWindow(windows.get(serverId))) return;
-    const window = createSecondaryWindow({
-      width: 1180,
-      height: 780,
-      minWidth: 900,
-      minHeight: 480,
-      onClosed: () => {
-        if (windows.get(serverId) === window) windows.delete(serverId);
-      },
-    });
-    windows.set(serverId, window);
-    loadSecondaryWindow(window, { window: kind, server: serverId }, `Could not load the ${kind} window`);
-  }
-
   function closeWindowsOfMissingServers(serverIds: ReadonlySet<string>): void {
-    const missing = (serverId: string) => serverId !== LOCAL_SERVER_ID && !serverIds.has(serverId);
-    const windowsOfMissing = [
-      ...[...chatWindows.values(), ...gameWindows.values()].flatMap(({ target, window }) =>
-        missing(target.serverId) ? [window] : [],
-      ),
-      ...[...serverWindows.email, ...serverWindows.dashboard].flatMap(([serverId, window]) =>
-        missing(serverId) ? [window] : [],
-      ),
-    ];
-    for (const window of windowsOfMissing) if (!window.isDestroyed()) window.close();
+    for (const { target, window } of openSecondaryWindows())
+      if (target.serverId !== LOCAL_SERVER_ID && !serverIds.has(target.serverId)) window.close();
   }
 
   function openMainWindow(): BrowserWindow {
@@ -753,8 +727,8 @@ export function createMainWindowController({
       loaded,
       release: () => {
         if (!window.isDestroyed()) {
-          applyMainWindowZoom(window);
-          applyMainWindowMinimumSize(window);
+          applyWorkspaceZoom(window);
+          applyWorkspaceMinimumSize(window);
         }
         entryHold.release();
       },
@@ -798,21 +772,23 @@ export function createMainWindowController({
 
   return {
     getMainWindow: () => holder.current,
-    getChatWindows: chatWindowList,
-    getSecondaryWindows: secondaryWindowList,
+    getConversationWindows: () => secondaryWindowList("chat", "server"),
+    getSecondaryWindows: () => secondaryWindowList(),
     applyInterfaceSize: (zoomFactor: number) => {
-      if (holder.current) {
-        applyMainWindowZoom(holder.current);
-        applyMainWindowMinimumSize(holder.current);
+      for (const window of [holder.current, ...secondaryWindowList("server")]) {
+        if (!window) continue;
+        applyWorkspaceZoom(window);
+        applyWorkspaceMinimumSize(window);
       }
-      for (const window of secondaryWindowList()) window.webContents.setZoomFactor(zoomFactor);
+      for (const window of secondaryWindowList("chat", "game", "email", "dashboard"))
+        window.webContents.setZoomFactor(zoomFactor);
     },
-    chatWindowTarget: (window: BrowserWindow) =>
-      [...chatWindows.values(), ...gameWindows.values()].find((entry) => entry.window === window)?.target ?? null,
-    chatWindowTargets,
-    openChatWindow,
+    secondaryWindowTarget: (window: BrowserWindow) =>
+      openSecondaryWindows().find((entry) => entry.window === window)?.target ?? null,
+    chatWindowTargets: () => agentWindowTargets("chat"),
+    openChatWindow: ({ serverId, agentId }) => openSecondaryWindow({ kind: "chat", serverId, agentId }),
     closeWindowsOfMissingServers,
-    gameWindowTargets,
+    gameWindowTargets: () => agentWindowTargets("game"),
     isGameWindow: (contents) => gameWindowOf(contents) !== undefined,
     openGameWindow,
     closeGameWindow,
@@ -820,8 +796,9 @@ export function createMainWindowController({
       const window = gameWindowOf(contents);
       window?.setFullScreen(!window.isFullScreen());
     },
-    openEmailWindow: ({ serverId }) => openServerWindow("email", serverId),
-    openDashboardWindow: ({ serverId }) => openServerWindow("dashboard", serverId),
+    openEmailWindow: ({ serverId }) => openSecondaryWindow({ kind: "email", serverId }),
+    openDashboardWindow: ({ serverId }) => openSecondaryWindow({ kind: "dashboard", serverId }),
+    openServerWindow,
     openMainWindow,
     ensureMainWindow,
     loadRenderer,
@@ -1276,8 +1253,8 @@ function appRendererUrl(developmentUrl: string | undefined): URL {
   return developmentUrl ? new URL(developmentUrl) : new URL("openbot-app://app/index.html");
 }
 
-function chatWindowKey(target: ChatWindowTarget): string {
-  return JSON.stringify([target.serverId, target.agentId]);
+function secondaryWindowKey(target: SecondaryWindowTarget): string {
+  return JSON.stringify([target.kind, target.serverId, "agentId" in target ? target.agentId : null]);
 }
 
 const FAILED_LOAD_ERROR = -2;

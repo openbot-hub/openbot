@@ -58,7 +58,11 @@ interface SetupState {
   picture: boolean;
 }
 
-export function RemoteDesktopSetup(props: { server: ServerSummary; platform: "darwin" | "win32" | "linux" }) {
+export function RemoteDesktopSetup(props: {
+  server: ServerSummary;
+  platform: "darwin" | "win32" | "linux";
+  liveTest: boolean;
+}) {
   const { t, format, errorMessage, sourceText } = useText();
   const [state, setState] = createStore<SetupState>({
     result: null,
@@ -365,7 +369,7 @@ export function RemoteDesktopSetup(props: { server: ServerSummary; platform: "da
               </ItemActions>
             </Show>
           </Item>
-          <Show when={!props.server.thisComputer}>
+          <Show when={props.liveTest && !props.server.thisComputer}>
             <Item>
               <ItemContent>
                 <ItemTitle>{t("remoteDesktop.setup.liveTest")}</ItemTitle>

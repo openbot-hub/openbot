@@ -1,10 +1,12 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
+  type DirectTypingInput,
   decodeRemoteControlPolicySettings,
   type HostStatus,
   LOCAL_SERVER_ID,
   type RemoteControlPolicy,
   type ServerSummary,
+  type SetTeamTypingInput,
 } from "@openbot/contracts/ipc";
 import {
   HOST_REMOTE_CONTROL_POLICY_CAPABILITY,
@@ -46,6 +48,7 @@ import {
   parseSetTeamTyping,
   parseUpdateTeamMember,
 } from "./server-inputs";
+import { typingHandler } from "./typing-handler";
 import { stringPayload } from "./validation";
 
 interface TeamIpcDependencies {
@@ -118,12 +121,10 @@ export function teamIpcHandlers({
         ),
       ),
       remove: payloadHandler(stringPayload("serverId"), (serverId) => runCauseEffect(remoteServers.remove(serverId))),
-      getPresence: handler(() =>
-        routeToServer(remoteServers.activeServerId, {
-          local: () => host.getPresence(),
-          remote: () => remoteServers.getPresence(),
-        }),
-      ),
+      getPresence: scopedQueryHandler({
+        local: () => host.getPresence(),
+        remote: (serverId) => remoteServers.getPresence(serverId),
+      }),
       getPresenceFor: payloadHandler(stringPayload("serverId"), (serverId) =>
         routeToServer(serverId, {
           local: () => host.getPresence(),
@@ -164,43 +165,31 @@ export function teamIpcHandlers({
         local: ownerTransferUnsupported,
         remote: (serverId) => runCauseEffect(ownerTransfers.cancelOwnerTransfer(ownerTransferHost(serverId))),
       }),
-      setTyping: payloadHandler(parseSetTeamTyping, (parsed) =>
-        routeToServer<void>(remoteServers.activeServerId, {
-          local: () => host.setTyping(parsed),
-          remote: () => runCauseEffect(remoteServers.setTyping(parsed)),
-        }),
-      ),
-      listDirectThreads: handler(() =>
-        routeToServer(remoteServers.activeServerId, {
-          local: () => host.listDirectThreads(),
-          remote: () => runCauseEffect(remoteServers.listDirectThreads()),
-        }),
-      ),
-      readDirectConversationPage: payloadHandler(parseReadDirectConversationPage, (parsed) =>
-        routeToServer(remoteServers.activeServerId, {
-          local: () => host.readDirectConversationPage(parsed.memberId, parsed.anchor, parsed.limit),
-          remote: () =>
-            runCauseEffect(remoteServers.readDirectConversationPage(parsed.memberId, parsed.anchor, parsed.limit)),
-        }),
-      ),
-      sendDirectMessage: payloadHandler(parseSendDirectMessage, (parsed) =>
-        routeToServer(remoteServers.activeServerId, {
-          local: () => host.sendDirectMessage(parsed),
-          remote: () => runCauseEffect(remoteServers.sendDirectMessage(parsed)),
-        }),
-      ),
-      markDirectRead: payloadHandler(parseMarkDirectRead, (parsed) =>
-        routeToServer(remoteServers.activeServerId, {
-          local: () => host.markDirectRead(parsed),
-          remote: () => runCauseEffect(remoteServers.markDirectRead(parsed)),
-        }),
-      ),
-      setDirectTyping: payloadHandler(parseDirectTyping, (parsed) =>
-        routeToServer<void>(remoteServers.activeServerId, {
-          local: () => host.setDirectTyping(parsed),
-          remote: () => runCauseEffect(remoteServers.setDirectTyping(parsed)),
-        }),
-      ),
+      setTyping: typingHandler<SetTeamTypingInput>(parseSetTeamTyping, () => ({ agentId: null, typing: false }), {
+        local: (input) => host.setTyping(input),
+        remote: (input, serverId) => runCauseEffect(remoteServers.setTyping(input, serverId)),
+      }),
+      listDirectThreads: scopedQueryHandler({
+        local: () => host.listDirectThreads(),
+        remote: (serverId) => runCauseEffect(remoteServers.listDirectThreads(serverId)),
+      }),
+      readDirectConversationPage: scopedHandler(parseReadDirectConversationPage, {
+        local: ({ memberId, anchor, limit }) => host.readDirectConversationPage(memberId, anchor, limit),
+        remote: ({ memberId, anchor, limit }, serverId) =>
+          runCauseEffect(remoteServers.readDirectConversationPage(serverId, memberId, anchor, limit)),
+      }),
+      sendDirectMessage: scopedHandler(parseSendDirectMessage, {
+        local: (input) => host.sendDirectMessage(input),
+        remote: (input, serverId) => runCauseEffect(remoteServers.sendDirectMessage(serverId, input)),
+      }),
+      markDirectRead: scopedHandler(parseMarkDirectRead, {
+        local: (input) => host.markDirectRead(input),
+        remote: (input, serverId) => runCauseEffect(remoteServers.markDirectRead(serverId, input)),
+      }),
+      setDirectTyping: typingHandler<DirectTypingInput>(parseDirectTyping, (input) => ({ ...input, typing: false }), {
+        local: (input) => host.setDirectTyping(input),
+        remote: (input, serverId) => runCauseEffect(remoteServers.setDirectTyping(input, serverId)),
+      }),
     },
     host: {
       getStatus: handler(() => host.getStatus()),

@@ -54,7 +54,9 @@ const Platform = createSimpleContext({
       chatWindow: props.chatWindow ?? null,
       emailWindow: props.emailWindow ?? null,
       dashboardWindow: props.dashboardWindow ?? null,
-      secondaryWindow: Boolean(props.chatWindow || props.emailWindow || props.dashboardWindow),
+      serverWindow: props.serverWindow ?? null,
+      secondaryWindow: Boolean(props.chatWindow || props.emailWindow || props.dashboardWindow || props.serverWindow),
+      singleViewWindow: Boolean(props.chatWindow || props.emailWindow || props.dashboardWindow),
       appFrame: () => appFrame,
       setAppFrameElement: (element: HTMLDivElement) => {
         appFrame = element;

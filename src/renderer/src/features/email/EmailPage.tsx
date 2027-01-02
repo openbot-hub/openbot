@@ -40,7 +40,7 @@ export function EmailPage(props: { serverId: string }) {
   const server = () => servers().find((entry) => entry.id === props.serverId);
   const members = () => (activeServerId() === props.serverId ? teamPresence().members : []);
   const allowed = () => usage.emailEnabled() === true && serverHasEmail(server());
-  const opensWindow = () => platform.appInfo() !== null && !platform.secondaryWindow;
+  const opensWindow = () => platform.appInfo() !== null && !platform.singleViewWindow;
   const linkTarget = (serverId: string): EmailLinkTarget | null => {
     const globalId = serverId === LOCAL_SERVER_ID ? hostStatus().serverId : serverId;
     return globalId ? { serverId: globalId, webOrigin: OPENBOT_AGENT_TEMPLATE_ORIGIN, copy: writeClipboardText } : null;

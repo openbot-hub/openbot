@@ -3,6 +3,7 @@ import {
   type DashboardWindowTarget,
   type EmailWindowTarget,
   LOCAL_SERVER_ID,
+  type ServerWindowTarget,
 } from "@openbot/contracts/ipc";
 import { UnsavedEditsReport } from "@openbot/ui/unsaved-edits";
 import type { JSX } from "@solidjs/web";
@@ -73,12 +74,14 @@ export interface AppProps {
   chatWindow?: ChatWindowTarget | null | undefined;
   emailWindow?: EmailWindowTarget | null | undefined;
   dashboardWindow?: DashboardWindowTarget | null | undefined;
+  serverWindow?: ServerWindowTarget | null | undefined;
 }
 
 export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
-  const secondaryWindow = Boolean(props.chatWindow || props.emailWindow || props.dashboardWindow);
+  const singleViewWindow = Boolean(props.chatWindow || props.emailWindow || props.dashboardWindow);
+  const secondaryWindow = singleViewWindow || Boolean(props.serverWindow);
   const stableConversation = createStableConversationState(
-    { onTypingChange: secondaryWindow ? () => undefined : notifyTeamTyping },
+    { onTypingChange: singleViewWindow ? () => undefined : notifyTeamTyping },
     !secondaryWindow,
     readStoredComposerDrafts(!secondaryWindow),
   );
@@ -93,6 +96,7 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
       chatWindow={props.chatWindow}
       emailWindow={props.emailWindow}
       dashboardWindow={props.dashboardWindow}
+      serverWindow={props.serverWindow}
     >
       <I18nProvider>
         <AuthProvider>

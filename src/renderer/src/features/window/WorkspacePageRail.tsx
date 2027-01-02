@@ -184,7 +184,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   });
   function emailWindowAction(): (() => void) | undefined {
     const server = activeServer();
-    if (!server || !emailRailAction() || !platform.appInfo() || platform.secondaryWindow) return undefined;
+    if (!server || !emailRailAction() || !platform.appInfo() || platform.singleViewWindow) return undefined;
     return () => void appPort().openEmailWindow({ serverId: server.id });
   }
   function dashboardRailAction(): ((button: HTMLElement) => void) | undefined {
@@ -192,7 +192,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   }
   function dashboardWindowAction(): (() => void) | undefined {
     const server = activeServer();
-    if (!server || !dashboardRailAction() || !platform.appInfo() || platform.secondaryWindow) return undefined;
+    if (!server || !dashboardRailAction() || !platform.appInfo() || platform.singleViewWindow) return undefined;
     return () => void appPort().openDashboardWindow({ serverId: server.id });
   }
   const creditWallet = createMemo(() =>
@@ -311,7 +311,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
               serverName={activeServer()?.name ?? text.t("sidebar.topbar.localServer")}
               servers={serverActions.orderedServers()}
               view={layout.serverView()}
-              onViewChange={layout.setServerView}
+              onViewChange={platform.serverWindow ? undefined : layout.setServerView}
               onSelect={serverActions.select}
               onAdd={serverActions.add}
               onCreateLocal={serverActions.addMenuCreateLocal()}

@@ -101,7 +101,7 @@ function DesktopChannel(props: { channelId: string; account: () => CentralAuthUs
   const parentId = untrack(() => props.channelId);
   const sideThread = createChannelSideThreads(channels, tabs, parentId, environment);
   const threads = createMemo(() =>
-    platform.secondaryWindow
+    platform.singleViewWindow
       ? undefined
       : channelConversationThreads({
           channels,
@@ -217,11 +217,15 @@ function DesktopChannelConversation(props: {
       presence={teamPresence()}
       currentUserChatColor={props.account().chatColor}
       isOwnSender={environment.isOwnSender}
-      browserEnabled={!platform.landingPreview && activeServerSupportsCapability("browser-control")}
+      browserEnabled={
+        !platform.landingPreview && !platform.secondaryWindow && activeServerSupportsCapability("browser-control")
+      }
       openLinksInBrowser={generalSettings().externalLinkTarget.kind === "openbot"}
       remoteDesktopSessionActive={Boolean(activeRemoteDesktopSession())}
       remoteDesktopVisible={remoteDesktopWorkspaceVisible()}
-      remoteDesktopEnabled={!platform.landingPreview && activeServerSupportsCapability("remote-desktop")}
+      remoteDesktopEnabled={
+        !platform.landingPreview && !platform.secondaryWindow && activeServerSupportsCapability("remote-desktop")
+      }
       prompt={view.prompt()}
       promptUiBlock={view.promptUiBlock()}
       approval={view.approval()}

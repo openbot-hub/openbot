@@ -48,6 +48,7 @@ import type {
   RemoteSessionReusePreference,
   RendererTimingReport,
   SaveSetupInput,
+  ServerWindowTarget,
   SetAgentDockInteractiveInput,
   SetAgentDockXWaylandInput,
   SetAnalyticsPreferenceInput,
@@ -221,6 +222,11 @@ export function parseChatWindowTarget(input: unknown): ChatWindowTarget {
 }
 
 export function parseEmailWindowTarget(input: unknown): EmailWindowTarget {
+  if (!isDynamicRecord(input)) throw new Error("A server is required.");
+  return { serverId: requireString(input.serverId, "Server") };
+}
+
+export function parseServerWindowTarget(input: unknown): ServerWindowTarget {
   if (!isDynamicRecord(input)) throw new Error("A server is required.");
   return { serverId: requireString(input.serverId, "Server") };
 }

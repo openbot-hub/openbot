@@ -13,6 +13,7 @@ import {
   type ServerNotificationChange,
 } from "@openbot/team-client/notification-rules";
 import {
+  AppWindow,
   Bell,
   BellOff,
   ChevronRight,
@@ -62,6 +63,7 @@ export interface ServerActionCallbacks {
   onChangeNotifications?: ((serverId: string, change: ServerNotificationChange) => void) | undefined;
   onOpenNotificationSettings?: ((serverId: string, trigger: HTMLElement | null) => void) | undefined;
   onOpenSettings?: ((serverId: string, trigger: HTMLElement | null) => void) | undefined;
+  onOpenWindow?: ((serverId: string) => void) | undefined;
   onLeave?: ((serverId: string, trigger: HTMLElement | null) => void) | undefined;
   onDelete?: ((serverId: string, trigger: HTMLElement | null) => void) | undefined;
   onRemove?: ((serverId: string, trigger: HTMLElement | null) => void) | undefined;
@@ -250,6 +252,12 @@ export function ServerActionItems(
         <Menu.Item onSelect={() => props.onOpenSettings?.(props.server.id, props.trigger())}>
           <Server class="agent-context-icon" />
           <span>{t("server.rail.settings")}</span>
+        </Menu.Item>
+      </Show>
+      <Show when={props.onOpenWindow}>
+        <Menu.Item onSelect={() => props.onOpenWindow?.(props.server.id)}>
+          <AppWindow class="agent-context-icon size-4" aria-hidden="true" />
+          <span>{t("agent.dock.openWindow")}</span>
         </Menu.Item>
       </Show>
       <Show when={canRestart() || canLeave() || canDelete() || canRemove() || canHide()}>

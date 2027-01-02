@@ -14,6 +14,7 @@ import {
   type ExternalLinkBrowser,
   externalLinkAppName,
   GROK_BOT_EXPORT_URL,
+  type ServerWindowTarget,
 } from "@openbot/contracts/ipc";
 import type { AppTranslate } from "@openbot/i18n";
 import { appLanguageOption } from "@openbot/i18n/languages";
@@ -67,6 +68,7 @@ import {
   parseRemoteNetworkRoutePreference,
   parseRemoteSessionReusePreference,
   parseRendererTimingReport,
+  parseServerWindowTarget,
   parseSetup,
   parseSetupHistoryProvider,
   parseTelemetryPreference,
@@ -161,6 +163,7 @@ export interface AppIpcDependencies {
   isMainWindow: (sender: WebContents) => boolean;
   openChatWindow: (target: ChatWindowTarget) => void;
   openEmailWindow: (target: EmailWindowTarget) => void;
+  openServerWindow: (target: ServerWindowTarget) => void;
   openDashboardWindow: (target: DashboardWindowTarget) => void;
   chatWindowTargets: () => ChatWindowTarget[];
   trace: TraceFile;
@@ -200,6 +203,7 @@ export function appIpcHandlers({
   isMainWindow,
   openChatWindow,
   openEmailWindow,
+  openServerWindow,
   openDashboardWindow,
   chatWindowTargets,
   trace,
@@ -371,6 +375,7 @@ export function appIpcHandlers({
       openChatWindow: payloadHandler(parseChatWindowTarget, openChatWindow),
       getChatWindows: handler(chatWindowTargets),
       openEmailWindow: payloadHandler(parseEmailWindowTarget, openEmailWindow),
+      openServerWindow: payloadHandler(parseServerWindowTarget, openServerWindow),
       openDashboardWindow: payloadHandler(parseDashboardWindowTarget, openDashboardWindow),
     },
     maintenance: {

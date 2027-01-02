@@ -86,7 +86,7 @@ const Navigation = createSimpleContext({
     const isStudioAgent = (agentId: string) => studioProjects().some((project) => project.id === agentId);
 
     function canOpenAgent(agentId: string): boolean {
-      return !isStudioAgent(agentId) || (!platform.secondaryWindow && gameStudioAvailable());
+      return !isStudioAgent(agentId) || (!platform.singleViewWindow && gameStudioAvailable());
     }
 
     function openAgent(agentId: string, tabId?: string): boolean {

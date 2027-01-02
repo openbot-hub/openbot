@@ -203,7 +203,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     if (platform.landingPreview || !serverHasDashboardPages(server) || !server) return undefined;
     const serverId = server.id;
     return (pageId: string, trigger: HTMLElement | null) => {
-      if (platform.secondaryWindow) {
+      if (platform.singleViewWindow) {
         void dashboardPort()
           .storage.getDashboardPage({ pageId }, serverId)
           .then((page) => {
@@ -611,7 +611,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         meetEnabled={platform.appInfo()?.meetEnabled}
         platform={platform.appInfo()?.platform}
         onOpenMarketplace={() => setSkillsMarketplaceOpen(true)}
-        onOpenTable={platform.secondaryWindow ? undefined : windowPage.openTables}
+        onOpenTable={platform.singleViewWindow ? undefined : windowPage.openTables}
         connectors={connectors.active}
         onOpenMarketplaceApp={openMarketplaceApp}
         appSettingOpener={appLinks.appSettingOpener}
@@ -686,13 +686,13 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         currentUserChatColor={props.account().chatColor}
         isOwnSender={isOwnSender}
         browserEnabled={
-          !platform.landingPreview && !platform.chatWindow && activeServerSupportsCapability("browser-control")
+          !platform.landingPreview && !platform.secondaryWindow && activeServerSupportsCapability("browser-control")
         }
         openLinksInBrowser={generalSettings().externalLinkTarget.kind === "openbot"}
         remoteDesktopSessionActive={Boolean(activeRemoteDesktopSession())}
         remoteDesktopVisible={remoteDesktopWorkspaceVisible()}
         remoteDesktopEnabled={
-          !platform.landingPreview && !platform.chatWindow && activeServerSupportsCapability("remote-desktop")
+          !platform.landingPreview && !platform.secondaryWindow && activeServerSupportsCapability("remote-desktop")
         }
         prompt={activePrompt()}
         promptUiBlock={activePromptUiBlock()}

@@ -8,7 +8,10 @@ export function readAgentWindowTarget(search: string, window: "chat" | "game"): 
   return { serverId, agentId };
 }
 
-export function readServerWindowTarget(search: string, window: "email" | "dashboard"): { serverId: string } | null {
+export function readServerWindowTarget(
+  search: string,
+  window: "email" | "dashboard" | "server",
+): { serverId: string } | null {
   const query = new URLSearchParams(search);
   const serverId = query.get("server");
   if (query.get("window") !== window || !serverId) return null;

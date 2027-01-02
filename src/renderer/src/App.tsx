@@ -17,6 +17,7 @@ export function App(props: AppProps = {}) {
         chatWindow={props.chatWindow}
         emailWindow={props.emailWindow}
         dashboardWindow={props.dashboardWindow}
+        serverWindow={props.serverWindow}
       >
         <Show when={!props.landingPreview}>
           <FileWindowGuard />

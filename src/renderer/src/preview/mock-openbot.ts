@@ -1927,6 +1927,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     onOpenUpdateSettings: () => () => undefined,
     openChatWindow: async () => undefined,
     openEmailWindow: async () => undefined,
+    openServerWindow: async () => undefined,
     openDashboardWindow: async () => undefined,
     getChatWindows: async () => [],
     onChatWindows: () => () => undefined,

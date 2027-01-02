@@ -179,6 +179,7 @@ export interface ServerSettingsModalProps {
   open: boolean;
   platform: "darwin" | "win32" | "linux";
   remoteDesktopSupported?: boolean;
+  remoteDesktopTest?: boolean | undefined;
   remoteControlPolicyCalls?: RemoteControlPolicyCalls | undefined;
   server: ServerSummary;
   hostStatus?: HostStatus | null;
@@ -1125,6 +1126,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
                 hostStatus={props.hostStatus}
                 menuMount={modalElement()}
                 remoteControlPolicy={remoteControlPolicy()}
+                liveTest={props.remoteDesktopTest !== false}
                 remoteControlPolicyCalls={props.remoteControlPolicyCalls}
               />
             </Show>

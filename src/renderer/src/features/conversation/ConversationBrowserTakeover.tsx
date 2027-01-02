@@ -30,12 +30,12 @@ export function ConversationBrowserTakeover() {
   const signInStaysOffServer = () =>
     localSignIn.blockedTakeover() !== undefined || localSignIn.needsDesktopForTakeover();
   const openPage = () => {
-    const chatWindow = platform.chatWindow;
+    const conversationWindow = platform.chatWindow ?? platform.serverWindow;
     const request = props.browserTakeover;
-    if (chatWindow && request) {
+    if (conversationWindow && request) {
       return () =>
         openBrowserTabInMainWindow({
-          serverId: chatWindow.serverId,
+          serverId: conversationWindow.serverId,
           agentId: request.agentId,
           tabId: request.tabId,
         });
@@ -45,7 +45,7 @@ export function ConversationBrowserTakeover() {
   const completeHere = () =>
     !localSignIn.needsDesktopForTakeover() &&
     !(
-      platform.chatWindow &&
+      platform.secondaryWindow &&
       props.browserTakeover?.reason === "sign-in-blocked" &&
       props.server?.kind === "remote" &&
       serverSupportsCapability(props.server, "browser-sign-in")

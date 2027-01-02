@@ -7,7 +7,6 @@ import {
   agentNotificationLevelMap,
   type BrowserDisplayState,
   type ChannelSummary,
-  type ChatWindowTarget,
   type ClientAgentSummary,
   type ConversationSnapshot,
   decodeChannelSummaries,
@@ -94,6 +93,7 @@ import {
 } from "./desktop-notifications";
 import type { HostService } from "./host-service";
 import { withLocalHostSummary } from "./ipc/team-handlers";
+import type { SecondaryWindowTarget } from "./main-window";
 import {
   decodeAgentSummaries,
   decodeHiddenAgentsFromHost,
@@ -117,7 +117,7 @@ interface ShownReminder {
 export interface RendererForwarderDependencies {
   getMainWindow: () => BrowserWindow | null;
   getSecondaryWindows: () => BrowserWindow[];
-  chatWindowTarget: (window: BrowserWindow) => ChatWindowTarget | null;
+  secondaryWindowTarget: (window: BrowserWindow) => SecondaryWindowTarget | null;
   getAgentService: () => Pick<AgentService, "listAgents" | "listHiddenAgents"> | null;
   getHostService: () => HostService | null;
   getHostAnalytics: () => HostAnalytics | null;
@@ -183,7 +183,7 @@ function agentNotification(
 export function createRendererForwarders({
   getMainWindow,
   getSecondaryWindows,
-  chatWindowTarget,
+  secondaryWindowTarget,
   getAgentService,
   getHostService,
   getHostAnalytics,
@@ -207,6 +207,11 @@ export function createRendererForwarders({
     return window.isFocused() || getSecondaryWindows().some((secondary) => secondary.isFocused());
   }
 
+  function showsServer(window: BrowserWindow, serverId: string): boolean {
+    const target = secondaryWindowTarget(window);
+    return target === null || target.serverId === serverId;
+  }
+
   function deliverAgentEvent(
     target: BrowserWindow,
     mainWindow: BrowserWindow,
@@ -217,19 +222,19 @@ export function createRendererForwarders({
     listKey: string | null,
     scoped: { serverId: string; event: AgentEvent; bufferedLive?: boolean },
   ): void {
-    const chat = agentId !== null || selectedServerEvent ? chatWindowTarget(target) : null;
+    const shown = agentId !== null || selectedServerEvent ? secondaryWindowTarget(target) : null;
     const showsConversation =
       agentId === null
         ? true
-        : chat === null
+        : shown === null
           ? target === mainWindow
-          : chat.serverId === serverId && chat.agentId === agentId;
-    const showsServer = !selectedServerEvent
+          : shown.serverId === serverId && ("agentId" in shown ? shown.agentId === agentId : shown.kind === "server");
+    const showsServerEvent = !selectedServerEvent
       ? true
-      : chat !== null
-        ? chat.serverId === serverId
+      : shown !== null
+        ? shown.serverId === serverId
         : target !== mainWindow || activeServerId === serverId;
-    if (showsConversation && showsServer) {
+    if (showsConversation && showsServerEvent) {
       if (listKey) {
         sendNewestAfterLoad(target, listKey, () => sendToRenderer(target, IPC_ENDPOINTS.agent.scopedEvent, scoped));
       } else {
@@ -1130,18 +1135,16 @@ export function createRendererForwarders({
     serverId: string,
     event: import("@openbot/contracts/ipc").DirectMessageRealtimeEvent,
   ): void {
-    const window = getMainWindow();
-    if (!window || window.isDestroyed()) return;
-    sendToRenderer(window, IPC_ENDPOINTS.servers.scopedDirectMessage, { serverId, event });
+    for (const target of appWindows().filter((window) => showsServer(window, serverId)))
+      sendToRenderer(target, IPC_ENDPOINTS.servers.scopedDirectMessage, { serverId, event });
   }
 
   function forwardDirectTyping(
     serverId: string,
     event: import("@openbot/contracts/ipc").DirectTypingRealtimeEvent,
   ): void {
-    const window = getMainWindow();
-    if (!window || window.isDestroyed()) return;
-    sendToRenderer(window, IPC_ENDPOINTS.servers.scopedDirectTyping, { serverId, event });
+    for (const target of appWindows().filter((window) => showsServer(window, serverId)))
+      sendToRenderer(target, IPC_ENDPOINTS.servers.scopedDirectTyping, { serverId, event });
   }
 
   function forwardAttachmentDownload(progress: import("@openbot/contracts/ipc").AttachmentDownloadProgress): void {

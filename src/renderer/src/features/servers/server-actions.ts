@@ -52,7 +52,7 @@ export function useServerActions() {
   }
 
   function shown(server: ServerSummary): boolean {
-    return server.active || !isHidden(server);
+    return server.active || (!platform.serverWindow && !isHidden(server));
   }
 
   function allServers(): ServerSummary[] {
@@ -83,20 +83,24 @@ export function useServerActions() {
     void selectServer(serverId).catch(selectFailed);
   }
 
-  function add(): void {
+  const addsServers = !platform.landingPreview && !platform.serverWindow;
+
+  function openAddServer(): void {
     if (platform.landingPreview) return;
     if (hostedServersAvailable()) setAddServerOpen(true, "server_rail");
     else setJoinServerOpen(true);
     void refreshHostedServersAvailable();
   }
 
-  const createLocal = platform.landingPreview ? undefined : () => setCreateLocalServerOpen(true);
+  const add = platform.serverWindow ? undefined : openAddServer;
+
+  const createLocal = addsServers ? () => setCreateLocalServerOpen(true) : undefined;
 
   function addMenuCreateLocal(): (() => void) | undefined {
     return hostedServersAvailable() ? undefined : createLocal;
   }
 
-  const installServer = platform.landingPreview ? undefined : () => setInstallServerOpen(true);
+  const installServer = addsServers ? () => setInstallServerOpen(true) : undefined;
 
   function addMenuInstallServer(): (() => void) | undefined {
     return hostedServersAvailable() ? undefined : installServer;
@@ -147,6 +151,7 @@ export function useServerActions() {
   }
 
   function hiddenServers(): HiddenServer[] {
+    if (platform.serverWindow) return [];
     return allServers()
       .filter(isHidden)
       .map((server) => ({
@@ -168,6 +173,10 @@ export function useServerActions() {
     onChangeNotifications: (serverId, change) => void changeNotifications(serverId, change),
     onOpenNotificationSettings: openNotificationLevels,
     onOpenSettings: openServerSettings,
+    onOpenWindow:
+      platform.landingPreview || platform.secondaryWindow
+        ? undefined
+        : (serverId) => void appPort().openServerWindow({ serverId }),
     onLeave: requestLeaveServer,
     onRemove: requestLeaveServer,
     canRemove: (serverId) => hostedServersLoaded() && !hostedServerIds().has(serverId) && !onThisComputer(serverId),
@@ -181,7 +190,7 @@ export function useServerActions() {
       if (hostedServerIds().has(serverId) && server?.restartAvailable !== false) return true;
       return server?.state === "online" && serverSupportsCapability(server, "host-restart-v1");
     },
-    onHide: (serverId) => void hide(serverId),
+    onHide: platform.secondaryWindow ? undefined : (serverId) => void hide(serverId),
     canHide,
     planDeletesAt,
     onRenewPlan: renewServerPlan,

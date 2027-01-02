@@ -4,7 +4,7 @@ import { agentRequest, agentScope } from "./agent-inputs";
 import { type BoundHandler, payloadHandler } from "./define-ipc-group";
 import { routeToServer } from "./route-to-server";
 
-interface ScopedBranches<Payload, Result> {
+export interface ScopedBranches<Payload, Result> {
   local: (payload: Payload) => Result | Promise<Result>;
   remote: (payload: Payload, serverId: string) => Result | Promise<Result>;
 }

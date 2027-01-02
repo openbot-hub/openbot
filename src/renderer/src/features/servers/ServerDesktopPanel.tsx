@@ -41,6 +41,7 @@ export function ServerDesktopPanel(props: {
   hostStatus: HostStatus | null | undefined;
   menuMount?: HTMLElement | undefined;
   remoteControlPolicy: boolean;
+  liveTest: boolean;
   remoteControlPolicyCalls?: RemoteControlPolicyCalls | undefined;
 }) {
   const { t, sourceText } = useText();
@@ -109,7 +110,7 @@ export function ServerDesktopPanel(props: {
 
   return (
     <SettingsSection title={t("server.desktop.accessTitle")}>
-      <RemoteDesktopSetup server={props.server} platform={props.platform} />
+      <RemoteDesktopSetup server={props.server} platform={props.platform} liveTest={props.liveTest} />
       <Show when={!props.server.thisComputer}>
         <ItemGroup class="settings-modal-card server-settings-desktop-card">
           <Show when={props.server.kind === "local"} fallback={remoteDesktopConnection()}>

@@ -594,6 +594,10 @@ export interface EmailWindowTarget {
   serverId: string;
 }
 
+export interface ServerWindowTarget {
+  serverId: string;
+}
+
 export interface SentMessageStats {
   firstSentAt: string | null;
   sentCount: number;

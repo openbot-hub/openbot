@@ -308,7 +308,7 @@ function measureIpcEvents() {
   const forwarders = createRendererForwarders({
     getMainWindow: () => mainWindow,
     getSecondaryWindows: () => [chatWindow],
-    chatWindowTarget: (window) => (window === chatWindow ? CHAT_WINDOW_TARGET : null),
+    secondaryWindowTarget: (window) => (window === chatWindow ? { kind: "chat", ...CHAT_WINDOW_TARGET } : null),
     getAgentService: () => null,
     getHostService: () => null,
     getHostAnalytics: () => null,

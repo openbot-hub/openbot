@@ -145,7 +145,7 @@ export function WorkspaceSidebar(props: {
     () => new Set(agentList().flatMap((agent) => ((agentUnreadReplies()[agent.id] ?? 0) > 0 ? [agent.id] : []))),
   );
   const newAgentThread = () =>
-    agentTasks.available() && !platform.secondaryWindow
+    agentTasks.available() && !platform.singleViewWindow
       ? (agentId: string) => {
           if (selectAgent(agentId)) agentThreads.startNew(agentId);
         }
@@ -223,7 +223,7 @@ export function WorkspaceSidebar(props: {
   const visibleChannels = createMemo(() =>
     withThreadActivity(
       sidebarChannels().filter((channel) => !channel.archived),
-      platform.secondaryWindow ? [] : channels.state.threads,
+      platform.singleViewWindow ? [] : channels.state.threads,
     ),
   );
 
@@ -290,7 +290,7 @@ export function WorkspaceSidebar(props: {
   };
   const channelThreadsInput = { channels, tabs: channelThreadTabs, waits };
   const channelThreads = createMemo(() =>
-    platform.secondaryWindow
+    platform.singleViewWindow
       ? undefined
       : sidebarChannelThreads({ ...channelThreadsInput, activeChannelId: channels.openChannelId }),
   );
@@ -319,7 +319,7 @@ export function WorkspaceSidebar(props: {
     enabled: () => !platform.landingPreview && Boolean(platform.appInfo()),
   });
   const sideThreads = createMemo(() =>
-    platform.secondaryWindow
+    platform.singleViewWindow
       ? undefined
       : sidebarAgentThreads({
           tasks: agentTasks,
@@ -377,7 +377,7 @@ export function WorkspaceSidebar(props: {
             ? {
                 servers: serverActions.orderedServers(),
                 view: layout.serverView(),
-                onViewChange: layout.setServerView,
+                onViewChange: platform.serverWindow ? undefined : layout.setServerView,
                 onSelect: serverActions.select,
                 onAdd: serverActions.add,
                 onCreateLocal: serverActions.addMenuCreateLocal(),
@@ -399,7 +399,7 @@ export function WorkspaceSidebar(props: {
         agentStates={sidebarAgentStates()}
         channelWaits={channelWaits()}
         openRequests={
-          platform.secondaryWindow || platform.landingPreview
+          platform.singleViewWindow || platform.landingPreview
             ? undefined
             : {
                 items: openRequests.items(),

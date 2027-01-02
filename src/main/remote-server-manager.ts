@@ -2662,32 +2662,39 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#events.send(serverId, { type: "team-typing", ...input });
   }).bind(this);
 
-  listDirectThreads(): Effect.Effect<DirectThreadSummary[], RemoteWorkflowError> {
-    return this.request(this.#store.activeServerId, TEAM_API_ROUTES.direct.threads, decodeDirectThreadSummaries);
+  listDirectThreads(serverId: string): Effect.Effect<DirectThreadSummary[], RemoteWorkflowError> {
+    return this.request(serverId, TEAM_API_ROUTES.direct.threads, decodeDirectThreadSummaries);
   }
 
   readDirectConversationPage(
+    serverId: string,
     memberId: string,
     anchor: DirectConversationPageAnchor = { type: "latest" },
     limit = 50,
   ): Effect.Effect<DirectConversationPage, RemoteWorkflowError> {
     return this.request(
-      this.#store.activeServerId,
+      serverId,
       `${TEAM_API_ROUTES.direct.conversationPage(memberId)}${pageQuery(anchor, limit)}`,
       decodeDirectConversationPage,
     );
   }
 
-  sendDirectMessage(input: SendDirectMessageInput): Effect.Effect<DirectMessage, RemoteWorkflowError> {
-    return this.request(this.#store.activeServerId, TEAM_API_ROUTES.direct.messages, decodeDirectMessage, {
+  sendDirectMessage(
+    serverId: string,
+    input: SendDirectMessageInput,
+  ): Effect.Effect<DirectMessage, RemoteWorkflowError> {
+    return this.request(serverId, TEAM_API_ROUTES.direct.messages, decodeDirectMessage, {
       method: "POST",
       body: input,
     });
   }
 
-  markDirectRead(input: MarkDirectReadInput): Effect.Effect<DirectConversationReadState, RemoteWorkflowError> {
+  markDirectRead(
+    serverId: string,
+    input: MarkDirectReadInput,
+  ): Effect.Effect<DirectConversationReadState, RemoteWorkflowError> {
     return this.request(
-      this.#store.activeServerId,
+      serverId,
       TEAM_API_ROUTES.direct.conversationRead(input.memberId),
       decodeDirectConversationReadState,
       { method: "POST", body: { throughSequence: input.throughSequence } },

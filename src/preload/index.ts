@@ -595,7 +595,7 @@ const attachmentImportListeners = new Set<(event: AttachmentImportEvent) => void
 const secondaryWindowServerId = (() => {
   const query = new URLSearchParams(window.location.search);
   const kind = query.get("window");
-  return kind === "chat" || kind === "email" || kind === "dashboard" ? query.get("server") : null;
+  return kind === "chat" || kind === "email" || kind === "dashboard" || kind === "server" ? query.get("server") : null;
 })();
 let selectedServerId: string = secondaryWindowServerId ?? LOCAL_SERVER_ID;
 
@@ -999,7 +999,7 @@ const serversGroup = bridgeGroup(IPC_ENDPOINTS.servers, {
 });
 
 function selectJoinedServer(server: ServerSummary): ServerSummary {
-  selectedServerId = server.id;
+  if (secondaryWindowServerId === null) selectedServerId = server.id;
   return server;
 }
 
@@ -1060,6 +1060,7 @@ const openbotApi: OpenBotDesktopApi = {
     getChatWindows: decodeChatWindowTargets,
     chatWindows: decodeChatWindowTargets,
     openEmailWindow: decodeVoid,
+    openServerWindow: decodeVoid,
     openDashboardWindow: decodeVoid,
     quitShortcutHint: decodeQuitShortcutHint,
     navigationSwipe: decodeNavigationSwipe,

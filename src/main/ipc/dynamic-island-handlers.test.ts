@@ -81,7 +81,7 @@ function register() {
       Effect.sync(() => {
         xwayland.push(enabled);
       }),
-    chatRendererIds: () => new Set([CHAT_ID]),
+    conversationWindowServers: () => new Map([[CHAT_ID, "local"]]),
     keepXWayland: () => Effect.void,
   });
   for (const [name, bind] of Object.entries(dynamicIsland)) bind(`dynamicIsland:${name}`);
@@ -136,6 +136,7 @@ describe("dynamic island handlers", () => {
     expect(() => call("openBrowserTakeover", CHAT_ID, { serverId: "local", agentId: "agent-1" })).toThrow(
       "page is invalid",
     );
+    expect(() => call("openBrowserTakeover", CHAT_ID, { ...page, serverId: "server-2" })).toThrow("different server");
     await call("openBrowserTakeover", CHAT_ID, page);
     expect(actions).toEqual([{ type: "open-browser-takeover", ...page }]);
   });

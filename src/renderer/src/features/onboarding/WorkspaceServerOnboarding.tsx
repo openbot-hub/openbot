@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+import { usePlatform } from "../../platform";
 import { useAgents } from "../agents/agents-context";
 import { agentsPort } from "../agents/agents-port";
 import { useServerActions } from "../servers/server-actions";
@@ -17,6 +18,7 @@ export function WorkspaceServerOnboarding() {
   const { setupState } = useSetup();
   const { activeServer, servers } = useServers();
   const { previousServerId } = useServerSwitch();
+  const platform = usePlatform();
   const { select } = useServerActions();
   const settings = useHostProviderSettings();
   const windowPage = useWindowPage();
@@ -26,6 +28,10 @@ export function WorkspaceServerOnboarding() {
     setServerSetupChoice(chosenServerDefault(creationPreference(), choice, host.customProviders));
   }
   function close() {
+    if (platform.serverWindow) {
+      window.close();
+      return;
+    }
     const previous = previousServerId();
     const active = activeServer()?.id;
     const others = servers().filter((server) => server.id !== active);

@@ -263,7 +263,7 @@ function DesktopDashboard(props: { serverId: string; pagesEnabled: boolean }) {
       (props.serverId === LOCAL_SERVER_ID && link.serverId === hostStatus().serverId);
     return onThisServer ? agentList().find((agent) => agent.id === link.agentId) : undefined;
   };
-  const opensWindow = () => platform.appInfo() !== null && !platform.secondaryWindow;
+  const opensWindow = () => platform.appInfo() !== null && !platform.singleViewWindow;
   const openWindowAction = () => {
     if (!opensWindow()) return undefined;
     const serverId = props.serverId;
