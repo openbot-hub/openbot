@@ -21,7 +21,9 @@ import { AgentRoutineStore } from "./agent-routine-store";
 import { ChannelRoutineStore } from "./channel-routine-store";
 import { ChannelStore } from "./channel-store";
 import { ConversationReadStore } from "./conversation-read-store";
+import { databaseRows, requiredStringColumn } from "./database/database-rows";
 import type { DeletedEventCursor } from "./database/deleted-event-scrub";
+import { withTransaction } from "./database/sqlite-transaction";
 import { refreshThreadOrder } from "./database/thread-message-order";
 import { runCauseEffect } from "./effect-boundary";
 import { OpenBotDatabase } from "./openbot-database";
@@ -4165,6 +4167,60 @@ describe("OpenBotDatabase", () => {
     refreshThreadOrder(database.connection, agent.threadId);
     expect(incremental).toEqual(rows());
     database.close();
+  });
+
+  it("skips streaming rows in backfillMessageSearchBatch and keeps search state uncommitted on rollback", async () => {
+    const database = await createDatabase();
+    const agent = testAgent();
+    database.replaceAgents("seed-backfill", [agent], "agents.updated");
+    database.persistConversation(
+      {
+        agentId: agent.id,
+        threadId: agent.threadId,
+        activeTurnId: "turn-b",
+        revision: 0,
+        messages: [
+          {
+            id: "m-done",
+            turnId: "turn-b",
+            author: "user",
+            text: "completed search token",
+            status: "completed",
+            createdAt: "2026-10-01T00:00:01.000Z",
+          },
+          {
+            id: "m-stream",
+            turnId: "turn-b",
+            author: "assistant",
+            text: "partial streaming draft",
+            status: "streaming",
+            createdAt: "2026-10-01T00:00:02.000Z",
+          },
+        ],
+      },
+      "conversation.saved",
+    );
+    database.connection.exec(
+      "DELETE FROM thread_message_search; DELETE FROM thread_message_search_map; DELETE FROM thread_message_search_pending; UPDATE thread_message_search_state SET backfilled = 0, after_rowid = 0 WHERE id = 1",
+    );
+    database.close();
+
+    const reopened = new OpenBotDatabase(database.path.replace(/\/openbot\.db$/u, ""));
+    await runCauseEffect(reopened.initialize());
+    expect(() =>
+      withTransaction(reopened.connection, () => {
+        expect(reopened.backfillMessageSearchBatch(10)).toBe(1);
+        throw new Error("rollback search backfill");
+      }),
+    ).toThrow("rollback search backfill");
+    expect(reopened.isMessageSearchReady()).toBe(false);
+    expect(reopened.backfillMessageSearchBatch(10)).toBe(1);
+    expect(reopened.isMessageSearchReady()).toBe(true);
+    const indexedIds = databaseRows(
+      reopened.connection.prepare("SELECT message_id FROM thread_message_search_map ORDER BY message_id").all(),
+    ).map((row) => requiredStringColumn(row, "message_id"));
+    expect(indexedIds).toEqual(["m-done"]);
+    reopened.close();
   });
 });
 
