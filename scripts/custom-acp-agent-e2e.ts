@@ -71,6 +71,7 @@ interface Report {
     stopped: string | null;
     whileOtherChatWorks: string;
     otherChat: string | null;
+    idleChat: string | null;
     reply: string;
     newChatOpened: boolean;
     idleStopEndsProcess: boolean;
@@ -137,6 +138,7 @@ async function checkMissedStop(workspace: string): Promise<NonNullable<Report["m
     runCauseEffect(client.request("turn/interrupt", { threadId, turnId }, (value) => value));
   const stuck = await open("stuck");
   const working = await open("stuck");
+  const idle = await open("stuck");
   const other = await open("other");
   const firstPid = agentPid(stuck);
   assert.equal(agentPid(working), firstPid, "Precondition: the chats of one agent share a process.");
@@ -165,6 +167,10 @@ async function checkMissedStop(workspace: string): Promise<NonNullable<Report["m
   );
   assert.ok(refusal instanceof ProviderSessionBusyError, "The next message waits while another chat works.");
   assert.equal(isProcessAlive(firstPid), true, "The work of another chat is not cut off.");
+  assert.equal(client.mustResume?.(idle), false, "A chat with no missed stop stays open while another chat works.");
+  const idleAnswer = await runTurn(client, idle, { text: "hello" });
+  assert.equal(idleAnswer.status, "completed", "A chat with no missed stop gets its answer at once.");
+  assert.equal(agentPid(await open("stuck")), firstPid, "A new chat does not wait for the work of another chat.");
   await writeFile(release, "");
   await work.done;
   await rm(release);
@@ -201,6 +207,7 @@ async function checkMissedStop(workspace: string): Promise<NonNullable<Report["m
     stopped: stopped.status,
     whileOtherChatWorks: refusal.message,
     otherChat: ended[0]?.text ?? null,
+    idleChat: idleAnswer.status,
     reply: answer.reply,
     newChatOpened,
     idleStopEndsProcess,

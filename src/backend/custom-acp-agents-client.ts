@@ -360,6 +360,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     this: CustomAcpAgentsClient,
     agentId: string,
     folder: string | null,
+    sessionId?: string,
   ) {
     const key = childKey(agentId, folder);
     const ending = this.#endingChildren.get(key);
@@ -369,9 +370,8 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     const started = yield* Effect.exit(Deferred.await(pending));
     if (Exit.isFailure(started) || this.#children.get(key) !== pending) return true;
     const child = started.value;
-    const missed = child.missedStop?.() ?? null;
-    if (missed === null) return true;
-    if (missed === "busy") return false;
+    const missed = child.missedStop?.(sessionId) ?? null;
+    if (missed !== "replace") return missed === null;
     logger.warn("A custom ACP agent did not answer a stop. OpenBot ends its process.", { agentId });
     const ended = Deferred.makeUnsafe<void>();
     this.#endingChildren.set(key, ended);
@@ -383,7 +383,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
 
   readonly mustResume = (externalThreadId: string): boolean => {
     const held = this.#sessions.get(externalThreadId);
-    return held === undefined || (held.child.missedStop?.() ?? null) !== null;
+    return held === undefined || (held.child.missedStop?.(held.sessionId) ?? null) !== null;
   };
 
   readonly mcpToolsFixedAtStart = (externalThreadId: string): boolean =>
@@ -443,8 +443,12 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
   readonly skillFolders = (model: string): readonly string[] =>
     agentSkillFolders({ provider: this.provider, model }, this.#source());
 
-  #sessionChild(agentId: string, cwd: string): Effect.Effect<AgentClient, ProviderClientOperationError> {
-    return this.#replaceStuckChild(agentId, cwd).pipe(
+  #sessionChild(
+    agentId: string,
+    cwd: string,
+    sessionId?: string,
+  ): Effect.Effect<AgentClient, ProviderClientOperationError> {
+    return this.#replaceStuckChild(agentId, cwd, sessionId).pipe(
       Effect.flatMap((free) => {
         if (!free) return Effect.fail(this.#stillStopping(agentId));
         this.#sessionKeys.add(childKey(agentId, cwd));
@@ -624,8 +628,9 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
           const threadId = getString(params, "threadId") ?? "";
           const agentId = yield* customStep(() => this.#routedAgent(params));
           const cwd = yield* customStep(() => requiredCwd(params));
-          const child = yield* this.#sessionChild(agentId, cwd);
-          const held = { child, sessionId: ownSessionId(threadId, agentId, cwd) };
+          const sessionId = ownSessionId(threadId, agentId, cwd);
+          const child = yield* this.#sessionChild(agentId, cwd, sessionId);
+          const held = { child, sessionId };
           this.#sessions.set(threadId, held);
           return yield* child.request(method, forChild(params, held.sessionId), decodeRecordResponse, timeoutMs).pipe(
             toProviderClientOperationError,

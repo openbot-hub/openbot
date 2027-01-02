@@ -8330,13 +8330,14 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (ignored && this.missedStop() !== null) this.options.stopUnanswered?.();
   });
 
-  missedStop(): "busy" | "free" | null {
+  missedStop(sessionId?: string): "wait" | "replace" | null {
     for (const thread of this.#unansweredStops) if (thread.openPrompts === 0) this.#unansweredStops.delete(thread);
     if (this.#unansweredStops.size === 0) return null;
     const stopped = new Set([...this.#unansweredStops].map((thread) => thread.id));
     const othersWork =
       this.#openingNewThreads > 0 || this.worksOnTurn() || this.backgroundWorkThreads().some((id) => !stopped.has(id));
-    return othersWork ? "busy" : "free";
+    if (!othersWork) return "replace";
+    return sessionId !== undefined && stopped.has(sessionId) ? "wait" : null;
   }
 
   readonly #abandonTurn = Effect.fn("AcpAgentClient.abandonTurn")(function* (
