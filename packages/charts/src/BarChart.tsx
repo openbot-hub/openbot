@@ -1,6 +1,7 @@
+import { RollingNumber } from "@openbot/ui/rolling-number";
 import type { JSX } from "@solidjs/web";
 import { scaleBand } from "d3-scale";
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, createUniqueId, For, Show } from "solid-js";
 import { type ChartFormat, numericCell, useChartFormat } from "./chart-format";
 import { createChartHover } from "./chart-hover";
 import { createIntro, createMorph, createSpring, uniqueRowIds } from "./chart-motion";
@@ -13,6 +14,7 @@ import {
   ChartTooltip,
   createRowTick,
   createRowTitle,
+  GridLines,
   plotStyle,
   showLegend,
   sidePlacement,
@@ -45,10 +47,10 @@ import {
   type BarShape,
   bandTotal,
   barGroup,
+  barMax,
   barPath,
   groupSegments,
   mixBars,
-  SINGLE_BAR_MAX,
   stackSegments,
   stackSpans,
   stackTotals,
@@ -74,8 +76,8 @@ const BARE_MARGIN = 8;
 const LABEL_GAP = 12;
 const X_LABEL_OFFSET = 10;
 const CATEGORY_LABEL_MAX = 160;
-const PADDING_INNER = 0.32;
-const PADDING_OUTER = 0.16;
+const PADDING_INNER = 0.2;
+const PADDING_OUTER = 0.1;
 const STACK_GAP = 2;
 const GROW_STAGGER = 35;
 const GROW_STAGGER_MAX = 400;
@@ -125,6 +127,7 @@ type Label = Readonly<{ text: string; band: number; style: JSX.CSSProperties }>;
 type ActiveState = Readonly<{ band: number; x: number; y: number; placement: TooltipPlacement; title: string }>;
 
 export function BarChart(props: BarChartProps) {
+  const id = createUniqueId();
   const [size, measure] = createElementSize();
   const series = createSeriesState(() => props.series);
   const hover = createChartHover(() => ({ start: 0, end: props.data.length - 1 }));
@@ -204,7 +207,7 @@ export function BarChart(props: BarChartProps) {
     const frame = layout();
     const visible = series.visible();
     const ids = rowIds();
-    const group = barGroup(frame.bandwidth, stacked() ? 1 : visible.length);
+    const group = barGroup(frame.bandwidth, stacked() ? 1 : visible.length, horizontal());
     const segments = stacked() ? stackSegments(props.data, visible) : groupSegments(props.data, visible);
     return {
       bars: segments.map((segment) => {
@@ -532,18 +535,21 @@ export function BarChart(props: BarChartProps) {
                 height={bandHighlight().height}
                 rx="6"
               />
-              <For each={gridLines()} keyed={false}>
-                {(line) => (
-                  <line class="openbot-chart-grid-line" x1={line().x1} x2={line().x2} y1={line().y1} y2={line().y2} />
-                )}
-              </For>
+              <GridLines
+                lines={gridLines()}
+                id={`${id}-grid`}
+                x={layout().left}
+                width={layout().right - layout().left}
+                height={layout().height}
+                fades={!horizontal()}
+              />
               <ReferenceMarks shapes={referenceAreas()} />
               <Show when={props.intervals}>
                 {(intervals) => (
                   <IntervalBars
                     intervals={intervals()}
                     frame={layout()}
-                    maxWidth={SINGLE_BAR_MAX}
+                    maxWidth={barMax(false)}
                     active={activeBand()}
                     reveal={grows()}
                   />
@@ -653,7 +659,7 @@ export function BarChart(props: BarChartProps) {
                     ]}
                     style={label().style}
                   >
-                    {label().text}
+                    <RollingNumber value={label().text} />
                   </span>
                 )}
               </For>

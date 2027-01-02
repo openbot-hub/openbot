@@ -29,6 +29,7 @@ const NOT_MARKS = [
   ".openbot-chart-radial-grid",
   ".openbot-chart-ring-track",
   ".openbot-chart-gauge-track",
+  ".openbot-chart-gauge-rule",
   ".openbot-chart-lollipop-halo",
 ].join(",");
 const PAINT = [

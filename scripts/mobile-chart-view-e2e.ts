@@ -33,7 +33,7 @@ const CROWDED_CHARTS = [
     horizontal: false,
   },
 ] as const;
-const TAP_CHARTS = ["line", "bar", "funnel", "pie", "waterfall", "boxplot", "composed", "band", "candlestick"] as const;
+const TAP_CHARTS = ["line", "bar", "funnel", "waterfall", "boxplot", "composed", "band", "candlestick"] as const;
 const VISIBLE_TOOLTIP = ".openbot-chart-tooltip.is-visible";
 const SCROLLED_TYPES = new Set(["heatmap", "gantt"]);
 const STACK_LAST_VALUES = [30, 4, 3, 2, 1.5, 1, 0.7, 0.4, 0.1];
@@ -116,10 +116,8 @@ async function showChart(page: Page, input: ChartViewTestInput): Promise<void> {
   }, input);
 }
 
-function tapPoint(id: string, plot: { x: number; y: number; width: number; height: number }) {
-  const center = { x: plot.x + plot.width / 2, y: plot.y + plot.height / 2 };
-  if (id !== "pie") return { x: plot.x + plot.width * 0.35, y: plot.y + plot.height * 0.4 };
-  return { x: center.x, y: center.y - (Math.min(plot.width, plot.height) / 2) * 0.8 };
+function tapPoint(plot: { x: number; y: number; width: number; height: number }) {
+  return { x: plot.x + plot.width * 0.35, y: plot.y + plot.height * 0.4 };
 }
 
 async function waitForStillChart(page: Page): Promise<void> {
@@ -572,7 +570,7 @@ async function main(): Promise<void> {
         assert.ok(plot, "the chart has no plot");
         const ticker = page.locator(".openbot-chart-ticker");
         assert.equal(await ticker.count(), 0, "the chart built a date label before the first tap");
-        const point = tapPoint(id, plot);
+        const point = tapPoint(plot);
         await page.touchscreen.tap(point.x, point.y);
         await waitForMessage(page, "pinned");
         const tooltip = page.locator(VISIBLE_TOOLTIP);
@@ -599,6 +597,36 @@ async function main(): Promise<void> {
         assert.ok(cleared, "clear did not hide the tooltip");
       });
     }
+
+    await check("pie shows the tapped slice in its center", async () => {
+      const card = MOCK_DASHBOARD_ALL_CHARTS.cards.find((candidate) => candidate.id === "pie");
+      assert.ok(card && card.body.kind === "chart");
+      const context = await browser.newContext({
+        viewport: { width: PHONE_CARD_WIDTH, height: PHONE_HEIGHT },
+        hasTouch: true,
+        isMobile: true,
+      });
+      const page = await context.newPage();
+      await openDocument(page, document);
+      await showChart(page, { source: card.body.source, title: card.title, height: CHART_HEIGHT, scheme: "dark" });
+      await waitForMessage(page, "shown");
+      await waitForStillChart(page);
+      const plot = await page.locator(".openbot-chart-plot").first().boundingBox();
+      assert.ok(plot, "the chart has no plot");
+      const label = page.locator(".openbot-chart-radial-center-label");
+      await label.filter({ hasText: "Total" }).waitFor({ timeout: WAIT_MS });
+      await page.touchscreen.tap(
+        plot.x + plot.width / 2,
+        plot.y + plot.height / 2 - (Math.min(plot.width, plot.height) / 2) * 0.8,
+      );
+      await waitForMessage(page, "pinned");
+      await label.filter({ hasText: "Claude · 52%" }).waitFor({ timeout: WAIT_MS });
+      await page.screenshot({ path: join(OUT, "pie-tap.png"), animations: "disabled" });
+      assert.equal(await page.locator(VISIBLE_TOOLTIP).count(), 0, "the pie showed a tooltip and the center value");
+      await page.evaluate(() => window.openbotChartView?.clear());
+      await label.filter({ hasText: "Total" }).waitFor({ timeout: WAIT_MS });
+      await context.close();
+    });
 
     await check("a long daily line chart draws solid lines and distinct date labels", async () => {
       const page = await browser.newPage({ viewport: { width: WIDE_CARD_WIDTH, height: CHART_HEIGHT + 40 } });

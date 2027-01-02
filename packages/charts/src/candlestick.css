@@ -1,6 +1,6 @@
 .openbot-chart-candlestick {
-  --chart-candle-up: var(--chart-3);
-  --chart-candle-down: var(--chart-8);
+  --chart-candle-up: var(--chart-positive);
+  --chart-candle-down: var(--chart-negative);
   --chart-candle-volume-opacity: 0.35;
   --chart-candle-fade: var(--openbot-duration-normal);
   --chart-candle-grow: 800ms;

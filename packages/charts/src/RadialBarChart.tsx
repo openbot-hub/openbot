@@ -64,6 +64,7 @@ const BIN_PAD = 0.18;
 const CATEGORY_OFFSET = 8;
 const CATEGORY_GAP = 10;
 const VALUE_TICKS = 3;
+const SCALE_LABEL_SPACING = 14;
 const CENTER_INSET = 16;
 const MIN_CENTER = 48;
 const RISE_SPREAD = 600;
@@ -153,13 +154,20 @@ export function RadialBarChart(props: RadialBarChartProps) {
     const ticks = scale.ticks(VALUE_TICKS).filter((tick) => tick > 0);
     const tickFormat = axisValueFormat(ticks);
     const backward: Point = { x: -1, y: 0 };
+    let limit = frame().outer - SCALE_LABEL_SPACING;
+    const labelled = new Set<number>();
+    for (const tick of [...ticks].reverse()) {
+      if (scale(tick) > limit) continue;
+      labelled.add(tick);
+      limit = scale(tick) - SCALE_LABEL_SPACING;
+    }
     return ticks.map((tick) => {
       const radius = scale(tick);
       const at = polar(0, radius);
       return {
         key: `${tick}`,
         d: circlePath(radius),
-        text: tickFormat(tick),
+        text: labelled.has(tick) ? tickFormat(tick) : "",
         transform: outwardTransform(frame().cx + at.x - 4, frame().cy + at.y, backward),
       };
     });

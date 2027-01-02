@@ -103,6 +103,7 @@ export function buildValueAxis(
   values: readonly number[],
   range: readonly [number, number],
   includeZero: boolean,
+  roundsEnds = true,
 ): ValueAxis {
   const tickCount = Math.min(6, Math.max(2, Math.floor(Math.abs(range[0] - range[1]) / Y_TICK_SPACING)));
   const [low = 0, high = 1] = extent(values);
@@ -110,8 +111,8 @@ export function buildValueAxis(
   const domainHigh = includeZero ? Math.max(0, high) : high;
   const scale = scaleLinear()
     .domain(domainLow === domainHigh ? [domainLow - 1, domainHigh + 1] : [domainLow, domainHigh])
-    .nice(tickCount)
     .range([range[0], range[1]]);
+  if (roundsEnds) scale.nice(tickCount);
   return { scale, ticks: scale.ticks(tickCount) };
 }
 

@@ -1,3 +1,4 @@
+import { RollingNumber } from "@openbot/ui/rolling-number";
 import { Show } from "solid-js";
 import "./radial-charts.css";
 
@@ -19,7 +20,9 @@ export function RadialCenter(props: {
         transform: `translate(${props.x - props.width / 2}px, calc(${props.y}px - 50%))`,
       }}
     >
-      <span class="openbot-chart-radial-center-value">{props.value}</span>
+      <span class="openbot-chart-radial-center-value">
+        <RollingNumber value={props.value} />
+      </span>
       <Show when={props.unit}>{(unit) => <span class="openbot-chart-radial-center-unit">{unit()}</span>}</Show>
       <span class="openbot-chart-radial-center-label">{props.label}</span>
     </div>

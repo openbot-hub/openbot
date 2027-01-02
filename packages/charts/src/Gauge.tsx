@@ -58,16 +58,19 @@ const SPAN = END - START;
 const CENTER_ROOM = 0.3;
 const PADDING = 8;
 const RANGE_ROOM = 22;
-const NOTCH_DEPTH = 1 / 3;
+const NOTCH_DEPTH = 0.3;
 const CENTER_DROP = 0.08;
 const CENTER_WIDTH = 1.3;
 const RANGE_OFFSET = 6;
 const FILL_DELAY = 120;
 const PERCENT = 100;
 const FILL_SPRING: SpringPhysics = { stiffness: 49, damping: 14 };
-const NOTCH_GAPS = SPAN * 0.25;
+const NOTCH_GAPS = SPAN * 0.4;
 const NOTCH = (SPAN - NOTCH_GAPS) / NOTCHES;
 const NOTCH_GAP = NOTCH_GAPS / (NOTCHES - 1);
+const RULE_OFFSET = 7;
+const RULE_LENGTH = 5;
+const RULE_TICKS = NOTCHES * 2 + 1;
 const NOTCH_ANGLES = Array.from({ length: NOTCHES }, (_, index) => {
   const from = START + index * (NOTCH + NOTCH_GAP);
   return { from, to: from + NOTCH };
@@ -124,6 +127,19 @@ export function Gauge(props: GaugeProps) {
       return opacity > 0 ? [{ key: `${index}`, d, opacity }] : [];
     });
   });
+
+  const rule = createMemo(() => {
+    const view = frame();
+    const outer = Math.max(0, view.inner - RULE_OFFSET);
+    const inner = Math.max(0, outer - RULE_LENGTH);
+    return Array.from({ length: RULE_TICKS }, (_, index) => {
+      const angle = START + (index * SPAN) / (RULE_TICKS - 1);
+      const from = polar(angle, inner);
+      const to = polar(angle, outer);
+      return `M${from.x},${from.y}L${to.x},${to.y}`;
+    });
+  });
+  const litTicks = () => (progress() > 0 ? Math.round((progress() / PERCENT) * (RULE_TICKS - 1)) + 1 : 0);
 
   const rangeLabels = createMemo(() => {
     const view = frame();
@@ -242,6 +258,8 @@ export function Gauge(props: GaugeProps) {
           <Show when={frame().inner > 0}>
             <svg class="openbot-chart-svg" width={frame().width} height={frame().height} aria-hidden="true">
               <g transform={`translate(${frame().cx},${frame().cy})`}>
+                <path class="openbot-chart-gauge-rule" d={rule().join("")} />
+                <path class="openbot-chart-gauge-rule is-lit" d={rule().slice(0, litTicks()).join("")} />
                 <g class={["openbot-chart-gauge-part", { "is-faded": hover.active() === USED_PART }]}>
                   <For each={tracks()} keyed={false}>
                     {(track) => <path class="openbot-chart-gauge-track" d={track()} />}

@@ -1,3 +1,4 @@
+import { RollingNumber } from "@openbot/ui/rolling-number";
 import { useText } from "@openbot/ui/text";
 import { area, type CurveFactory, curveLinear, curveMonotoneX, curveStepAfter, line } from "d3-shape";
 import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
@@ -13,6 +14,7 @@ import {
   ChartTooltip,
   createRowTitle,
   FadeMask,
+  GRID_FADE,
   type LegendKeys,
   plotStyle,
   showLegend,
@@ -73,12 +75,11 @@ const BARE_MARGIN = 8;
 const LABEL_GAP = 12;
 const X_LABEL_OFFSET = 10;
 const LABEL_CLEAR_GAP = 16;
-const GRID_FADE = 0.04;
 const LINE_FADE = 0.12;
 const DOT_RADIUS = 4;
 const HALO_RADIUS = DOT_RADIUS * 2.6;
 const END_LABEL_GAP = 8;
-const END_LABEL_SPACING = 16;
+const END_LABEL_SPACING = 18;
 const CLIP_BLEED = 6;
 const HIGHLIGHT_REACH = 1;
 const BRUSH_HEIGHT = 40;
@@ -909,7 +910,7 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
                         top: `${marker().labelY}px`,
                       }}
                     >
-                      {marker().label}
+                      <RollingNumber value={marker().label} />
                     </span>
                   )}
                 </For>
