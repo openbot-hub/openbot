@@ -908,6 +908,8 @@ try {
     assert.match(await execute("B", "CREATE VIEW b_view AS SELECT body FROM notes"), /new views/);
     assert.match(await execute("A", "CREATE VIEW a_view AS SELECT body FROM notes"), /new views/);
     assert.match(await execute("A", "CREATE TEMP VIEW a_temp_view AS SELECT body FROM notes"), /new views/);
+    assert.match(await execute("A", "CREATE TEMP TABLE b_table (id INTEGER PRIMARY KEY)"), /refused/);
+    assert.match(await execute("A", "CREATE VIRTUAL TABLE temp.vt USING fts5(a)"), /refused/);
     const joined = await Effect.runPromise(
       tables.query("SELECT count(*) FROM notes JOIN b_table ON b_table.id = notes.id", []),
     );
