@@ -179,13 +179,19 @@ try {
   const expired = await Effect.runPromise(repository.authenticate(SESSIONS[0].token, NOW + 181 * DAY_MS));
   check("a session is refused 180 days after its last use", expired === null);
 
-  const grantSql =
-    "SELECT coalesce(sum(remaining_tenths), 0) AS tenths FROM credit_grants WHERE replace(scope, ':', '') = ?";
   const siteSql = "SELECT COUNT(*) AS count FROM site_operation_receipts WHERE operation = 'delete'";
+  const lineCommentWriteSql = "WITH x AS (SELECT 1) -- it's\n DELETE FROM t WHERE a = 'b'";
+  const blockCommentWriteSql = "WITH x AS (SELECT 1) /* it's */ DELETE FROM t WHERE a = 'b'";
+  const quotedIdWriteSql = "WITH \"it's\" AS (SELECT 1) DELETE FROM t WHERE a = 'b'";
+  const bracketIdWriteSql = "WITH [it's] AS (SELECT 1) DELETE FROM t WHERE a = 'b'";
   check(
-    "isReadOnlySql treats scalar replace() and SQL string literals as read-only and keeps writes non-read-only",
-    isReadOnlySql(grantSql) &&
-      isReadOnlySql(siteSql) &&
+    "isReadOnlySql treats SQL string literals as read-only and refuses writes hidden after apostrophes in comments or quoted identifiers",
+    isReadOnlySql(siteSql) &&
+      !isReadOnlySql(lineCommentWriteSql) &&
+      !isReadOnlySql(blockCommentWriteSql) &&
+      !isReadOnlySql(quotedIdWriteSql) &&
+      !isReadOnlySql(bracketIdWriteSql) &&
+      !isReadOnlySql("SELECT replace(scope, ':', '') FROM credit_grants") &&
       !isReadOnlySql("INSERT OR REPLACE INTO users(id) VALUES (?)") &&
       !isReadOnlySql("DELETE FROM auth_sessions WHERE id = ?"),
   );
@@ -218,14 +224,12 @@ try {
     };
     return { database: wrapped, calls: () => calls };
   };
-  const retryGrant = transientOverload(database);
-  const grantRow = await observedD1(retryGrant.database).prepare(grantSql).bind("all").first<{ tenths: number }>();
   const retrySite = transientOverload(database);
   const siteRow = await observedD1(retrySite.database).prepare(siteSql).first<{ count: number }>();
   check(
-    "observedD1 retries transient D1 overload on replace() and literal 'delete' SELECT queries",
-    retryGrant.calls() === 2 && grantRow !== null && retrySite.calls() === 2 && siteRow !== null,
-    { grantCalls: retryGrant.calls(), siteCalls: retrySite.calls() },
+    "observedD1 retries transient D1 overload on literal 'delete' SELECT queries",
+    retrySite.calls() === 2 && siteRow !== null,
+    { siteCalls: retrySite.calls() },
   );
   const billingSql = migrated("migrations-billing");
   billingSql.exec(
