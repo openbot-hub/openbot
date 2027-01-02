@@ -2353,6 +2353,9 @@ behind it (#28866). Instead:
 - `session/cancel` does not stop a turn that OpenCode started, but `session/close` does. A stop of such
   a turn sends both, then `session/resume` for the same chat, in at most 10 seconds. If that fails,
   the next message opens the session again. Background shell commands of the session go on.
+- The limit for repeated steps applies to these turns also (#47522). At the limit, OpenBot ends the turn with the
+  same close and resume as a stop. In these turns a step counts as repeated only when its text output is the same
+  also, so an agent that reads a growing log goes on.
 - A close also ends the approval requests of the subagents, so a running subagent waited without end at
   its next command (#44848). Thus a stop first asks with `_session/steering` whether the agent runs a
   turn. The answer can come before the last text of a turn, so OpenBot asks again after 250 ms. If only

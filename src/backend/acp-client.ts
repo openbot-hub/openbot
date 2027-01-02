@@ -8224,7 +8224,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     content: unknown,
     failed: boolean,
   ): void {
-    if (turn.unprompted || turn.endedStepIds.has(id)) return;
+    if (turn.endedStepIds.has(id)) return;
     turn.endedStepIds.add(id);
     if (!failed && waitsOrPolls(step)) {
       turn.recentSteps = [];
@@ -8232,7 +8232,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       turn.toolFailures = null;
       return;
     }
-    const output = JSON.stringify(step.error ?? step.result ?? content ?? null);
+    const result = step.error ?? step.result ?? content ?? null;
+    const output = JSON.stringify(turn.unprompted ? [result, content ?? null] : result);
     if (!turn.recentSteps.some((recent) => recent.output === output)) turn.repeatedTexts.clear();
     const key = JSON.stringify([step.name, step.arguments ?? null, output]);
     if (calledBeforeSameStepEnded(turn, id, key)) return;
@@ -8256,7 +8257,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #countRepeatedText(thread: AcpThread, turn: AcpTurn, kind: AcpTextKind, text: string): void {
-    if (turn.unprompted) return;
     const key = text.trim();
     if (key.length < ACP_REPEATED_TEXT_MIN_LENGTH) return;
     const last = turn.repeatedTexts.get(kind);
@@ -8273,6 +8273,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     Effect.runFork(
       Effect.gen({ self: this }, function* () {
         yield* this.#cancelSession(thread).pipe(Effect.ignore);
+        if (turn.unprompted && this.#sendsBackgroundTurns("tasks")) yield* this.#endBackgroundRun(thread);
         if (turn.quietStop) {
           yield* this.#abandonTurn(thread, turn, "interrupted", null);
           return;
