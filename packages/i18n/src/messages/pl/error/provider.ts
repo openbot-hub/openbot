@@ -112,6 +112,8 @@ export const messages = {
   "error.provider.removeIncomplete": "Program używa plików tego CLI. Zamknij go i spróbuj ponownie.",
   "error.provider.removeDownloadsFailed": "Nie udało się usunąć pobranych CLI: {providers}.",
   "error.provider.cliOverride": "Usuń jawnie ustawioną ścieżkę CLI, zanim zaktualizujesz CLI w OpenBot.",
+  "error.provider.cliPathSet":
+    "Zmienna {variable} wskazuje, którego programu {provider} ma używać OpenBot. Aby OpenBot mógł pobrać lub usunąć własną kopię, usuń tę zmienną, a potem uruchom ponownie OpenBot.",
   "error.provider.runtimeUpdateIncomplete": "Aktualizacja środowiska uruchomieniowego nie została ukończona.",
   "error.provider.downloadHttp": "Pobieranie środowiska uruchomieniowego nie powiodło się (HTTP {status}).",
   "error.provider.downloadNoData": "Pobieranie środowiska uruchomieniowego nie zwróciło danych.",

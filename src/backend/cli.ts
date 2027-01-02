@@ -1138,8 +1138,21 @@ function cliCommandName(provider: AgentProviderId): string {
   return provider === "cursor" ? "cursor-agent" : provider === "mistral" ? "vibe-acp" : provider;
 }
 
+function cliPathVariable(provider: AgentProviderId): string {
+  return `OPENBOT_${provider.toUpperCase()}_PATH`;
+}
+
 export function configuredCliPath(provider: AgentProviderId): string | null {
-  return process.env[`OPENBOT_${provider.toUpperCase()}_PATH`]?.trim() || null;
+  return process.env[cliPathVariable(provider)]?.trim() || null;
+}
+
+export function configuredCliPathRefusal(provider: AgentProviderId): Error {
+  return new Error(
+    sourceText("error.provider.cliPathSet", {
+      provider: agentProviderName(provider),
+      variable: cliPathVariable(provider),
+    }),
+  );
 }
 
 const cliCandidates = Effect.fn("Cli.candidates")(function* (

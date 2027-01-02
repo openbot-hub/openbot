@@ -118,6 +118,8 @@ export const messages = {
     "Boshqa dastur ushbu CLI ning baʼzi fayllaridan foydalanmoqda. Uni yoping va qayta urinib koʻring.",
   "error.provider.removeDownloadsFailed": "{providers} ning CLI yuklab olingan fayllarini oʻchirib boʻlmadi.",
   "error.provider.cliOverride": "OpenBotda yangilashdan oldin qoʻlda koʻrsatilgan CLI yoʻlini olib tashlang.",
+  "error.provider.cliPathSet":
+    "{variable} OpenBot qaysi {provider} dasturidan foydalanishini belgilaydi. OpenBot oʻz nusxasini yuklab olishi yoki oʻchirishi uchun bu oʻzgaruvchini olib tashlang, soʻng OpenBotni qayta ishga tushiring.",
   "error.provider.runtimeUpdateIncomplete": "Ishga tushirish muhitini yangilash yakunlanmadi.",
   "error.provider.downloadHttp": "Ishga tushirish muhitini yuklab olish HTTP {status} xatosi bilan tugadi.",
   "error.provider.downloadNoData": "Ishga tushirish muhitini yuklab olish hech qanday maʼlumot qaytarmadi.",

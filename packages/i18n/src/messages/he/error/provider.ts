@@ -109,6 +109,8 @@ export const messages = {
   "error.provider.removeIncomplete": "תוכנה משתמשת בחלק מהקבצים של ה-CLI הזה. יש לסגור אותה ואז לנסות שוב.",
   "error.provider.removeDownloadsFailed": "לא ניתן להסיר את הורדות ה-CLI של {providers}.",
   "error.provider.cliOverride": "יש להסיר את עקיפת הנתיב המפורשת של ה-CLI לפני עדכון ב-OpenBot.",
+  "error.provider.cliPathSet":
+    "המשתנה {variable} קובע באיזו תוכנת {provider} OpenBot ישתמש. כדי ש-OpenBot יוכל להוריד או למחוק עותק משלו, יש להסיר את המשתנה הזה ואז להפעיל מחדש את OpenBot.",
   "error.provider.runtimeUpdateIncomplete": "עדכון סביבת ההרצה לא הושלם.",
   "error.provider.downloadHttp": "הורדת סביבת ההרצה נכשלה עם HTTP {status}.",
   "error.provider.downloadNoData": "הורדת סביבת ההרצה לא החזירה נתונים.",

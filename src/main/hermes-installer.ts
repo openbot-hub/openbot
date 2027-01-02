@@ -9,7 +9,7 @@ import { isBoolean, isDynamicRecord, isString } from "@openbot/contracts/runtime
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
 import { Deferred, Effect, Exit, Fiber, Scope } from "effect";
-import { configuredCliPath, resolveHermesCli } from "../backend/cli";
+import { configuredCliPath, configuredCliPathRefusal, resolveHermesCli } from "../backend/cli";
 import { endProcessGroup } from "../backend/windows-process-tree";
 import { ProviderRuntimeFailure, runtimeIO, runtimeSync } from "./provider-runtime-effects";
 import { readLimitedBody } from "./provider-runtime-releases";
@@ -101,7 +101,7 @@ export class HermesInstaller extends EventEmitter<{ status: [] }> {
       if (this.#stopping)
         return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.closing")) });
       if (configuredCliPath("hermes"))
-        return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.cliOverride")) });
+        return yield* new ProviderRuntimeFailure({ cause: configuredCliPathRefusal("hermes") });
       if (this.#task) return;
       if (this.#provider && this.#provider.state !== "not-installed") return;
       this.#set({ phase: "downloading", progress: 0, message: null, version: null });

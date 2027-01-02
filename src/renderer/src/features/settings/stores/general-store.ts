@@ -1,4 +1,4 @@
-import { providerCliSource } from "@openbot/contracts/cli-version";
+import { installedCliKnown, providerCliSource } from "@openbot/contracts/cli-version";
 import {
   AGENT_PROVIDERS,
   type AgentProviderId,
@@ -46,13 +46,14 @@ export function createSettingsGeneralStore(props: GeneralStoreProps) {
         runtime &&
           agent &&
           (runtime.phase === "ready" || runtime.phase === "not-downloaded") &&
-          (cliSource === "system" && !(agent.cliIncomplete && runtime.phase === "not-downloaded")
-            ? agent.state === "available" ||
-              agent.state === "sign-in-required" ||
-              (agent.state === "error" && runtime.phase === "ready")
-            : (agent.state === "available" || agent.state === "sign-in-required") &&
-              runtime.phase === "not-downloaded" &&
-              !runtime.availableVersion),
+          (installedCliKnown(agent, runtime) ||
+            (cliSource === "system" && !(agent.cliIncomplete && runtime.phase === "not-downloaded")
+              ? agent.state === "available" ||
+                agent.state === "sign-in-required" ||
+                (agent.state === "error" && runtime.phase === "ready")
+              : (agent.state === "available" || agent.state === "sign-in-required") &&
+                runtime.phase === "not-downloaded" &&
+                !runtime.availableVersion)),
       );
       const keyStatus =
         provider === "opencode"

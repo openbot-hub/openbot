@@ -112,6 +112,8 @@ export const messages = {
   "error.provider.removeIncomplete": "Программа использует файлы этого CLI. Закройте её и повторите попытку.",
   "error.provider.removeDownloadsFailed": "Не удалось удалить загруженные CLI: {providers}.",
   "error.provider.cliOverride": "Прежде чем обновлять через OpenBot, уберите явно заданный путь к CLI.",
+  "error.provider.cliPathSet":
+    "Переменная {variable} указывает, какую программу {provider} использует OpenBot. Чтобы OpenBot мог скачать или удалить собственную копию, удалите эту переменную, затем перезапустите OpenBot.",
   "error.provider.runtimeUpdateIncomplete": "Обновление среды выполнения не завершилось.",
   "error.provider.downloadHttp": "Не удалось скачать среду выполнения: HTTP {status}.",
   "error.provider.downloadNoData": "При скачивании среды выполнения не получено данных.",

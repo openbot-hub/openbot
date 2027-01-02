@@ -33,6 +33,7 @@ interface Report {
   bytesAfter?: number;
   onRefused?: string;
   configuredRefused?: string;
+  configuredDownloadRefused?: string;
   configuredKept?: boolean;
   piRefused?: string;
   piKept?: boolean;
@@ -228,6 +229,12 @@ try {
   report.onRefused = await refusal(ON);
   assert.ok(existsSync(onVersion), "the download of a provider that is on stays");
   report.configuredRefused = await refusal(CONFIGURED);
+  report.configuredDownloadRefused = await runCauseEffect(manager.download(CONFIGURED)).then(
+    () => "",
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  );
+  for (const text of [report.configuredRefused, report.configuredDownloadRefused])
+    assert.ok(text.includes(CONFIGURED_ENV), "the refusal names the variable that sets the CLI path");
   report.configuredKept = existsSync(configuredVersion);
   assert.ok(report.configuredKept, "the store copy of a provider with a CLI path stays");
   report.piRefused = await refusal(PI);

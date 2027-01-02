@@ -113,6 +113,8 @@ export const messages = {
   "error.provider.removeIncomplete": "Bir program bu CLI'nin dosyalarını kullanıyor. Kapatın ve yeniden deneyin.",
   "error.provider.removeDownloadsFailed": "Şu sağlayıcıların CLI indirmeleri kaldırılamadı: {providers}.",
   "error.provider.cliOverride": "OpenBot içinde güncellemeden önce açık CLI yolu geçersiz kılmasını kaldırın.",
+  "error.provider.cliPathSet":
+    "{variable}, OpenBot'un hangi {provider} programını kullanacağını belirler. OpenBot'un kendi kopyasını indirebilmesi veya silebilmesi için bu değişkeni kaldırın, ardından OpenBot'u yeniden başlatın.",
   "error.provider.runtimeUpdateIncomplete": "Çalışma zamanı güncellemesi bitmedi.",
   "error.provider.downloadHttp": "Çalışma zamanı indirmesi HTTP {status} hatasıyla sonuçlandı.",
   "error.provider.downloadNoData": "Çalışma zamanı indirmesinden veri gelmedi.",

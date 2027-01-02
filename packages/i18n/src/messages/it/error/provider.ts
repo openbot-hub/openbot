@@ -117,6 +117,8 @@ export const messages = {
   "error.provider.removeIncomplete": "Un programma usa alcuni file di questa CLI. Chiudilo e riprova.",
   "error.provider.removeDownloadsFailed": "Impossibile rimuovere i download della CLI di {providers}.",
   "error.provider.cliOverride": "Rimuovi il percorso CLI impostato manualmente prima di aggiornare in OpenBot.",
+  "error.provider.cliPathSet":
+    "{variable} indica a OpenBot quale programma {provider} usare. Per consentire a OpenBot di scaricare o eliminare la propria copia, rimuovi questa variabile, poi riavvia OpenBot.",
   "error.provider.runtimeUpdateIncomplete": "L’aggiornamento del runtime non è stato completato.",
   "error.provider.downloadHttp": "Il download del runtime è fallito con HTTP {status}.",
   "error.provider.downloadNoData": "Il download del runtime è arrivato vuoto.",

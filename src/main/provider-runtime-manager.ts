@@ -54,6 +54,7 @@ import { reportsMissingProcessorFeature, unsupportedKernelReason } from "../back
 import {
   type BundledProviderExecutables,
   configuredCliPath,
+  configuredCliPathRefusal,
   copilotPackageCache,
   managedStartFailure,
   resolveOpencodeCli,
@@ -416,7 +417,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       if (this.#stopping)
         return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.closing")) });
       if (configuredCliPath(provider))
-        return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.cliOverride")) });
+        return yield* new ProviderRuntimeFailure({ cause: configuredCliPathRefusal(provider) });
       if (this.#cliInUse(provider))
         return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.removeWhileOn")) });
       if (this.#tasks.has(provider))
@@ -997,7 +998,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       if (this.#stopping)
         return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.closing")) });
       if (!isManagedToolRuntime(runtime) && configuredCliPath(runtime))
-        return yield* new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.cliOverride")) });
+        return yield* new ProviderRuntimeFailure({ cause: configuredCliPathRefusal(runtime) });
       yield* this.#awaitVerificationEffect(runtime);
       if (this.#tasks.has(runtime)) return this.getStatus();
       if (this.#retriesKeptVersion(runtime) && this.#notStarted.delete(runtime)) yield* this.#saveNotStartedEffect();

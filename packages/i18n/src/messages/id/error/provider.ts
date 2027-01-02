@@ -114,6 +114,8 @@ export const messages = {
     "Ada program yang menggunakan beberapa file CLI ini. Tutup program itu, lalu coba lagi.",
   "error.provider.removeDownloadsFailed": "Gagal menghapus unduhan CLI {providers}.",
   "error.provider.cliOverride": "Hapus pengaturan jalur CLI manual sebelum memperbarui di OpenBot.",
+  "error.provider.cliPathSet":
+    "{variable} menentukan program {provider} yang digunakan OpenBot. Agar OpenBot dapat mengunduh atau menghapus salinannya sendiri, hapus variabel ini, lalu mulai ulang OpenBot.",
   "error.provider.runtimeUpdateIncomplete": "Pembaruan runtime tidak selesai.",
   "error.provider.downloadHttp": "Unduhan runtime gagal dengan HTTP {status}.",
   "error.provider.downloadNoData": "Unduhan runtime tidak menghasilkan data.",

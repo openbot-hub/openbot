@@ -1510,7 +1510,11 @@ compares the release with the newer of the two CLIs, so a copy that is already t
 update. When the user's CLI goes away, main calls
 `providerUseChanged`, which stamps the copy again, or reads the store when a sibling collected it. OpenBot never runs the CLI's own updater, so no version it offers depends
 on another release channel. An explicit `OPENBOT_*_PATH` suppresses the offer, because that path
-names the binary to run and the managed copy is not it. The owner comes from the last resolution of
+names the binary to run and the managed copy is not it. A download that is asked for anyway is refused with
+the name of the variable (`configuredCliPathRefusal`). A user's CLI that fails to start while there is no
+managed copy reads as "Unavailable" with its own version and the reason, not as "Not downloaded", and keeps its
+version while OpenBot checks it again (`installedCliKnown` in `packages/contracts/src/cli-version.ts`, for
+desktop, web and mobile). An update is then offered only for a newer release. The owner comes from the last resolution of
 the binary, not from the client that runs it, so a provider that is signed out still reports its own
 install rather than reading as the managed copy. A failure keeps the reason the CLI gave, redacted,
 in one error that goes to the provider row and to the caller - and on, through the Team API, to the

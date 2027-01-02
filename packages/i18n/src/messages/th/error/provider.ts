@@ -101,6 +101,8 @@ export const messages = {
   "error.provider.removeIncomplete": "มีโปรแกรมใช้ไฟล์บางไฟล์ของ CLI นี้อยู่ ปิดโปรแกรมนั้น แล้วลองอีกครั้ง",
   "error.provider.removeDownloadsFailed": "นำ CLI ที่ดาวน์โหลดของ {providers} ออกไม่สำเร็จ",
   "error.provider.cliOverride": "นำการกำหนดพาธ CLI โดยตรงออกก่อนอัปเดตใน OpenBot",
+  "error.provider.cliPathSet":
+    "{variable} กำหนดว่า OpenBot จะใช้โปรแกรม {provider} ตัวใด หากต้องการให้ OpenBot ดาวน์โหลดหรือลบสำเนาของตัวเองได้ ให้นำตัวแปรนี้ออก แล้วรีสตาร์ต OpenBot",
   "error.provider.runtimeUpdateIncomplete": "การอัปเดตรันไทม์ไม่เสร็จสมบูรณ์",
   "error.provider.downloadHttp": "ดาวน์โหลดรันไทม์ไม่สำเร็จ HTTP {status}",
   "error.provider.downloadNoData": "การดาวน์โหลดรันไทม์ไม่ได้ส่งข้อมูลกลับมา",

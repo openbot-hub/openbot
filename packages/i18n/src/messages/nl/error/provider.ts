@@ -111,6 +111,8 @@ export const messages = {
   "error.provider.runtimesUnsupported": "Runtimes van aanbieders zijn niet beschikbaar op dit platform.",
   "error.provider.closing": "OpenBot wordt gesloten.",
   "error.provider.cliOverride": "Verwijder het expliciet ingestelde CLI-pad voordat je bijwerkt in OpenBot.",
+  "error.provider.cliPathSet":
+    "{variable} bepaalt welk {provider}-programma OpenBot gebruikt. Verwijder deze variabele en start OpenBot daarna opnieuw, zodat OpenBot de eigen kopie kan downloaden of verwijderen.",
   "error.provider.runtimeUpdateIncomplete": "De update van de runtime is niet voltooid.",
   "error.provider.downloadHttp": "Download van de runtime is mislukt met HTTP {status}.",
   "error.provider.downloadNoData": "Download van de runtime gaf geen gegevens.",

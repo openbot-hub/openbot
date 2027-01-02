@@ -1,4 +1,4 @@
-import { providerCliSource } from "@openbot/contracts/cli-version";
+import { installedCliKnown, providerCliSource } from "@openbot/contracts/cli-version";
 import {
   type AcpRegistryEntry,
   type AcpRegistryInstallInput,
@@ -345,9 +345,11 @@ export function providerRows(
       const raw = managed && snapshot ? snapshot.providers[managed] : undefined;
       const runtime =
         raw &&
-        (raw.phase === "ready" || raw.phase === "not-downloaded") &&
-        (agent?.state === "available" || agent?.state === "sign-in-required") &&
-        (providerCliSource(agent, raw) === "system" || (raw.phase === "not-downloaded" && !raw.availableVersion))
+        agent &&
+        (installedCliKnown(agent, raw) ||
+          ((raw.phase === "ready" || raw.phase === "not-downloaded") &&
+            (agent.state === "available" || agent.state === "sign-in-required") &&
+            (providerCliSource(agent, raw) === "system" || (raw.phase === "not-downloaded" && !raw.availableVersion))))
           ? { ...raw, phase: "ready" as const, version: agent.version ?? null }
           : raw;
       const availableVersion = runtime?.availableVersion ?? null;
@@ -358,6 +360,7 @@ export function providerRows(
         runtime: managed && runtime ? { ...runtime, provider: managed } : undefined,
         updatable: Boolean(
           runtime &&
+            !(raw?.phase === "not-downloaded" && agent?.state === "checking") &&
             (runtime.phase === "ready" || (runtime.phase === "not-downloaded" && runtime.version !== null)) &&
             availableVersion !== null &&
             availableVersion !== runtime.version,
@@ -383,7 +386,7 @@ export function providerStatusText(row: ProviderRow): { key: MobileTextKey } | {
   if (runtime?.phase === "finishing") return { key: "mobile.server.providers.status.settingUp" };
   if (row.status?.connectionState === "connecting" && state !== "available")
     return { key: "mobile.server.providers.status.connecting" };
-  if (updatable) return { key: "mobile.server.providers.status.updateAvailable" };
+  if (updatable && state !== "error") return { key: "mobile.server.providers.status.updateAvailable" };
   if (runtime?.phase === "download-error")
     return {
       key: runtime.version

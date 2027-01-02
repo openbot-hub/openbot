@@ -112,6 +112,8 @@ export const messages = {
   "error.provider.removeIncomplete": "다른 프로그램이 이 CLI의 파일을 사용하고 있어요. 닫은 뒤 다시 시도하세요.",
   "error.provider.removeDownloadsFailed": "{providers}의 CLI 다운로드를 제거할 수 없었어요.",
   "error.provider.cliOverride": "OpenBot에서 업데이트하기 전에 명시적인 CLI 경로 재정의를 제거하세요.",
+  "error.provider.cliPathSet":
+    "{variable} 변수가 OpenBot에서 사용할 {provider} 프로그램을 지정하고 있어요. OpenBot이 자체 사본을 다운로드하거나 삭제할 수 있게 하려면 이 변수를 삭제한 다음 OpenBot을 다시 시작하세요.",
   "error.provider.runtimeUpdateIncomplete": "런타임 업데이트가 완료되지 않았어요.",
   "error.provider.downloadHttp": "런타임 다운로드가 HTTP {status}(으)로 실패했어요.",
   "error.provider.downloadNoData": "런타임 다운로드에서 데이터가 반환되지 않았어요.",

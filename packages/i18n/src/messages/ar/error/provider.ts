@@ -104,6 +104,8 @@ export const messages = {
   "error.provider.removeIncomplete": "يستخدم برنامج بعض ملفات واجهة CLI هذه. أغلقه، ثم أعد المحاولة.",
   "error.provider.removeDownloadsFailed": "تعذّرت إزالة تنزيلات CLI الخاصة بـ {providers}.",
   "error.provider.cliOverride": "أزل مسار CLI المخصص قبل التحديث في OpenBot.",
+  "error.provider.cliPathSet":
+    "يحدد المتغير {variable} برنامج {provider} الذي يستخدمه OpenBot. لكي يتمكن OpenBot من تنزيل نسخته الخاصة أو حذفها، احذف هذا المتغير، ثم أعد تشغيل OpenBot.",
   "error.provider.runtimeUpdateIncomplete": "لم يكتمل تحديث بيئة التشغيل.",
   "error.provider.downloadHttp": "فشل تنزيل بيئة التشغيل برمز HTTP {status}.",
   "error.provider.downloadNoData": "لم يُرجع تنزيل بيئة التشغيل أي بيانات.",

@@ -101,6 +101,8 @@ export const messages = {
   "error.provider.removeIncomplete": "有程式正在使用此 CLI 的檔案。請關閉該程式，然後重試。",
   "error.provider.removeDownloadsFailed": "無法移除 {providers} 的 CLI 下載。",
   "error.provider.cliOverride": "請先移除顯式指定的 CLI 路徑，再在 OpenBot 中更新。",
+  "error.provider.cliPathSet":
+    "{variable} 指定了 OpenBot 使用的 {provider} 程式。要讓 OpenBot 下載或刪除自己的副本，請刪除該變數，然後重新啟動 OpenBot。",
   "error.provider.runtimeUpdateIncomplete": "執行環境更新沒有完成。",
   "error.provider.downloadHttp": "執行環境下載失敗，HTTP {status}。",
   "error.provider.downloadNoData": "執行環境下載沒有返回資料。",
