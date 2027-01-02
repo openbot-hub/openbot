@@ -1,6 +1,7 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   activeDashboardPublication,
+  DASHBOARD_PAGE_ACTION_SCHEME,
   DASHBOARD_PAGE_ICONS,
   DASHBOARD_PAGE_LIMITS,
   DASHBOARD_PAGE_LINK_SCHEME,
@@ -59,6 +60,9 @@ export interface DashboardPageToolAccess {
 const PAGE_CARD_NEXT =
   "A card for the page is in the chat. Its Open button opens the page in the Dashboard. Do not describe the card.";
 
+const PAGE_BUTTONS_NEXT =
+  "A click on a page button only selects it. You get the choice after the user presses Send on the page. Say so when you explain the buttons.";
+
 const CHAT_LINK_NEXT =
   "To name a page in your reply, write its chatLink as it is. It shows as a chip that opens the page in the Dashboard. Give a publicUrl only when the user asks for the public link.";
 
@@ -99,7 +103,7 @@ export const dashboardPageToolSchema = z.strictObject({
 export const DASHBOARD_PAGE_TOOL_DESCRIPTION = [
   "Dashboard reports: list, read (offset for long pages), show (chat card), remove; link via chatLink (publicUrl on request).",
   `write: create with title, icon, markdown|html, <=8 sources (${DASHBOARD_PAGE_LIMITS.source}ch), optional routineId; with pageId updates own page (replace for exact edits).`,
-  'Markdown: finding first, ## cards, ```chart, ```stats (<=8: val|label|note|good/bad), [Approve](action:id "primary"). HTML: preview first.',
+  'Markdown: finding first, ## cards, ```chart, ```stats (<=8: val|label|note|good/bad), [Approve](action:id "primary"). Choices and comments arrive on Send. HTML: preview first.',
   "publish/unpublish: direct owner/admin request only; confirm private data; password 8-128ch/null.",
 ].join(" ");
 
@@ -508,7 +512,13 @@ export function runDashboardPageTool(
       const publication = page && activeDashboardPublication(page);
       const outdated = page !== undefined && dashboardPagePublicOutdated(page);
       const iconMissing = planned.created && page !== undefined && page.icon === undefined;
-      const hint = [carded ? PAGE_CARD_NEXT : "", outdated ? PUBLIC_COPY_OLDER : "", iconMissing ? ICON_MISSING : ""]
+      const hasButtons = stored?.markdown?.includes(`](${DASHBOARD_PAGE_ACTION_SCHEME}`) === true;
+      const hint = [
+        carded ? PAGE_CARD_NEXT : "",
+        hasButtons ? PAGE_BUTTONS_NEXT : "",
+        outdated ? PUBLIC_COPY_OLDER : "",
+        iconMissing ? ICON_MISSING : "",
+      ]
         .filter(Boolean)
         .join(" ");
       return openBotToolResult({
