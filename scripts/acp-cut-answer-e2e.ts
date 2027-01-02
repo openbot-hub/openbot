@@ -17,6 +17,8 @@ const CONTINUES = "The agent stopped before it finished its answer. The agent co
 const CUT_OFF =
   "The agent stopped before it finished its answer, so the answer is not complete. Send the message again.";
 const SEND_AGAIN = "OpenCode stopped before it answered. Send the message again.";
+const TOOLS_UNREACHED =
+  "Relay did not connect to OpenBot's tools, so this agent cannot reach its teammates, use the browser or attach files. Make sure that the agent can use MCP servers over HTTP, then start a new chat.";
 
 interface CaseOptions {
   message: string;
@@ -26,6 +28,7 @@ interface CaseOptions {
   kind?: "chat" | "routine" | "teammate" | "channel";
   custom?: boolean;
   copilot?: boolean;
+  fx?: boolean;
   devin?: boolean;
   stop?: boolean;
   noRestart?: boolean;
@@ -131,6 +134,7 @@ const CASES: Record<string, CaseOptions> = {
     sharedProcessEnds: true,
   },
   "own-process-shared-ends-silent": { message: "HOLD-SILENT please", env: OWN_PROCESS, sharedProcessEnds: true },
+  fx: { message: "CUT-PARTIAL please", custom: true, fx: true },
   copilot: { message: "CUT-PARTIAL please", custom: true, copilot: true },
   "copilot-tools": { message: "CUT-TOOLS please", custom: true, copilot: true },
   "copilot-four": {
@@ -152,7 +156,7 @@ const CASES: Record<string, CaseOptions> = {
 async function runCase(name: string, options: CaseOptions): Promise<CaseResult> {
   const root = await mkdtemp(join(tmpdir(), `openbot-acp-cut-${name}-`));
   const log = join(root, "requests.jsonl");
-  const executable = join(root, options.devin ? "devin" : options.copilot ? "copilot" : "opencode");
+  const executable = join(root, options.devin ? "devin" : options.copilot ? "copilot" : options.fx ? "fx" : "opencode");
   process.env.HOME = root;
   if (options.devin) process.env.OPENBOT_DEVIN_PATH = executable;
   else if (!options.custom) process.env.OPENBOT_OPENCODE_PATH = executable;
@@ -508,6 +512,7 @@ const EXPECTED: Record<string, Partial<CaseResult>> = {
   "own-process-routine": failedRun,
   "own-process-shared-ends": { ...continued, next: "completed" },
   "own-process-shared-ends-silent": { ...refused, partialShown: 0, next: "completed" },
+  fx: { ...continued, errors: [TOOLS_UNREACHED], next: "completed" },
   copilot: { ...continued, next: "completed" },
   "copilot-tools": {
     ...refused,

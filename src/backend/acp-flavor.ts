@@ -1155,6 +1155,11 @@ function customSessionNotFound(error: RequestError, sessionId: string): boolean 
   return geminiCliSessionNotFound(error, sessionId) ?? ompSessionNotFound(error, sessionId);
 }
 
+function fxSessionNotFound(error: RequestError, sessionId: string): boolean | null {
+  if (error.code === -32602 && error.message === "Session not found") return true;
+  return customSessionNotFound(error, sessionId);
+}
+
 function droidSessionNotFound(error: RequestError, sessionId: string): boolean | null {
   if (error.code === -32602 && /\bUnknown session identifier\b/u.test(errorText(error))) return true;
   return customSessionNotFound(error, sessionId);
@@ -1374,6 +1379,13 @@ const GENERIC_CUSTOM_ACP_FLAVOR: AcpFlavor = {
   openBotToolsUnreached: (provider) => sourceText("error.provider.acpToolsUnreached", { provider }),
 };
 
+const FX_ACP_FLAVOR: AcpFlavor = {
+  ...GENERIC_CUSTOM_ACP_FLAVOR,
+  sessionNotFound: fxSessionNotFound,
+  sessionProcesses: true,
+  continuesCutSessionProcess: true,
+};
+
 const WSL_CUSTOM_ACP_FLAVOR: AcpFlavor = {
   ...CUSTOM_ACP_FLAVOR,
   openBotToolsUnreached: (provider) => sourceText("error.provider.acpToolsUnreachedWsl", { provider }),
@@ -1439,6 +1451,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
   },
   droid: CUSTOM_DROID_FLAVOR,
   dsh: { ...GENERIC_CUSTOM_ACP_FLAVOR, mcpStartupRefusal: dshMcpStartupRefusal },
+  fx: FX_ACP_FLAVOR,
   "kiro-cli": KIRO_CLI_FLAVOR,
   opencode: { ...CUSTOM_ACP_FLAVOR, openCodeExecute: true, reopenKeepsPrompts: true },
 };
