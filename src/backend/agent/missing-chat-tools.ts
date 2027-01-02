@@ -54,6 +54,22 @@ export function missingChatToolsNote(
   };
 }
 
+export function notForAgentNote(
+  { name }: McpServerConfig,
+  tools: readonly string[],
+  reason: string,
+  person: boolean,
+): MissingChatToolsNote {
+  const tell = person
+    ? `tell the user in one plain sentence that ${name} works but is not on for you, and where they can select this agent for it. On a server of another person, its owner or an admin does this. Say that you get the tools with the next message after that, and end your turn`
+    : `say in your report that ${name} works but is not on for this agent, and where the user can select this agent for it, and end your turn`;
+  return {
+    server: name,
+    tools,
+    text: `The connection works, but you do not have the tools of ${name}. ${reason} This is a setting of the user, not an OpenBot fault. No search or call can reach the tools in this turn, and another test does not change this. Do not search for them, and do not reach the server another way, such as curl or a script. When you only set up or checked ${name} for other agents, go on. When your request needs its tools, ${tell}.`,
+  };
+}
+
 export function leftOutToolsNote(
   { name }: McpServerConfig,
   { refused, appOnly }: CodexLeftOutTools,
