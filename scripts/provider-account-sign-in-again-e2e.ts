@@ -19,7 +19,7 @@ import { sharedLoginAccountId } from "@openbot/team-client/plan-limits";
 import { Effect } from "effect";
 import type { StoredProviderAccount } from "../src/backend/agent/provider-account-store";
 import { stubElectron } from "./electron-stub";
-import { idleAgentBrowser, idleTeamBrowser, unusedInCheck } from "./provider-fakes/host";
+import { idleAgentBrowser, idleTeamBrowser, installFakeAgent, unusedInCheck } from "./provider-fakes/host";
 import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-account-sign-in-again-e2e");
@@ -34,13 +34,19 @@ const home = join(root, "home");
 const codexHome = join(home, ".codex");
 const accountsRoot = join(root, "provider-accounts");
 const fakeCodex = join(root, "codex");
+const grokHome = join(home, ".grok");
+const fakeGrok = join(root, "grok");
 const nextLogin = join(root, "next-login");
 const approved = join(root, "code-approved");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = codexHome;
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
+process.env.GROK_HOME = grokHome;
+process.env.OPENBOT_GROK_PATH = fakeGrok;
+delete process.env.XAI_API_KEY;
 mkdirSync(codexHome, { recursive: true });
+mkdirSync(grokHome, { recursive: true });
 
 stubElectron("provider-account-sign-in-again-electron-boundary", HOST_VERSION);
 
@@ -153,7 +159,7 @@ const report: {
 } = {
   passed: false,
   unverified: [
-    "A real provider sign-in page. A fake Codex CLI makes the sign-in.",
+    "A real provider sign-in page. A fake Codex CLI and a fake Grok CLI make the sign-in.",
     "The Gemini text for a sign-in in the user's own browser. Only an account add on a Windows computer uses it, so this check reads its translations only.",
   ],
   checks: [],
@@ -169,6 +175,10 @@ const notUsed = (): never => {
 };
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 writeFileSync(join(codexHome, "auth.json"), JSON.stringify({ email: OWN_LOGIN }));
+const grokLogin = (userId: string | null, fakeUsedPercent: number, fakeEmail: string | null = null) =>
+  JSON.stringify({ "cursor::session": userId ? { user_id: userId } : {}, fakeUsedPercent, fakeEmail });
+await installFakeAgent(fakeGrok, "grok-accounts", { FAKE_NEXT_LOGIN: nextLogin });
+writeFileSync(join(grokHome, "auth.json"), grokLogin("grok|user_own", 37));
 const accountStore = new ProviderAccountStore(join(userData, "provider-accounts.json"), accountsRoot);
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
@@ -186,7 +196,7 @@ const agents = new AgentService({
   sidebarLayout: sidebar,
   providerAccounts: accountStore,
   preferredProvider: "codex",
-  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex" && provider !== "grok"),
 });
 const localErrors: string[] = [];
 agents.on("event", (event: AgentEvent) => {
@@ -226,7 +236,8 @@ async function call(path: string, body: unknown) {
   return value;
 }
 
-const rows = () => agents.getStatus().providers?.find((row) => row.id === "codex")?.accounts ?? [];
+const rows = (provider: "codex" | "grok" = "codex") =>
+  agents.getStatus().providers?.find((row) => row.id === provider)?.accounts ?? [];
 const row = (id: string) => rows().find((account) => account.id === id);
 
 async function clientSharedAccount(): Promise<string | null> {
@@ -242,10 +253,56 @@ async function endedSignIn(path: string, body: unknown): Promise<string | null> 
   return typeof result.error === "string" ? result.error : null;
 }
 
-async function signInOnHostPage(login: string, accountId: string | null = null): Promise<string | null> {
+async function signInOnHostPage(
+  login: string,
+  accountId: string | null = null,
+  provider: "codex" | "grok" = "codex",
+): Promise<string | null> {
   await writeFile(nextLogin, login);
-  await call(PROVIDER_ACCOUNTS_ROUTES.signInStart, { provider: "codex", accountId });
-  return endedSignIn(PROVIDER_ACCOUNTS_ROUTES.signInStatus, { provider: "codex" });
+  await call(PROVIDER_ACCOUNTS_ROUTES.signInStart, { provider, accountId });
+  return endedSignIn(PROVIDER_ACCOUNTS_ROUTES.signInStatus, { provider });
+}
+
+async function checkGrokLogins(): Promise<void> {
+  const refusal = sourceText("error.provider.grokAccountAlreadyAdded");
+  const add = (login: string) => signInOnHostPage(login, null, "grok");
+  await waitFor("Grok to connect", () => rows("grok").length === 1 && rows("grok")[0]?.state === "connected");
+
+  assert.equal(await add(grokLogin("grok|user_own", 37)), refusal);
+  assert.equal(rows("grok").length, 1);
+  assert.equal(accountStore.list("grok").length, 0);
+  pass("An add with the Grok login of the first account, which has no email, is refused", refusal);
+
+  assert.equal(await add(grokLogin("grok|user_work", 82)), null);
+  const used = (await runCauseEffect(agents.getUsage())).limits.flatMap((limit) =>
+    limit.id === "grok" ? [limit.secondary?.usedPercent] : [],
+  );
+  assert.deepEqual(used, [37, 82]);
+  pass("An add with a different Grok login works, and each account has its own plan limits", used);
+
+  assert.equal(await add(grokLogin("grok|user_work", 82)), refusal);
+  assert.equal(rows("grok").length, 2);
+  pass("An add with the Grok login of an added account is refused", rows("grok").length);
+
+  const [work] = accountStore.list("grok");
+  assert.ok(work);
+  assert.equal(await signInOnHostPage(grokLogin("grok|user_work", 83), work.id, "grok"), null);
+  assert.equal(rows("grok")[1]?.state, "connected");
+  pass("A Grok account signs in again with its own login", rows("grok")[1]?.state);
+
+  assert.equal(await add(grokLogin(null, 5)), null);
+  assert.equal(await add(grokLogin(null, 6)), null);
+  assert.equal(rows("grok").length, 4);
+  pass("Grok logins with no email and no ID are not taken for one login", rows("grok").length);
+
+  assert.equal(await add(grokLogin("grok|user_other", 7, "first@example.com")), null);
+  assert.equal(await add(grokLogin("grok|user_other", 8, "second@example.com")), null);
+  assert.equal(await add(grokLogin("grok|user_new", 8, "second@example.com")), refusal);
+  pass("Two Grok logins that both have an email are compared by the email", rows("grok").length);
+
+  const listed = JSON.stringify([await call(PROVIDER_ACCOUNTS_ROUTES.list, {}), agents.getStatus()]);
+  assert.ok(listed.includes("second@example.com") && !listed.includes("grok|user_"), "a client gets the login ID");
+  pass("The status and the Team API do not give the login ID", listed.length);
 }
 
 async function startCode(login: string): Promise<string> {
@@ -480,8 +537,10 @@ try {
   assert.equal(row("default")?.message, null);
   await writeFile(nextLogin, EXPIRED_LOGIN);
   await runCauseEffect(agents.connectProvider("codex", async () => undefined));
-  await waitFor("the first account to connect", () => row("default")?.state === "connected");
-  assert.equal(row("default")?.email, EXPIRED_LOGIN);
+  await waitFor(
+    "the first account to connect",
+    () => row("default")?.state === "connected" && row("default")?.email === EXPIRED_LOGIN,
+  );
   assert.equal(row("default")?.message, shared("Work"));
   assert.ok(existsSync(join(codexHome, "auth.json")), "the terminal lost its sign-in");
   assert.deepEqual(
@@ -528,6 +587,8 @@ try {
   assert.equal(row(other.id)?.state, "signed-out");
   pass("A third row cannot take a login that the first account and another row have", rows());
 
+  await checkGrokLogins();
+
   const languages: Record<string, string> = {};
   for (const locale of TRANSLATED_LOCALES) {
     const { messages: desktop } = await import(`../packages/i18n/src/messages/${locale}/provider.ts`);
@@ -545,6 +606,11 @@ try {
       assert.ok(locale === "en" || text !== source, `${locale}: ${key} is not translated`);
       languages[`${locale} ${key}`] = text;
     }
+    const grokRefusal = sourceText("error.provider.grokAccountAlreadyAdded");
+    const grokText = localizeSourceText(grokRefusal, locale);
+    assert.ok(grokText.includes("cursor.com") && grokText.includes("grok.com"), `${locale}: ${grokText}`);
+    assert.ok(locale === "en" || grokText !== grokRefusal, `${locale}: the Grok refusal is not translated`);
+    languages[`${locale} Grok`] = grokText;
     const status = localizeSourceText(shared("#2"), locale);
     for (const part of [action, "#2", "chatgpt.com"]) assert.ok(status.includes(part), `${locale}: ${status}`);
     assert.ok(locale === "en" || status !== shared("#2"), `${locale}: the shared account status is not translated`);

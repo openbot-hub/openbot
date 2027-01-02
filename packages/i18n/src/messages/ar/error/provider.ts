@@ -860,6 +860,8 @@ export const messages = {
     "سجّل Google الدخول بحساب {provider} موجود بالفعل في القائمة ({account})، لكنه يحتاج إلى تسجيل دخول جديد. اختر «تسجيل الدخول مرة أخرى» لهذا الحساب. لإضافة حساب آخر، اختر «إضافة حساب برمز» ثم اختر الحساب في صفحة Google.",
   "error.provider.claudeAccountAlreadyAdded":
     "حساب Claude هذا مرتبط بالفعل. لإضافة حساب Claude آخر، سجّل الخروج من موقع Claude في متصفحك، ثم أضف الحساب مرة أخرى.",
+  "error.provider.grokAccountAlreadyAdded":
+    "حساب Grok هذا مرتبط بالفعل. لإضافة حساب Grok آخر، سجّل الخروج من cursor.com وgrok.com في متصفحك، ثم أضف الحساب مرة أخرى.",
   "error.provider.codexWorkspaceAlreadyAdded":
     'مساحة عمل {provider} "{workspace}" مرتبطة بالفعل. لإضافة مساحة عمل أخرى، انقر على إضافة حساب مرة أخرى واختر مساحة العمل الأخرى في صفحة تسجيل الدخول. إذا لم تطلب الصفحة مساحة عمل، فسجّل الخروج أولًا من chatgpt.com في متصفحك.',
   "error.provider.codexAccountAlreadyAdded":

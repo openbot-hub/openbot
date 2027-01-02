@@ -809,6 +809,8 @@ export const messages = {
     "Google ลงชื่อเข้าใช้ด้วยบัญชี {provider} ที่อยู่ในรายการแล้ว ({account}) แต่ต้องลงชื่อเข้าใช้ใหม่ เลือก ลงชื่อเข้าใช้อีกครั้ง ที่บัญชีนี้ หากต้องการเพิ่มบัญชีอื่น ให้เลือก เพิ่มบัญชีด้วยรหัส แล้วเลือกบัญชีในหน้า Google",
   "error.provider.claudeAccountAlreadyAdded":
     "เชื่อมต่อบัญชี Claude นี้แล้ว หากต้องการเพิ่มบัญชี Claude อื่น ให้ออกจากระบบเว็บไซต์ Claude ในเบราว์เซอร์ แล้วเพิ่มบัญชีอีกครั้ง",
+  "error.provider.grokAccountAlreadyAdded":
+    "เชื่อมต่อบัญชี Grok นี้แล้ว หากต้องการเพิ่มบัญชี Grok อื่น ให้ออกจากระบบ cursor.com และ grok.com ในเบราว์เซอร์ แล้วเพิ่มบัญชีอีกครั้ง",
   "error.provider.codexWorkspaceAlreadyAdded":
     'เชื่อมต่อเวิร์กสเปซ {provider} "{workspace}" แล้ว หากต้องการเพิ่มเวิร์กสเปซอื่น ให้คลิกเพิ่มบัญชีอีกครั้งและเลือกเวิร์กสเปซอื่นในหน้าลงชื่อเข้าใช้ หากหน้านั้นไม่ให้เลือกเวิร์กสเปซ ให้ออกจากระบบ chatgpt.com ในเบราว์เซอร์ก่อน',
   "error.provider.codexAccountAlreadyAdded":

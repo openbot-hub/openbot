@@ -894,6 +894,8 @@ export const messages = {
     "Google heeft een {provider}-account gebruikt dat al in de lijst staat ({account}), maar waarmee je opnieuw moet inloggen. Kies Opnieuw inloggen bij dit account. Kies Account toevoegen met code om een ander account toe te voegen, en kies daarna het account op de Google-pagina.",
   "error.provider.claudeAccountAlreadyAdded":
     "Dit Claude-account is al verbonden. Als je een ander Claude-account wilt toevoegen, meld je dan in je browser af bij de Claude-website en voeg het account opnieuw toe.",
+  "error.provider.grokAccountAlreadyAdded":
+    "Dit Grok-account is al verbonden. Als je een ander Grok-account wilt toevoegen, meld je dan in je browser af bij cursor.com en grok.com en voeg het account opnieuw toe.",
   "error.provider.codexWorkspaceAlreadyAdded":
     "De {provider}-werkruimte “{workspace}” is al verbonden. Om een andere werkruimte toe te voegen, klik je opnieuw op Account toevoegen en kies je de andere werkruimte op de aanmeldpagina. Vraagt de pagina niet om een werkruimte, meld je dan eerst af bij chatgpt.com in je browser.",
   "error.provider.codexAccountAlreadyAdded":

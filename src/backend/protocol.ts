@@ -104,6 +104,7 @@ export interface AccountReadResult {
     email?: string | null | undefined;
     planType?: string | null | undefined;
     organization?: string | null | undefined;
+    loginId?: string | null | undefined;
     apiHost?: string | undefined;
   };
   requiresOpenaiAuth: boolean;
@@ -316,6 +317,7 @@ export function decodeAccountReadResult(value: unknown): AccountReadResult {
   const email = optionalString(accountRecord, "email");
   const planType = optionalString(accountRecord, "planType");
   const organization = optionalString(accountRecord, "organization") ?? optionalString(accountRecord, "workspaceName");
+  const loginId = optionalString(accountRecord, "loginId");
   const apiHost = optionalString(accountRecord, "apiHost");
   return {
     account: {
@@ -323,6 +325,7 @@ export function decodeAccountReadResult(value: unknown): AccountReadResult {
       ...(email === undefined ? {} : { email }),
       ...(planType === undefined ? {} : { planType }),
       ...(organization === undefined ? {} : { organization }),
+      ...(loginId ? { loginId } : {}),
       ...(apiHost ? { apiHost } : {}),
     },
     requiresOpenaiAuth: requiresOpenaiAuth === undefined ? false : recordBoolean(record, "requiresOpenaiAuth"),

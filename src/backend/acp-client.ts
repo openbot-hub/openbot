@@ -973,6 +973,7 @@ const ACP_SESSION_CLOSE_WAIT_MS = 10_000;
 interface AcpProviderAccount {
   email: string | null;
   planType: string | null;
+  loginId?: string | null;
 }
 
 interface HistoryReplay {
@@ -2519,7 +2520,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         const account = yield* this.#readProviderAccountEffect(timeoutMs);
         return yield* providerSync(() =>
           decoder({
-            account: { type: this.provider, email: account.email, planType: account.planType },
+            account: { type: this.provider, ...account },
             requiresOpenaiAuth: false,
           }),
         );
@@ -2772,7 +2773,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           ),
         ),
       );
-      return { email: account.email ?? null, planType: account.planType ?? null };
+      return { email: account.email ?? null, planType: account.planType ?? null, loginId: account.loginId ?? null };
     } catch {
       return { email: null, planType: null };
     }

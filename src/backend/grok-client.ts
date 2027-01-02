@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ClientSideConnection, ContentBlock, InitializeResponse } from "@agentclientprotocol/sdk";
@@ -116,7 +117,10 @@ export class GrokAgentClient extends AcpAgentClient {
       signInMessage: sourceText("error.provider.grokSignIn"),
       authenticate: grokAuthenticate(() => ({ ...process.env, ...agentEnvironment?.() })),
       readAccount: (connection) =>
-        providerCall(() => connection.extMethod("_x.ai/auth/info", {})).pipe(Effect.map(grokAccount)),
+        Effect.all({
+          account: providerCall(() => connection.extMethod("_x.ai/auth/info", {})).pipe(Effect.map(grokAccount)),
+          loginId: readUnifiedLoginId(grokSignInFile({ ...process.env, ...agentEnvironment?.() })),
+        }).pipe(Effect.map(({ account, loginId }) => ({ ...account, loginId }))),
       readRateLimits: (connection) =>
         providerCall(() => connection.extMethod("_x.ai/auth/info", {})).pipe(
           Effect.map(isGrokTeamAccount),
@@ -265,6 +269,19 @@ function grokAccount(value: unknown): { email: string | null } {
   const email = getString(value, "email");
   return { email: email && email.length <= INPUT_LIMITS.email ? email : null };
 }
+
+const UnifiedSignIn = Schema.Struct({
+  "cursor::session": Schema.Struct({ user_id: Schema.String }),
+});
+
+const decodeUnifiedSignIn = Schema.decodeUnknownOption(Schema.fromJsonString(UnifiedSignIn));
+
+const readUnifiedLoginId = Effect.fn("Grok.readUnifiedLoginId")(function* (signInFile: string) {
+  return yield* Effect.tryPromise(() => readFile(signInFile, "utf8")).pipe(
+    Effect.map((text) => Option.getOrNull(decodeUnifiedSignIn(text))?.["cursor::session"].user_id.trim() || null),
+    Effect.orElseSucceed(() => null),
+  );
+});
 
 function isGrokTeamAccount(value: unknown): boolean {
   return Boolean(getString(value, "teamName")?.trim());

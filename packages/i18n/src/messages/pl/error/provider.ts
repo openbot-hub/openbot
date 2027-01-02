@@ -891,6 +891,8 @@ export const messages = {
     "Google zalogował konto {provider}, które jest już na liście ({account}), ale wymaga ponownego logowania. Wybierz przy nim Zaloguj się ponownie. Aby dodać inne konto, wybierz Dodaj konto kodem, a potem wybierz konto na stronie Google.",
   "error.provider.claudeAccountAlreadyAdded":
     "To konto Claude jest już połączone. Aby dodać inne konto Claude, wyloguj się ze strony Claude w przeglądarce, a potem dodaj konto ponownie.",
+  "error.provider.grokAccountAlreadyAdded":
+    "To konto Grok jest już połączone. Aby dodać inne konto Grok, wyloguj się z cursor.com i grok.com w przeglądarce, a potem dodaj konto ponownie.",
   "error.provider.codexWorkspaceAlreadyAdded":
     "Obszar roboczy {provider} „{workspace}” jest już połączony. Aby dodać inny obszar roboczy, kliknij ponownie Dodaj konto i wybierz inny obszar roboczy na stronie logowania. Jeśli strona nie pyta o obszar roboczy, najpierw wyloguj się z chatgpt.com w przeglądarce.",
   "error.provider.codexAccountAlreadyAdded":

@@ -129,6 +129,7 @@ type ProviderKeyCheck = (
 interface AccountLogin {
   email: string | null;
   organization: string | null;
+  loginId: string | null;
 }
 
 type LoginHolder = "connected" | StoredProviderAccount;
@@ -137,6 +138,7 @@ interface AccountState {
   state: ProviderAccountState;
   email: string | null;
   organization: string | null;
+  loginId: string | null;
   message: string | null;
   refusedLogin: string | null;
   usesApiKey: boolean;
@@ -1091,6 +1093,7 @@ export class ProviderAccounts {
       state: "connected",
       email: signedIn.email ?? null,
       organization: signedIn.organization ?? null,
+      loginId: signedIn.loginId ?? null,
       message: ownAccountNotice(signedIn),
       refusedLogin: null,
       usesApiKey,
@@ -1526,9 +1529,15 @@ export class ProviderAccounts {
         Effect.gen({ self: this }, function* () {
           const email = signedIn.email ?? null;
           const organization = signedIn.organization ?? null;
+          const loginId = signedIn.loginId ?? null;
           const holder =
-            (afterSignIn || this.#refusedLogin(account)) && email
-              ? this.#loginHolder(provider, account.id, { email, organization }, yield* this.#ownLogin(provider))
+            (afterSignIn || this.#refusedLogin(account)) && (email || loginId)
+              ? this.#loginHolder(
+                  provider,
+                  account.id,
+                  { email, organization, loginId },
+                  yield* this.#ownLogin(provider),
+                )
               : null;
           if (holder) {
             this.#forgetUsage(account.id);
@@ -1998,7 +2007,7 @@ export class ProviderAccounts {
     const login = this.#host.defaultLogin(provider);
     const readOwnEmail = homeSupport(provider)?.readOwnEmail;
     if (login?.email || !readOwnEmail || this.#host.apiKey(provider)) return Effect.succeed(login);
-    return readOwnEmail().pipe(Effect.map((email) => (email ? { email, organization: null } : login)));
+    return readOwnEmail().pipe(Effect.map((email) => (email ? { email, organization: null, loginId: null } : login)));
   }
 
   #loginHolder(
@@ -2045,6 +2054,7 @@ export class ProviderAccounts {
   ): string {
     const name = agentProviderName(provider);
     if (holder === "connected" && provider === "claude") return sourceText("error.provider.claudeAccountAlreadyAdded");
+    if (holder === "connected" && provider === "grok") return sourceText("error.provider.grokAccountAlreadyAdded");
     if (holder === "connected" && provider === "codex")
       return workspace
         ? sourceText("error.provider.codexWorkspaceAlreadyAdded", { provider: name, workspace })
@@ -2115,6 +2125,7 @@ export class ProviderAccounts {
       state: patch.state ?? current?.state ?? "checking",
       email: patch.email !== undefined ? patch.email : (current?.email ?? null),
       organization: patch.organization !== undefined ? patch.organization : (current?.organization ?? null),
+      loginId: patch.loginId !== undefined ? patch.loginId : (current?.loginId ?? null),
       message: patch.message !== undefined ? patch.message : (current?.message ?? null),
       refusedLogin: patch.refusedLogin !== undefined ? patch.refusedLogin : (current?.refusedLogin ?? null),
       usesApiKey: patch.usesApiKey ?? current?.usesApiKey ?? false,
@@ -2132,7 +2143,9 @@ export class ProviderAccounts {
 }
 
 function sameLogin(first: AccountLogin | null | undefined, second: AccountLogin): boolean {
-  return first?.email?.toLowerCase() === second.email?.toLowerCase() && first?.organization === second.organization;
+  if (!first) return false;
+  if (!first.email || !second.email) return first.loginId !== null && first.loginId === second.loginId;
+  return first.email.toLowerCase() === second.email.toLowerCase() && first.organization === second.organization;
 }
 
 function isKeyAccount(account: StoredProviderAccount): boolean {

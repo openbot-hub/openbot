@@ -914,7 +914,13 @@ export class ProviderRuntime implements ProviderPort {
             this.#clients.has(provider) || this.#released.has(provider) ? this.#cli.get(provider) : undefined,
           defaultLogin: (provider) => {
             const account = this.#accounts.get(provider);
-            return account ? { email: account.email ?? null, organization: account.organization ?? null } : null;
+            return account
+              ? {
+                  email: account.email ?? null,
+                  organization: account.organization ?? null,
+                  loginId: account.loginId ?? null,
+                }
+              : null;
           },
           apiKey: (provider) => this.#credentials.apiKey(provider),
           accountKey: (provider, accountId) => this.#credentials.accountKeys?.get(provider, accountId) ?? null,
@@ -8177,6 +8183,7 @@ function accountChanged(
     previous.type !== next.type ||
     previous.email !== next.email ||
     previous.organization !== next.organization ||
+    previous.loginId !== next.loginId ||
     previous.planType !== next.planType ||
     previous.apiHost !== next.apiHost
   );

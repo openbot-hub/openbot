@@ -893,6 +893,8 @@ export const messages = {
     "Google, zaten listede olan ({account}) ancak yeniden oturum açılması gereken bir {provider} hesabıyla oturum açtı. Bu hesap için Tekrar oturum aç'ı seçin. Başka bir hesap eklemek için Kodla hesap ekle'yi seçin, ardından Google sayfasında hesabı seçin.",
   "error.provider.claudeAccountAlreadyAdded":
     "Bu Claude hesabı zaten bağlı. Başka bir Claude hesabı eklemek için tarayıcınızda Claude web sitesinden çıkış yapın, ardından hesabı yeniden ekleyin.",
+  "error.provider.grokAccountAlreadyAdded":
+    "Bu Grok hesabı zaten bağlı. Başka bir Grok hesabı eklemek için tarayıcınızda cursor.com ve grok.com oturumlarını kapatın, ardından hesabı yeniden ekleyin.",
   "error.provider.codexWorkspaceAlreadyAdded":
     "{provider} çalışma alanı “{workspace}” zaten bağlı. Başka bir çalışma alanı eklemek için Hesap ekle'ye yeniden tıklayın ve oturum açma sayfasında diğer çalışma alanını seçin. Sayfa bir çalışma alanı sormazsa önce tarayıcınızda chatgpt.com oturumunu kapatın.",
   "error.provider.codexAccountAlreadyAdded":

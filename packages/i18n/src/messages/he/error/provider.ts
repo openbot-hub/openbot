@@ -853,6 +853,8 @@ export const messages = {
     "Google התחבר עם חשבון {provider} שכבר נמצא ברשימה ({account}), אבל נדרשת בו התחברות חדשה. יש לבחור התחברות מחדש בחשבון הזה. כדי להוסיף חשבון אחר, יש לבחור הוספת חשבון עם קוד ואז לבחור את החשבון בדף של Google.",
   "error.provider.claudeAccountAlreadyAdded":
     "חשבון Claude הזה כבר מחובר. כדי להוסיף חשבון Claude אחר, יש להתנתק מאתר Claude בדפדפן ולהוסיף את החשבון שוב.",
+  "error.provider.grokAccountAlreadyAdded":
+    "חשבון Grok הזה כבר מחובר. כדי להוסיף חשבון Grok אחר, יש להתנתק מ-cursor.com ומ-grok.com בדפדפן ולהוסיף את החשבון שוב.",
   "error.provider.codexWorkspaceAlreadyAdded":
     'סביבת העבודה "{workspace}" של {provider} כבר מחוברת. כדי להוסיף סביבת עבודה אחרת, יש ללחוץ שוב על הוספת חשבון ולבחור את סביבת העבודה האחרת בדף ההתחברות. אם הדף לא מבקש לבחור סביבת עבודה, יש להתנתק קודם מ-chatgpt.com בדפדפן.',
   "error.provider.codexAccountAlreadyAdded":

@@ -4390,7 +4390,10 @@ that is already added.
 ### One login in two accounts
 
 An added account cannot take the login of another account (`#loginHolder` in
-`src/backend/agent/provider-accounts.ts`). When a ChatGPT account signs in again with such a login,
+`src/backend/agent/provider-accounts.ts`). OpenBot compares the email and the workspace. The
+`cursor::session` sign-in of Grok 2.x gives no email, so without an email OpenBot compares the `user_id`
+of that record (`loginId`). The ID stays in the host process: no client, status or log gets it. A login with
+neither an email nor an ID is accepted. When a ChatGPT account signs in again with such a login,
 OpenBot stops its idle agent processes, signs its folder out and keeps the refusal text on the account
 until a new sign-in or a restart. A later check refuses the login again if the sign-out failed. A row
 that already had the login of the own sign-in can renew it. The own sign-in keeps such a login: the Codex CLI in the

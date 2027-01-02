@@ -894,6 +894,8 @@ export const messages = {
     "Google masuk dengan akun {provider} yang sudah ada di daftar ({account}), tetapi perlu masuk lagi. Pilih Masuk lagi pada akun itu. Untuk menambahkan akun lain, pilih Tambahkan akun dengan kode, lalu pilih akun di halaman Google.",
   "error.provider.claudeAccountAlreadyAdded":
     "Akun Claude ini sudah terhubung. Untuk menambahkan akun Claude lain, keluar dari situs web Claude di browser Anda, lalu tambahkan akun itu lagi.",
+  "error.provider.grokAccountAlreadyAdded":
+    "Akun Grok ini sudah terhubung. Untuk menambahkan akun Grok lain, keluar dari cursor.com dan grok.com di browser Anda, lalu tambahkan akun itu lagi.",
   "error.provider.codexWorkspaceAlreadyAdded":
     "Ruang kerja {provider} “{workspace}” sudah terhubung. Untuk menambahkan ruang kerja lain, klik Tambah akun lagi dan pilih ruang kerja yang lain di halaman masuk. Jika halaman itu tidak meminta ruang kerja, keluar dulu dari chatgpt.com di browser Anda.",
   "error.provider.codexAccountAlreadyAdded":
