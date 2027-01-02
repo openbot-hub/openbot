@@ -338,6 +338,7 @@ export class SessionTruthStore {
   #differences: boolean | null = null;
   #profiles: boolean | null = null;
   #activity: boolean | null = null;
+  #staleFloor: number | null = null;
 
   constructor(storage: DurableObjectStorage) {
     this.#storage = storage;
@@ -424,7 +425,11 @@ export class SessionTruthStore {
         user.follow_up_preferences === undefined && profile?.id === user.id
           ? profile.follow_up_preferences
           : user.follow_up_preferences;
-      const staleAt = profile?.stale_at != null && profile.stale_at >= snapshot.readAt ? profile.stale_at : null;
+      const staleFloor =
+        profile?.stale_at != null && this.#staleFloor !== null
+          ? Math.max(profile.stale_at, this.#staleFloor)
+          : (profile?.stale_at ?? this.#staleFloor);
+      const staleAt = staleFloor !== null && staleFloor >= snapshot.readAt ? staleFloor : null;
       this.#storage.sql.exec(
         UPSERT_PROFILE,
         user.id,
@@ -525,6 +530,7 @@ export class SessionTruthStore {
   }
 
   markStale(at: number): void {
+    if (this.#staleFloor === null || at > this.#staleFloor) this.#staleFloor = at;
     if (this.#profilesExist()) this.#storage.sql.exec(MARK_STALE, at);
   }
 
