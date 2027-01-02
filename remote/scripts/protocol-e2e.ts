@@ -615,7 +615,7 @@ await check("Membership revocations, imported refusals, turn-refresh, and truste
   await runtime.dispose();
 });
 
-await check("AuthEventJournal fails closed on corrupt or bad-MAC lines", async () => {
+await check("AuthEventJournal skips undecodable lines and fails closed on a complete bad-MAC line", async () => {
   const dir = mkdtempSync(join(tmpdir(), "signal-journal-"));
   const secret = "j".repeat(48);
   try {
@@ -625,19 +625,20 @@ await check("AuthEventJournal fails closed on corrupt or bad-MAC lines", async (
     await Effect.runPromise(writer.close());
     const file = join(dir, readdirSync(dir)[0] ?? "");
     const valid = readFileSync(file, "utf8");
-    const reader = new AuthEventJournal(dir, secret);
-    const clean = await Effect.runPromise(reader.read(now - 60_000));
-    assert.equal(clean.complete, true);
-    assert.equal(clean.bodies.length, 1);
 
-    writeFileSync(file, `${valid}\n{"truncated":\n`);
-    const corrupt = await Effect.runPromise(reader.read(now - 60_000));
-    assert.equal(corrupt.complete, false);
+    writeFileSync(file, `${valid}\n${valid.trim().slice(0, 30)}`);
+    const writerAfterCrash = new AuthEventJournal(dir, secret);
+    await Effect.runPromise(writerAfterCrash.append('{"type":"remote-session-ended","afterCrash":true}'));
+    const truncated = await Effect.runPromise(writerAfterCrash.read(now - 60_000));
+    assert.equal(truncated.complete, true);
+    assert.equal(truncated.bodies.length, 2);
+    await Effect.runPromise(writerAfterCrash.close());
 
     writeFileSync(file, `${valid}\n${JSON.stringify({ at: now + 1, body: '{"forged":true}', mac: "AAAA" })}\n`);
+    const reader = new AuthEventJournal(dir, secret);
     const forged = await Effect.runPromise(reader.read(now - 60_000));
     assert.equal(forged.complete, false);
-    assert.equal(forged.bodies.length, 1);
+    assert.equal(forged.bodies.length, 2);
     await Effect.runPromise(reader.close());
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -181,12 +181,8 @@ export class AuthEventJournal {
         continue;
       }
       for (const text of (await readFile(path, "utf8")).split("\n")) {
-        if (text === "") continue;
         const line = decodeJournalLine(text);
-        if (line._tag === "None") {
-          complete = false;
-          continue;
-        }
+        if (line._tag === "None") continue;
         const expected = journalMac(this.#secret, line.value.at, line.value.body);
         const actual = Buffer.from(line.value.mac, "base64url");
         if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
