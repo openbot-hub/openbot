@@ -455,7 +455,7 @@ export class ScreenAskWindowController {
     const shortcut = this.#workspace?.modeShortcut;
     const held = this.#workspace?.glide.input === "push" && shortcut ? this.#options.holdShortcut(shortcut) : null;
     if (!held) return false;
-    this.#cancelGlobalTalkKey();
+    this.#cancelGlobalTalkKey(!!this.#talkKeyWatch?.chord);
     if (!quick) this.openMode(undefined, "hold");
     if (this.#selection?.session?.kind !== "quick") return true;
     this.#talkHold = {
@@ -504,13 +504,13 @@ export class ScreenAskWindowController {
     if (watch.active) this.#sendTalk(false);
   }
 
-  #cancelGlobalTalkKey(): void {
+  #cancelGlobalTalkKey(discard = false): void {
     const watch = this.#talkKeyWatch;
     if (!watch) return;
     watch.ticks = 0;
     if (watch.active) {
       watch.active = false;
-      this.#sendTalk(false);
+      this.#sendTalk(false, discard);
     }
   }
 
