@@ -142,6 +142,7 @@ export function AgentDockSurface() {
   const perform = (action: AgentDockAction) => agentDockPort().agentDock.performAction(action);
 
   const menuOpen = () => document.querySelector(".ui-action-menu") !== null;
+  const menuTakesKeys = () => document.querySelector(".ui-action-menu[data-expanded]") !== null;
   const inUse = () => pointerIn || near || chatOpen || dragging || shelfShown || menuOpen();
   const stopTuckTimer = () => {
     clearTimeout(tuckTimer);
@@ -277,7 +278,7 @@ export function AgentDockSurface() {
   const sync = () => {
     updateTuck();
     if (FITTED_WINDOW) syncExtent();
-    const next = { interactive: pointerIn, keyboard: chatOpen || menuOpen() };
+    const next = { interactive: pointerIn, keyboard: chatOpen || menuTakesKeys() };
     if (next.interactive === sent?.interactive && next.keyboard === sent.keyboard) return;
     sent = next;
     void agentDockPort()
@@ -355,13 +356,16 @@ export function AgentDockSurface() {
     const onBlur = () => setBlurRequest((value) => value + 1);
     let menuFrame: number | undefined;
     let lastMenuOpen = menuOpen();
+    let lastMenuTakesKeys = menuTakesKeys();
     const menus = new MutationObserver(() => {
       if (menuFrame !== undefined) return;
       menuFrame = requestAnimationFrame(() => {
         menuFrame = undefined;
         const open = menuOpen();
-        if (open === lastMenuOpen) return;
+        const takesKeys = menuTakesKeys();
+        if (open === lastMenuOpen && takesKeys === lastMenuTakesKeys) return;
         lastMenuOpen = open;
+        lastMenuTakesKeys = takesKeys;
         sync();
         syncShape();
       });
@@ -540,7 +544,11 @@ export function AgentDockSurface() {
   const serverId = createMemo(() => presentation()?.serverId ?? null);
   const askScreen = () => {
     const server = serverId();
-    if (server && presentation()?.canAskScreen) return (agentId: string) => openScreenAsk(server, agentId);
+    if (server && presentation()?.canAskScreen)
+      return (agentId: string) => {
+        sync();
+        openScreenAsk(server, agentId);
+      };
   };
   const voice = createAgentDockVoice(() => serverId() ?? "");
   createEffect(serverId, (server) => {

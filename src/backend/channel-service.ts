@@ -58,7 +58,7 @@ import type { CauseCode } from "@openbot/telemetry";
 import { Deferred, Effect, Exit, Fiber, Result, Schema, Scope } from "effect";
 import { isMcpTaskSender } from "./agent/mcp-task-access";
 import { CHANNEL_LANGUAGE_RULE } from "./agent/openbot-personality";
-import { isNoUpdateMarkerText, isTextAnswer } from "./agent/routine-quiet-runs";
+import { isNoUpdateMarkerText, isTextAnswer, ROUTINE_NO_UPDATE_MARKER } from "./agent/routine-quiet-runs";
 import { setChannelFolderSource } from "./agent/workspace-sandbox";
 import { type ChannelOperationError, channelFailure, channelResult, channelSync } from "./channel-effects";
 import {
@@ -3873,7 +3873,8 @@ export class ChannelService {
         !message.questionPrompt
       )
         continue;
-      if (!original && isNoUpdateMarkerText(message) && !shownRoutineRun(assignment)) continue;
+      const resultPosted = () => message.turnId !== undefined && this.#postedResult(assignment, message.turnId);
+      if (!original && isNoUpdateMarkerText(message) && (!shownRoutineRun(assignment) || resultPosted())) continue;
       if (!original && this.hooks.failedAttempt?.(message.id) === true) continue;
       if (
         !original &&
@@ -4590,6 +4591,7 @@ export class ChannelService {
     callId: string,
     tool: string,
     args: unknown,
+    endsWithMarker = false,
   ): Effect.fn.Return<unknown, ChannelOperationError> {
     if (tool !== "channel_history" && tool !== "channel_result" && this.#providerTurns.has(turnId)) {
       const refusal = yield* this.#lateTurnRefusal(channelId, agentId, turnId, tool);
@@ -4769,7 +4771,8 @@ export class ChannelService {
       );
       this.publish(channelId);
       if (parent?.state === "completed") yield* this.wake(channelId);
-      return { accepted: true, instruction: "The result is in the shared chat. End your turn now with no more text." };
+      const end = endsWithMarker ? `only ${ROUTINE_NO_UPDATE_MARKER} as your answer: no other text` : "no more text";
+      return { accepted: true, instruction: `The result is in the shared chat. End your turn now with ${end}.` };
     }
     if (tool === "channel_reply") {
       const root = tasks.find((item) => item.id === task.rootTaskId);

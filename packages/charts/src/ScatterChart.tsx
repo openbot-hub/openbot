@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, createUniqueId, For, Show } from "solid-js";
 import { numericCell, useChartFormat } from "./chart-format";
 import { createChartHover } from "./chart-hover";
 import { createIntro, createSpring } from "./chart-motion";
@@ -7,6 +7,7 @@ import {
   ChartDataTable,
   ChartHeader,
   ChartTooltip,
+  GridLines,
   plotStyle,
   showLegend,
   sidePlacement,
@@ -21,13 +22,15 @@ import "./matrix-charts.css";
 
 const MARGIN_TOP = 12;
 const MARGIN_RIGHT = 16;
-const MARGIN_BOTTOM = 32;
+const MARGIN_BOTTOM = 30;
 const BARE_MARGIN = 8;
 const LABEL_GAP = 12;
-const X_LABEL_OFFSET = 10;
-const AXIS_TITLE_ROOM = 20;
-const POINT_RADIUS = 5;
+const X_LABEL_OFFSET = 8;
+const X_TITLE_SHARE = 0.45;
+const AXIS_TITLE_ROOM = 16;
+const POINT_RADIUS = 6;
 const RANGE_PADDING = 10;
+const Y_PADDING = 10;
 const ACTIVE_SCALE = 1.35;
 const ENTER_SWEEP_MS = 1100;
 const ENTER_MS = 500;
@@ -68,6 +71,7 @@ type Line = Readonly<{ x1: number; x2: number; y1: number; y2: number }>;
 type Label = Readonly<{ text: string; style: JSX.CSSProperties }>;
 
 export function ScatterChart(props: ScatterChartProps) {
+  const id = createUniqueId();
   const [size, measure] = createElementSize();
   const series = createSeriesState(() => props.series);
   const showValueAxis = () => props.valueAxis !== false;
@@ -100,16 +104,16 @@ export function ScatterChart(props: ScatterChartProps) {
     const ys = points().map((point) => point.y);
     const xs = points().map((point) => point.x);
     const top = MARGIN_TOP + (props.yLabel === undefined ? 0 : AXIS_TITLE_ROOM);
-    const bottom = Math.max(top, height - MARGIN_BOTTOM - (props.xLabel === undefined ? 0 : AXIS_TITLE_ROOM));
-    const probe = buildValueAxis(ys, [bottom, top], true).ticks;
+    const bottom = Math.max(top, height - MARGIN_BOTTOM);
+    const probe = buildValueAxis(ys, [bottom, top], false, false).ticks;
     const left = showValueAxis()
       ? Math.ceil(estimateLabelWidth(probe.map(axisValueFormat(probe)))) + LABEL_GAP
       : BARE_MARGIN;
     const right = Math.max(left, width - MARGIN_RIGHT);
     const inner = right - left;
     const padding = Math.min(inner / 2, POINT_RADIUS + RANGE_PADDING);
-    const xAxis = buildValueAxis(xs, [left + padding, right - padding], false);
-    const yAxis = buildValueAxis(ys, [bottom, top], true);
+    const xAxis = buildValueAxis(xs, [left + padding, right - padding], false, false);
+    const yAxis = buildValueAxis(ys, [bottom - Y_PADDING, top + Y_PADDING], false, false);
     const wholeTicks = xAxis.ticks.filter((tick) => Number.isInteger(tick));
     const xTickValues =
       xs.every((value) => Number.isInteger(value)) && wholeTicks.length > 1 ? wholeTicks : xAxis.ticks;
@@ -151,13 +155,20 @@ export function ScatterChart(props: ScatterChartProps) {
     return frame.yTicks.map((tick) => ({ x1: frame.left, x2: frame.right, y1: tick.position, y2: tick.position }));
   });
 
+  const titleRoom = () => (layout().right - layout().left) * X_TITLE_SHARE;
+
   const tickLabels = createMemo((): Label[] => {
     const frame = layout();
     const yLabels = frame.yTicks.map((tick) => ({
       text: tick.label,
       style: { left: `${frame.left - LABEL_GAP}px`, top: `${tick.position}px`, transform: "translate(-100%, -50%)" },
     }));
-    const xLabels = frame.xTicks.map((tick) => ({
+    const titleStart =
+      props.xLabel === undefined
+        ? Number.POSITIVE_INFINITY
+        : frame.right - Math.min(estimateLabelWidth([props.xLabel]), titleRoom()) - LABEL_GAP;
+    const fitting = frame.xTicks.filter((tick) => tick.position + estimateLabelWidth([tick.label]) / 2 < titleStart);
+    const xLabels = fitting.map((tick) => ({
       text: tick.label,
       style: { left: `${tick.position}px`, top: `${frame.bottom + X_LABEL_OFFSET}px`, transform: "translateX(-50%)" },
     }));
@@ -171,7 +182,12 @@ export function ScatterChart(props: ScatterChartProps) {
     if (props.xLabel !== undefined) {
       titles.push({
         text: props.xLabel,
-        style: { left: `${frame.right}px`, top: `${frame.height}px`, transform: "translate(-100%, -100%)" },
+        style: {
+          left: `${frame.right}px`,
+          top: `${frame.bottom + X_LABEL_OFFSET}px`,
+          "max-width": `${titleRoom()}px`,
+          transform: "translateX(-100%)",
+        },
       });
     }
     return titles;
@@ -249,11 +265,14 @@ export function ScatterChart(props: ScatterChartProps) {
       >
         <Show when={layout().right > layout().left && layout().bottom > layout().top}>
           <svg class="openbot-chart-svg" width={layout().width} height={layout().height} aria-hidden="true">
-            <For each={gridLines()} keyed={false}>
-              {(line) => (
-                <line class="openbot-chart-grid-line" x1={line().x1} x2={line().x2} y1={line().y1} y2={line().y2} />
-              )}
-            </For>
+            <GridLines
+              lines={gridLines()}
+              id={`${id}-grid`}
+              x={layout().left}
+              width={layout().right - layout().left}
+              height={layout().height}
+              fades
+            />
             <g class={["openbot-chart-scatter-points", { "is-hovering": isActive() }]}>
               <For each={placed()} keyed={false}>
                 {(entry) => (

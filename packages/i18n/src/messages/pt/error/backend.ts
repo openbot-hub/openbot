@@ -445,6 +445,8 @@ export const messages = {
   "error.backend.mcpSignInRequired":
     "Este servidor pede que você se autentique. Escolha Entrar para continuar no navegador.",
   "error.backend.mcpSignInOnHost": "Este servidor pede login. Entre nele pelo OpenBot no computador anfitrião.",
+  "error.backend.mcpSignInRenewalError":
+    "O OpenBot não conseguiu renovar agora o login neste servidor porque o serviço de login dele retornou um erro. Você continua conectado. Tente novamente em alguns minutos.",
   "error.backend.mcpSignInRenewalUnreached":
     "O OpenBot não conseguiu renovar agora o login neste servidor porque o serviço de login dele não respondeu. Você continua conectado. Tente novamente em alguns minutos.",
   "error.backend.mcpSignInNeedsHttps":

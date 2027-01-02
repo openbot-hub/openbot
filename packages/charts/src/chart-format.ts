@@ -3,7 +3,7 @@ import type { AppFormat } from "@openbot/i18n";
 import { useText } from "@openbot/ui/text";
 import type { ChartCell, ChartX } from "./chart-types";
 
-const COMPACT_FROM = 10_000;
+export const COMPACT_FROM = 10_000;
 const DAY_MS = 86_400_000;
 
 const FULL_NUMBER = { maximumFractionDigits: 2 } as const;
@@ -20,6 +20,7 @@ const FULL_DATE = { month: "short", day: "numeric", year: "numeric" } as const;
 
 export type ChartFormat = Readonly<{
   formatValue: (value: number) => string;
+  formatShortValue: (value: number) => string;
   formatX: (value: ChartX) => string;
   formatXTick: (value: ChartX) => string;
   axisValueFormat: (ticks: readonly number[]) => (value: number) => string;
@@ -42,6 +43,8 @@ function createChartFormat(format: AppFormat): ChartFormat {
   };
   return {
     formatValue,
+    formatShortValue: (value) =>
+      Math.abs(value) >= COMPACT_FROM ? format.number(value, COMPACT_NUMBER) : formatValue(value),
     formatX,
     formatXTick: (value) => (typeof value === "string" ? formatDashboardPeriodTick(value, format) : formatX(value)),
     axisValueFormat: (ticks) => {

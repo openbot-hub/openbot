@@ -19,6 +19,7 @@ import type { RoutineScheduler } from "../src/backend/agent/routine-scheduler";
 import { AgentRoutineStore } from "../src/backend/agent-routine-store";
 import { AgentStore } from "../src/backend/agent-store";
 import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-store";
+import { type AgentWaits, AWAIT_EVENT_TOOL } from "../src/backend/agent-waits/agent-waits";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -26,6 +27,7 @@ import { canConfineProcesses } from "../src/backend/process-confinement";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
 import { fixtureText, startTestScheduler } from "./routine-scheduler-fixture";
 import { routineTestThreads } from "./routine-test-threads";
+import { toolResponseBody } from "./tool-response";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "routine-check-script-e2e");
@@ -39,6 +41,7 @@ interface Fixture {
   mailbox: MailboxStore;
   conversation: ConversationRuntime;
   scheduler: RoutineScheduler;
+  waits: AgentWaits;
   runs: AgentRoutineStore;
   agentId: string;
   workspacePath: string;
@@ -92,7 +95,7 @@ async function openFixture(access: AgentAccess = "full", limited = false): Promi
   const counter = { scriptRuns: 0 };
   const deletingAgents = new Set<string>();
   const forkedRuns: Promise<void>[] = [];
-  const { timer, scheduler } = startTestScheduler(
+  const { timer, scheduler, waits } = startTestScheduler(
     { store, mailbox, conversation },
     {
       emitError: (code) => errors.push(code),
@@ -123,6 +126,7 @@ async function openFixture(access: AgentAccess = "full", limited = false): Promi
     mailbox,
     conversation,
     scheduler,
+    waits,
     runs: new AgentRoutineStore(database),
     agentId: agent.id,
     workspacePath: agent.workspacePath,
@@ -920,6 +924,86 @@ async function workspaceOnlyAgent(): Promise<CaseDetails> {
   }
 }
 
+function awaitEvent(fixture: Fixture, turnId: string, routineId?: string) {
+  const { success, value } = toolResponseBody(
+    fixture.waits.handleTool(
+      {
+        threadId: "wait-thread",
+        turnId,
+        callId: crypto.randomUUID(),
+        namespace: "openbot",
+        tool: AWAIT_EVENT_TOOL,
+        arguments: { note: "The release", ...(routineId ? { routineId } : {}) },
+      },
+      { agentId: fixture.agentId, inExecutionThread: false },
+    ),
+  );
+  assert.equal(success, true, "The agent can wait.");
+  return value;
+}
+
+async function openWait(fixture: Fixture, routineId?: string): Promise<{ waitId: string; wakes: string }> {
+  const receipt = await runCauseEffect(
+    fixture.mailbox.enqueue({
+      sender: { kind: "user" },
+      recipientAgentIds: [fixture.agentId],
+      text: "Tell me when the release is out.",
+    }),
+  );
+  const delivery = receipt.deliveries[0];
+  assert.ok(delivery, "The request has a delivery.");
+  const turnId = `wait-turn-${delivery.id}`;
+  await runCauseEffect(fixture.mailbox.markStarting(delivery.id));
+  await runCauseEffect(fixture.mailbox.markRunning(delivery.id, turnId));
+  const value = awaitEvent(fixture, turnId, routineId);
+  await runCauseEffect(fixture.mailbox.markTerminal(delivery.id, "completed", null));
+  return { waitId: String(value.waitId), wakes: String(value.wakes) };
+}
+
+async function quietCheckLeavesWaitOpen(): Promise<CaseDetails> {
+  const fixture = await openFixture();
+  try {
+    const plain = everyFiveMinutes(fixture);
+    const before = await openWait(fixture);
+    assert.ok(!before.wakes.includes(SKIP_LINE), "Without a check script, a wait for any routine gets no note.");
+    await writeScript(scriptsFolder(fixture), "feed-check.sh", `echo '${SKIP_LINE}'`);
+    const checked = everyFiveMinutes(fixture, "feed-check.sh");
+    const other = await openWait(fixture, plain.id);
+    assert.ok(!other.wakes.includes(SKIP_LINE), "A wait for a routine with no check script gets no note.");
+    const anyRoutine = await openWait(fixture);
+    const named = await openWait(fixture, checked.id);
+    for (const { wakes } of [anyRoutine, named])
+      assert.ok(wakes.includes(SKIP_LINE), "The agent learns that a quiet check wakes no wait.");
+    await runCauseEffect(fixture.scheduler.delete({ agentId: fixture.agentId, routineId: plain.id }));
+    const wokenAt = () => {
+      const open = fixture.waits.list(fixture.agentId).waits;
+      return [named, anyRoutine].map(({ waitId }) => {
+        const wait = open.find((candidate) => candidate.id === waitId);
+        assert.ok(wait, "The wait is open.");
+        return wait.wokenAt;
+      });
+    };
+    assertSkipped(await scheduledRun(fixture, checked));
+    assert.deepEqual(wokenAt(), [null, null], "A quiet check wakes no wait.");
+    await writeScript(scriptsFolder(fixture), "feed-check.sh", "echo 'The release is out'");
+    const run = await scheduledRun(fixture, checked);
+    assertWoke(run);
+    assert.ok(
+      wokenAt().every((at) => at !== null),
+      "Other output wakes both waits.",
+    );
+    const wakeId = fixture.waits.wakeOf(fixture.agentId, named.waitId);
+    assert.ok(wakeId, "The wait has its own wake.");
+    await runCauseEffect(fixture.mailbox.markStarting(wakeId));
+    await runCauseEffect(fixture.mailbox.markRunning(wakeId, "release-turn"));
+    const again = awaitEvent(fixture, "release-turn", checked.id);
+    assert.ok(String(again.note).includes(SKIP_LINE), "An agent that waits again gets the note too.");
+    return details(fixture, run, "Only a wait that a check script can hold gets the note.");
+  } finally {
+    fixture.close();
+  }
+}
+
 async function runCase(name: string, work: () => Promise<CaseDetails>): Promise<void> {
   const row: CaseResult = { name, passed: false };
   cases.push(row);
@@ -960,6 +1044,7 @@ const CASES: [string, () => Promise<CaseDetails>][] = [
   ["a deletion while the script runs does not wake the agent", deleteWhileScriptRuns],
   ["a test run always wakes the agent", testRunAlwaysWakes],
   ["a workspace-only agent's script is confined", workspaceOnlyAgent],
+  ["a quiet check leaves a wait open, and await_event says so", quietCheckLeavesWaitOpen],
 ];
 
 process.env[HOST_SECRET_NAME] = "host-only-value";

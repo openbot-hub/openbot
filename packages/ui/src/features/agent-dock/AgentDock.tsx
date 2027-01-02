@@ -984,7 +984,7 @@ export function AgentDock(props: AgentDockProps) {
     const seat = refOfKey(id);
     if (!ask || seat.kind !== "agent") return undefined;
     return () => {
-      if (state.open === id && !state.pinned) closeChat(false);
+      if (state.open && !state.pinned) closeChat(false);
       ask(seat.id);
     };
   }

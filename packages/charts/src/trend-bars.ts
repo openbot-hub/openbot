@@ -3,10 +3,11 @@ import { lerp } from "./chart-motion";
 import type { ShownSeries } from "./chart-series";
 import type { ChartRow } from "./chart-types";
 
-const BAR_RADIUS = 8;
+const BAR_RADIUS = 6;
 const GROUP_GAP = 4;
-const GROUPED_BAR_MAX = 28;
-export const SINGLE_BAR_MAX = 40;
+const STANDING_BAR_MAX = 72;
+const LYING_BAR_MAX = 36;
+const GROUPED_BAR_MAX = 36;
 
 type Span = Readonly<{ from: number; to: number }>;
 
@@ -35,12 +36,17 @@ export type BarGeometry = Readonly<{
 
 export type BarShape = Readonly<{ bars: readonly BarGeometry[] }>;
 
+export function barMax(horizontal: boolean) {
+  return horizontal ? LYING_BAR_MAX : STANDING_BAR_MAX;
+}
+
 export function barGroup(
   bandwidth: number,
   count: number,
+  horizontal = false,
 ): Readonly<{ thickness: number; gap: number; width: number }> {
   if (count <= 1) {
-    const thickness = Math.min(bandwidth, SINGLE_BAR_MAX);
+    const thickness = Math.min(bandwidth, barMax(horizontal));
     return { thickness, gap: 0, width: thickness };
   }
   const equalShare = bandwidth / (count * 2 - 1);

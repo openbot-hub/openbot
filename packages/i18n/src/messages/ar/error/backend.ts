@@ -404,6 +404,8 @@ export const messages = {
   "error.backend.mcpSignInNotWebPage": "عنوان تسجيل الدخول ليس صفحة ويب.",
   "error.backend.mcpSignInRequired": "يطلب منك هذا الخادم تسجيل الدخول. اختر «تسجيل الدخول» للمتابعة في متصفحك.",
   "error.backend.mcpSignInOnHost": "يطلب هذا الخادم تسجيل الدخول. سجّل الدخول إليه في OpenBot على الحاسوب المضيف.",
+  "error.backend.mcpSignInRenewalError":
+    "تعذّر على OpenBot تجديد تسجيل الدخول إلى هذا الخادم الآن، لأن خدمة تسجيل الدخول الخاصة به أرجعت خطأ. ما زلت مسجّلًا الدخول. حاول مرة أخرى بعد بضع دقائق.",
   "error.backend.mcpSignInRenewalUnreached":
     "تعذّر على OpenBot تجديد تسجيل الدخول إلى هذا الخادم الآن، لأن خدمة تسجيل الدخول الخاصة به لم تستجب. ما زلت مسجّلًا الدخول. حاول مرة أخرى بعد بضع دقائق.",
   "error.backend.mcpSignInNeedsHttps":

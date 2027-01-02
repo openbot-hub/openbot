@@ -315,6 +315,10 @@ export class CuaDriverRuntime {
     return this.#tap.stopAgent(agentId);
   }
 
+  refreshComputerUseSession(connectionId: string, label: string): void {
+    this.#tap.refreshSession(connectionId, label);
+  }
+
   agentTurnStarted(agentId: string, threadId: string, allowFold = true): void {
     this.#tap.turnStarted(agentId, threadId, allowFold);
   }

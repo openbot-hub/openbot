@@ -33,3 +33,25 @@ export const runsByWeekday: readonly ChartRow[] = [
   { day: "Sat", chats: 64, routines: 38, channels: 12 },
   { day: "Sun", chats: 51, routines: 36, channels: 9 },
 ];
+
+export const costsByTeam: readonly (readonly [string, number])[] = [
+  ["Engineering / Salaries", 182_000],
+  ["Engineering / Cloud", 64_000],
+  ["Engineering / Contractors", 38_000],
+  ["Engineering / Tools", 21_000],
+  ["Marketing / Ads", 92_000],
+  ["Marketing / Events", 31_000],
+  ["Marketing / Agency", 24_000],
+  ["Sales / Salaries", 74_000],
+  ["Sales / Travel", 16_000],
+  ["Office / Rent", 38_000],
+  ["Office / Food", 6_100],
+];
+
+export const visitsBySite: readonly (readonly [string, number])[] = [
+  ["Google", 42_000],
+  ["Direct", 23_000],
+  ["Reddit", 8_000],
+  ["Mail", 6_100],
+  ["Other", 900],
+];

@@ -6,6 +6,7 @@ import {
   tinyAsrCodeForLanguage,
   tinyAsrFilesForLanguages,
   tinyAsrPackForLanguage,
+  tinyAsrPackToRead,
 } from "@openbot/contracts/tinyasr-models";
 import { AUTOMATIC_DICTATION_LANGUAGE, useDictationLanguage } from "@/features/settings/model/dictation-language";
 import { phoneLanguageCodes } from "@/shared/lib/phone-languages";
@@ -38,7 +39,7 @@ export function tinyAsrRecognizerFiles(isStored: (name: string) => boolean) {
   const packs = new Map<string, string>();
   for (const language of chosen ? [chosen] : targetLanguages()) {
     const code = tinyAsrCodeForLanguage(language);
-    const pack = tinyAsrPackForLanguage(language);
+    const pack = tinyAsrPackToRead(language, isStored);
     if (code && pack && isStored(pack.unpackedName)) packs.set(code, pack.unpackedName);
   }
   if (packs.size === 0) return null;
