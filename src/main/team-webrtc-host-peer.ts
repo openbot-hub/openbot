@@ -1587,6 +1587,7 @@ export class TeamWebRtcHostPeer {
           agentTaskUiBlocks: this.#peerCapabilities.has(AGENT_TASK_UI_BLOCKS_CAPABILITY),
           promptMultiSelect: this.#peerCapabilities.has(TEAM_PROMPT_MULTI_SELECT_CAPABILITY),
           deltaItemType: this.#peerCapabilities.has(CONVERSATION_DELTA_ITEM_TYPE_CAPABILITY),
+          turnStartedAt: this.#peerCapabilities.has(TEAM_TURN_STARTED_AT_CAPABILITY),
         });
         const eventFrame = channel
           ? decodeTeamProtocolV2EventFrame({

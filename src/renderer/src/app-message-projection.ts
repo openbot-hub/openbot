@@ -121,6 +121,7 @@ function conversationMessagesEqual(left: ConversationMessage, right: Conversatio
     left.author === right.author &&
     left.text === right.text &&
     left.createdAt === right.createdAt &&
+    left.sentAt === right.sentAt &&
     left.status === right.status &&
     left.itemType === right.itemType &&
     left.source === right.source &&
@@ -178,7 +179,13 @@ export function toAgentMessage(message: ConversationMessage, ownerAgentId?: stri
   const routineEvent = routineConversationEvent(message);
   const routineRunEvent = routineRunConversationEvent(message);
   const hostedSiteEvent = hostedSiteConversationEvent(message);
-  const actionMarker = chatActionMarker(message, ownerAgentId, routineEvent, routineRunEvent, hostedSiteEvent);
+  const actionMarker = chatActionMarker(
+    message.sentAt === undefined ? message : { ...message, createdAt: message.sentAt },
+    ownerAgentId,
+    routineEvent,
+    routineRunEvent,
+    hostedSiteEvent,
+  );
   const plan = messagePlan(message);
   const subagents = message.itemType === CONVERSATION_SUBAGENTS_ITEM_TYPE ? message.subagents : undefined;
   const memoryChanges = message.author === "system" && message.itemType === CONVERSATION_MEMORY_CHANGES_ITEM_TYPE;
@@ -200,8 +207,9 @@ export function toAgentMessage(message: ConversationMessage, ownerAgentId?: stri
     author: message.author === "user" ? "you" : "agent",
     body: meetingRequest?.speaker ? meetingRequest.text : body,
     ...(meetingRequest?.speaker ? { meetSpeaker: text.sourceText(meetingRequest.speaker) } : {}),
-    time: formatMessageTime(message.createdAt),
+    time: formatMessageTime(message.sentAt ?? message.createdAt),
     createdAt: message.createdAt,
+    ...(message.sentAt === undefined ? {} : { sentAt: message.sentAt }),
     streaming: message.status === "streaming",
     ...(message.itemType === undefined ? {} : { itemType: message.itemType }),
     kind: message.questionPrompt
@@ -351,8 +359,9 @@ export function toThinkingAgentMessage(
     ...(first.turnId === undefined ? {} : { turnId: first.turnId }),
     author: "agent",
     body: "",
-    time: firstTime ?? formatMessageTime(first.createdAt),
+    time: firstTime ?? formatMessageTime(first.sentAt ?? first.createdAt),
     createdAt: first.createdAt,
+    ...(first.sentAt === undefined ? {} : { sentAt: first.sentAt }),
     streaming,
     itemType: "commentary",
     kind: "thinking",
@@ -492,6 +501,7 @@ export function agentMessagesEqual(left: AgentMessage, right: AgentMessage): boo
     left.body === right.body &&
     left.time === right.time &&
     left.createdAt === right.createdAt &&
+    left.sentAt === right.sentAt &&
     left.kind === right.kind &&
     left.streaming === right.streaming &&
     left.itemType === right.itemType &&

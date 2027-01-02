@@ -275,7 +275,7 @@ export class ConversationWriter {
       if (keepNewMessagesAfterStored(this.#core.connection, threadId, normalized)) {
         message = normalized[0] ?? message;
         if (message.createdAt !== live.createdAt) {
-          snapshot.messages[liveIndex] = { ...live, createdAt: message.createdAt };
+          snapshot.messages[liveIndex] = { ...message, id: live.id };
         }
       }
     }
@@ -1152,6 +1152,7 @@ export function mergeLiveMessage(existing: ConversationMessage, updated: Convers
     ...(turnId === undefined ? {} : { turnId }),
   };
   if (updated.delivery && !updated.steered) delete merged.steered;
+  if (merged.createdAt !== existing.createdAt && updated.sentAt === undefined) delete merged.sentAt;
   return merged;
 }
 

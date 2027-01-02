@@ -177,7 +177,7 @@ function pinnedMessage(
         ? { id: message.senderMember.id, name: message.senderMember.name.slice(0, 120) }
         : null,
     senderAgentId: message.senderAgentId ?? null,
-    createdAt: message.createdAt,
+    createdAt: message.sentAt ?? message.createdAt,
     text: text.slice(0, MESSAGE_PIN_TEXT_LIMIT),
   };
 }

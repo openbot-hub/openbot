@@ -273,6 +273,7 @@ export interface AgentMessage {
   body: string;
   time: string;
   createdAt?: string;
+  sentAt?: string;
   streaming?: boolean;
   animate?: boolean | undefined;
   itemType?: string | undefined;

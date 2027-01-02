@@ -76,6 +76,7 @@ import { type SidebarFoldersEvent, sidebarFoldersEvent } from "./sidebar-folders
 import { type SidebarPinsEvent, sidebarPinsEvent } from "./sidebar-pins-v1";
 import { type SkillsEvent, skillsEvent } from "./skills-events-v1";
 import { type SpokenReplyEvent, spokenReplyEvent } from "./spoken-reply-v1";
+import { withAgentTaskEventTurnStarts } from "./turn-started-at-v1";
 import { type UsageCreditsEvent, usageCreditsEvent } from "./usage-credits-v1";
 import { type UsageLimitReachedEvent, usageLimitReachedEvent } from "./usage-limit-event-v1";
 import { type UserAnswerTurnCompletedEvent, userAnswerTurnEvent, userAnswerTurnToCurrent } from "./user-answer-turn-v1";
@@ -157,6 +158,7 @@ export interface OptionalTeamEventOptions {
   agentTaskUiBlocks?: boolean;
   promptMultiSelect?: boolean;
   deltaItemType?: boolean;
+  turnStartedAt?: boolean;
 }
 
 type OptionalEventParser = (value: unknown, options?: OptionalTeamEventOptions) => OptionalTeamEvent | null;
@@ -257,9 +259,9 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     withThreads && options?.agentTaskUiBlocks ? withAgentTaskEventUiBlocks(withThreads, value) : withThreads;
   const withMultiSelect =
     withBlocks && options?.promptMultiSelect ? withAgentTaskEventPromptMultiSelect(withBlocks, value) : withBlocks;
-  return withMultiSelect && options?.deltaItemType
-    ? withAgentTaskDeltaItemType(withMultiSelect, value)
-    : withMultiSelect;
+  const withTimes =
+    withMultiSelect && options?.turnStartedAt ? withAgentTaskEventTurnStarts(withMultiSelect, value) : withMultiSelect;
+  return withTimes && options?.deltaItemType ? withAgentTaskDeltaItemType(withTimes, value) : withTimes;
 }
 
 export function optionalTeamEventToCurrent(event: OptionalTeamEvent) {

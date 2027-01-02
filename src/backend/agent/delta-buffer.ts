@@ -294,6 +294,7 @@ export class DeltaBuffer {
       messageId: message.messageId,
       delta: message.text,
       createdAt: stored?.createdAt ?? message.createdAt,
+      ...(stored?.sentAt === undefined ? {} : { sentAt: stored.sentAt }),
       revision,
       ...(itemType === undefined ? {} : { itemType }),
     });

@@ -151,6 +151,7 @@ export type AgentTasksEvent =
       messageId: string;
       delta: string;
       createdAt: string;
+      sentAt?: string;
       revision: number;
       itemType?: string;
     };

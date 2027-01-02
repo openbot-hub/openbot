@@ -316,7 +316,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       {props.failedSteps}
       {props.actions}
       <Show when={props.actionTime !== false && (!props.showAuthor || own())}>
-        <time class="message-time" datetime={props.message.createdAt}>
+        <time class="message-time" datetime={props.message.sentAt ?? props.message.createdAt}>
           {props.message.time}
         </time>
       </Show>
@@ -372,7 +372,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
               )}
             </Show>
             <Show when={props.showTime}>
-              <time class="message-time" datetime={props.message.createdAt}>
+              <time class="message-time" datetime={props.message.sentAt ?? props.message.createdAt}>
                 {props.message.time}
               </time>
             </Show>

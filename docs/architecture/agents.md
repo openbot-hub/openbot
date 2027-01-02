@@ -119,6 +119,13 @@ again. The timer wakes at least once a minute, so a restart is not necessary. A 
 than 2 minutes old follows the missed run setting of the routine, the same as at a start. Both checks also
 remove the false record of a paused routine, so it does not block a run after the routine is on again.
 
+A message keeps the time of the clock that was ahead. To stay at the end of the chat, each new message gets a
+`createdAt` just after the newest saved time (`keepNewMessagesAfterStored` in
+`src/backend/database/thread-message-order.ts`). When this moves the time by 1 minute or more, the message also gets
+its real time in `sentAt`. `createdAt` is for the order only; the apps, the pins, the file search and the history
+tools show `sentAt`. When the clock is before the first saved event, the clock is wrong, and the message gets no
+`sentAt`. A message that was saved with a wrong time before this version keeps it.
+
 ## How a routine can finish without a message
 
 A scheduled, script or webhook run of an agent routine can end without news, in two ways. No person

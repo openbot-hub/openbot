@@ -37,6 +37,7 @@ function withTaskDeltas(conversation: ConversationSnapshot, deltas: readonly Tas
         author: "assistant",
         text: delta.delta,
         createdAt: delta.createdAt,
+        ...(delta.sentAt === undefined ? {} : { sentAt: delta.sentAt }),
         status: "streaming",
         ...(delta.itemType === undefined ? {} : { itemType: delta.itemType }),
       });

@@ -65,13 +65,14 @@ export function summarizeRoutineRunMessages(messages: readonly AgentMessage[]): 
     const latest = transitions.at(-1);
     if (!latest || transitions.length === 1) return [message];
     if (transitions[0]?.index === index) {
-      const { createdAt: _latestCreatedAt, ...latestRow } = latest.message;
+      const { createdAt: _latestCreatedAt, sentAt: _latestSentAt, ...latestRow } = latest.message;
       return [
         {
           ...latestRow,
           id: message.id,
           time: message.time,
           ...(message.createdAt === undefined ? {} : { createdAt: message.createdAt }),
+          ...(message.sentAt === undefined ? {} : { sentAt: message.sentAt }),
           actionMarker: {
             ...latest.marker,
             previousTransitions: transitions.slice(0, -1).map(({ status, timestamp }) => ({ status, timestamp })),

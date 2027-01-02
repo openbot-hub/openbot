@@ -742,6 +742,7 @@ export class RemoteEventStream {
               agentTaskUiBlocks: true,
               promptMultiSelect: true,
               deltaItemType: true,
+              turnStartedAt: true,
             });
             const decoded = optional
               ? { kind: "known" as const, event: optionalTeamEventToCurrent(optional) }

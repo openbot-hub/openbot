@@ -2235,6 +2235,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         agentTaskUiBlocks: true,
         promptMultiSelect: true,
         deltaItemType: true,
+        turnStartedAt: true,
       });
       const decoded = optional
         ? { status: "known" as const, event: optionalTeamEventToCurrent(optional) }

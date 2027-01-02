@@ -33,7 +33,7 @@ import { withQueueEventHold } from "./queue-hold-v1";
 import { withQueueEventWelcome } from "./queue-welcome-v1";
 import { teamRoutePathname } from "./route-pathname";
 import { withConversationSubagents } from "./subagents-v1";
-import { withConversationTurnStarts } from "./turn-started-at-v1";
+import { withConversationDeltaSentAt, withConversationTurnStarts } from "./turn-started-at-v1";
 import { withConversationUiBlocks } from "./ui-blocks-v1";
 import { withUsageEventGroups } from "./usage-groups-v1";
 import { withUsageEventMoney } from "./usage-money-v1";
@@ -83,7 +83,7 @@ export function decodeTeamProtocolV8BaseCurrentEvent(value: unknown): TeamProtoc
       revision: value.revision,
     };
     try {
-      current = withConversationDeltaItemType(current, value);
+      current = withConversationDeltaSentAt(withConversationDeltaItemType(current, value), value);
     } catch {
       return { kind: "invalid", type: value.type };
     }
@@ -244,7 +244,8 @@ function encodeTeamProtocolV8BaseEventOutput(
       createdAt: event.createdAt,
       revision: event.revision,
     };
-    return options.deltaItemType === true ? withConversationDeltaItemType(wire, event, true) : wire;
+    const withSentAt = options.turnStartedAt === true ? withConversationDeltaSentAt(wire, event) : wire;
+    return options.deltaItemType === true ? withConversationDeltaItemType(withSentAt, event, true) : withSentAt;
   }
   const hasConversation = eventConversationKey(event.type) !== null;
   const promptMultiSelect = options.promptMultiSelect === true && eventHasPromptQuestions(event.type);

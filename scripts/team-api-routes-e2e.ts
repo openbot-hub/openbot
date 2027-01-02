@@ -546,6 +546,7 @@ import {
   teamCapabilityHeaders,
   TEAM_AGENT_ACTIVITY_CAPABILITY,
   AGENT_ERROR_LINK_CAPABILITY,
+  TEAM_TURN_STARTED_AT_CAPABILITY,
 } from "@openbot/contracts/team-protocol/current";
 import {
   CUSTOM_AGENTS_CAPABILITY,
@@ -1050,7 +1051,7 @@ import {
   TEAM_CAPABILITIES_HEADER,
   TEAM_PROTOCOL_VERSION_HEADER,
 } from "@openbot/contracts/team-protocol/v1";
-import { TEAM_PROTOCOL_V8 } from "@openbot/contracts/team-protocol/v8";
+import { TEAM_OPEN_PROVIDERS_CAPABILITY, TEAM_PROTOCOL_V8 } from "@openbot/contracts/team-protocol/v8";
 import { decodeTeamProtocolV8CurrentHttpResponse } from "@openbot/contracts/team-protocol/v8-adapter";
 import {
   decodeTeamProtocolV8BaseCurrentEvent,
@@ -3111,6 +3112,7 @@ const fakeAgents: TeamApiAgents = {
                 text: "Reply",
                 createdAt: "2026-11-05T08:00:00.000Z",
                 status: "completed",
+                ...(anchor.messageId === "clock-answer" ? { sentAt: "2026-11-05T07:30:00.000Z" } : {}),
                 ...(anchor.messageId === "skill-question"
                   ? { itemType: "skill-suggestion:create", skillSuggestion: { name: "Weekly report" } }
                   : {}),
@@ -30719,6 +30721,99 @@ try {
       createdAt: "2026-12-24T08:00:00.000Z",
       status,
     });
+    {
+      const sentAt = "2026-12-24T08:00:00.000Z";
+      const corrected = {
+        ...threadMessage("clock-answer", "Clock", "completed"),
+        createdAt: "2043-01-01T16:29:00.001Z",
+        sentAt,
+      };
+      const snapshot = {
+        agentId: "agent-ada",
+        threadId: "thread-clock",
+        activeTurnId: null,
+        revision: 9_001,
+        messages: [corrected],
+      };
+      const delta = {
+        agentId: "agent-ada",
+        threadId: "thread-clock",
+        turnId: "turn-clock",
+        messageId: "clock-delta",
+        delta: "Clock",
+        createdAt: corrected.createdAt,
+        sentAt,
+        revision: 9_002,
+      };
+      threadChats.set("task-idle", snapshot);
+      const peers = [[TEAM_TURN_STARTED_AT_CAPABILITY], []];
+      const shown = await Promise.all(
+        peers.map(async (added) => {
+          const capabilities = [TEAM_OPEN_PROVIDERS_CAPABILITY, AGENT_TASKS_CAPABILITY, ...added];
+          const pagePath = `${TEAM_API_ROUTES.agent.conversationPage("agent-ada")}?around=clock-answer`;
+          const page = await call("GET", pagePath, { token: bobToken, protocol: TEAM_PROTOCOL_V10, capabilities });
+          const task = await call("POST", AGENT_TASKS_ROUTES.read, {
+            token: bobToken,
+            protocol: TEAM_PROTOCOL_V10,
+            capabilities,
+            json: { agentId: "agent-ada", taskId: "task-idle" },
+          });
+          return [page, task].map((answer) => field(list(field(answer.body, "messages"))[0], "sentAt"));
+        }),
+      );
+      check(
+        "a chat page and a side thread give the real time of a message only to a client with turn-started-at-v1",
+        isDeepStrictEqual(shown, [
+          ["2026-11-05T07:30:00.000Z", sentAt],
+          [undefined, undefined],
+        ]),
+        shown,
+      );
+      const sockets = await Promise.all(
+        peers.map((added) =>
+          openDecodedSocket(
+            [TEAM_OPEN_PROVIDERS_CAPABILITY, AGENT_TASKS_CAPABILITY, ...added],
+            (value) => (JSON.stringify(value).includes("thread-clock") ? value : null),
+            { includeConversations: true },
+          ),
+        ),
+      );
+      const types = ["conversation-delta", "agent-task-conversation", "agent-task-conversation-delta"];
+      const times = (events: readonly Json[]) =>
+        types.map((type) => {
+          const event = events.findLast((candidate) => field(candidate, "type") === type);
+          if (event === undefined) return "missing";
+          return field(event, "sentAt") ?? field(list(field(event, "snapshot", "messages"))[0], "sentAt") ?? "none";
+        });
+      const expected = [types.map(() => sentAt), types.map(() => "none")];
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        emitAgentEvent({ type: "conversation-delta", ...delta });
+        emitAgentEvent({ type: "agent-task-conversation", taskId: "task-idle", snapshot: structuredClone(snapshot) });
+        emitAgentEvent({ type: "agent-task-conversation-delta", taskId: "task-idle", ...delta });
+        const all = await Promise.all(
+          sockets.map(({ events, until }, index) =>
+            until(() => isDeepStrictEqual(times(events), expected[index]), 250),
+          ),
+        );
+        if (all.every(Boolean)) break;
+      }
+      const received = sockets.map(({ events }) => times(events));
+      for (const { socket } of sockets) socket.close();
+      check(
+        "chat and side thread events give the real time of a message only to a client with turn-started-at-v1",
+        isDeepStrictEqual(received, expected),
+        received,
+      );
+      const decoded = optionalTeamEvent(
+        { type: "agent-task-conversation-delta", taskId: "task-idle", ...delta },
+        { turnStartedAt: true },
+      );
+      check(
+        "a client reads the real time of a side thread delta",
+        decoded?.type === "agent-task-conversation-delta" && decoded.sentAt === sentAt,
+        decoded,
+      );
+    }
     const longThreads = ["task-idle", "task-queued"];
     for (const taskId of longThreads)
       threadChats.set(taskId, {

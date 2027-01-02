@@ -974,7 +974,7 @@ export class HistoryTools {
           turnKey = key;
           turnIsRecent = false;
         }
-        if (message.createdAt < after) {
+        if ((message.sentAt ?? message.createdAt) < after) {
           result.nextCursor = nextCursor(message.id);
           continue;
         }
@@ -1008,7 +1008,7 @@ export class HistoryTools {
         messageId: message.id,
         author: sentTo ? "assistant" : message.author,
         ...(sentTo ? { sentTo, shown: SENT_TO_TEAMMATE_SHOWN } : {}),
-        createdAt: message.createdAt,
+        createdAt: message.sentAt ?? message.createdAt,
         ...(answeredBy ? { answeredBy: { id: answeredBy.id, name: redact(answeredBy.name) } } : {}),
         ...(row.beforeReset ? { beforeNewChat: true as const } : {}),
         ...(stoppedBeforeStart(message)

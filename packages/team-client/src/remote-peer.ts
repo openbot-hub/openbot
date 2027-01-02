@@ -2879,6 +2879,7 @@ export function createRemoteTeamPeer(
           agentTaskUiBlocks: true,
           promptMultiSelect: true,
           deltaItemType: true,
+          turnStartedAt: true,
         }),
       );
       const decoded = channel

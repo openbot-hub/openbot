@@ -76,6 +76,7 @@ import {
   continuesSenderRun,
   groupedMessageIds,
   groupRoutineCards,
+  rowShownAt,
   timeMarkerLabel,
 } from "@openbot/ui/features/conversation/chat-grouping";
 import {
@@ -1100,7 +1101,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       : message.author === "agent"
         ? `agent:${message.senderAgentId ?? props.agent.id}`
         : (props.channel?.member(message)?.id ?? message.author),
-    ...(message.createdAt === undefined ? {} : { createdAt: message.createdAt }),
+    createdAt: rowShownAt(message),
     ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
   });
   const answersAboveFiles = createMemo(() => answersAbovePlacedFiles(shownRows()));

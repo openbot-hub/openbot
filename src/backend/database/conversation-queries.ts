@@ -1039,7 +1039,7 @@ export class ConversationQueries {
        ORDER BY attachment.created_at DESC, attachment.attachment_id DESC`,
     );
     const verifyMessage = this.#core.statement(
-      `SELECT 1 AS found FROM projection_thread_messages
+      `SELECT json_extract(message_json, '$.sentAt') AS sent_at FROM projection_thread_messages
        WHERE thread_id = ? AND message_id = ?
          AND COALESCE(json_extract(message_json, '$.delivery.status'), '') NOT IN ('queued', 'cancelled')`,
     );
@@ -1053,7 +1053,8 @@ export class ConversationQueries {
         if (!row) continue;
         const rowThreadId = requiredStringColumn(row, "thread_id");
         const rowMessageId = requiredStringColumn(row, "message_id");
-        if (!verifyMessage.get(rowThreadId, rowMessageId)) continue;
+        const message = databaseRow(verifyMessage.get(rowThreadId, rowMessageId));
+        if (!message) continue;
         matched += 1;
         if (matched <= offset) continue;
         if (matched > offset + limit) {
@@ -1065,7 +1066,7 @@ export class ConversationQueries {
         results.push({
           agentId: requiredStringColumn(row, "agent_id"),
           messageId: shortMessageId(rowMessageId),
-          createdAt: requiredStringColumn(row, "created_at"),
+          createdAt: optionalStringColumn(message, "sent_at") ?? requiredStringColumn(row, "created_at"),
           attachment,
         });
       }
