@@ -55,8 +55,8 @@ const NAMED_ENTITIES: Readonly<Record<string, string>> = {
   euro: "€",
   bull: "•",
   middot: "·",
-  zwnj: "",
-  zwj: "",
+  zwnj: "\u200C",
+  zwj: "\u200D",
   shy: "",
 };
 
