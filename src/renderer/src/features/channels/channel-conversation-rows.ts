@@ -11,6 +11,7 @@ import {
   channelRoutineRequest,
   channelRoutingConversationEvent,
   isChannelHandoff,
+  withoutReplacedChannelTasks,
 } from "@openbot/contracts/ipc";
 import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
 import type { ChannelWorker } from "@openbot/ui/features/channels/ChannelActivityIndicator";
@@ -202,7 +203,7 @@ export function withRootHandoffs(page: ChannelPage, tasks: readonly ChannelTask[
 export function stoppedChannelTasks(page: ChannelPage): ChannelTask[] {
   if (page.channel.archived) return [];
   const roots = new Map<string, ChannelTask>();
-  for (const task of page.tasks) {
+  for (const task of withoutReplacedChannelTasks(page.tasks)) {
     if (!((task.state === "paused" || task.state === "failed") && task.error)) continue;
     const known = roots.get(task.rootTaskId);
     if (!known || task.id === task.rootTaskId) roots.set(task.rootTaskId, task);
