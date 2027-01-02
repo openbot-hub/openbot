@@ -39,6 +39,22 @@ import {
   addUiBlockArchiveThreads,
   TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/ui-block-archive-threads-v1";
+import {
+  addUiBlockAutoAnswers,
+  TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY,
+} from "@openbot/contracts/team-protocol/ui-block-auto-answer-v1";
+import {
+  addUiBlockHealthRequests,
+  TEAM_UI_BLOCK_HEALTH_CAPABILITY,
+} from "@openbot/contracts/team-protocol/ui-block-health-v1";
+import {
+  addUiBlockLocationRequests,
+  TEAM_UI_BLOCK_LOCATION_CAPABILITY,
+} from "@openbot/contracts/team-protocol/ui-block-location-v1";
+import {
+  addUiBlockVaultRequests,
+  TEAM_UI_BLOCK_VAULT_CAPABILITY,
+} from "@openbot/contracts/team-protocol/ui-block-vault-v1";
 import { TEAM_APP_VERSION_HEADER, TEAM_PROTOCOL_VERSION_HEADER } from "@openbot/contracts/team-protocol/v1";
 import { decodeTeamProtocolV1CurrentHttpResponse } from "@openbot/contracts/team-protocol/v1-adapter";
 import { decodeTeamProtocolV2Json, type TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
@@ -206,6 +222,10 @@ export function decodeRemoteBody<T>(
   if (capabilities?.includes(TEAM_PROMPT_ANSWERED_BY_CAPABILITY)) addPromptAnsweringAgents(decoded, input);
   addPromptTeammateMarks(decoded, input);
   if (capabilities?.includes(TEAMMATE_THREADS_CAPABILITY)) addRecipientThreads(decoded, input);
+  if (capabilities?.includes(TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY)) addUiBlockAutoAnswers(decoded, input);
+  if (capabilities?.includes(TEAM_UI_BLOCK_VAULT_CAPABILITY)) addUiBlockVaultRequests(decoded, input);
+  if (capabilities?.includes(TEAM_UI_BLOCK_LOCATION_CAPABILITY)) addUiBlockLocationRequests(decoded, input);
+  if (capabilities?.includes(TEAM_UI_BLOCK_HEALTH_CAPABILITY)) addUiBlockHealthRequests(decoded, input);
   if (capabilities?.includes(TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY)) addUiBlockAdminActions(decoded, input);
   if (capabilities?.includes(TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY)) addUiBlockArchiveThreads(decoded, input);
   if (capabilities?.includes(TEAM_REPLY_STEPS_CAPABILITY)) addReplySteps(decoded, input);

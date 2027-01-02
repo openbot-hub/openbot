@@ -14,6 +14,12 @@ import {
   TEAM_PROTOCOL_V3,
 } from "@openbot/contracts/team-protocol";
 import { TEAM_PROTOCOL_CAPABILITY_LIMITS } from "@openbot/contracts/team-protocol/capability-limits";
+import { TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY } from "../packages/contracts/src/team-protocol/ui-block-admin-actions-v1";
+import { TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY } from "../packages/contracts/src/team-protocol/ui-block-archive-threads-v1";
+import { TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY } from "../packages/contracts/src/team-protocol/ui-block-auto-answer-v1";
+import { TEAM_UI_BLOCK_HEALTH_CAPABILITY } from "../packages/contracts/src/team-protocol/ui-block-health-v1";
+import { TEAM_UI_BLOCK_LOCATION_CAPABILITY } from "../packages/contracts/src/team-protocol/ui-block-location-v1";
+import { TEAM_UI_BLOCK_VAULT_CAPABILITY } from "../packages/contracts/src/team-protocol/ui-block-vault-v1";
 import { decodeTeamProtocolV4BaseCurrentHttpRequest } from "../packages/contracts/src/team-protocol/v4-base-adapter";
 import { decodeTeamProtocolV5BaseCurrentHttpRequest } from "../packages/contracts/src/team-protocol/v5-base-adapter";
 import {
@@ -38,6 +44,8 @@ import {
   TEAM_PROTOCOL_V10_ABSENT_LIMIT,
 } from "../packages/contracts/src/team-protocol/v10";
 import { shownTurnProgress } from "../packages/team-client/src/turn-progress";
+import { decodeConversationWithReadState } from "../src/main/remote-conversation-decoding";
+import { decodeRemoteBody } from "../src/main/remote-server-http";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const FIXTURE_PATH = resolve(ROOT, "packages/contracts/src/team-protocol/fixtures/decoder-edge-cases.json");
@@ -176,6 +184,101 @@ step("capability and absent lists enforce released limits", () => {
   assert.throws(() =>
     decodeTeamCapabilitiesV10(fixture.v10.capabilities, oversized(TEAM_PROTOCOL_V10_ABSENT_LIMIT + 1)),
   );
+});
+
+step("decodeRemoteBody keeps all UI block extensions when capabilities are negotiated", () => {
+  const wire = {
+    botId: "agent-1",
+    threadId: "thread-1",
+    activeTurnId: null,
+    revision: 1,
+    messages: [
+      {
+        id: "msg-confirm",
+        author: "agent",
+        text: "Confirm",
+        createdAt: "2027-01-01T00:00:00.000Z",
+        status: "completed",
+        uiBlock: {
+          version: 1,
+          blockId: "blk-confirm",
+          spec: { type: "confirm", title: "Confirm", actions: [{ id: "act-1", label: "Run" }] },
+          state: {
+            status: "pending",
+            autoAnswer: { at: "2027-01-01T00:05:00.000Z", actionId: "act-1", allowed: true },
+          },
+          adminActionIds: ["act-1"],
+          archiveThreads: [{ id: "task-1", title: "Old", updatedAt: "2027-01-01T00:00:00.000Z" }],
+        },
+      },
+      {
+        id: "msg-form",
+        author: "agent",
+        text: "Form",
+        createdAt: "2027-01-01T00:00:01.000Z",
+        status: "completed",
+        uiBlock: {
+          version: 1,
+          blockId: "blk-form",
+          spec: { type: "form", title: "Details", fields: [{ id: "u", kind: "text", label: "User" }] },
+          state: { status: "pending" },
+          vault: { kind: "login" },
+          location: true,
+          health: { action: "write", entries: [{ type: "steps", value: 1000, start: "2027-01-01T00:00:00.000Z" }] },
+        },
+      },
+    ],
+    readState: { unreadCount: 0, firstUnreadMessageId: null, throughMessageId: "msg-form" },
+  };
+  const allCaps = [
+    TEAM_UI_BLOCK_AUTO_ANSWER_CAPABILITY,
+    TEAM_UI_BLOCK_VAULT_CAPABILITY,
+    TEAM_UI_BLOCK_LOCATION_CAPABILITY,
+    TEAM_UI_BLOCK_HEALTH_CAPABILITY,
+    TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY,
+    TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY,
+  ] as const;
+  const decoded = decodeRemoteBody(
+    "GET",
+    "/v1/agents/agent-1/conversation",
+    200,
+    wire,
+    TEAM_PROTOCOL_V10,
+    allCaps,
+    decodeConversationWithReadState,
+  );
+  const firstBlock = decoded.messages[0]?.uiBlock;
+  const secondBlock = decoded.messages[1]?.uiBlock;
+  assert.ok(firstBlock && firstBlock.state.status === "pending");
+  assert.deepEqual(firstBlock.state.autoAnswer, {
+    at: "2027-01-01T00:05:00.000Z",
+    actionId: "act-1",
+    allowed: true,
+  });
+  assert.deepEqual(firstBlock.adminActionIds, ["act-1"]);
+  assert.equal(Array.isArray(firstBlock.archiveThreads), true);
+  assert.deepEqual(secondBlock?.vault, { kind: "login" });
+  assert.equal(secondBlock?.location, true);
+  assert.deepEqual(secondBlock?.health, {
+    action: "write",
+    entries: [{ type: "steps", value: 1000, start: "2027-01-01T00:00:00.000Z" }],
+  });
+  const withoutCaps = decodeRemoteBody(
+    "GET",
+    "/v1/agents/agent-1/conversation",
+    200,
+    wire,
+    TEAM_PROTOCOL_V10,
+    [],
+    decodeConversationWithReadState,
+  );
+  const plainFirst = withoutCaps.messages[0]?.uiBlock;
+  const plainSecond = withoutCaps.messages[1]?.uiBlock;
+  assert.ok(plainFirst && plainFirst.state.status === "pending");
+  assert.equal(plainFirst.state.autoAnswer, undefined);
+  assert.equal(plainSecond?.vault, undefined);
+  assert.equal(plainSecond?.location, undefined);
+  assert.equal(plainSecond?.health, undefined);
 });
 
 await mkdir(resolve(ROOT, ".openbot-build/team-protocol-decoder-e2e"), { recursive: true });
