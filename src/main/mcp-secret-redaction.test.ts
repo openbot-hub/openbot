@@ -132,6 +132,9 @@ describe("MCP secret redaction and member access", () => {
     const querySecret = `qtok_${randomBytes(8).toString("hex")}`;
     const argSecret = `atok_${randomBytes(8).toString("hex")}`;
     const flagSecret = `ftok_${randomBytes(8).toString("hex")}`;
+    const accessKey = `acc_${randomBytes(8).toString("hex")}`;
+    const authValue = `aut_${randomBytes(8).toString("hex")}`;
+    const authFlagValue = `auf_${randomBytes(8).toString("hex")}`;
     const bareKey = `sk-ant-${randomBytes(12).toString("hex")}`;
     const webhookUrl = "https://hooks.example.com/services/T/B/XXXX";
     const serverWithAccount: McpServerConfig = {
@@ -148,6 +151,11 @@ describe("MCP secret redaction and member access", () => {
         flagSecret,
         "--webhook-secret",
         webhookUrl,
+        "--access-key",
+        accessKey,
+        "--auth",
+        authFlagValue,
+        `--auth=${authValue}`,
         `https://user:${urlPass}@mcp.example.com/sse?key=${querySecret}`,
         bareKey,
       ],
@@ -184,11 +192,26 @@ describe("MCP secret redaction and member access", () => {
       MASKED_MCP_SECRET,
       "--webhook-secret",
       MASKED_MCP_SECRET,
+      "--access-key",
+      MASKED_MCP_SECRET,
+      "--auth",
+      MASKED_MCP_SECRET,
+      `--auth=${MASKED_MCP_SECRET}`,
       "https://mcp.example.com/sse",
       "[redacted]",
     ]);
     const serialized = JSON.stringify(visibleWithAccount);
-    for (const secret of [urlPass, querySecret, argSecret, flagSecret, bareKey, webhookUrl]) {
+    for (const secret of [
+      urlPass,
+      querySecret,
+      argSecret,
+      flagSecret,
+      bareKey,
+      webhookUrl,
+      accessKey,
+      authValue,
+      authFlagValue,
+    ]) {
       expect(serialized).not.toContain(secret);
     }
   });

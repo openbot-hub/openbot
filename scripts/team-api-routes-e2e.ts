@@ -4961,7 +4961,11 @@ try {
   const browserProfiles = createBrowserProfileService({
     store: new BrowserProfileStore(database),
     proxies: new BrowserProxyStore(database),
-    cipher: { canPersist: () => true, encrypt: (value) => Buffer.from(value, "utf8") },
+    cipher: {
+      canPersist: () => true,
+      encrypt: (value) => Buffer.from(value, "utf8"),
+      decrypt: (value) => value.toString("utf8"),
+    },
     agents: {
       listAgents: () => agents,
       updateAgent: (input) =>

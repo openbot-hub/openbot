@@ -9,8 +9,9 @@ import {
 import { mcpAccountFragment } from "@openbot/contracts/mcp-accounts";
 import { MCP_MEMBER_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { sourceText } from "@openbot/i18n/source";
-import { isSecretName, redactText } from "@openbot/logging";
+import { redactText } from "@openbot/logging";
 import { mcpOAuthAccountKey, normalizeResource } from "../../backend/mcp-oauth-provider";
+import { isSecretArgumentName } from "../../backend/mcp-redaction";
 import type { TeamApiMcpServerOwners } from "./dependencies";
 import { HttpError } from "./http-error";
 import { requireAdmin } from "./request-helpers";
@@ -80,13 +81,13 @@ function maskedMcpArgs(args: readonly string[]): string[] {
       !arg.startsWith("-") &&
       previous?.startsWith("-") &&
       !/[=:]/u.test(previous) &&
-      isSecretName(previous.replace(/^-+/u, ""))
+      isSecretArgumentName(previous)
     ) {
       return MASKED_MCP_SECRET;
     }
     if (/^[a-z][a-z0-9+.-]*:\/\//iu.test(arg)) return maskedMcpUrl(arg);
     const separator = /[=:]/u.exec(arg);
-    if (separator && separator.index > 0 && isSecretName(arg.slice(0, separator.index).replace(/^-+/u, ""))) {
+    if (separator && separator.index > 0 && isSecretArgumentName(arg.slice(0, separator.index))) {
       return `${arg.slice(0, separator.index + 1)}${MASKED_MCP_SECRET}`;
     }
     const equals = arg.indexOf("=");

@@ -57,7 +57,7 @@ export interface BrowserProfileServiceDependencies {
     | "everyProfileComputer"
     | "setEveryProfileComputer"
   >;
-  cipher: Pick<SecretStorageCipher, "canPersist" | "encrypt"> & Partial<Pick<SecretStorageCipher, "decrypt">>;
+  cipher: SecretStorageCipher;
   agents: Pick<AgentService, "listAgents" | "updateAgent">;
   browser: Pick<
     BrowserHost,
@@ -133,7 +133,6 @@ export function createBrowserProfileService({
   computerOnline = () => false,
   onChanged,
 }: BrowserProfileServiceDependencies): BrowserProfileService {
-  const knownPasswords = new Map<string, string>();
   function syncProxySecrets(): void {
     const values: string[] = [];
     let listed: ReturnType<typeof proxies.list>;
@@ -144,17 +143,12 @@ export function createBrowserProfileService({
     }
     for (const proxy of listed) {
       if (proxy.kind !== "address" || !proxy.hasPassword) continue;
-      if (cipher.decrypt) {
-        const encrypted = proxies.password(proxy.id);
-        if (!encrypted) continue;
-        try {
-          const decrypted = cipher.decrypt(Buffer.from(encrypted));
-          if (decrypted) values.push(decrypted);
-        } catch {}
-      } else {
-        const remembered = knownPasswords.get(proxy.id);
-        if (remembered) values.push(remembered);
-      }
+      const encrypted = proxies.password(proxy.id);
+      if (!encrypted) continue;
+      try {
+        const decrypted = cipher.decrypt(Buffer.from(encrypted));
+        if (decrypted) values.push(decrypted);
+      } catch {}
     }
     replaceSecretValueGroup("browser-proxies", [{ values, allowShort: true, onlyBeforePublish: true }]);
   }
@@ -299,15 +293,10 @@ export function createBrowserProfileService({
       };
       if (existing === undefined) {
         const id = proxies.create(row);
-        if (!cipher.decrypt && password !== null) knownPasswords.set(id, password);
         syncProxySecrets();
         return { id, changed: false };
       }
       proxies.update(existing.id, row);
-      if (!cipher.decrypt) {
-        if (password !== null) knownPasswords.set(existing.id, password);
-        else if (keptPassword === null) knownPasswords.delete(existing.id);
-      }
       syncProxySecrets();
       return { id: existing.id, changed: true };
     });
@@ -374,7 +363,6 @@ export function createBrowserProfileService({
       if (users.length !== seen.length || users.some((profileId) => !seen.includes(profileId)))
         throw new BrowserProfileRejectedError(sourceText("error.backend.browserProxyChanged"));
       proxies.delete(proxyId);
-      knownPasswords.delete(proxyId);
       syncProxySecrets();
       return users;
     });

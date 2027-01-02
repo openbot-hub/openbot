@@ -15,6 +15,13 @@ import { mcpEnvironment } from "./mcp-provider-shapes";
 
 const MASK = MASKED_VALUE;
 
+const SECRET_ARGUMENT_NAME =
+  /token|secret|password|passwd|api[-_]?key|apikey|auth|credential|private[-_]?key|access[-_]?key/iu;
+
+export function isSecretArgumentName(name: string): boolean {
+  return SECRET_ARGUMENT_NAME.test(name) || isSecretName(name.replace(/^-+/u, ""));
+}
+
 export function redactMcpSecrets(text: string, config: McpServerConfig): string {
   return redactMcpValues(text, mcpSecretValues([config]));
 }

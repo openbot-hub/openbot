@@ -101,6 +101,7 @@ import { zipSync } from "fflate";
 import { isMissingFileError } from "../backend/file-errors";
 import { fsPromisesWithoutAsarArchives } from "../backend/fs-without-asar-archives";
 import { SKILL_OWNERSHIP_MARKER } from "../backend/home-skills";
+import { isSecretArgumentName } from "../backend/mcp-redaction";
 import type { ImportedRoutineRun } from "../backend/routine-store";
 import { diskSpace } from "../backend/storage-usage";
 import {
@@ -2362,8 +2363,6 @@ const skillFolders = Effect.fn("InstanceTransfer.skillFolders")(function* (
   return [...skills].sort(([a], [b]) => a.localeCompare(b)).map(([slug, files]) => ({ slug, files }));
 });
 
-const SECRET_NAME = /token|secret|password|passwd|api[-_]?key|apikey|auth|credential|private[-_]?key|access[-_]?key/iu;
-
 export function createRedaction() {
   const names = new Set<string>();
   const url = (owner: string, value: string): string => {
@@ -2386,7 +2385,7 @@ export function createRedaction() {
     args(owner: string, args: readonly string[]): string[] {
       return args.map((arg, index) => {
         const flag = args[index - 1];
-        if (!arg.startsWith("-") && flag?.startsWith("-") && !/[=:]/u.test(flag) && SECRET_NAME.test(flag)) {
+        if (!arg.startsWith("-") && flag?.startsWith("-") && !/[=:]/u.test(flag) && isSecretArgumentName(flag)) {
           names.add(owner);
           return "";
         }
@@ -2400,7 +2399,7 @@ export function createRedaction() {
           return arg;
         }
         const separator = /[=:]/u.exec(arg);
-        if (separator && separator.index > 0 && SECRET_NAME.test(arg.slice(0, separator.index))) {
+        if (separator && separator.index > 0 && isSecretArgumentName(arg.slice(0, separator.index))) {
           names.add(owner);
           return arg.slice(0, separator.index + 1);
         }
