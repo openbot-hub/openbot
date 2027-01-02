@@ -732,6 +732,14 @@ try {
         "Only a file that the agent has in full can name its removed lines.",
       );
       assert.deepEqual(blocks(removed), { context: false, file: true });
+      await writeFile(instructionsPath, `${long}- Checks each release.\n`);
+      await send(`long-${characters}-rule-of-profile-added`);
+      await writeFile(instructionsPath, long);
+      const moved = await send(`long-${characters}-rule-of-profile-removed`);
+      assert.ok(
+        moved.file && !moved.text.includes("Removed from this file"),
+        "A rule that the profile still has was named as removed.",
+      );
       await writeFile(instructionsPath, `- New rule at the top.\n${long}`);
       const top = await send(`long-${characters}-rule-on-top`);
       assert.ok(top.text.includes("- New rule at the top.") && !top.text.includes("Removed from this file"));

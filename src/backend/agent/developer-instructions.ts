@@ -386,7 +386,18 @@ export function sameInstructionsFile(a: InstructionsFileText | null, b: Instruct
 
 const CHANGED_LINES_CHARACTERS = 4_000;
 
-function changedInstructionLines(before: InstructionsFileText, after: InstructionsFileText): string[] {
+function comparableRule(text: string): string {
+  return text
+    .replace(/^(?:[-*+]|\d+[.)]|#+)\s+/u, "")
+    .replace(/\s+/gu, " ")
+    .toLowerCase();
+}
+
+function changedInstructionLines(
+  before: InstructionsFileText,
+  after: InstructionsFileText,
+  otherInstructions: string,
+): string[] {
   if (before.truncated || after.truncated) return [];
   const lines = ({ text }: InstructionsFileText) =>
     escapeInstructionsTags(redactPostText(text))
@@ -396,7 +407,8 @@ function changedInstructionLines(before: InstructionsFileText, after: Instructio
   const old = new Set(lines(before));
   const current = new Set(lines(after));
   const added = [...current].filter((line) => !old.has(line));
-  const removed = [...old].filter((line) => !current.has(line));
+  const elsewhere = comparableRule(otherInstructions);
+  const removed = [...old].filter((line) => !current.has(line) && !elsewhere.includes(comparableRule(line)));
   if ([...added, ...removed].join("\n").length > CHANGED_LINES_CHARACTERS) return [];
   return [
     ...(added.length > 0 ? ["New in this file since your last copy. Follow these lines from now on:", ...added] : []),
@@ -413,6 +425,7 @@ export function instructionsFileUpdate(
   delivered: InstructionsFileText | null | undefined,
   current: InstructionsFileText | null,
   readByCli = false,
+  otherInstructions = "",
 ): string | null {
   if (delivered !== undefined && sameInstructionsFile(delivered, current)) return null;
   return [
@@ -427,7 +440,7 @@ export function instructionsFileUpdate(
             ? "Your instruction file is loaded from your workspace now. The text in earlier blocks like this one no longer applies: do not follow it."
             : "Your instruction file is gone or empty. Its earlier text no longer applies.",
         ]),
-    ...(delivered && current ? changedInstructionLines(delivered, current) : []),
+    ...(delivered && current ? changedInstructionLines(delivered, current, otherInstructions) : []),
     "</openbot_agent_instructions>",
   ].join("\n");
 }

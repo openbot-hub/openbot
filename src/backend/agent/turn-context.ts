@@ -382,7 +382,14 @@ export class TurnContext {
           memory ? memoryContextUpdate(memory.delivered, memory.current) : null,
           this.#memoryMoved.get(threadId) ?? null,
           teammates ? sectionTeammatesUpdate(teammates.delivered, teammates.current) : null,
-          file ? instructionsFileUpdate(file.delivered, file.current, this.#instructionsReadByCli.has(threadId)) : null,
+          file
+            ? instructionsFileUpdate(
+                file.delivered,
+                file.current,
+                this.#instructionsReadByCli.has(threadId),
+                [context?.current ?? "", ...(memory?.current.memories.map(({ text }) => text) ?? [])].join("\n"),
+              )
+            : null,
           logins ? savedLoginsUpdate(logins.delivered, logins.current) : null,
           pictureNote,
           sharedComputersBlock,
