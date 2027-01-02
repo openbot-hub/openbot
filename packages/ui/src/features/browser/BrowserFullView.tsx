@@ -8,6 +8,7 @@ import { createEffect, createMemo, createSignal, flush, onCleanup, onSettled, Sh
 import { BrowserAddressRow } from "./BrowserAddressRow";
 import { BrowserHttpSignInPopover } from "./BrowserHttpSignInPopover";
 import BrowserLiveView, { browserPageSite } from "./BrowserLiveView";
+import { BrowserLocationNotice } from "./BrowserLocationNotice";
 import { BrowserTabStrip } from "./BrowserTabStrip";
 import { BrowserTabSwitcher } from "./BrowserTabSwitcher";
 import { BrowserTeachBar } from "./BrowserTeachBar";
@@ -341,6 +342,20 @@ export default function BrowserFullView(props: BrowserFullViewProps) {
                   <CloseIcon />
                 </Button>
               </Alert>
+            )}
+          </Show>
+          <Show when={props.open && props.location?.request.id} keyed>
+            {(_requestId) => (
+              <Show when={props.location}>
+                {(location) => (
+                  <BrowserLocationNotice
+                    request={location().request}
+                    pending={location().pending}
+                    error={location().error}
+                    onAnswer={(allow, always) => location().onAnswer(allow, always)}
+                  />
+                )}
+              </Show>
             )}
           </Show>
           <Show when={props.teach}>

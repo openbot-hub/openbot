@@ -36,6 +36,9 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
     stopBrowserTab,
     clearBrowserSiteData,
     answerBrowserHttpSignIn,
+    answerBrowserPermission,
+    permissionAnswerPending,
+    permissionAnswerError,
     setActiveRightPanel,
     setBrowserSurfaceElement,
     setBrowserPaneSurfaceElement,
@@ -101,6 +104,18 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
       onClose: () => (current.phase === "recording" ? void stopBrowserTeach(false) : closeBrowserTeach()),
     };
   });
+
+  const location = () => {
+    const tab = full() ? activeBrowserTab() : undefined;
+    const request = tab?.permissionRequest;
+    if (!tab || !request) return undefined;
+    return {
+      request,
+      pending: permissionAnswerPending(),
+      error: permissionAnswerError(request.id),
+      onAnswer: (allow: boolean, always: boolean) => void answerBrowserPermission(tab.id, request.id, allow, always),
+    };
+  };
 
   let paneSurface: HTMLDivElement | undefined;
   const setPaneSurface = (element: HTMLDivElement | undefined) => {
@@ -211,6 +226,7 @@ export default function BrowserFullViewAdapter(adapter: { pane?: BrowserPaneMode
           ? answerBrowserHttpSignIn
           : undefined
       }
+      location={location()}
       teach={full() ? teach() : undefined}
       onPickElements={elementPicker()}
       dock={dock()}

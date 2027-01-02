@@ -38,6 +38,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     currentDraft,
     currentTarget,
     currentComposerError,
+    permissionAnswerError,
     clearSubmittedDraft,
     updateCurrentDraft,
     submitComposer,
@@ -206,6 +207,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
   });
   const freshComposerError = () => {
     const error = currentComposerError();
+    if (error !== null && error === permissionAnswerError(adapterProps.tab?.permissionRequest?.id)) return null;
     return error === staleComposerError() ? null : error;
   };
   const dockError = () => (heldReason() ?? freshComposerError())?.slice(0, BROWSER_DOCK_LIMITS.error) || null;

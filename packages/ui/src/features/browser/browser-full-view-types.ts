@@ -1,5 +1,6 @@
 import type {
   BrowserControlSession,
+  BrowserPermissionRequest,
   BrowserPreview,
   BrowserTab,
   BrowserTabAgent,
@@ -19,6 +20,13 @@ export interface BrowserTeachBarProps {
   onStart: () => void;
   onSave: () => void;
   onClose: () => void;
+}
+
+export interface BrowserLocationNoticeProps {
+  request: BrowserPermissionRequest;
+  pending: boolean;
+  error: string | undefined;
+  onAnswer: (allow: boolean, always: boolean) => void;
 }
 
 interface BrowserPageShownElsewhere {
@@ -72,6 +80,7 @@ export interface BrowserFullViewProps {
   onPickElements?: ((tabId: string, picking: boolean) => void) | undefined;
   macWindowControls?: boolean;
   shortcuts?: BrowserShortcutPlatform | undefined;
+  location?: BrowserLocationNoticeProps | undefined;
   teach?: BrowserTeachBarProps | undefined;
   dock?: (() => JSX.Element) | undefined;
   dialogs?: JSX.Element;

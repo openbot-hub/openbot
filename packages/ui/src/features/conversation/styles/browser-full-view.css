@@ -100,6 +100,17 @@ body[data-browser-full-view] .app-frame {
   margin: var(--openbot-space-2) var(--openbot-space-2) 0;
 }
 
+.browser-location-notice {
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+@media (max-width: 720px) {
+  .browser-location-notice {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .browser-teach-bar {
   display: flex;
   min-width: 0;

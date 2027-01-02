@@ -1090,8 +1090,9 @@ A page that asks for the location (`geolocation`) waits for a person. `BrowserLo
 (`src/backend/browser-location.ts`) keeps one pending request for each tab, and `BrowserTab`
 carries it as `permissionRequest` (`{ id, origin, permission: "geolocation" }`). The chat of the
 agent that owns the tab, and the phone (browser screen and chat), show "<site> wants to know your
-location" with Block, Allow always and Allow. The browser panel and the detached browser window do not show it, and
-the web client does not show it. A tab that no agent or thread owns gets Block at once, because no
+location" with Block, Allow always and Allow. The full browser view hides the chat, so it shows the same question of its
+active tab above the page. The browser panel and the detached browser window do not show it, and the web client does
+not show it. A tab that no agent or thread owns gets Block at once, because no
 chat can show its request. The answer holds for the tab while it stays on the same origin. A load of another origin, a
 close or a sleep of the tab blocks the pending request and forgets the answer. A secret tab, a
 private session tab, a closing tab and a page that is not `http` or `https` get Block at once. A tab
