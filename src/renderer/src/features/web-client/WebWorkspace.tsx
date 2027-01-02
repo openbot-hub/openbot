@@ -674,7 +674,6 @@ const CONNECTING_STATUS: AgentStatus = {
   fullAccess: true,
 };
 const WEB_APP_INFO: AppInfo = { name: "OpenBot", version: "web", platform: "darwin", variant: "production" };
-const QUEUE_EDIT_ACCOUNT_KEY = "openbot.web.queue-edit-account";
 const SEARCH_ROUTINE_REQUESTS = 4;
 const SIDEBAR_WAIT_MS = 5000;
 const THREAD_DELETE_WAIT_MS = 3000;
@@ -802,12 +801,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     holdsDraft: (draftId) => controller.pendingSends.holdsDraft(draftId),
   });
   const notifications = createWebServerNotifications(props.accountId);
-  try {
-    if (window.localStorage.getItem(QUEUE_EDIT_ACCOUNT_KEY) !== props.accountId) clearStoredQueueEdit();
-    window.localStorage.setItem(QUEUE_EDIT_ACCOUNT_KEY, props.accountId);
-  } catch {
-    clearStoredQueueEdit();
-  }
   function setTyping(agentId: string, typing: boolean): void {
     workspace.runtime.setTyping(typing ? agentId : null, typing);
   }

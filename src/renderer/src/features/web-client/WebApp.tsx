@@ -95,23 +95,25 @@ const WEB_ACCOUNT_STORAGE_KEY = "openbot.web.queue-edit-account";
 export function clearSwitchedWebAccount(accountId: string): void {
   try {
     const previousAccountId = window.localStorage.getItem(WEB_ACCOUNT_STORAGE_KEY);
-    if (previousAccountId !== null && previousAccountId !== accountId) {
-      deleteRemoteWorkspaceFrames(null);
-      void deleteSavedAgentPictures(null);
-      keepCachedWorkflows(null);
-      keepLoadedSchedules(null);
-      keepUsageReports(null);
-      deleteCachedWebHosts(null);
-      deleteWebRequestReminders();
-      clearStorageUsageCache();
-      forgetSavedWindow();
-      clearStoredComposerDrafts();
-      clearSavedSends();
-      forgetUnsavedAppData();
-      clearServerLastOnline();
-      forgetFirstRun();
+    if (previousAccountId !== accountId) {
       clearStoredQueueEdit();
-      clearStoredThreadQueueEdit();
+      if (previousAccountId !== null) {
+        deleteRemoteWorkspaceFrames(null);
+        void deleteSavedAgentPictures(null);
+        keepCachedWorkflows(null);
+        keepLoadedSchedules(null);
+        keepUsageReports(null);
+        deleteCachedWebHosts(null);
+        deleteWebRequestReminders();
+        clearStorageUsageCache();
+        forgetSavedWindow();
+        clearStoredComposerDrafts();
+        clearSavedSends();
+        forgetUnsavedAppData();
+        clearServerLastOnline();
+        forgetFirstRun();
+        clearStoredThreadQueueEdit();
+      }
     }
     window.localStorage.setItem(WEB_ACCOUNT_STORAGE_KEY, accountId);
   } catch {
