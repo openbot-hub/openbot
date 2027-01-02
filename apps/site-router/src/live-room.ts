@@ -63,6 +63,7 @@ export class LiveRoom extends DurableObject<LiveEnv> {
   readonly #dirtySeats = new Set<WebSocket>();
   readonly #seatSavedAt = new Map<WebSocket, number>();
   readonly #allowances = new WeakMap<WebSocket, Allowance>();
+  #generation = 0;
   #room: SavedRoom | undefined;
   #stateSize = 0;
   #play: LivePlay = { roomSeconds: 0, playerSeconds: 0 };
@@ -92,7 +93,9 @@ export class LiveRoom extends DurableObject<LiveEnv> {
     const token = query.get("token");
     const visit = liveVisit(request.headers);
     if (!code || !visit || !isLiveToken(token)) return liveRefusal(400, "failed");
+    const generation = this.#generation;
     const id = await shortHash(token);
+    if (this.#generation !== generation) return liveRefusal(429, "ended");
     const missing = !this.#room && query.get("existing") !== null;
     const max = this.#room?.max ?? liveRoomSize(query.get("max"));
     const joining = !this.#seatOf(id);
@@ -102,6 +105,7 @@ export class LiveRoom extends DurableObject<LiveEnv> {
       { code, max },
       noPlace ? "refuse" : joining ? "join" : "return",
     );
+    if (this.#generation !== generation) return liveRefusal(429, "ended");
     if (reason !== "ok") return liveRefusal(429, reason, pause);
     if (noPlace) return liveRefusal(409, missing ? "missing" : "full");
     const now = Date.now();
@@ -128,7 +132,8 @@ export class LiveRoom extends DurableObject<LiveEnv> {
     this.#flush();
     this.#save();
     const planned = await this.ctx.storage.getAlarm();
-    if (planned === null || planned > now + REPORT_MS) await this.ctx.storage.setAlarm(now + REPORT_MS);
+    if (this.#generation === generation && (planned === null || planned > now + REPORT_MS))
+      await this.ctx.storage.setAlarm(now + REPORT_MS);
     return acceptedSocket(client);
   }
 
@@ -168,6 +173,7 @@ export class LiveRoom extends DurableObject<LiveEnv> {
   override async alarm(): Promise<void> {
     const room = this.#room;
     if (!room) return;
+    const generation = this.#generation;
     const now = Date.now();
     if (!this.#seats.size) {
       if (room.emptySince === null) return this.#empty(room, now);
@@ -175,7 +181,7 @@ export class LiveRoom extends DurableObject<LiveEnv> {
       return now >= end ? this.#forget() : this.ctx.storage.setAlarm(end);
     }
     await this.#report(room);
-    if (this.#room) await this.ctx.storage.setAlarm(now + REPORT_MS);
+    if (this.#generation === generation && this.#room) await this.ctx.storage.setAlarm(now + REPORT_MS);
   }
 
   async end(): Promise<void> {
@@ -189,6 +195,7 @@ export class LiveRoom extends DurableObject<LiveEnv> {
   }
 
   async #forget(): Promise<void> {
+    this.#generation += 1;
     clearTimeout(this.#saving);
     clearTimeout(this.#savingSeats);
     clearTimeout(this.#sending);
@@ -210,6 +217,7 @@ export class LiveRoom extends DurableObject<LiveEnv> {
   }
 
   async #report(room: SavedRoom): Promise<void> {
+    const generation = this.#generation;
     const now = Date.now();
     const play = this.#play;
     this.#play = { roomSeconds: 0, playerSeconds: 0 };
@@ -232,8 +240,10 @@ export class LiveRoom extends DurableObject<LiveEnv> {
         this.#seats.size,
         play,
       );
+      if (this.#generation !== generation) return;
       if (reason !== "ok") await this.#close(LIVE_CLOSE[reason], pause);
     } catch (error) {
+      if (this.#generation !== generation) return;
       addPlay(this.#play, play);
       console.error(JSON.stringify({ event: "live_room_report_error", message: String(error) }));
     }
@@ -363,9 +373,11 @@ export class LiveRoom extends DurableObject<LiveEnv> {
   }
 
   async #empty(room: SavedRoom, now: number): Promise<void> {
+    const generation = this.#generation;
     room.emptySince = now;
     this.#store();
     await this.ctx.storage.setAlarm(now + EMPTY_ROOM_MS);
+    if (this.#generation !== generation) return;
     await this.#report(room);
   }
 

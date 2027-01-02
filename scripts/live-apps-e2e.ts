@@ -935,11 +935,31 @@ try {
   assert.equal(await third.getByRole("dialog").count(), 0);
   pass("the owner clears data, and one visitor cannot flood the app");
 
+  const emptyVisitor = await visitor();
+  const emptyRoom = await run<{ code: string }>(emptyVisitor, `enter({ name: "Empty", code: "GONE" })`);
+  assert.equal(emptyRoom.code, "GONE");
+  await run(emptyVisitor, `room.set("secret", "hidden")`);
+  await run(emptyVisitor, `room.leave()`);
+  await emptyVisitor.context().close();
+  for (const end = Date.now() + 8_000; ; ) {
+    const alarm = await (await fetch(`${origin}/room-alarm?room=${hostname}/GONE`)).json();
+    if (typeof alarm === "number" && alarm > Date.now()) break;
+    assert.ok(Date.now() < end, "Empty room did not schedule cleanup alarm.");
+  }
+
   await publish("deleted");
   await runCauseEffect(deleteLiveData(link));
   await until(second, `log.some(([name, reason]) => name === "closed" && reason === "ended")`);
   assert.equal(await runCauseEffect(readLiveData(link)), null);
-  pass("deleting the app closes its rooms and deletes its data");
+  assert.equal(
+    await (await fetch(`${origin}/room-alarm?room=${hostname}/GONE`)).json(),
+    null,
+    "Empty room was not deleted when sharing stopped.",
+  );
+  const lateWrite = await post("shared", { op: "set", key: "afterDelete", value: "leaked" }, { Origin: origin });
+  assert.notEqual(lateWrite.status, 200, "A visitor write resurrected storage after sharing stopped.");
+  assert.equal(await runCauseEffect(readLiveData(link)), null);
+  pass("deleting the app closes active and empty rooms, deletes its data, and blocks resurrection");
   assert.deepEqual(problems, []);
   report.passed = true;
 } finally {
