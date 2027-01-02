@@ -65,7 +65,7 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
       host: readApiHost(process.env.OPENBOT_API_HOST),
       port,
       strictPort: true,
-      allowedHosts: [".openbot.localhost", ".trycloudflare.com"],
+      allowedHosts: [".openbot.localhost", ".trycloudflare.com", ".ts.net"],
     },
     plugins: [
       developmentLanGuard(),
@@ -137,8 +137,11 @@ function developmentLanGuard(): Plugin {
   return {
     name: "openbot-development-lan-guard",
     configureServer(server) {
+      const guardsForwarded = process.env.OPENBOT_DEV_GUARD_FORWARDED === "true";
       server.middlewares.use((request, response, next) => {
-        if (developmentNetworkRequestAllowed(request.socket.remoteAddress, request.url ?? "/")) {
+        const forwarded = guardsForwarded && request.headers["x-forwarded-for"] !== undefined;
+        const remoteAddress = forwarded ? undefined : request.socket.remoteAddress;
+        if (developmentNetworkRequestAllowed(remoteAddress, request.url ?? "/")) {
           next();
           return;
         }

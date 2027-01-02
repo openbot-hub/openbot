@@ -35,7 +35,7 @@ import { readDevIdleMinutes, stopWhenAppsAreUnused, stopWhenWorktreeIsRemoved } 
 import { saveProfileWorktree } from "./dev-profile-worktree";
 import { devServerCommand, devServerEnvironment } from "./dev-server-command";
 import { attachSlackTunnels } from "./dev-slack-tunnels";
-import { attachMobileTunnels } from "./dev-tunnels";
+import { attachMobileTunnels, attachTailscale } from "./dev-tunnels";
 import {
   developmentChildEnvironment,
   developmentSettingsForService,
@@ -223,6 +223,7 @@ const DEVELOPMENT_OPTIONS = [
   "--hosting=test",
   "--slack",
   "--tunnel",
+  "--tailscale",
   "--foreground",
 ] as const;
 const TEST_ACCOUNT_API_URL = "https://openbot-auth-api-test.internal9671.workers.dev";
@@ -235,6 +236,7 @@ export interface DevelopmentInvocation {
   hostingTest: boolean;
   slack: boolean;
   tunnel: boolean;
+  tailscale: boolean;
   foreground: boolean;
 }
 
@@ -253,6 +255,12 @@ export function parseDevelopmentTarget(args: string[]): DevelopmentInvocation {
   if (args.includes("--tunnel") && (args.includes("--slack") || args.includes("--hosting=test"))) {
     throw new Error("--tunnel cannot be used with --slack or --hosting=test.");
   }
+  if (
+    args.includes("--tailscale") &&
+    (args.includes("--tunnel") || args.includes("--slack") || args.includes("--hosting=test"))
+  ) {
+    throw new Error("--tailscale cannot be used with --tunnel, --slack or --hosting=test.");
+  }
   return {
     target,
     dryRun: args.includes("--dry-run"),
@@ -261,6 +269,7 @@ export function parseDevelopmentTarget(args: string[]): DevelopmentInvocation {
     hostingTest: args.includes("--hosting=test"),
     slack: args.includes("--slack"),
     tunnel: args.includes("--tunnel"),
+    tailscale: args.includes("--tailscale"),
     foreground: args.includes("--foreground"),
   };
 }
@@ -284,13 +293,13 @@ async function prepareVoiceRuntime(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const { target, dryRun, force, shared, hostingTest, slack, tunnel, foreground } = parseDevelopmentTarget(
+  const { target, dryRun, force, shared, hostingTest, slack, tunnel, tailscale, foreground } = parseDevelopmentTarget(
     process.argv.slice(2),
   );
   if (!dryRun && prepareDevelopmentEnvironment() === "created") {
     logger.info("Prepared local development state.");
   }
-  const idleMinutes = slack || tunnel ? 0 : readDevIdleMinutes();
+  const idleMinutes = slack || tunnel || tailscale ? 0 : readDevIdleMinutes();
   const services = servicesForTarget(target);
   const developmentEnvironment = dryRun ? {} : await loadDevelopmentEnvironment(projectRoot);
   const sharedEnvironment = developmentEnvironmentForTarget(target);
@@ -301,6 +310,10 @@ async function main(): Promise<void> {
     sharedEnvironment.OPENBOT_HOSTING_DEVELOPER_KEY = await readHostingDeveloperKey();
     sharedEnvironment.OPENBOT_DEV_REMOTE_ROLE = "none";
     logger.info(`The app signs in to the test account Worker: ${TEST_ACCOUNT_API_URL}.`);
+  }
+  if (tailscale) {
+    sharedEnvironment.OPENBOT_API_HOST = "127.0.0.1";
+    sharedEnvironment.REMOTE_SIGNAL_HOST = "127.0.0.1";
   }
   sharedEnvironment.OPENBOT_DEV_STACK_ID = String(process.pid);
   const readyFile = join(projectRoot, ".openbot-build", `dev-services-ready-${process.pid}`);
@@ -354,7 +367,9 @@ async function main(): Promise<void> {
     ? await attachSlackTunnels(specs, projectRoot)
     : tunnel
       ? await attachMobileTunnels(specs)
-      : null;
+      : tailscale
+        ? await attachTailscale(specs)
+        : null;
 
   await runDevelopmentServices(specs, stack, readyFile, idleMinutes, closeTunnels);
 }
