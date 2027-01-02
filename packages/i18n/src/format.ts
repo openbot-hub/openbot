@@ -82,11 +82,12 @@ export function createFormat(locale: TranslatedLocale, intlLocale: string | null
   const tag = intlLocale ?? undefined;
   const translation = formatTranslation(locale);
   const t = createTranslate({ source: en, translation, locale });
+  const whole = (value: number) => numberFormat(tag, { maximumFractionDigits: 0, useGrouping: false }).format(value);
   const oneDecimal = (value: number) =>
     numberFormat(tag, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }).format(value);
   const fileSizeAmount = (bytes: number, exponent: number, base = 1024) => {
-    if (exponent === 0) return String(bytes);
-    if (exponent === 1) return String(Math.round(bytes / base));
+    if (exponent === 0) return whole(bytes);
+    if (exponent === 1) return whole(Math.round(bytes / base));
     return oneDecimal(bytes / base ** exponent);
   };
   const sizeText = (bytes: number, base: number) => {
@@ -102,7 +103,7 @@ export function createFormat(locale: TranslatedLocale, intlLocale: string | null
   const format: AppFormat = {
     locale,
     number: (value, options) => numberFormat(tag, options).format(value),
-    compact: (value) => compactNumber(locale, value),
+    compact: (value) => compactNumber(tag, value),
     percent: (value, options) => numberFormat(tag, { style: "percent", ...options }).format(value),
     currencyUsd: (value, options) =>
       numberFormat(tag, { style: "currency", currency: "USD", ...options }).format(value),
@@ -115,7 +116,7 @@ export function createFormat(locale: TranslatedLocale, intlLocale: string | null
     hour12: clockUsesDayPeriod(intlLocale),
     list: (items) => {
       if (typeof Intl.ListFormat === "function") {
-        return new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(items);
+        return new Intl.ListFormat(tag, { style: "long", type: "conjunction" }).format(items);
       }
       const [first, second] = items;
       if (first === undefined) return "";

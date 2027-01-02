@@ -1,3 +1,4 @@
+import type { AppFormat } from "@openbot/i18n";
 import { createSignal, onCleanup } from "solid-js";
 
 const CLOCK_MS = 60_000;
@@ -27,7 +28,7 @@ export function relativeTime(iso: string, now: number, locale: string): string |
   return formatter.format(amount, "year");
 }
 
-export function upcomingTime(iso: string, now: number, locale: string): string | undefined {
+export function upcomingTime(iso: string, now: number, format: AppFormat): string | undefined {
   const time = Date.parse(iso);
   if (Number.isNaN(time)) return undefined;
   const sameDay = new Date(time).toDateString() === new Date(now).toDateString();
@@ -37,7 +38,7 @@ export function upcomingTime(iso: string, now: number, locale: string): string |
     : withinWeek
       ? { weekday: "short", hour: "numeric", minute: "2-digit" }
       : { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
-  return new Intl.DateTimeFormat(locale, options).format(time);
+  return format.date(time, options);
 }
 
 export function createClock(): () => number {

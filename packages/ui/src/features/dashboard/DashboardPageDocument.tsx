@@ -526,7 +526,7 @@ function PageMeta(props: { page: DashboardPageView; agent: string | undefined; n
   const sources = () => props.page.sources ?? [];
   const next = () => {
     const at = props.page.nextRefreshAt;
-    const time = at ? upcomingTime(at, props.now, format.locale) : undefined;
+    const time = at ? upcomingTime(at, props.now, format) : undefined;
     return time ? t("dashboard.doc.nextUpdate", { time }) : undefined;
   };
   const updated = () => {
