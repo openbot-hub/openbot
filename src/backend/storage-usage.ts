@@ -35,6 +35,7 @@ import type { MailboxStore, MailboxStoredFile } from "./mailbox-store";
 import { pooledWorker } from "./pooled-worker";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
 import type { UserFilesBytes } from "./user-files-bytes";
+import { availableBytes, readPurgeableBytes } from "./volume-free-space";
 import type { WorkflowFileOwner } from "./workflows/workflow-file-owners";
 
 interface StorageRoots {
@@ -271,12 +272,19 @@ function allocatedBytes(info: BigIntStats): number {
 
 export const diskSpace = Effect.fn("StorageUsage.diskSpace")((path: string) =>
   storedIO(() => statfs(path)).pipe(
-    Effect.map(
-      (filesystem): StorageDisk => ({
-        freeBytes: safeBytes(filesystem.bavail * filesystem.bsize),
-        totalBytes: safeBytes(filesystem.blocks * filesystem.bsize),
-      }),
-    ),
+    Effect.flatMap((filesystem) => {
+      const freeBytes = safeBytes(filesystem.bavail * filesystem.bsize);
+      const totalBytes = safeBytes(filesystem.blocks * filesystem.bsize);
+      if (freeBytes === null || totalBytes === null) return Effect.succeed<StorageDisk>({ freeBytes, totalBytes });
+      return readPurgeableBytes(path, freeBytes).pipe(
+        Effect.map(
+          (purgeableBytes): StorageDisk => ({
+            freeBytes: availableBytes(freeBytes, totalBytes, purgeableBytes),
+            totalBytes,
+          }),
+        ),
+      );
+    }),
     Effect.catch(() => Effect.succeed<StorageDisk>({ freeBytes: null, totalBytes: null })),
   ),
 );
