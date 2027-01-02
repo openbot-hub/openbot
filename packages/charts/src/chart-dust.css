@@ -8,7 +8,7 @@
 }
 
 .openbot-chart-arrival[data-waiting]
-  :is(.openbot-chart-treemap-label, .openbot-chart-bar-value, .openbot-chart-end-label) {
+  :is(.openbot-chart-treemap-label, .openbot-chart-world-value, .openbot-chart-bar-value, .openbot-chart-end-label) {
   visibility: hidden;
 }
 

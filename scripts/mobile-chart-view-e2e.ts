@@ -396,7 +396,7 @@ async function main(): Promise<void> {
       });
     }
 
-    for (const id of ["gap", "target", "bar-profit-loss", "treemap"]) {
+    for (const id of ["gap", "target", "bar-profit-loss", "treemap", "sunburst", "violin", "live", "map", "globe"]) {
       await check(`${id} shows its marks and values`, async () => {
         const card = MOCK_DASHBOARD_ALL_CHARTS.cards.find((candidate) => candidate.id === id);
         assert.ok(card && card.body.kind === "chart");
@@ -432,6 +432,41 @@ async function main(): Promise<void> {
             assert.match(await tooltip.innerText(), /Engineering/u);
             await page.keyboard.press("Escape");
             await page.getByText("$586,100").waitFor();
+          } else if (id === "sunburst") {
+            const center = (text: string) =>
+              page.locator(".openbot-chart-radial-center-value .rolling-number-text").filter({ hasText: text });
+            await center("$196K").waitFor({ state: "attached" });
+            await plot.press("Home");
+            await plot.press("Enter");
+            await center("$120K").waitFor({ state: "attached" });
+            await page.getByRole("button", { name: "All", exact: true }).click();
+            await center("$196K").waitFor({ state: "attached" });
+          } else if (id === "violin") {
+            await page.locator(".openbot-chart-violin-group").first().waitFor();
+            assert.equal(await page.locator(".openbot-chart-violin-group").count(), 3);
+            await plot.press("Home");
+            const frankfurt = await tooltip.innerText();
+            assert.match(frankfurt, /Frankfurt/u);
+            assert.match(frankfurt, /Median/u);
+            assert.match(frankfurt, /60/u);
+          } else if (id === "live") {
+            await page.locator(".openbot-chart-live").waitFor();
+            await plot.press("End");
+            assert.match(await tooltip.innerText(), /10:29/u);
+          } else if (id === "map" || id === "globe") {
+            const view = (name: string) => page.getByRole("button", { name, exact: true });
+            const germany = page.locator('path[data-country="DE"]');
+            await germany.waitFor();
+            await plot.press("Home");
+            assert.match(await tooltip.innerText(), /United States[\s\S]*48,200[\s\S]*1 \/ 12/u);
+            await plot.press("ArrowRight");
+            assert.match(await tooltip.innerText(), /Germany[\s\S]*21,400/u);
+            assert.equal(await page.locator('circle[data-country="SG"]').count(), id === "map" ? 1 : 0);
+            await view(id === "map" ? "Globe" : "World").click();
+            await page.locator(".openbot-chart-world-plot.is-globe").waitFor({
+              state: id === "map" ? "visible" : "hidden",
+            });
+            await germany.waitFor();
           } else if (id === "gap") {
             await plot.press("Home");
             assert.match(await tooltip.innerText(), /3,000/u);
