@@ -287,6 +287,8 @@ export const messages = {
   "browser.location.allowAlways": "Selalu izinkan",
   "browser.location.retry":
     "Gagal mendapatkan lokasi perangkat ini. Klik Izinkan untuk mencoba lagi, atau klik Blokir.",
+  "browser.location.unsupported":
+    "Komputer ini tidak dapat membagikan lokasinya. Jawab permintaan ini di aplikasi OpenBot di ponsel, atau klik Blokir.",
   "browser.location.denied":
     "Perangkat ini tidak membagikan lokasinya. Aktifkan lokasi untuk OpenBot di pengaturan perangkat atau browser ini, lalu klik Izinkan lagi. Untuk menghentikan permintaan, klik Blokir.",
   "browser.location.deniedMac":

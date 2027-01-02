@@ -300,6 +300,8 @@ export const messages = {
   "browser.location.allowAlways": "Altijd toestaan",
   "browser.location.retry":
     "Kan de locatie van dit apparaat niet ophalen. Klik op Toestaan om het opnieuw te proberen, of op Blokkeren.",
+  "browser.location.unsupported":
+    "Deze computer kan zijn locatie niet delen. Beantwoord dit verzoek in de OpenBot-app op je telefoon, of klik op Blokkeren.",
   "browser.location.denied":
     "Dit apparaat heeft zijn locatie niet gedeeld. Zet locatie voor OpenBot aan in de instellingen van dit apparaat of de browser en klik dan opnieuw op Toestaan. Klik op Blokkeren om het verzoek te stoppen.",
   "browser.location.deniedMac":

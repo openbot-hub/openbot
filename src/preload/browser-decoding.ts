@@ -27,10 +27,12 @@ import {
   type BrowserWindowTabDetails,
   isAvatarColor,
   isBrowserElementNote,
+  isLocationAccess,
 } from "@openbot/contracts/ipc";
 import {
   decodeList,
   decodeRecord,
+  guardedDecoder,
   nullableString,
   parsedDecoder,
   requiredBoolean,
@@ -39,6 +41,8 @@ import {
 } from "@openbot/contracts/ipc-decoding";
 import { isHttpSignInOrigin } from "@openbot/contracts/local-network-host";
 import { type DynamicRecord, isBoolean, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+
+export const decodeLocationAccess = guardedDecoder(isLocationAccess, "location access");
 
 const CONTROL_PHASES = ["acting", "waiting"] as const;
 const DIALOG_TYPES = ["alert", "confirm"] as const;

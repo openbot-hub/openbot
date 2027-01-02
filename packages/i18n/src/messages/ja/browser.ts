@@ -286,6 +286,8 @@ export const messages = {
   "browser.location.allowAlways": "常に許可",
   "browser.location.retry":
     "このデバイスの位置情報を取得できませんでした。もう一度試すには「許可」を、やめるには「ブロック」をクリックしてください。",
+  "browser.location.unsupported":
+    "このコンピューターは位置情報を共有できません。スマートフォンの OpenBot アプリでこのリクエストに答えるか、「ブロック」をクリックしてください。",
   "browser.location.denied":
     "このデバイスは位置情報を共有しませんでした。このデバイスまたはブラウザの設定で OpenBot の位置情報をオンにしてから、もう一度「許可」をクリックしてください。リクエストを止めるには「ブロック」をクリックしてください。",
   "browser.location.deniedMac":

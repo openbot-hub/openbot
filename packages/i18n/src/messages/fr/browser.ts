@@ -293,6 +293,8 @@ export const messages = {
   "browser.location.allowAlways": "Toujours autoriser",
   "browser.location.retry":
     "Impossible d’obtenir la position de cet appareil. Cliquez sur Autoriser pour réessayer, ou sur Bloquer.",
+  "browser.location.unsupported":
+    "Cet ordinateur ne peut pas partager sa position. Répondez à cette demande dans l’app OpenBot sur votre téléphone, ou cliquez sur Bloquer.",
   "browser.location.denied":
     "Cet appareil n’a pas partagé sa position. Activez la localisation pour OpenBot dans les réglages de cet appareil ou du navigateur, puis cliquez de nouveau sur Autoriser. Pour arrêter la demande, cliquez sur Bloquer.",
   "browser.location.deniedMac":

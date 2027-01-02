@@ -316,6 +316,8 @@ export const messages = {
   "browser.location.allowAlways": "Zawsze zezwalaj",
   "browser.location.retry":
     "Nie można pobrać lokalizacji tego urządzenia. Kliknij Zezwól, aby spróbować ponownie, lub Blokuj.",
+  "browser.location.unsupported":
+    "Ten komputer nie może udostępnić swojej lokalizacji. Odpowiedz na tę prośbę w aplikacji OpenBot na telefonie lub kliknij Blokuj.",
   "browser.location.denied":
     "To urządzenie nie udostępniło swojej lokalizacji. Włącz lokalizację dla OpenBot w ustawieniach tego urządzenia lub przeglądarki, a potem ponownie kliknij Zezwól. Aby zatrzymać prośbę, kliknij Blokuj.",
   "browser.location.deniedMac":

@@ -292,6 +292,8 @@ export const messages = defineMessages("browser", {
   "browser.location.allow": "Allow",
   "browser.location.allowAlways": "Allow always",
   "browser.location.retry": "Could not get the location of this device. Click Allow to try again, or click Block.",
+  "browser.location.unsupported":
+    "This computer cannot share its location. Answer this request in the OpenBot phone app, or click Block.",
   "browser.location.denied":
     "This device did not share its location. Turn on location for OpenBot in the settings of this device or browser, then click Allow again. To stop the request, click Block.",
   "browser.location.deniedMac":

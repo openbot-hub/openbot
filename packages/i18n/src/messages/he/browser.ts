@@ -292,6 +292,8 @@ export const messages = {
   "browser.location.allow": "אישור",
   "browser.location.allowAlways": "לאפשר תמיד",
   "browser.location.retry": "לא ניתן לקבל את המיקום של המכשיר הזה. יש ללחוץ על אישור כדי לנסות שוב, או על חסימה.",
+  "browser.location.unsupported":
+    "המחשב הזה לא יכול לשתף את המיקום שלו. יש לענות על הבקשה באפליקציית OpenBot בטלפון, או ללחוץ על חסימה.",
   "browser.location.denied":
     "המכשיר הזה לא שיתף את המיקום שלו. יש להפעיל את המיקום עבור OpenBot בהגדרות של המכשיר או הדפדפן, ואז ללחוץ שוב על אישור. כדי לעצור את הבקשה, יש ללחוץ על חסימה.",
   "browser.location.deniedMac":

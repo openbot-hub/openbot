@@ -299,6 +299,8 @@ export const messages = {
   "browser.location.allowAlways": "Doim ruxsat berish",
   "browser.location.retry":
     "Bu qurilma joylashuvini aniqlab boʻlmadi. Qayta urinish uchun Ruxsat berish tugmasini bosing yoki soʻrovni toʻxtatish uchun Bloklash tugmasini bosing.",
+  "browser.location.unsupported":
+    "Bu kompyuter oʻz joylashuvini ulasha olmaydi. Bu soʻrovga telefondagi OpenBot ilovasida javob bering yoki Bloklash tugmasini bosing.",
   "browser.location.denied":
     "Bu qurilma oʻz joylashuvini ulashmadi. Ushbu qurilma yoki brauzer sozlamalarida OpenBot uchun joylashuvni yoqing, soʻng yana Ruxsat berish tugmasini bosing. Soʻrovni toʻxtatish uchun Bloklash tugmasini bosing.",
   "browser.location.deniedMac":

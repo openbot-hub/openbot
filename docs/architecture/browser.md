@@ -1106,6 +1106,14 @@ sets that location on each of those tabs that the origin asks from. The host kee
 memory only, so a restart of the app or the server forgets them. When the client cannot read the
 location of its device, it sends no answer, and the request stays open.
 
+Before the desktop app sends Allow, it asks the main process for access (`src/main/location-access.ts`).
+Electron does not ask macOS for the location, so this module calls `requestWhenInUseAuthorization` when
+macOS has no answer yet, and waits up to 60 seconds. When macOS refuses, the app sends no answer and the
+chat shows the System Settings steps. On Linux, Chromium gets the location only from a Google service that
+needs `GOOGLE_API_KEY`. Without that key, the chat says to answer in the phone app, and the request stays
+open. The answer carries the ID of its server, so it goes to that server also after the person opens a
+different one.
+
 An answer from the computer that runs the browser lets Chromium read the location of that computer.
 An answer from a joined server (desktop or phone) sends the location of the member's
 device. The host sets it on the tab with `Emulation.setGeolocationOverride` before it grants the

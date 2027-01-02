@@ -280,6 +280,7 @@ export const messages = {
   "browser.location.allow": "允許",
   "browser.location.allowAlways": "始終允許",
   "browser.location.retry": "無法取得此裝置的位置。點按「允許」重試，或點按「阻止」。",
+  "browser.location.unsupported": "此電腦無法共享其位置。請在手機上的 OpenBot 應用中回應此請求，或點按「阻止」。",
   "browser.location.denied":
     "此裝置未共享其位置。請在此裝置或瀏覽器的設定中為 OpenBot 開啟位置，然後再次點按「允許」。要停止此請求，請點按「阻止」。",
   "browser.location.deniedMac":

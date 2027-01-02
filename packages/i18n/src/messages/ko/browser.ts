@@ -274,6 +274,8 @@ export const messages = {
   "browser.location.allowAlways": "항상 허용",
   "browser.location.retry":
     "이 기기의 위치를 가져올 수 없습니다. 다시 시도하려면 허용을, 중단하려면 차단을 클릭하세요.",
+  "browser.location.unsupported":
+    "이 컴퓨터는 위치를 공유할 수 없습니다. 휴대폰의 OpenBot 앱에서 이 요청에 응답하거나 차단을 클릭하세요.",
   "browser.location.denied":
     "이 기기가 위치를 공유하지 않았습니다. 이 기기 또는 브라우저 설정에서 OpenBot의 위치를 켠 다음 허용을 다시 클릭하세요. 요청을 중단하려면 차단을 클릭하세요.",
   "browser.location.deniedMac":

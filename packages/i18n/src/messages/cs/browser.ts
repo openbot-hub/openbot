@@ -322,6 +322,8 @@ export const messages = {
   "browser.location.allowAlways": "Vždy povolit",
   "browser.location.retry":
     "Polohu tohoto zařízení se nepodařilo zjistit. Klikněte na Povolit pro nový pokus, nebo na Blokovat.",
+  "browser.location.unsupported":
+    "Tento počítač nemůže sdílet svou polohu. Odpovězte na tento požadavek v aplikaci OpenBot v telefonu, nebo klikněte na Blokovat.",
   "browser.location.denied":
     "Toto zařízení nesdílelo svou polohu. Zapněte polohu pro OpenBot v nastavení tohoto zařízení nebo prohlížeče a znovu klikněte na Povolit. Chcete-li požadavek ukončit, klikněte na Blokovat.",
   "browser.location.deniedMac":

@@ -368,6 +368,7 @@ import {
   decodeBrowserWindowEvent,
   decodeBrowserWindowModel,
   decodeBrowserWindowModelUpdate,
+  decodeLocationAccess,
 } from "./browser-decoding";
 import {
   decodeBrowserDockAction,
@@ -2128,6 +2129,7 @@ const openbotApi: OpenBotDesktopApi = {
       reload: decodeVoid,
       stop: decodeVoid,
       clearSiteData: decodeVoid,
+      requestLocationAccess: decodeLocationAccess,
       answerPermission: decodeVoid,
       close: decodeVoid,
       takeControl: decodeVoid,

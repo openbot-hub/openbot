@@ -79,6 +79,7 @@ import { isBrowserSignedInPage } from "../browser-sign-in-page";
 import type { BrowserViewClient } from "../browser-view-client";
 import type { DetachedBrowserWindow } from "../detached-browser-window";
 import type { LocalSignInWindows } from "../local-sign-in-window";
+import { requestLocationAccess } from "../location-access";
 import {
   decodeBrowserControlState,
   decodeBrowserDisplayState,
@@ -111,6 +112,7 @@ import {
   payloadHandler,
 } from "./define-ipc-group";
 import { routeToServer } from "./route-to-server";
+import { scopedHandler } from "./scoped-handler";
 import { optionalPayload, stringPayload } from "./validation";
 
 const logger = createOpenBotLogger("browser-sign-in");
@@ -416,21 +418,20 @@ export function browserIpcHandlers({
           },
         }),
       ),
-      answerPermission: payloadHandler(decodeBrowserPermissionAnswer, (answer) =>
-        routeToServer(remoteServers.activeServerId, {
-          local: () => runCauseEffect(browser.answerPermission(answer)),
-          remote: async (serverId) => {
-            if (!remoteServers.supportsCapability(serverId, BROWSER_PERMISSIONS_CAPABILITY))
-              throw new Error(sourceText("error.backend.browserPermissionsUnsupported"));
-            await runCauseEffect(
-              remoteServers.request(serverId, BROWSER_PERMISSIONS_ROUTES.answer, decodeBrowserPermissionsSnapshot, {
-                method: "POST",
-                body: answer,
-              }),
-            );
-          },
-        }),
-      ),
+      requestLocationAccess: handler(() => runCauseEffect(requestLocationAccess())),
+      answerPermission: scopedHandler(decodeBrowserPermissionAnswer, {
+        local: (answer) => runCauseEffect(browser.answerPermission(answer)),
+        remote: async (answer, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, BROWSER_PERMISSIONS_CAPABILITY))
+            throw new Error(sourceText("error.backend.browserPermissionsUnsupported"));
+          await runCauseEffect(
+            remoteServers.request(serverId, BROWSER_PERMISSIONS_ROUTES.answer, decodeBrowserPermissionsSnapshot, {
+              method: "POST",
+              body: answer,
+            }),
+          );
+        },
+      }),
       answerHttpSignIn: payloadHandler(parseHttpSignInAnswer, (answer) =>
         routeToServer(remoteServers.activeServerId, {
           local: () => runCauseEffect(browser.answerHttpSignIn(answer)),
