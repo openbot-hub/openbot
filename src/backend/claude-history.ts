@@ -63,6 +63,7 @@ interface ParsedRecord {
   session_id?: unknown;
   isSidechain?: unknown;
   isMeta?: unknown;
+  isCompactSummary?: unknown;
   teamName?: unknown;
   subtype?: unknown;
   compactMetadata?: unknown;
@@ -410,6 +411,7 @@ async function buildIndex(
           parsed.type === "user" &&
           text.length > 0 &&
           !isClaudeInterruptMarker(text) &&
+          parsed.isCompactSummary !== true &&
           !isClaudeCompactionSummary(text) &&
           !messageHasToolResult(parsed.message)
             ? 1
@@ -1187,6 +1189,7 @@ function parseRecord(line: string): ParsedRecord | null {
       session_id: value.session_id,
       isSidechain: value.isSidechain,
       isMeta: value.isMeta,
+      isCompactSummary: value.isCompactSummary,
       teamName: value.teamName,
       subtype: value.subtype,
       compactMetadata: value.compactMetadata,
