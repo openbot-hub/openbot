@@ -266,29 +266,10 @@ const DESIGN_INSPECT_NEXT = "Pass widgetId to inspect design.";
 function listedWidget(widget: CustomWidget, command?: string) {
   return {
     widgetId: widget.id,
-    name: widget.name,
-    accent: widget.accent,
-    layout: widget.body.layout,
-    ...listedContent(widget.body),
-    ...(widget.refresh === undefined
-      ? {}
-      : { refresh: command === undefined ? widget.refresh : { ...widget.refresh, command } }),
-    updatedAt: widget.updatedAt,
-  };
-}
-
-function listedWidgetSummary(widget: CustomWidget, command?: string) {
-  const pictures = widget.body.layout === "design" ? widget.body.design.pictures : undefined;
-  return {
-    widgetId: widget.id,
     name: redactSecretsKeepingUnscanned(widget.name),
     accent: widget.accent,
     layout: widget.body.layout,
-    ...(widget.body.layout === "design"
-      ? pictures?.length
-        ? { design: { pictures } }
-        : {}
-      : listedContent(widget.body)),
+    ...listedContent(widget.body),
     ...(widget.refresh === undefined
       ? {}
       : {
@@ -297,23 +278,28 @@ function listedWidgetSummary(widget: CustomWidget, command?: string) {
               ? widget.refresh
               : { ...widget.refresh, command: redactSecretsKeepingUnscanned(command) },
         }),
-    hasRefresh: widget.refresh !== undefined,
     updatedAt: widget.updatedAt,
   };
 }
 
-function savedWidgetReceipt(widget: CustomWidget, command?: string) {
-  if (widget.body.layout !== "design") return listedWidget(widget, command);
+function listedWidgetSummary(widget: CustomWidget, command?: string) {
+  const listed = listedWidget(widget, command);
+  const hasRefresh = widget.refresh !== undefined;
+  if (!("design" in listed)) return { ...listed, hasRefresh };
+  const { design, ...rest } = listed;
+  const pictures = design?.pictures;
   return {
-    widgetId: widget.id,
-    name: widget.name,
-    accent: widget.accent,
-    layout: widget.body.layout,
-    ...(widget.refresh === undefined
-      ? {}
-      : { refresh: command === undefined ? widget.refresh : { ...widget.refresh, command } }),
-    updatedAt: widget.updatedAt,
+    ...rest,
+    ...(pictures?.length ? { design: { pictures } } : {}),
+    hasRefresh,
   };
+}
+
+function savedWidgetReceipt(widget: CustomWidget, command?: string) {
+  const listed = listedWidget(widget, command);
+  if (!("design" in listed)) return listed;
+  const { design: _design, ...rest } = listed;
+  return rest;
 }
 
 function boundedListedWidgets(entries: readonly ReturnType<typeof listedWidgetSummary>[]) {

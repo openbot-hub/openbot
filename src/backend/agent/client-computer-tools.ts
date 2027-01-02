@@ -327,7 +327,7 @@ function userComputerCommand(args: unknown): ClientComputerCommand | string {
         ? USAGE[action]
         : `${USAGE[action]} ${VISIBLE_TEXT}`;
     const detail = error instanceof Error ? redactText(error.message).replace(/\s+/gu, " ").trim().slice(0, 300) : "";
-    return detail ? `${detail} ${usage}` : usage;
+    return detail ? `${usage} (${detail})` : usage;
   }
 }
 

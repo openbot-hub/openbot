@@ -4928,7 +4928,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       thread.promptsSinceInstructions > ACP_INSTRUCTIONS_REFRESH_PROMPTS;
     const sendInstructions =
       !command && Boolean(thread.developerInstructions) && (instructionsChanged || periodicRefresh);
-    if (!command && thread.developerInstructions && instructionsChanged) this.#turnContext.resend(thread.id);
+    if (sendInstructions) this.#turnContext.resend(thread.id);
     blocks.unshift(
       ...this.#turnContext.take(thread.id, params, command).map((text) => ({ type: "text" as const, text })),
     );
@@ -6415,6 +6415,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       { sessionId: thread.id, ...restore },
       method,
     );
+    this.#configuration.resetThread(thread);
     if (!thread.mcpListed) thread.mcpListed = this.#toolsListedSince(thread.mcp, resumedAt, Date.now());
     thread.restore = restore;
     thread.configOptions = restored.configOptions ?? thread.configOptions;

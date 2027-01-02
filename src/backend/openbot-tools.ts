@@ -759,7 +759,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "create_routine",
     description:
-      "Create active scheduled routine (daily, weekly, interval, folder, once) for self or agentId (>=3m; multi-step: edit_workflow).",
+      "Create active scheduled routine (daily, weekly, interval, custom, once) for self or agentId (>=3m; multi-step: edit_workflow).",
     shape: {
       agentId: z.string().min(1).max(INPUT_LIMITS.identifier).optional(),
       name: z.string().min(1).max(INPUT_LIMITS.routineName),

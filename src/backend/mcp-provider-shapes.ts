@@ -475,32 +475,21 @@ function compareText(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-function sortedMcpServers(
-  servers: readonly UsableMcpServer[],
-  keyOf: (config: McpServerConfig) => string = (config) => config.name,
-): UsableMcpServer[] {
-  return [...servers].sort(
-    (left, right) =>
-      compareText(keyOf(left.config), keyOf(right.config)) ||
-      compareText(left.config.name, right.config.name) ||
-      compareText(left.config.id, right.config.id),
-  );
-}
-
 export function claudeMcpServers(
   servers: readonly UsableMcpServer[],
   userAgent?: string,
   resultFiles = false,
 ): McpHandoff<Record<string, ClaudeMcpServer>> {
-  const record: Record<string, ClaudeMcpServer> = {};
+  const accepted = new Map<string, ClaudeMcpServer>();
   const dropped: McpServerDrop[] = [];
-  for (const server of sortedMcpServers(servers)) {
+  for (const server of servers) {
     if (server.error !== undefined) {
       dropped.push(unusableDrop(server));
       continue;
     }
     const { config } = server;
-    record[config.name] =
+    accepted.set(
+      config.name,
       config.transport === "stdio"
         ? {
             type: "stdio",
@@ -516,8 +505,12 @@ export function claudeMcpServers(
               ...withUserAgent(mcpHandoffHeaders(server), userAgent),
               ...(resultFiles && server.proxied ? { [CLAUDE_RESULT_FILES_HEADER]: "1" } : {}),
             },
-          };
+          },
+    );
   }
+  const record: Record<string, ClaudeMcpServer> = {};
+  for (const [name, entry] of [...accepted.entries()].sort(([left], [right]) => compareText(left, right)))
+    record[name] = entry;
   return { servers: record, dropped };
 }
 
@@ -631,7 +624,7 @@ export function acpMcpServers(
   const entries: AcpMcpServer[] = [];
   const dropped: McpServerDrop[] = [];
   const configured = new Set(servers.map((server) => server.config.name));
-  for (const server of sortedMcpServers(servers, (config) => acpMcpServerName(config, own, form))) {
+  for (const server of servers) {
     if (server.error !== undefined) {
       dropped.push(unusableDrop(server));
       continue;
@@ -682,6 +675,7 @@ export function acpMcpServers(
       });
     }
   }
+  entries.sort((left, right) => compareText(left.name, right.name));
   return { servers: entries, dropped };
 }
 
@@ -869,7 +863,7 @@ export function codexMcpServers(
   const record: Record<string, CodexMcpServer> = {};
   const relays: Record<string, CodexMcpRelaySpec> = {};
   const dropped: McpServerDrop[] = [];
-  for (const server of sortedMcpServers(servers, (config) => codexMcpServerKey(config, own))) {
+  for (const server of servers) {
     if (server.error !== undefined) {
       dropped.push(unusableDrop(server));
       continue;
@@ -901,7 +895,11 @@ export function codexMcpServers(
       };
     }
   }
-  return { servers: record, dropped, relays };
+  return {
+    servers: Object.fromEntries(Object.entries(record).sort(([left], [right]) => compareText(left, right))),
+    dropped,
+    relays: Object.fromEntries(Object.entries(relays).sort(([left], [right]) => compareText(left, right))),
+  };
 }
 
 function withReconnectValue(values: Record<string, string>, name: string, reconnect: number): Record<string, string> {

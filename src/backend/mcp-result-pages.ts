@@ -41,13 +41,11 @@ const TIGHT_EXTERNAL_PROP_DESCRIPTION_CHARS = 120;
 const MAX_EXTERNAL_SCHEMA_SOFT_BYTES = 8_000;
 const MAX_EXTERNAL_SCHEMA_HARD_BYTES = 12_000;
 const MAX_EXTERNAL_SCHEMA_DEEP_DESCRIPTION_DEPTH = 2;
-export const MAX_EXTERNAL_SERVER_INSTRUCTIONS_CHARS = 3_200;
+const MAX_EXTERNAL_SERVER_INSTRUCTIONS_CHARS = 3_200;
 const INITIALIZE_HEAD_CHARS = 2_000;
 const INITIALIZE_TRUNCATION_MARKER = "\n...[instructions truncated]...\n";
 const OMITTED_BLOCKS_RESERVE_BYTES = 96;
 const MINIFY_JSON_MIN_SAVINGS_RATIO = 0.15;
-const UNSAFE_INTEGER_PATTERN = /(?<![\d.])\d{16,}(?![\d.])/u;
-const PRECISION_SENSITIVE_NUMBER_PATTERN = /\d+\.\d*0(?![\d])|\d+\.\d{15,}|-0\b/u;
 const MCP_UI_META_KEYS = [
   "ui",
   "ui/resourceUri",
@@ -267,12 +265,69 @@ function exceedsPageBinaryCap(content: readonly ContentBlock[]): boolean {
   return false;
 }
 
+function isJsonNumberStart(code: number): boolean {
+  return code === 0x2d || (code >= 0x30 && code <= 0x39);
+}
+
+function isJsonNumberChar(code: number): boolean {
+  return (
+    (code >= 0x30 && code <= 0x39) || code === 0x2e || code === 0x65 || code === 0x45 || code === 0x2b || code === 0x2d
+  );
+}
+
+function jsonNumbersRoundTripExactly(text: string): boolean {
+  let inString = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (inString) {
+      if (code === 0x5c) index += 1;
+      else if (code === 0x22) inString = false;
+      continue;
+    }
+    if (code === 0x22) {
+      inString = true;
+      continue;
+    }
+    if (!isJsonNumberStart(code)) continue;
+    let end = index + 1;
+    while (end < text.length && isJsonNumberChar(text.charCodeAt(end))) end += 1;
+    const token = text.slice(index, end);
+    const numeric = Number(token);
+    if (!Number.isFinite(numeric) || JSON.stringify(numeric) !== token) return false;
+    index = end - 1;
+  }
+  return true;
+}
+
+function stripJsonWhitespace(text: string): string {
+  let output = "";
+  let chunkStart = 0;
+  let inString = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (inString) {
+      if (code === 0x5c) index += 1;
+      else if (code === 0x22) inString = false;
+      continue;
+    }
+    if (code === 0x22) {
+      inString = true;
+      continue;
+    }
+    if (code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d) {
+      if (index > chunkStart) output += text.slice(chunkStart, index);
+      chunkStart = index + 1;
+    }
+  }
+  if (chunkStart === 0) return text;
+  return chunkStart < text.length ? output + text.slice(chunkStart) : output;
+}
+
 function isDuplicateStructuredBlock(block: ContentBlock, structuredContent: DynamicRecord, json: string): boolean {
   if (block.type !== "text") return false;
   if (block.text === json) return true;
-  if (UNSAFE_INTEGER_PATTERN.test(block.text)) return false;
   try {
-    return isDeepStrictEqual(JSON.parse(block.text), structuredContent);
+    return isDeepStrictEqual(JSON.parse(block.text), structuredContent) && jsonNumbersRoundTripExactly(block.text);
   } catch {
     return false;
   }
@@ -282,9 +337,9 @@ function minifyJsonTextBlock(block: ContentBlock): ContentBlock {
   if (block.type !== "text") return block;
   const trimmed = block.text.trim();
   if ((!trimmed.startsWith("{") && !trimmed.startsWith("[")) || !trimmed.includes("\n")) return block;
-  if (UNSAFE_INTEGER_PATTERN.test(trimmed) || PRECISION_SENSITIVE_NUMBER_PATTERN.test(trimmed)) return block;
   try {
-    const compact = JSON.stringify(JSON.parse(trimmed));
+    JSON.parse(trimmed);
+    const compact = stripJsonWhitespace(trimmed);
     if (
       Buffer.byteLength(compact, "utf8") <=
       Buffer.byteLength(block.text, "utf8") * (1 - MINIFY_JSON_MIN_SAVINGS_RATIO)

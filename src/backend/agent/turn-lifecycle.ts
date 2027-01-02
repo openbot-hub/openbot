@@ -8148,7 +8148,7 @@ export class TurnLifecycle {
         snapshot.messages.some(
           (message) => message.questionPrompt?.resolution === null || message.uiBlock?.state.status === "pending",
         ) ||
-        (isShortAcknowledgement(deliveries) && !(latestAssistant?.text.includes("?") ?? false));
+        (isTrivialPromptForSuggestion(deliveries) && !(latestAssistant?.text.includes("?") ?? false));
       if (
         directChat &&
         !skipSuggestion &&
@@ -10627,14 +10627,23 @@ function startedTaskReports(params: unknown): Map<string, string[]> {
 }
 
 const SHORT_ACK_MAX_CHARACTERS = 30;
-const SHORT_ACK_TEXT =
+const SHORT_ACK_TEXT = /^(?:thanks|thank you|thx|ty|bye|goodbye|cheers|good night|see you)[\p{P}\p{S}\s]*$/iu;
+const TRIVIAL_SUGGESTION_TEXT =
   /^(?:ok|okay|got it|sounds good|cool|great|perfect|nice|understood|noted|np|no problem|thanks|thank you|thx|ty|bye|goodbye|cheers|good night|see you)[\p{P}\p{S}\s]*$/iu;
 
-function isShortAcknowledgement(deliveries: readonly DeliveryContext[]): boolean {
+function matchesShortUserText(deliveries: readonly DeliveryContext[], pattern: RegExp): boolean {
   if (deliveries.length !== 1) return false;
   const entry = deliveries[0];
   if (!entry || entry.managedAttachments.length > 0 || entry.delivery.attachments.length > 0 || entry.voiceMessage)
     return false;
   const text = entry.delivery.text.trim();
-  return text.length > 0 && text.length <= SHORT_ACK_MAX_CHARACTERS && SHORT_ACK_TEXT.test(text);
+  return text.length > 0 && text.length <= SHORT_ACK_MAX_CHARACTERS && pattern.test(text);
+}
+
+function isShortAcknowledgement(deliveries: readonly DeliveryContext[]): boolean {
+  return matchesShortUserText(deliveries, SHORT_ACK_TEXT);
+}
+
+function isTrivialPromptForSuggestion(deliveries: readonly DeliveryContext[]): boolean {
+  return matchesShortUserText(deliveries, TRIVIAL_SUGGESTION_TEXT);
 }

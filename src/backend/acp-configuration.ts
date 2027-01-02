@@ -108,10 +108,6 @@ export class AcpConfiguration {
   #modelSetsOverlapped = false;
   #modelSetTimedOut: ClientSideConnection | null = null;
   readonly #unconfirmedSets = new WeakMap<AcpConfigurationState, Set<string>>();
-  readonly #confirmedConfigValues = new WeakMap<
-    AcpConfigurationState,
-    { configOptions: SessionConfigOption[]; values: Map<string, string> }
-  >();
   readonly #appliedModelEffort = new WeakMap<AcpConfigurationState, string>();
   readonly #modelConfigMissing = new WeakSet<ClientSideConnection>();
   #probe: { connection: ClientSideConnection; sessionId: string } | null = null;
@@ -133,6 +129,10 @@ export class AcpConfiguration {
 
   sessionSettings(options: SessionConfigOption[]): AgentSessionSettingsSnapshot {
     return sessionSettingsSnapshot(options, this.#effortCategories);
+  }
+
+  resetThread(thread: AcpConfigurationState): void {
+    this.#appliedModelEffort.delete(thread);
   }
   readonly discoverModels = Effect.fn("AcpConfiguration.discoverModels")(function* (
     this: AcpConfiguration,
@@ -434,7 +434,6 @@ export class AcpConfiguration {
           const response = yield* this.#timed("session/set_config_option", () =>
             this.#connection(thread).setSessionConfigOption({ sessionId: thread.id, configId, value: original }),
           );
-          this.#confirmedConfigValues.delete(thread);
           thread.configOptions = response.configOptions;
         }
         delete thread.unlistedOverrides;
@@ -455,7 +454,6 @@ export class AcpConfiguration {
         const configId = option?.id ?? modelConfigId;
         if ((option?.currentValue ?? thread.currentModelId) !== value) {
           this.#appliedModelEffort.delete(thread);
-          this.#confirmedConfigValues.delete(thread);
           const connection = yield* providerSync(() => this.#connection(thread));
           const response = this.#modelConfigMissing.has(connection)
             ? null
@@ -502,13 +500,12 @@ export class AcpConfiguration {
       const selected = offered ?? (notListed ? value : undefined);
       if (!selected) continue;
       const processWide = category === "model" && this.options.processWideModel === true;
-      const confirmedValue = this.#confirmedConfigValue(thread, option.id) === selected;
       if (
         !force &&
         !processWide &&
+        this.options.setsConfigOnlyOnChange &&
         (listed || confirmsUnlisted) &&
         option.currentValue === selected &&
-        (this.options.setsConfigOnlyOnChange === true || confirmedValue) &&
         !this.#unconfirmedSets.get(thread)?.has(option.id)
       ) {
         if (category === "model") {
@@ -525,19 +522,14 @@ export class AcpConfiguration {
         const response = yield* this.#timed("session/set_config_option", () =>
           this.#connection(thread).setSessionConfigOption({ sessionId: thread.id, configId, value: configValue }),
         );
-        this.#confirmedConfigValues.delete(thread);
         thread.configOptions = response.configOptions;
       }
       const connection = yield* providerSync(() => this.#connection(thread));
       if (processWide) {
         if (this.#processModel?.connection === connection && this.#processModel.value === selected) {
-          if (thread.currentModelId !== selected) {
-            this.#appliedModelEffort.delete(thread);
-            this.#confirmedConfigValues.delete(thread);
-          }
+          if (thread.currentModelId !== selected) this.#appliedModelEffort.delete(thread);
           thread.currentModelId = selected;
           if (option.currentValue !== selected) {
-            this.#confirmedConfigValues.delete(thread);
             thread.configOptions = thread.configOptions.map((entry) =>
               entry === option ? { ...option, currentValue: selected } : entry,
             );
@@ -548,7 +540,6 @@ export class AcpConfiguration {
         if (this.#modelSetsInFlight > 0) this.#modelSetsOverlapped = true;
         this.#modelSetsInFlight += 1;
       }
-      const previousOptions = thread.configOptions;
       const setOption = this.#setConfigOption(thread, option.id, selected, () =>
         connection.setSessionConfigOption({
           sessionId: thread.id,
@@ -597,11 +588,6 @@ export class AcpConfiguration {
         listsValue(response.configOptions, option.id, selected) ||
         (confirmsUnlisted === true && selectsValue(response.configOptions, option.id, selected));
       if (notListed && !confirmed) return yield* this.#modelNotOffered(value, models);
-      if (selectsValue(response.configOptions, option.id, selected)) {
-        this.#recordConfirmedConfigValue(thread, previousOptions, option.id, selected, category === "model");
-      } else {
-        this.#confirmedConfigValues.delete(thread);
-      }
       if (category === "model") {
         thread.currentModelId = selected;
         this.#appliedModelEffort.delete(thread);
@@ -630,7 +616,6 @@ export class AcpConfiguration {
         ? this.#connection(thread).setSessionConfigOption({ sessionId: thread.id, configId, value, type: "boolean" })
         : this.#connection(thread).setSessionConfigOption({ sessionId: thread.id, configId, value }),
     );
-    this.#confirmedConfigValues.delete(thread);
     thread.configOptions = response.configOptions;
     return this.sessionSettings(thread.configOptions);
   });
@@ -684,7 +669,6 @@ export class AcpConfiguration {
   ): Effect.Effect<void, ProviderClientOperationError> {
     this.#processModel = null;
     this.#appliedModelEffort.delete(thread);
-    this.#confirmedConfigValues.delete(thread);
     return this.#timed("session/set_model", () =>
       this.#connection(thread).request("session/set_model", {
         sessionId: thread.id,
@@ -705,43 +689,14 @@ export class AcpConfiguration {
     );
   }
 
-  #confirmedConfigValue(thread: AcpConfigurationState, configId: string): string | undefined {
-    const entry = this.#confirmedConfigValues.get(thread);
-    if (!entry) return undefined;
-    if (entry.configOptions !== thread.configOptions) {
-      this.#confirmedConfigValues.delete(thread);
-      return undefined;
-    }
-    return entry.values.get(configId);
-  }
-
-  #recordConfirmedConfigValue(
-    thread: AcpConfigurationState,
-    previousOptions: SessionConfigOption[],
-    configId: string,
-    value: string,
-    resetOthers: boolean,
-  ): void {
-    const existing = this.#confirmedConfigValues.get(thread);
-    const values =
-      !resetOthers && existing && existing.configOptions === previousOptions
-        ? new Map(existing.values)
-        : new Map<string, string>();
-    values.set(configId, value);
-    this.#confirmedConfigValues.set(thread, { configOptions: thread.configOptions, values });
-  }
-
   #confirmingSet<A, E>(thread: AcpConfigurationState, configId: string, set: Effect.Effect<A, E>): Effect.Effect<A, E> {
+    if (!this.options.setsConfigOnlyOnChange) return set;
     return set.pipe(
       Effect.onExit((exit) =>
         Effect.sync(() => {
           const unconfirmed = this.#unconfirmedSets.get(thread) ?? new Set<string>();
-          if (Exit.isSuccess(exit)) {
-            unconfirmed.delete(configId);
-          } else {
-            unconfirmed.add(configId);
-            this.#confirmedConfigValues.get(thread)?.values.delete(configId);
-          }
+          if (Exit.isSuccess(exit)) unconfirmed.delete(configId);
+          else unconfirmed.add(configId);
           this.#unconfirmedSets.set(thread, unconfirmed);
         }),
       ),

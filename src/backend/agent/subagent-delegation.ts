@@ -1,8 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { rmSync } from "node:fs";
-import { access, mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { agentProviderDescriptor, agentProviderName } from "@openbot/contracts/agent-providers";
 import {
   type AgentModelChoice,
@@ -46,7 +42,7 @@ import {
   requestedToolModel,
   requireRunnableProvider,
 } from "./model-tools";
-import { startToolless, stopToolless, toollessConfig } from "./profile-generation";
+import { ensureStableToollessDirectory, startToolless, stopToolless, toollessConfig } from "./profile-generation";
 import { cyberAccessProgramForTurn } from "./provider-models";
 import { endSubagent, pushSubagentReport, pushSubagentStep, subagentToolStep } from "./subagent-updates";
 import {
@@ -58,55 +54,6 @@ import {
   workspaceExcludedFolders,
   workspaceWritableRoots,
 } from "./workspace-sandbox";
-
-let stableSubagentDirectory: Promise<string> | null = null;
-let stableSubagentPath: string | null = null;
-let stableSubagentCleanupRegistered = false;
-
-const cleanupStableSubagentDirectory = () => {
-  if (!stableSubagentPath) return;
-  try {
-    rmSync(stableSubagentPath, { recursive: true, force: true });
-  } catch {}
-  stableSubagentPath = null;
-  stableSubagentDirectory = null;
-};
-
-const ensureStableSubagentDirectory = async (): Promise<string> => {
-  const existingPromise = stableSubagentDirectory;
-  if (existingPromise) {
-    try {
-      const existing = await existingPromise;
-      await access(existing);
-      return existing;
-    } catch {
-      if (stableSubagentDirectory === existingPromise) {
-        stableSubagentDirectory = null;
-        stableSubagentPath = null;
-      }
-    }
-  }
-  if (!stableSubagentDirectory) {
-    const created = mkdtemp(join(tmpdir(), "openbot-subagent-"))
-      .then((dir) => {
-        stableSubagentPath = dir;
-        if (!stableSubagentCleanupRegistered) {
-          stableSubagentCleanupRegistered = true;
-          process.once("exit", cleanupStableSubagentDirectory);
-        }
-        return dir;
-      })
-      .catch((error) => {
-        if (stableSubagentDirectory === created) {
-          stableSubagentDirectory = null;
-          stableSubagentPath = null;
-        }
-        throw error;
-      });
-    stableSubagentDirectory = created;
-  }
-  return stableSubagentDirectory;
-};
 
 export { DELEGATE_TASK_TOOL, type DelegateTaskInput, delegateTaskToolSchema };
 
@@ -1021,13 +968,12 @@ export class DelegatedSubagentRunner {
           }
           const toollessDir = useTools
             ? null
-            : yield* Effect.tryPromise({
-                try: () => ensureStableSubagentDirectory(),
-                catch: (error) => {
+            : yield* ensureStableToollessDirectory().pipe(
+                Effect.mapError((error) => {
                   active.stopPromise ??= this.#stopTracked(client);
-                  return new DelegatedSubagentFailed({ reason: String(error) });
-                },
-              });
+                  return new DelegatedSubagentFailed({ reason: this.#errorReason(error) });
+                }),
+              );
           clientOwnedByAcquire = true;
           return { client, cwd: toollessDir ?? context.agent.workspacePath };
         }),

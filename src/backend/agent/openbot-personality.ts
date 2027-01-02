@@ -91,9 +91,6 @@ export function backgroundTaskLanguageReminder(channel: boolean): string {
 export const ROUTINE_LANGUAGE_LINE =
   "Write all user text in the routine's named language, else your instructions' language, else the user's chat language, else the routine task's language.";
 
-export const TEAMMATE_RESULT_FORMAT_LINE =
-  "Lead with what needs the user, then the result in at most 3 short points. Skip teammate steps, empty checks, and internal chat. Give requested content (text, list, table) in full; add detail only if asked.";
-
 export const TEAMMATE_REQUEST_LANGUAGE_LINE =
   "Write user-visible lines in your instructions' reply language, else the user's chat language. Keep teammate result format.";
 

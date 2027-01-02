@@ -464,7 +464,7 @@ function withUnlistedAppLead(result: unknown, tool: string | undefined): Dynamic
   if (!isDynamicRecord(result) || result.isError === true || !Array.isArray(result.content)) return null;
   const structured = result.structuredContent;
   if (!isDynamicRecord(structured) || !Array.isArray(structured.windows) || structured.windows.length > 0) return null;
-  return withSuccessLead({ ...result, structuredContent: structured }, result.content, UNLISTED_APP_LEAD, true);
+  return withSuccessLead({ ...result, structuredContent: structured }, result.content, UNLISTED_APP_LEAD);
 }
 
 function withPasswordHelperLead(result: unknown): DynamicRecord | null {
@@ -487,7 +487,6 @@ function withSuccessLead(
   result: DynamicRecord & { structuredContent: DynamicRecord },
   content: readonly unknown[],
   lead: string,
-  includeStructuredMessage = false,
 ): DynamicRecord | null {
   const [driverText] = textItems(content);
   if (driverText === undefined) return null;
@@ -496,7 +495,7 @@ function withSuccessLead(
     content: content.map((item) =>
       isDynamicRecord(item) && item.text === driverText ? { ...item, text: afterLead(lead, driverText) } : item,
     ),
-    ...(includeStructuredMessage ? { structuredContent: { message: lead, ...result.structuredContent } } : {}),
+    structuredContent: { message: lead, ...result.structuredContent },
   };
 }
 

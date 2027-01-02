@@ -97,6 +97,7 @@ import type { ContextCompaction } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { agentNamesById, stoppedBeforeStart } from "./delivery-content";
 import {
+  type CodexPictureAccess,
   developerInstructionParts,
   memoryContext,
   REPLACES_START_CONTEXT,
@@ -1891,12 +1892,17 @@ export class ThreadLifecycle {
     this.#turnContextGenerations.delete(sessionId);
   }
 
+  turnContextGeneration(sessionId: string): number {
+    return this.#turnContextGenerations.get(sessionId) ?? 0;
+  }
+
   noteTurnContextState(
     sessionId: string,
     state: {
       sharedComputers?: string | undefined;
       bigFiles?: string | undefined;
-      pictureAccess?: "available" | "free-plan" | "api-key" | undefined;
+      pictureAccess?: CodexPictureAccess | undefined;
+      noPersonWaits?: boolean | undefined;
     },
   ): void {
     const base = this.#sessionTurnContext.get(sessionId);
@@ -1915,8 +1921,18 @@ export class ThreadLifecycle {
           : null;
     let pictureAccess = base.pictureAccess;
     if (state.pictureAccess !== undefined) {
-      const hadNote = base.pictureAccess !== undefined && base.pictureAccess !== "available";
-      pictureAccess = state.pictureAccess === "available" && hadNote ? "lifted" : state.pictureAccess;
+      if (state.pictureAccess === "available") {
+        const hadNote = base.pictureAccess !== undefined && base.pictureAccess !== "available";
+        pictureAccess = hadNote ? "lifted" : "available";
+      } else if (!state.noPersonWaits) {
+        pictureAccess = state.pictureAccess;
+      } else if (
+        base.pictureAccess === "free-plan" ||
+        base.pictureAccess === "api-key" ||
+        base.pictureAccess === "unknown"
+      ) {
+        pictureAccess = "no-person";
+      }
     }
     if (sharedComputers === base.sharedComputers && bigFiles === base.bigFiles && pictureAccess === base.pictureAccess)
       return;
@@ -1927,6 +1943,29 @@ export class ThreadLifecycle {
       ...(pictureAccess !== undefined ? { pictureAccess } : {}),
     });
   }
+
+  readonly noteSteeredTurnContextState = Effect.fn("ThreadLifecycle.noteSteeredTurnContextState")(function* (
+    this: ThreadLifecycle,
+    sessionId: string,
+    state: {
+      sharedComputers?: string | undefined;
+    },
+    expectedGeneration?: number,
+    persistIfWritten = false,
+  ): Effect.fn.Return<void> {
+    if (expectedGeneration !== undefined && (this.#turnContextGenerations.get(sessionId) ?? 0) !== expectedGeneration)
+      return;
+    const before = this.#sessionTurnContext.get(sessionId);
+    this.noteTurnContextState(sessionId, state);
+    if (!persistIfWritten || this.#sessionTurnContext.get(sessionId) === before) return;
+    const written = this.#writtenTurnContext.get(sessionId);
+    if (written === undefined) return;
+    let promptsSinceInstructions: number | undefined;
+    try {
+      promptsSinceInstructions = parseDeliveredTurnContext(JSON.parse(written))?.promptsSinceInstructions;
+    } catch {}
+    yield* this.noteTurnContextDelivered(sessionId, promptsSinceInstructions);
+  }).bind(this);
 
   readonly noteTurnContextDelivered = Effect.fn("ThreadLifecycle.noteTurnContextDelivered")(function* (
     this: ThreadLifecycle,
@@ -1981,6 +2020,14 @@ export class ThreadLifecycle {
       this.#turnContextGenerations.has(sessionId);
     const nextGeneration = tracked ? (this.#turnContextGenerations.get(sessionId) ?? 0) + 1 : 0;
     if (tracked) this.#turnContextGenerations.set(sessionId, nextGeneration);
+    const existing = this.#sessionTurnContext.get(sessionId);
+    if (
+      existing &&
+      (existing.sharedComputers !== undefined ||
+        existing.bigFiles !== undefined ||
+        existing.pictureAccess !== undefined)
+    )
+      this.#sessionTurnContext.set(sessionId, clearTurnScopedContext(existing));
     this.#writtenTurnContext.delete(sessionId);
     yield* this.#turnContextWrites.withPermit(
       Effect.tryPromise(() => rm(this.turnContextPath(sessionId), { force: true })).pipe(Effect.ignore),
@@ -3515,4 +3562,19 @@ function codexRefusalReason(message: string): string | null {
 
 function takesTurnStyleReminder(provider: AgentProvider): boolean {
   return provider === "claude" || runsOnPiClient(provider);
+}
+
+function clearTurnScopedContext(context: DeliveredTurnContext): DeliveredTurnContext {
+  return {
+    ...(context.agentContext !== undefined ? { agentContext: context.agentContext } : {}),
+    ...(context.instructionsFile !== undefined ? { instructionsFile: context.instructionsFile } : {}),
+    ...(context.memories !== undefined ? { memories: context.memories } : {}),
+    ...(context.memoryState !== undefined ? { memoryState: context.memoryState } : {}),
+    ...(context.sectionTeammates !== undefined ? { sectionTeammates: context.sectionTeammates } : {}),
+    ...(context.savedLogins !== undefined ? { savedLogins: context.savedLogins } : {}),
+    ...(context.developerInstructions !== undefined ? { developerInstructions: context.developerInstructions } : {}),
+    ...(context.promptsSinceInstructions !== undefined
+      ? { promptsSinceInstructions: context.promptsSinceInstructions }
+      : {}),
+  };
 }

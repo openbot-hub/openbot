@@ -1547,6 +1547,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     params: unknown,
   ) {
     if (thread.turn) return yield* providerFailure(this.#turnActiveError(thread.turn));
+    if ((thread.appliedModel !== null || thread.appliedEffort !== null) && (yield* sessionFileMissing(thread.id))) {
+      thread.appliedModel = null;
+      thread.appliedEffort = null;
+    }
     yield* this.#configure(thread, params).pipe(Effect.catch((failure) => this.#lostSession(thread, failure)));
     const prompt = yield* piPrompt(params);
     if (this.options.profileGeneration && prompt.images && !(yield* this.#modelReadsImages(thread)))

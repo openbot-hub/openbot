@@ -3600,7 +3600,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
       contextRequest: 0,
       liveContext: null,
       compacting: false,
-      compactedSinceStart: false,
+      compactedSinceStart: resume,
       config,
       modelSdkValues,
       queryOptions,

@@ -2457,6 +2457,7 @@ export class DrainScheduler {
         sharedComputers?: string | undefined;
         bigFiles?: string | undefined;
         pictureAccess?: CodexPictureAccess | undefined;
+        noPersonWaits?: boolean | undefined;
       } | null = null;
       const startTurn = (providerThreadId: string, networkAccess: boolean) =>
         Effect.gen({ self: this }, function* () {
@@ -2538,9 +2539,8 @@ export class DrainScheduler {
             ? {
                 ...(sharedComputersNote !== undefined ? { sharedComputers: sharedComputersNote } : {}),
                 ...(bigFiles !== undefined ? { bigFiles } : {}),
-                ...(pictureAccess !== undefined && (pictureAccess === "available" || !noPersonWaits)
-                  ? { pictureAccess }
-                  : {}),
+                ...(pictureAccess !== undefined ? { pictureAccess } : {}),
+                ...(noPersonWaits ? { noPersonWaits: true } : {}),
               }
             : null;
           const params = {

@@ -143,6 +143,8 @@ const FULL_MESSAGE_CHARS = 20_000;
 const READ_CHARS = 24_000;
 const FULL_READ_CHARS = 40_000;
 const EMAIL_READ_MAX_BYTES = 36_000;
+const FULL_READ_MAX_BYTES = 180_000;
+const EMAIL_READ_MIN_TEXT_CHARS = 256;
 const EMAIL_MAILBOXES_MAX_BYTES = 36_000;
 const OLDER_CHARS = 160;
 const OLDER_SUMMARIES_MAX = 40;
@@ -848,7 +850,7 @@ export class AgentEmailTools {
         input.full !== true && budget.shortened
           ? `${baseNote} Some messages were shortened; call email_read with full: true to read more.`
           : baseNote;
-      const bounded = boundEmailReadPayload(note, conversations, context.redact);
+      const bounded = boundEmailReadPayload(note, conversations, context.redact, input.full === true);
       return {
         success: true,
         contentItems: [{ type: "inputText", text: bounded }],
@@ -1831,57 +1833,105 @@ function redactConversation(entry: ReadConversationEntry, redact: (text: string)
   };
 }
 
+function withEmailFieldLimit(
+  conversations: readonly ReadConversationEntry[],
+  field: "htmlText" | "text",
+  targetLimit: number,
+): ReadConversationEntry[] {
+  return conversations.map((conversation) => {
+    if (!conversation.messages?.length) return conversation;
+    return {
+      ...conversation,
+      messages: conversation.messages.map((message) => {
+        const value = message[field];
+        if (typeof value !== "string") return message;
+        if (field === "htmlText" && targetLimit === 0) {
+          const { htmlText: _dropped, ...rest } = message;
+          return { ...rest, cut: true };
+        }
+        if (value.length <= targetLimit) return message;
+        return { ...message, [field]: clip(value, targetLimit).text, cut: true };
+      }),
+    };
+  });
+}
+
+function maxEmailFieldLength(conversations: readonly ReadConversationEntry[], field: "htmlText" | "text"): number {
+  let max = 0;
+  for (const conversation of conversations)
+    for (const message of conversation.messages ?? []) {
+      const value = message[field];
+      if (typeof value === "string" && value.length > max) max = value.length;
+    }
+  return max;
+}
+
 function boundEmailReadPayload(
   note: string,
   rawConversations: readonly ReadConversationEntry[],
   redact: (text: string) => string,
+  full: boolean,
 ): string {
-  const conversations = rawConversations.map((entry) => redactConversation(entry, redact));
-  const serialize = () => JSON.stringify({ note, conversations });
+  const maxBytes = full ? FULL_READ_MAX_BYTES : EMAIL_READ_MAX_BYTES;
+  let conversations = rawConversations.map((entry) => redactConversation(entry, redact));
+  const serialize = (entries: readonly ReadConversationEntry[] = conversations) =>
+    JSON.stringify({ note, conversations: entries });
   let json = serialize();
-  if (Buffer.byteLength(json, "utf8") <= EMAIL_READ_MAX_BYTES) return json;
+  if (Buffer.byteLength(json, "utf8") <= maxBytes) return json;
   for (const conversation of conversations) {
     if (!conversation.older?.length) continue;
     const older = [...conversation.older];
     conversation.older = older;
-    while (older.length > 0 && Buffer.byteLength(json, "utf8") > EMAIL_READ_MAX_BYTES) {
+    while (older.length > 0 && Buffer.byteLength(json, "utf8") > maxBytes) {
       older.shift();
       conversation.olderOmitted = (conversation.olderOmitted ?? 0) + 1;
       if (older.length === 0) delete conversation.older;
       json = serialize();
     }
   }
-  if (Buffer.byteLength(json, "utf8") <= EMAIL_READ_MAX_BYTES) return json;
-  const shrinkMessages = (field: "htmlText" | "text", targetLimit: number) => {
-    for (const conversation of conversations) {
-      if (!conversation.messages?.length) continue;
-      conversation.messages = conversation.messages.map((message) => {
-        const value = message[field];
-        if (typeof value !== "string" || value.length <= targetLimit) return message;
-        if (field === "htmlText" && targetLimit === 0) {
-          const { htmlText: _dropped, ...rest } = message;
-          return { ...rest, cut: true };
-        }
-        return { ...message, [field]: clip(value, targetLimit).text, cut: true };
-      });
+  if (Buffer.byteLength(json, "utf8") <= maxBytes) return json;
+  const shrinkField = (field: "htmlText" | "text", floor: number): boolean => {
+    const hasField = conversations.some((conversation) =>
+      conversation.messages?.some((message) => typeof message[field] === "string"),
+    );
+    if (!hasField) return false;
+    const maxLen = maxEmailFieldLength(conversations, field);
+    const atFloor = withEmailFieldLimit(conversations, field, floor);
+    const atFloorJson = serialize(atFloor);
+    if (Buffer.byteLength(atFloorJson, "utf8") > maxBytes) {
+      conversations = atFloor;
+      json = atFloorJson;
+      return false;
     }
-    json = serialize();
+    let low = floor;
+    let high = Math.max(floor, maxLen - 1);
+    let bestConversations = atFloor;
+    let bestJson = atFloorJson;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      const candidate = withEmailFieldLimit(conversations, field, mid);
+      const candidateJson = serialize(candidate);
+      if (Buffer.byteLength(candidateJson, "utf8") <= maxBytes) {
+        low = mid;
+        bestConversations = candidate;
+        bestJson = candidateJson;
+      } else {
+        high = mid - 1;
+      }
+    }
+    conversations = bestConversations;
+    json = bestJson;
+    return true;
   };
-  for (const limit of [2_000, 600, 0]) {
-    if (Buffer.byteLength(json, "utf8") <= EMAIL_READ_MAX_BYTES) return json;
-    shrinkMessages("htmlText", limit);
-  }
-  for (const limit of [4_000, 2_000, 800, 300, 120]) {
-    if (Buffer.byteLength(json, "utf8") <= EMAIL_READ_MAX_BYTES) return json;
-    shrinkMessages("text", limit);
-  }
+  if (shrinkField("htmlText", 0)) return json;
+  if (shrinkField("text", EMAIL_READ_MIN_TEXT_CHARS)) return json;
   for (const conversation of conversations) {
     if (!conversation.messages?.length) continue;
     for (const message of conversation.messages) {
       if (!message.files?.length) continue;
       const files = [...message.files];
       message.files = files;
-      while (files.length > 0 && Buffer.byteLength(json, "utf8") > EMAIL_READ_MAX_BYTES) {
+      while (files.length > 0 && Buffer.byteLength(json, "utf8") > maxBytes) {
         files.pop();
         message.filesOmitted = (message.filesOmitted ?? 0) + 1;
         if (files.length === 0) delete message.files;
@@ -1889,6 +1939,19 @@ function boundEmailReadPayload(
       }
     }
   }
+  if (Buffer.byteLength(json, "utf8") <= maxBytes) return json;
+  for (const conversation of conversations) {
+    if (!conversation.messages || conversation.messages.length <= 1) continue;
+    const messages = [...conversation.messages];
+    conversation.messages = messages;
+    while (messages.length > 1 && Buffer.byteLength(json, "utf8") > maxBytes) {
+      messages.shift();
+      conversation.olderOmitted = (conversation.olderOmitted ?? 0) + 1;
+      json = serialize();
+    }
+  }
+  if (Buffer.byteLength(json, "utf8") <= maxBytes) return json;
+  shrinkField("text", 0);
   return json;
 }
 

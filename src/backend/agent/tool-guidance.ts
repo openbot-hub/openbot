@@ -46,7 +46,7 @@ const BROWSER_CORE =
   "Private browser (<=25 tabs; 1h idle closes unless keep:true). Prefer refs/role+name; re-snapshot after nav/layout change. Share: screenshot save:true+attach_files_to_response. Verify submits; no unclear resubmits. Loops: run_script. Sign-in: list_logins; checkout: list_vault_items/fill_card. No secrets/cards in chat.";
 
 const BROWSER_RUN_SCRIPT =
-  "Helpers: navigate, click, type, press, hover, scroll, selectOption, fillDate, setChecked, waitFor, sleep, evaluate, snapshot, declareCommits, enteringCommit, notCommitted, confirmCommit, saveAndReadBack, step, log. Targets: CSS/role(r,n?)/text(s)/obj(.nth(i)). On possibleCommit, read back before retry.";
+  "Await: navigate(url), click(t,opts?), type(t,text,opts?), press(key,t?), hover(t), scroll(dy,t?), selectOption(t,vals), fillDate(t,isoDate,format?,opts?), setChecked(t,bool), waitFor(text|cond|fn), sleep(ms), evaluate(expr|fn), snapshot(), declareCommits(names,settings?), enteringCommit(name), notCommitted(name), confirmCommit(kind?), saveAndReadBack({save,read,wanted,freeText?}), step({action,...fields}). log(...). Targets: CSS/role(r,n?)/text(s)/obj(.nth(i)). On possibleCommit, read back before retry.";
 
 function browserGuidance(tool: string): string[] {
   const listLogins =
