@@ -160,11 +160,18 @@ export class DiscordAppService {
         this.#routeWrites.database
           .prepare(
             `INSERT INTO discord_guild_routes (guild_id, host_id, account_id, connected_at)
-           VALUES (?, ?, ?, ?)
+           SELECT ?, ?, ?, ?
+           WHERE EXISTS (
+             SELECT 1 FROM remote_hosts h
+             JOIN remote_memberships m ON m.host_id = h.host_id
+             WHERE h.host_id = ? AND h.owner_user_id = ?
+               AND m.user_id = h.owner_user_id AND m.role = 'owner' AND m.status = 'active'
+           )
            ON CONFLICT(guild_id) DO UPDATE SET host_id = excluded.host_id, connected_at = excluded.connected_at
-           WHERE discord_guild_routes.account_id = excluded.account_id`,
+           WHERE discord_guild_routes.account_id = excluded.account_id
+           RETURNING 1`,
           )
-          .bind(guild.id, state.h, state.u, now),
+          .bind(guild.id, state.h, state.u, now, state.h, state.u),
         authEventStatement(
           this.#routeWrites.database,
           { type: "discord-route-revoked", guildId: guild.id, through: now - 1 },
@@ -178,14 +185,30 @@ export class DiscordAppService {
         ),
       ]),
     );
-    if (linked?.meta.changes)
+    const linkedRoute = (linked?.results.length ?? 0) > 0;
+    if (linkedRoute)
       yield* purgeSignalRoutes(
         this.#routeCache,
         [routeCacheKey({ platform: "discord", guildId: guild.id })],
         this.#now(),
       );
     yield* this.#flushAuthEvents().pipe(Effect.mapError(() => new DiscordOperationError({})));
-    if (!linked || linked.meta.changes === 0) {
+    if (!linkedRoute) {
+      const owned = yield* discordCall(() =>
+        this.#routeWrites.database
+          .prepare(
+            `SELECT 1 AS ok FROM remote_hosts h
+             JOIN remote_memberships m ON m.host_id = h.host_id
+             WHERE h.host_id = ? AND h.owner_user_id = ?
+               AND m.user_id = h.owner_user_id AND m.role = 'owner' AND m.status = 'active'
+             LIMIT 1`,
+          )
+          .bind(state.h, state.u)
+          .first<{ ok: number }>(),
+      );
+      if (!owned) {
+        return yield* new DiscordAppError(403, "forbidden", "Only the owner of this server can connect Discord.");
+      }
       return yield* new DiscordAppError(
         409,
         "discord_guild_taken",

@@ -81,6 +81,8 @@ import { useTurnStepLines, useWaitsForBackgroundWork } from "@/features/workspac
 import {
   useApprovalRequests,
   useBrowserRequests,
+  useClearPromptSuggestion,
+  usePromptSuggestion,
   useThreadWaits,
 } from "@/features/workspace/components/use-live-workspace";
 import {
@@ -508,6 +510,9 @@ function AgentTaskChat({
   );
   const answersQuestion = Boolean(questionForm.question && !questionForm.question.isSecret && questionForm.replyInChat);
   const threadId = conversation.data?.threadId ?? null;
+  const suggestionThreadIds = useMemo(() => (threadId ? [threadId] : []), [threadId]);
+  const suggestedPrompt = usePromptSuggestion(serverId, suggestionThreadIds, threadMessages ?? NO_MESSAGES);
+  const clearPromptSuggestion = useClearPromptSuggestion(serverId, suggestionThreadIds);
   const contextChat = { serverId, agentId, task: { taskId, threadId: isDraft ? null : threadId } };
   const contextMeter = useComposerContextMeter(contextChat);
   const compaction = useContextCompaction(contextChat, threadId);
@@ -1155,6 +1160,12 @@ function AgentTaskChat({
               dictation={composerDictation}
               voiceAccent={accent}
               contextMeter={contextMeter}
+              promptSuggestion={
+                isDraft || closed || task?.state !== "idle" || activeTurnId || answersQuestion || replyTarget
+                  ? null
+                  : suggestedPrompt
+              }
+              onPromptSuggestionUsed={clearPromptSuggestion}
             />
           )}
         </Animated.View>

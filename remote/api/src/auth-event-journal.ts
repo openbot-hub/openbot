@@ -182,10 +182,14 @@ export class AuthEventJournal {
       }
       for (const text of (await readFile(path, "utf8")).split("\n")) {
         const line = decodeJournalLine(text);
-        if (line._tag === "None" || line.value.at < since) continue;
+        if (line._tag === "None") continue;
         const expected = journalMac(this.#secret, line.value.at, line.value.body);
         const actual = Buffer.from(line.value.mac, "base64url");
-        if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) continue;
+        if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+          complete = false;
+          continue;
+        }
+        if (line.value.at < since) continue;
         entries.push({ at: line.value.at, body: line.value.body });
       }
     }

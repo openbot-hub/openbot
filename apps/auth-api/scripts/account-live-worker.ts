@@ -145,7 +145,8 @@ export type ProbeRequest =
   | { op: "outbox" }
   | { op: "truth-sync"; userId: string; hostId: string; objects: TruthObjects }
   | { op: "truth-end"; userId: string; hostId: string; sessionId: string }
-  | { op: "truth-calls"; userId: string; hostId: string; objects: TruthObjects };
+  | { op: "truth-calls"; userId: string; hostId: string; objects: TruthObjects }
+  | { op: "stale-before-sync"; userId: string };
 
 export interface ProbeOutboxEvent {
   type: string | null;
@@ -164,6 +165,13 @@ export interface ProbeResult {
   copiedToD1?: boolean;
   ticketCalls?: number;
   hostRowsWritten?: number;
+  staleBeforeSync?: {
+    rowsAfterStale: number;
+    billingState: string;
+    billingAfterFresh: string;
+    sessionState: string;
+    sessionAfterFresh: string;
+  };
 }
 
 interface OutboxRow {
@@ -305,6 +313,76 @@ async function probe(request: ProbeRequest, env: ProbeBindings): Promise<ProbeRe
   if (request.op === "writes") {
     const namespace = request.objects === "sign-in-state" ? env.ACCOUNT_LIVE_SIGN_IN : env.ACCOUNT_LIVE_WRITES;
     return { ok: true, rowsWritten: await namespace.get(namespace.idFromName(request.userId)).rowsWritten() };
+  }
+  if (request.op === "stale-before-sync") {
+    const stub = env.ACCOUNT_LIVE_WRITES.get(env.ACCOUNT_LIVE_WRITES.idFromName(request.userId));
+    await stub.billingCopyStale(2_000);
+    await stub.sessionTruthStale(2_000);
+    const rowsAfterStale = await stub.rowsWritten();
+    const wallet = {
+      balance_tenths: 100,
+      welcome_tenths: 0,
+      expiring_tenths: 0,
+      expiring_at: null,
+      welcome_issued: 0,
+    };
+    await stub.billingCopySync({ readAt: 1_000, wallet });
+    const billingRead = await stub.billingCopyRead({ now: 2_500, maxAgeMs: 60_000, changedAt: null });
+    await stub.billingCopySync({ readAt: 3_000, wallet: { ...wallet, balance_tenths: 50 } });
+    const billingFresh = await stub.billingCopyRead({ now: 3_500, maxAgeMs: 60_000, changedAt: null });
+    const user = {
+      id: request.userId,
+      email: `${request.userId}@example.test`,
+      name: request.userId,
+      avatar_url: null,
+      analytics_enabled: null,
+      chat_color: null,
+      follow_up_preferences: null,
+    };
+    const auth = [
+      {
+        id: `auth-${request.userId}`,
+        tokenHash: `hash-${request.userId}`,
+        createdAt: 100,
+        expiresAt: 1_000_000,
+        usedAt: 1_000,
+        revokedAt: null,
+        deviceId: null,
+        deviceName: null,
+        platform: null,
+        linkHostId: null,
+      },
+    ];
+    await stub.sessionTruthSync({
+      readAt: 1_000,
+      userExists: true,
+      user,
+      authComplete: true,
+      watchComplete: true,
+      auth,
+      watch: [],
+    });
+    const sessionRead = await stub.sessionTruthRead(`auth-${request.userId}`, 2_500);
+    await stub.sessionTruthSync({
+      readAt: 3_000,
+      userExists: true,
+      user,
+      authComplete: true,
+      watchComplete: true,
+      auth,
+      watch: [],
+    });
+    const sessionFresh = await stub.sessionTruthRead(`auth-${request.userId}`, 3_500);
+    return {
+      ok: true,
+      staleBeforeSync: {
+        rowsAfterStale,
+        billingState: billingRead.state,
+        billingAfterFresh: billingFresh.state,
+        sessionState: sessionRead.state,
+        sessionAfterFresh: sessionFresh.state,
+      },
+    };
   }
   const rows = await env.DB.prepare(
     "SELECT payload, pending_targets, next_attempt_at FROM remote_auth_events ORDER BY created_at",

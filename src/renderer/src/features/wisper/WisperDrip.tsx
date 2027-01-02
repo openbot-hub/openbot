@@ -5,6 +5,8 @@ import { createEffect, createUniqueId, onSettled } from "solid-js";
 const ROOT = 8;
 const WISPER_OPEN: SpringConfig = { stiffness: 520, damping: 42 };
 const WISPER_CLOSE: SpringConfig = { stiffness: 520, damping: 44 };
+const SETTLE_LIMIT_MS = 600;
+const CLEAR_FRAME_MS = 32;
 
 function placeBottomLiquid(
   element: HTMLElement,
@@ -45,6 +47,7 @@ export function WisperDrip(props: {
   let face: HTMLElement | undefined;
   let closing: number | undefined;
   let activeGeneration = 0;
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
   const filterId = `wisper-drip-goo-${createUniqueId()}`;
   let liquid!: HTMLDivElement;
   let neck!: HTMLDivElement;
@@ -74,9 +77,9 @@ export function WisperDrip(props: {
       face.style.background = "";
       face.style.boxShadow = "";
       face = undefined;
-      requestAnimationFrame(() => {
+      setTimeout(() => {
         if (gen === activeGeneration) props.onClosed(id);
-      });
+      }, CLEAR_FRAME_MS);
       return;
     }
 
@@ -124,10 +127,17 @@ export function WisperDrip(props: {
     face.style.transform = `translateY(${(gap - rise).toFixed(2)}px) scale(${scale.toFixed(4)})`;
   }
 
+  function settleNow(): void {
+    if (!face) return;
+    open.jump(open.target);
+    render();
+  }
+
   createEffect(
     () => ({ shown: props.shown, face: props.face, closing: props.closing, bottomInset: props.bottomInset }),
     ({ shown, face: element, closing: id, bottomInset }) => {
       activeGeneration += 1;
+      clearTimeout(settleTimer);
       if (!element || (!shown && id === undefined)) {
         motion.stop();
         if (element) {
@@ -179,11 +189,18 @@ export function WisperDrip(props: {
       if (!wasReversing) open.velocity = 0;
       open.to(closing !== undefined ? 0 : 1, undefined, closing !== undefined ? WISPER_CLOSE : WISPER_OPEN);
       render();
-      if (open.value !== open.target) motion.kick();
+      if (open.value !== open.target) {
+        motion.kick();
+        settleTimer = setTimeout(settleNow, SETTLE_LIMIT_MS);
+      }
     },
   );
 
-  onSettled(() => () => motion.stop());
+  onSettled(() => () => {
+    activeGeneration += 1;
+    clearTimeout(settleTimer);
+    motion.stop();
+  });
 
   return (
     <>

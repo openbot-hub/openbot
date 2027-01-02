@@ -647,6 +647,14 @@ export const messages = {
   "marketplace.plugin.ticktick.prompt.today": "Bugun bajarilishi kerak boʻlgan qaysi TickTick vazifalari bor?",
   "marketplace.plugin.ticktick.prompt.capture": "Ushbu harakat bandlarini TickTick Inbox imga qoʻsh.",
   "marketplace.plugin.ticktick.prompt.week": "Oʻtgan hafta qaysi TickTick vazifalarini bajardim?",
+  "marketplace.plugin.anydo.tagline": "Vazifalar, roʻyxatlar va taqvim",
+  "marketplace.plugin.anydo.description":
+    "Any.do agentlarga vazifalarni qidirish va filtrlash, vazifalar, kichik vazifalar, roʻyxatlar, eslatmalar va teglar qoʻshish hamda ish maydoni doskalari va boʻlimlari bilan ishlash imkonini beradi. Agentlar Any.do ga ulangan taqvimlardagi tadbirlarni oʻqishi, qoʻshishi, oʻzgartirishi va olib tashlashi ham mumkin. Har bir foydalanuvchi brauzer orqali oʻz Any.do hisobiga kiradi, bepul hisob ham yetarli. Agentlar oʻqish va yozish huquqini oladi, shuning uchun har bir oʻzgarishni tasdiqlashdan oldin koʻrib chiqing.",
+  "marketplace.plugin.anydo.app":
+    "Brauzer orqali kiriladigan Any.do MCP serveri orqali vazifalar, roʻyxatlar, doskalar va taqvim tadbirlari.",
+  "marketplace.plugin.anydo.prompt.today": "Bugun bajarilishi kerak boʻlgan qaysi Any.do vazifalari bor?",
+  "marketplace.plugin.anydo.prompt.capture": "Ushbu harakat bandlarini Any.do vazifalarimga qoʻsh.",
+  "marketplace.plugin.anydo.prompt.plan": "Any.do vazifalarim va taqvim tadbirlarim asosida kunimni rejalashtir.",
   "marketplace.plugin.trello.tagline": "Doskalar, roʻyxatlar va kartochkalar",
   "marketplace.plugin.trello.description":
     "Trello agentlarga doskalar, roʻyxatlar, kartochkalar, chek-listlar va izohlarni qidirish va oʻqish, doskalar va kartochkalar yaratish, roʻyxatlar va kartochkalarni koʻchirish, kartochkalarni bajarilgan deb belgilash hamda chek-listlar, izohlar va yorliqlar qoʻshish imkonini beradi. Agentlar foydalanuvchining Trello Inbox idagi kartochkalarni ham oʻqishi va qoʻshishi, shuningdek ulangan Google yoki Outlook taqvimidan keladigan Planner tadbirlarini oʻqishi mumkin. Har bir foydalanuvchi brauzer orqali oʻz Trello hisobiga kiradi va rozilik ekranida ish maydonlarini tanlaydi. Agentlar oʻsha ish maydonlarida foydalanuvchi bilan bir xil ruxsatlarni oladi. Ular kartochkalar va roʻyxatlarni arxivlashi mumkin, ammo server hech narsani butunlay oʻchira olmaydi.",
@@ -1063,6 +1071,18 @@ export const messages = {
   "marketplace.plugin.blotato.prompt.draftThread": "Ushbu blog maqolasidan LinkedIn posti qoralamasini yoz.",
   "marketplace.plugin.blotato.prompt.schedule": "Ushbu postni seshanba kuni soat 9:00 ga X hisobim uchun rejalashtir.",
   "marketplace.plugin.blotato.prompt.queue": "Bu haftaga qaysi postlar rejalashtirilgan?",
+  "marketplace.plugin.brevo.tagline": "Email, SMS va CRM",
+  "marketplace.plugin.brevo.description":
+    "Brevo agentlarga kontaktlar va roʻyxatlarni boshqarish, email, SMS va WhatsApp kampaniyalarini tayyorlash, kampaniya hisobotlarini oʻqish hamda CRM dagi bitimlar, kompaniyalar va vazifalarni yangilash imkonini beradi. Brauzer orqali Brevo hisobingizga kiring yoki Brevo dan MCP server API kalitini joylashtiring. Agentlar hisobga toʻliq oʻqish va yozish huquqini oladi va kontaktlaringizga xabar yubora oladi, shuning uchun har bir kampaniyani tasdiqlashdan oldin koʻrib chiqing.",
+  "marketplace.plugin.brevo.app":
+    "Brauzer orqali yoki API kaliti bilan kiriladigan Brevo MCP serveri orqali kontaktlar, kampaniyalar, hisobotlar va CRM bitimlari.",
+  "marketplace.plugin.brevo.prompt.campaignReport":
+    "Oxirgi beshta Brevo kampaniyamning ochilish va bosish koʻrsatkichlarini solishtir.",
+  "marketplace.plugin.brevo.prompt.openDeals": "Qaysi Brevo bitimlari hali ochiq va qaysi bosqichda?",
+  "marketplace.plugin.brevo.prompt.draftCampaign":
+    "Yangi relizimiz haqida Brevo email kampaniyasi qoralamasini tayyorla, lekin yuborma.",
+  "marketplace.plugin.brevo.hint.apiKey":
+    "Brevo da Account > SMTP & API > API Keys boʻlimini oching va Create MCP server API key yoqilgan holda kalit yarating.",
   "marketplace.plugin.brex.tagline": "Xarajatlar, kartalar va hisoblar",
   "marketplace.plugin.brex.description":
     "Brex agentlarga kirilgan foydalanuvchi hisobida xarajatlar, foydalanuvchilar, kartalar, bank tranzaksiyalari va toʻlov hisoblarini tekshirish imkonini beradi. Har bir foydalanuvchi brauzer orqali oʻz Brex hisobiga kiradi.",

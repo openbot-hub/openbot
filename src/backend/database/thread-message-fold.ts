@@ -61,7 +61,7 @@ export class ThreadMessageFold {
 
   branchOf(event: ThreadEventMessages): ThreadEventBranch {
     if (event.snapshot) return "snapshot";
-    if (this.#latest && event.streamedMessage) return "streamed";
+    if (event.streamedMessage) return "streamed";
     if (event.appendedMessage || event.importedMessage) return "message";
     if (event.changedMessages.length > 0 || event.removedMessageIds.length > 0 || event.hasActiveTurnChange) {
       return "changes";
@@ -76,8 +76,8 @@ export class ThreadMessageFold {
       this.#latest = event.snapshot;
       this.#latestSequence = sequence;
       this.#retainedBytes = estimateMessagesBytes(event.snapshot.messages);
-    } else if (branch === "streamed" && this.#latest && event.streamedMessage) {
-      const latest = this.#latest;
+    } else if (branch === "streamed" && event.streamedMessage) {
+      const latest = this.#ensureLatest();
       const streamedMessage = event.streamedMessage;
       const index = latest.messages.findIndex((message) => message.id === streamedMessage.id);
       const nextBytes = estimateMessageBytes(streamedMessage);

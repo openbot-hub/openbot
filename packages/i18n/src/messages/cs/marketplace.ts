@@ -637,6 +637,14 @@ export const messages = {
   "marketplace.plugin.ticktick.prompt.today": "Které úkoly v TickTick mají termín dnes?",
   "marketplace.plugin.ticktick.prompt.capture": "Přidej tyto akční body do mé schránky v TickTick.",
   "marketplace.plugin.ticktick.prompt.week": "Které úkoly v TickTick jsem minulý týden dokončil?",
+  "marketplace.plugin.anydo.tagline": "Úkoly, seznamy a kalendář",
+  "marketplace.plugin.anydo.description":
+    "Any.do umožňuje agentům hledat a filtrovat úkoly, přidávat úkoly, podúkoly, seznamy, připomínky a štítky a pracovat s nástěnkami a sekcemi pracovních prostorů. Agenti také mohou číst, přidávat, měnit a odebírat události v kalendářích připojených k Any.do. Každý uživatel se přihlašuje ke svému účtu Any.do v prohlížeči a stačí bezplatný účet. Agenti získají přístup ke čtení i zápisu, proto každou změnu před schválením zkontrolujte.",
+  "marketplace.plugin.anydo.app":
+    "Úkoly, seznamy, nástěnky a události kalendáře přes server MCP služby Any.do s přihlášením v prohlížeči.",
+  "marketplace.plugin.anydo.prompt.today": "Které úkoly v Any.do mají termín dnes?",
+  "marketplace.plugin.anydo.prompt.capture": "Přidej tyto akční body do mých úkolů v Any.do.",
+  "marketplace.plugin.anydo.prompt.plan": "Naplánuj mi den podle mých úkolů a událostí kalendáře v Any.do.",
   "marketplace.plugin.trello.tagline": "Nástěnky, seznamy a karty",
   "marketplace.plugin.trello.description":
     "Trello umožňuje agentům vyhledávat a číst nástěnky, seznamy, karty, kontrolní seznamy a komentáře, vytvářet nástěnky a karty, přesouvat seznamy a karty, označovat karty jako hotové a přidávat kontrolní seznamy, komentáře a štítky. Agenti mohou také číst a přidávat karty ve schránce Trello uživatele a číst události Planneru, které mohou pocházet z připojeného kalendáře Google nebo Outlook. Každý uživatel se přihlásí ke svému účtu Trello v prohlížeči a na obrazovce souhlasu vybere pracovní prostory. Agenti v těchto pracovních prostorech získají stejná oprávnění jako uživatel. Mohou archivovat karty a seznamy, ale server nemůže nic trvale smazat.",
@@ -1030,6 +1038,18 @@ export const messages = {
   "marketplace.plugin.blotato.prompt.draftThread": "Připrav příspěvek na LinkedIn z tohoto blogového článku.",
   "marketplace.plugin.blotato.prompt.schedule": "Naplánuj tento příspěvek na úterý v 9:00 na můj účet X.",
   "marketplace.plugin.blotato.prompt.queue": "Jaké příspěvky jsou naplánované na tento týden?",
+  "marketplace.plugin.brevo.tagline": "E-mail, SMS a CRM",
+  "marketplace.plugin.brevo.description":
+    "Brevo umožňuje agentům spravovat kontakty a seznamy, připravovat e-mailové, SMS a WhatsApp kampaně, číst přehledy kampaní a aktualizovat obchody, společnosti a úkoly v CRM. Přihlaste se ke svému účtu Brevo v prohlížeči nebo vložte klíč API pro server MCP z Brevo. Agenti získají plný přístup ke čtení i zápisu v účtu a mohou posílat zprávy vašim kontaktům, proto každou kampaň před schválením zkontrolujte.",
+  "marketplace.plugin.brevo.app":
+    "Kontakty, kampaně, přehledy a obchody CRM přes server MCP služby Brevo s přihlášením v prohlížeči nebo klíčem API.",
+  "marketplace.plugin.brevo.prompt.campaignReport":
+    "Porovnej míru otevření a prokliku mých posledních pěti kampaní v Brevo.",
+  "marketplace.plugin.brevo.prompt.openDeals": "Které obchody v Brevo jsou stále otevřené a v jaké fázi?",
+  "marketplace.plugin.brevo.prompt.draftCampaign":
+    "Připrav koncept e-mailové kampaně v Brevo o naší nové verzi, ale neodesílej ji.",
+  "marketplace.plugin.brevo.hint.apiKey":
+    "V Brevo otevřete Account > SMTP & API > API Keys a vytvořte klíč se zapnutou volbou Create MCP server API key.",
   "marketplace.plugin.brex.tagline": "Výdaje, karty a faktury",
   "marketplace.plugin.brex.description":
     "Brex umožňuje agentům vyhledávat výdaje, uživatele, karty, bankovní transakce a faktury v účtu přihlášeného uživatele. Každý uživatel se přihlásí ke svému účtu Brex v prohlížeči.",

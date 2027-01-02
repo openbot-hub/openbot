@@ -634,6 +634,15 @@ export const messages = {
   "marketplace.plugin.ticktick.prompt.today": "Quali attività di TickTick scadono oggi?",
   "marketplace.plugin.ticktick.prompt.capture": "Aggiungi questi punti d'azione alla mia Posta in arrivo di TickTick.",
   "marketplace.plugin.ticktick.prompt.week": "Quali attività di TickTick ho completato la settimana scorsa?",
+  "marketplace.plugin.anydo.tagline": "Attività, liste e calendario",
+  "marketplace.plugin.anydo.description":
+    "Any.do permette agli agenti di cercare e filtrare attività, aggiungere attività, sottoattività, liste, promemoria ed etichette, e lavorare con le bacheche e le sezioni degli spazi di lavoro. Gli agenti possono anche leggere, aggiungere, modificare e rimuovere eventi nei calendari collegati ad Any.do. Ogni utente accede al proprio account Any.do nel browser, e basta un account gratuito. Gli agenti ottengono accesso in lettura e scrittura, quindi controlla ogni modifica prima di approvarla.",
+  "marketplace.plugin.anydo.app":
+    "Attività, liste, bacheche ed eventi del calendario, tramite il server MCP di Any.do con accesso nel browser.",
+  "marketplace.plugin.anydo.prompt.today": "Quali attività di Any.do scadono oggi?",
+  "marketplace.plugin.anydo.prompt.capture": "Aggiungi questi punti d'azione alle mie attività di Any.do.",
+  "marketplace.plugin.anydo.prompt.plan":
+    "Pianifica la mia giornata dalle mie attività e dagli eventi del calendario di Any.do.",
   "marketplace.plugin.trello.tagline": "Bacheche, liste e schede",
   "marketplace.plugin.trello.description":
     "Trello permette agli agenti di cercare e leggere bacheche, liste, schede, checklist e commenti, creare bacheche e schede, spostare liste e schede, segnare le schede come completate e aggiungere checklist, commenti ed etichette. Gli agenti possono anche leggere e aggiungere schede nella Posta in arrivo di Trello dell’utente e leggere gli eventi del Planner, che possono venire da un calendario Google o Outlook collegato. Ogni utente accede al proprio account Trello dal browser e sceglie gli spazi di lavoro in una schermata di consenso. Gli agenti hanno gli stessi permessi dell’utente in quegli spazi di lavoro. Possono archiviare schede e liste, ma il server non può eliminare nulla in modo definitivo.",
@@ -1050,6 +1059,18 @@ export const messages = {
     "Scrivi la bozza di un post LinkedIn partendo da questo articolo del blog.",
   "marketplace.plugin.blotato.prompt.schedule": "Pianifica questo post per martedì alle 9:00 sul mio account X.",
   "marketplace.plugin.blotato.prompt.queue": "Quali post sono pianificati per questa settimana?",
+  "marketplace.plugin.brevo.tagline": "Email, SMS e CRM",
+  "marketplace.plugin.brevo.description":
+    "Brevo permette agli agenti di gestire contatti e liste, preparare campagne email, SMS e WhatsApp, leggere i report delle campagne e aggiornare trattative, aziende e attività del CRM. Accedi al tuo account Brevo nel browser, oppure incolla una chiave API del server MCP creata in Brevo. Gli agenti ottengono accesso completo in lettura e scrittura all'account e possono inviare messaggi ai tuoi contatti, quindi controlla ogni campagna prima di approvarla.",
+  "marketplace.plugin.brevo.app":
+    "Contatti, campagne, report e trattative CRM, tramite il server MCP di Brevo con accesso nel browser o chiave API.",
+  "marketplace.plugin.brevo.prompt.campaignReport":
+    "Confronta i tassi di apertura e di clic delle mie ultime cinque campagne Brevo.",
+  "marketplace.plugin.brevo.prompt.openDeals": "Quali trattative di Brevo sono ancora aperte, e in quale fase?",
+  "marketplace.plugin.brevo.prompt.draftCampaign":
+    "Prepara una bozza di campagna email in Brevo sulla nostra nuova versione, ma non inviarla.",
+  "marketplace.plugin.brevo.hint.apiKey":
+    "In Brevo, apri Account > SMTP & API > API Keys e crea una chiave con l'opzione Create MCP server API key attiva.",
   "marketplace.plugin.brex.tagline": "Spese, carte e fatture",
   "marketplace.plugin.brex.description":
     "Brex permette agli agenti di cercare spese, utenti, carte, transazioni bancarie e fatture nell'account dell'utente collegato. Ogni utente accede al proprio account Brex dal browser.",

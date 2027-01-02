@@ -1,4 +1,10 @@
-import { isSpeechVoice, SPEECH_SPEEDS, type SpeechSpeed } from "@openbot/contracts/ipc";
+import {
+  type ElevenLabsSpeechVoice,
+  isElevenLabsSpeechVoice,
+  isSpeechVoice,
+  SPEECH_SPEEDS,
+  type SpeechSpeed,
+} from "@openbot/contracts/ipc";
 import {
   Item,
   ItemActions,
@@ -14,6 +20,15 @@ import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 import { ChoiceSegments } from "./VoiceModelPicker";
+
+const ELEVENLABS_VOICE_NAMES: Record<ElevenLabsSpeechVoice, string> = {
+  alice: "Alicia",
+  chris: "Caleb",
+  eric: "Eddie",
+  george: "Eldrin",
+  jessica: "Jade",
+  sarah: "Talia",
+};
 
 interface SpeechSettingsRowsProps<Voice extends string> {
   voices: Voice[];
@@ -34,7 +49,9 @@ export function SpeechSettingsRows<Voice extends string>(props: SpeechSettingsRo
       ? t(voice.startsWith("F") ? "settings.voice.speech.voice.female" : "settings.voice.speech.voice.male", {
           number: voice.slice(1),
         })
-      : voice.charAt(0).toUpperCase() + voice.slice(1);
+      : isElevenLabsSpeechVoice(voice)
+        ? ELEVENLABS_VOICE_NAMES[voice]
+        : voice.charAt(0).toUpperCase() + voice.slice(1);
   return (
     <>
       <Show when={!props.hideVoice}>

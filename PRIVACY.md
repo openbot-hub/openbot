@@ -23,10 +23,21 @@ your account. The files stay on this computer for the other account.
 
 The optional browser client at `/app` connects to the computer that runs OpenBot. Conversation
 and attachment data travel through the existing encrypted host connection, not through the
-account Worker. The browser keeps chat pages, drafts, search results, and file previews in memory;
-it does not create a persistent offline chat cache. Files that the user downloads are saved by
-their browser. The host must stay online. An owner or admin can manage members and invitations from
-the browser; these requests go to the account Worker, as they do from the desktop app. A signed-in
+account Worker. The browser keeps chat pages, search results, and file previews in memory;
+it does not create a persistent offline chat cache. It keeps the text of messages that you typed but
+did not send in its `localStorage`, without encryption, so that a reload does not delete it. When
+you put a file in this text, for example with paste, the name of the file is part of the saved text.
+The browser does not keep other details or the content of that file, and it does not keep files that
+are only attached to the text. It removes the text when you send or clear it, sign out, change to another server, or lose access to the server, and when your session
+ends. The `localStorage` also keeps, without encryption, messages that wait to be sent or that failed,
+and the edit of a queued message together with the draft that the edit replaced. These include the
+names, sizes, and types of attached files, and can include a very small blurred preview of a picture,
+but not the files. The browser removes a waiting or failed message when it is sent or you delete it,
+and an edit when you save or cancel it. It keeps both when you change to another server. It removes
+both when you sign out or lose access to the server, and when your session ends. If the app is closed
+when one of these things occurs, it removes the data when you open the app again. Files that the user
+downloads are saved by their browser. The host must stay online. An owner or admin can manage
+members and invitations from the browser; these requests go to the account Worker, as they do from the desktop app. A signed-in
 user can also change the display name and avatar and disconnect account sessions from the browser;
 these requests and the avatar image go to the same account Worker as from the desktop app. Host
 settings, such as MCP servers and the server's hosted sites, travel through the encrypted host

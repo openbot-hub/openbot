@@ -261,7 +261,7 @@ export class WatchSessions {
     now: number,
   ) {
     const owner = yield* sessionTokenOwner(this.#dependencies.database, "watch", tokenHash).pipe(
-      Effect.mapError(watchCheckUnavailable),
+      Effect.mapError(() => new WatchSessionStoreError({})),
     );
     if (!owner) return null;
     const answered = yield* Effect.result(

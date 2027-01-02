@@ -183,7 +183,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "remove_mcp_server":
       return "Change MCP servers only on request (prefer suggest_marketplace_app). list_mcp_servers first; no pre-confirm. User keys in headers, exact URLs, never repeat keys.";
     case "send_feedback":
-      return "Help first; OpenBot bugs only (not user/external/quota/sign-in). No invented steps or private data; public. Once/issue. Security: https://github.com/openbot-hub/openbot/security/advisories/new; Q&A: https://github.com/openbot-hub/openbot/discussions.";
+      return "Help first; OpenBot bugs only (not user/external/quota/sign-in). No guessed causes, invented steps or private data; public. Never repeat a write, payment or send to test it. Once/issue. Security: https://github.com/openbot-hub/openbot/security/advisories/new; Q&A: https://github.com/openbot-hub/openbot/discussions.";
     case "show_setting":
       return "Search features/settings first; show card, follow next.";
     case "suggest_marketplace_app":

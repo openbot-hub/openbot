@@ -605,6 +605,14 @@ export const messages = {
   "marketplace.plugin.ticktick.prompt.today": "Welke TickTick-taken zijn vandaag aan de beurt?",
   "marketplace.plugin.ticktick.prompt.capture": "Zet deze actiepunten in mijn TickTick-inbox.",
   "marketplace.plugin.ticktick.prompt.week": "Welke TickTick-taken heb ik vorige week afgerond?",
+  "marketplace.plugin.anydo.tagline": "Taken, lijsten en agenda",
+  "marketplace.plugin.anydo.description":
+    "Met Any.do kunnen agents taken zoeken en filteren, taken, subtaken, lijsten, herinneringen en tags toevoegen, en werken met borden en secties in werkruimten. Agents kunnen ook afspraken lezen, toevoegen, wijzigen en verwijderen in de agenda's die met Any.do zijn verbonden. Elke gebruiker meldt zich in de browser aan bij het eigen Any.do-account, en een gratis account is genoeg. Agents krijgen lees- en schrijftoegang, dus controleer elke wijziging voordat je die goedkeurt.",
+  "marketplace.plugin.anydo.app":
+    "Taken, lijsten, borden en agenda-afspraken, via de MCP-server van Any.do met aanmelding in de browser.",
+  "marketplace.plugin.anydo.prompt.today": "Welke Any.do-taken zijn vandaag aan de beurt?",
+  "marketplace.plugin.anydo.prompt.capture": "Zet deze actiepunten bij mijn Any.do-taken.",
+  "marketplace.plugin.anydo.prompt.plan": "Plan mijn dag op basis van mijn Any.do-taken en agenda-afspraken.",
   "marketplace.plugin.trello.tagline": "Borden, lijsten en kaarten",
   "marketplace.plugin.trello.description":
     "Met Trello kunnen agents borden, lijsten, kaarten, checklists en opmerkingen zoeken en lezen, borden en kaarten maken, lijsten en kaarten verplaatsen, kaarten als klaar markeren, en checklists, opmerkingen en labels toevoegen. Agents kunnen ook kaarten in de Trello-inbox van de gebruiker lezen en toevoegen, en Planner-events lezen, die uit een gekoppelde Google- of Outlook-agenda kunnen komen. Elke gebruiker logt via de browser in met een eigen Trello-account en kiest de werkruimten op een toestemmingsscherm. Agents krijgen dezelfde rechten als de gebruiker in die werkruimten. Ze kunnen kaarten en lijsten archiveren, maar de server kan niets definitief verwijderen.",
@@ -1011,6 +1019,18 @@ export const messages = {
   "marketplace.plugin.blotato.prompt.draftThread": "Schrijf een LinkedIn-bericht op basis van dit blogartikel.",
   "marketplace.plugin.blotato.prompt.schedule": "Plan dit bericht in voor dinsdag om 9:00 op mijn X-account.",
   "marketplace.plugin.blotato.prompt.queue": "Welke berichten staan deze week gepland?",
+  "marketplace.plugin.brevo.tagline": "E-mail, sms en CRM",
+  "marketplace.plugin.brevo.description":
+    "Met Brevo kunnen agents contacten en lijsten beheren, e-mail-, sms- en WhatsApp-campagnes voorbereiden, campagnerapporten lezen en deals, bedrijven en taken in het CRM bijwerken. Meld je in de browser aan bij je Brevo-account, of plak een API-sleutel voor de MCP-server uit Brevo. Agents krijgen volledige lees- en schrijftoegang tot het account en kunnen berichten naar je contacten sturen, dus controleer elke campagne voordat je die goedkeurt.",
+  "marketplace.plugin.brevo.app":
+    "Contacten, campagnes, rapporten en CRM-deals, via de MCP-server van Brevo met aanmelding in de browser of een API-sleutel.",
+  "marketplace.plugin.brevo.prompt.campaignReport":
+    "Vergelijk de open- en klikpercentages van mijn laatste vijf Brevo-campagnes.",
+  "marketplace.plugin.brevo.prompt.openDeals": "Welke Brevo-deals staan nog open, en in welke fase?",
+  "marketplace.plugin.brevo.prompt.draftCampaign":
+    "Maak een concept voor een Brevo-e-mailcampagne over onze nieuwe release, maar verstuur die niet.",
+  "marketplace.plugin.brevo.hint.apiKey":
+    "Open in Brevo Account > SMTP & API > API Keys en maak een sleutel met Create MCP server API key ingeschakeld.",
   "marketplace.plugin.brex.tagline": "Uitgaven, kaarten en facturen",
   "marketplace.plugin.brex.description":
     "Met Brex zoeken agents uitgaven, gebruikers, kaarten, banktransacties en facturen op in het account van de ingelogde gebruiker. Elke gebruiker logt via de browser in op een eigen Brex-account.",

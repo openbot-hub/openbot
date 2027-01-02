@@ -113,6 +113,7 @@ import type {
   SidePanelPane,
   SideThread,
 } from "./conversation-types";
+import { threadSuggestionKey } from "./prompt-suggestions";
 import {
   clearQuotedTextHighlight,
   highlightQuotedText,
@@ -1040,6 +1041,10 @@ export function createConversationViewScope(props: ConversationProps) {
       chatColor: member?.chatColor,
       ...(channel ? { inChannel: readerListed(), picture: teamMemberPicture(member, sender.id) } : {}),
     };
+  };
+  const otherAuthor = (message: AgentMessage): ChatMessageAuthor | undefined => {
+    const sender = !channel && message.author === "you" ? message.senderMember : undefined;
+    return sender && !props.isOwnSender(sender.id) ? { ...memberAuthor(sender), chatColor: undefined } : undefined;
   };
   const readerKnown = () =>
     (props.presence.serverId === null || props.presence.serverId === props.server?.id) && readerListed();
@@ -1981,6 +1986,8 @@ export function createConversationViewScope(props: ConversationProps) {
     clearConversationError,
     clearSubmittedDraft: (target, submitted) => {
       controller.clearPromptSuggestion(composerDraftKey(target));
+      for (const threadId of channel?.memberThreadIds() ?? [])
+        controller.clearPromptSuggestion(threadSuggestionKey(target.serverId, threadId));
       clearSubmittedDraft(target, submitted);
     },
     setConversationError,
@@ -4203,6 +4210,7 @@ export function createConversationViewScope(props: ConversationProps) {
     shownSubagentId,
     shownTeammateThread,
     memberAuthor,
+    otherAuthor,
     toggleTeammateThread,
     shownPanelThreadId,
     openPanelThread,

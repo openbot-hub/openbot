@@ -9,7 +9,9 @@ import {
 import { Effect } from "effect";
 import { createLocalJWKSet, jwtVerify } from "jose";
 import { encodeBase64Url, sha256 } from "../src/server/crypto";
+import { observedD1 } from "../src/server/observed-d1";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
+import type { SessionTruth } from "../src/server/session-truth";
 import { WATCH_SESSIONS_PER_USER, WatchSessions } from "../src/server/watch-sessions";
 import { migratedDatabase } from "../test/sqlite-d1";
 import { createChecks, reportChecks } from "./e2e-checks";
@@ -349,12 +351,70 @@ async function pairingRulesKeepFiveWatches() {
   check("revoking the same watch session again succeeds", again.code === null, again.code);
 }
 
+async function objectSessionTokenOwnerOverloadReturnsStoreError() {
+  const base = sqliteD1(migratedDatabase());
+  const failOverload = () => Promise.reject(new Error("D1_ERROR: D1 DB is overloaded"));
+  const wrapPrepare = (source: Pick<D1Database, "prepare">) => (query: string) => {
+    const wrap = (stmt: D1PreparedStatement): D1PreparedStatement => ({
+      bind: (...values) => wrap(stmt.bind(...values)),
+      first: failOverload,
+      run: failOverload,
+      all: failOverload,
+      raw: stmt.raw.bind(stmt),
+    });
+    return wrap(source.prepare(query));
+  };
+  const overloaded: D1Database = {
+    prepare: wrapPrepare(base),
+    batch: failOverload,
+    exec: (query) => base.exec(query),
+    withSession: (constraint) => {
+      const session = base.withSession(constraint);
+      return { prepare: wrapPrepare(session), batch: failOverload, getBookmark: () => session.getBookmark() };
+    },
+    dump: () => base.dump(),
+  };
+  const truth: SessionTruth = {
+    source: "object",
+    activity: null,
+    read: null,
+    answer: () => Effect.succeed(null),
+    watch: () => Effect.succeed(null),
+    changedNow: () => Effect.void,
+    readWait: () => ({ ms: 0, far: false, at: "" }),
+    count: () => undefined,
+    verifyRead: () => undefined,
+    forget: () => Effect.void,
+    touched: () => undefined,
+    compareAuth: () => undefined,
+    compareWatch: () => undefined,
+    compareList: () => undefined,
+  };
+  const now = Date.now();
+  const watch = new WatchSessions({
+    database: observedD1(overloaded),
+    now: () => now,
+    sessionTruth: truth,
+    allowTicket: () => Effect.succeed(true),
+    issueTicket: () => Effect.succeed({ ticket: "t", expiresAt: now + 60_000, signalUrl: SIGNAL_URL }),
+  });
+  const outcome = await Effect.runPromise(
+    Effect.result(watch.issueTicket("watch-overload-token-1234567890abcdef", { hostId: HOST_ID, ts: now, proof: "p" })),
+  );
+  check(
+    "D1 overload on sessionTokenOwner in object watch auth fails with WatchSessionStoreError (500) instead of 503",
+    outcome._tag === "Failure" && outcome.failure._tag === "WatchSessionStoreError",
+    outcome._tag === "Failure" ? outcome.failure : outcome.success,
+  );
+}
+
 const scenarios = [
   aPairedWatchGetsATicket,
   refusedTicketsGiveNoTicket,
   theParentSessionEndsTheWatch,
   aShortPhoneSessionLimitsTheWatch,
   pairingRulesKeepFiveWatches,
+  objectSessionTokenOwnerOverloadReturnsStoreError,
 ];
 for (const scenario of scenarios) {
   try {

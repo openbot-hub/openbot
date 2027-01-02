@@ -433,6 +433,9 @@ async function scenario(split: boolean) {
   await step("revokeHostCredential", "events", () =>
     runOperation(plane.revokeHostCredential(OWNER, { hostId: SECOND_HOST, machineToken: secondToken })),
   );
+  await step("createOwnerTransfer (to delete)", "events", () =>
+    runOperation(plane.createOwnerTransfer(NEW_OWNER, { hostId: HOST, email: OWNER.email })),
+  );
   await step("deleteHost", "events", () => runOperation(plane.deleteHost(NEW_OWNER.id, HOST)));
   target.clock.now += 3_600_000;
   const lateBefore = target.signal.state.sent.length;

@@ -214,6 +214,32 @@ async function keepsLostFiles() {
   assert.deepEqual(await keptRun(path, "twenty-three"), { restored: ["openbot.db"], agentsAtStart: 2 });
   checks.push("Do not bring back a damaged database that the user moved away, and protect the new one");
 
+  const uncheckpointedDir = join(root, "uncheckpointed");
+  const uncheckpointedSource = join(root, "uncheckpointed-fresh");
+  await mkdir(uncheckpointedDir);
+  await mkdir(uncheckpointedSource);
+  await keptRun(uncheckpointedDir, "before-fresh");
+  await rm(join(uncheckpointedDir, "openbot.db"), { force: true });
+  const freshDatabase = new OpenBotDatabase(uncheckpointedSource);
+  const freshStore = new AgentStore(uncheckpointedSource, `${uncheckpointedSource}-home`, freshDatabase);
+  await runCauseEffect(freshStore.initialize());
+  await runCauseEffect(
+    freshStore.createAgent({ name: "fresh-wal", description: "", avatarSeed: "fresh", avatarHue: null }),
+  );
+  await copyFile(join(uncheckpointedSource, "openbot.db"), join(uncheckpointedDir, "openbot.db"));
+  await copyFile(join(uncheckpointedSource, "openbot.db-wal"), join(uncheckpointedDir, "openbot.db-wal"));
+  freshDatabase.close();
+  const keptFresh = new KeptData(uncheckpointedDir, []);
+  assert.deepEqual(keptFresh.restore(), []);
+  const reopenedFresh = new OpenBotDatabase(uncheckpointedDir);
+  await runCauseEffect(reopenedFresh.initialize());
+  assert.deepEqual(
+    reopenedFresh.listAgents().map((agent) => agent.name),
+    ["fresh-wal"],
+  );
+  reopenedFresh.close();
+  checks.push("Keep a valid database whose schema_migrations table is still in its uncheckpointed WAL");
+
   const last = new DatabaseSync(join(path, "openbot.db"));
   assert.equal(last.prepare("PRAGMA integrity_check").get()?.integrity_check, "ok");
   last.close();

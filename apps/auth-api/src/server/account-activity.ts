@@ -56,9 +56,10 @@ export const recordAccountActivity = Effect.fn("AccountActivity.record")(functio
   callerId: string,
   accounts: readonly string[],
   now: number,
+  hosts: D1Database = database,
 ) {
   const members = yield* ownedMembers(
-    database,
+    hosts,
     callerId,
     accounts.filter((account) => account !== callerId),
   );

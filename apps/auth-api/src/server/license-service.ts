@@ -76,7 +76,7 @@ import {
   setSeatRole,
   TRIM_SURPLUS_SEATS_SQL,
 } from "./license-seats";
-import { d1Wrote, replicaD1 } from "./observed-d1";
+import { d1OverloadedRecently, d1Wrote, replicaD1 } from "./observed-d1";
 import type { RemoteFailure } from "./remote-control-plane";
 import { lockedCurrencyKey, purgeLockedCurrency, type ServerWalletCache } from "./server-wallet-cache";
 import type { SmtpLicenseMessage } from "./smtp-email-delivery";
@@ -847,9 +847,10 @@ export class LicenseService {
     if (revokeOrganizationAccess && email !== owner.email && this.#onPersonRemoved) {
       const account = yield* this.#accountOf(email);
       yield* this.#onPersonRemoved(owner.id, { id: account, email }).pipe(
-        Effect.mapError(
-          () =>
-            new BillingError(503, "license_removal_incomplete", sourceText("error.billing.licenseRemovalIncomplete")),
+        Effect.mapError(() =>
+          d1OverloadedRecently(Date.now())
+            ? new BillingOperationError({})
+            : new BillingError(503, "license_removal_incomplete", sourceText("error.billing.licenseRemovalIncomplete")),
         ),
       );
     }

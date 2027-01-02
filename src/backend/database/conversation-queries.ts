@@ -54,7 +54,7 @@ import {
   requiredNumberColumn,
   requiredStringColumn,
 } from "./database-rows";
-import { withTransaction } from "./sqlite-transaction";
+import { registerTransactionCallbacks, withTransaction } from "./sqlite-transaction";
 import { storedMessageId, storedMessageIds } from "./stored-message-ids";
 import { COLLAPSE_WHITESPACE_FUNCTION, LOWERCASE_FUNCTION } from "./text-functions";
 
@@ -144,9 +144,12 @@ export class ConversationQueries {
          ON CONFLICT(id) DO UPDATE SET backfilled = excluded.backfilled, after_rowid = excluded.after_rowid`,
       )
       .run(backfilled ? 1 : 0, afterRowid);
-    this.#messageSearchBackfilled = backfilled;
-    this.#backfillAfterRowid = afterRowid;
-    this.#searchStateLoaded = true;
+    const apply = () => {
+      this.#messageSearchBackfilled = backfilled;
+      this.#backfillAfterRowid = afterRowid;
+      this.#searchStateLoaded = true;
+    };
+    if (!registerTransactionCallbacks(this.#core.connection, { onCommit: apply })) apply();
   }
 
   isMessageSearchReady(): boolean {

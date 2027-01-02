@@ -12,6 +12,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { create } from "zustand";
+import { currentElevenLabsVoice } from "./elevenlabs-voice-replacements";
 import * as VoiceStorage from "./voice-storage";
 
 export type VoiceEngine = "supertonic" | "elevenlabs" | "voice-server";
@@ -142,7 +143,9 @@ function decodeSettings(raw: string | null): VoiceSettings {
     recognition: isRecognitionEngine(value.recognition) ? value.recognition : DEFAULT_SETTINGS.recognition,
     supertonicVoice: isSpeechVoice(value.supertonicVoice) ? value.supertonicVoice : DEFAULT_SETTINGS.supertonicVoice,
     elevenLabsVoice:
-      isDynamicRecord(voice) && isString(voice.id) && isString(voice.name) ? { id: voice.id, name: voice.name } : null,
+      isDynamicRecord(voice) && isString(voice.id) && isString(voice.name)
+        ? currentElevenLabsVoice({ id: voice.id, name: voice.name })
+        : null,
     elevenLabsModel: isOneOf(ELEVENLABS_SPEECH_MODEL_IDS, value.elevenLabsModel)
       ? value.elevenLabsModel
       : DEFAULT_SETTINGS.elevenLabsModel,

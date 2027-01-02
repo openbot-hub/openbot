@@ -122,6 +122,19 @@ When one account owns two or more servers, the owner or an admin of those server
   neither of its two servers.
 - When a server is offline while you turn on the switch, only the other server saves the link. When it is
   online again and the row shows **Not linked**, turn on the switch again.
+- A linked server can send work to a thread that already exists. `list_threads` shows the threads that a
+  person or the agent opened, and `send_thread_message` sends work to one of them. The message waits until
+  the current work in the thread ends. Use `wait_for_task` with the receipt to read the answer. A message to
+  an archived thread opens it again.
+- The thread stays with its person. The linked server cannot stop or close it, and cannot answer a question
+  that the agent asks the person: the call returns `waiting_for_person`. While the agent works on a message
+  from a linked server, OpenBot tools are off. A message that the person sends during this work waits for the
+  next turn, and OpenBot tools are on again there.
+- The agent keeps the apps, MCP servers and Computer Use of that thread during this work, as it does for
+  `send_chat_message` in the main chat. A task that the linked server starts with `start_task` does not have
+  them. To keep an agent away from linked servers, hide it.
+- Threads of routines, workflows, other agents and other MCP clients are not in the list. An API key does not
+  get these two tools.
 - In `list_mcp_servers`, the field `serverLink` tells agents that an entry is a linked server.
 - Turn off the switch to unlink. Calls stop at once on each server that is online.
 - When a tool call fails, the error says if the call did not run or if its answer did not arrive. In the
@@ -196,6 +209,8 @@ or Team API token is needed. This version uses the SDK's handshake protocol thro
 | `stop_task` | `taskRef` | Stop current work and cancel queued messages in the task |
 | `close_task` | `taskRef` | Stop and close the task |
 | `reopen_task` | `taskRef` | Reopen the task for follow-up messages |
+| `list_threads` | `agentId`, optional `query`, `offset`, `limit` | Linked servers only: the threads of the agent that a person or the agent opened |
+| `send_thread_message` | `agentId`, `threadRef`, `text`, `requestId` | Linked servers only: a receipt for work in that thread |
 
 With file access, add `files` to a task message. Each object has `name`, `mimeType` and base64
 `data`. Use plain text, CSV, PDF, PNG, JPEG or WebP. The entire request must fit in 512 KiB.

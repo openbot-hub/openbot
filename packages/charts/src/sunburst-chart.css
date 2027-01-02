@@ -1,0 +1,72 @@
+.openbot-chart-sunburst {
+  --chart-sunburst-base: var(--chart-surface, var(--openbot-bg-canvas));
+}
+
+.openbot-chart-sunburst .openbot-chart-plot {
+  user-select: none;
+}
+
+.openbot-chart-sunburst .openbot-chart-plot.can-open {
+  cursor: zoom-in;
+}
+
+.openbot-chart-sunburst .openbot-chart-plot.can-close {
+  cursor: zoom-out;
+}
+
+.openbot-chart-sunburst-arc,
+.openbot-chart-sunburst-label {
+  transition: opacity var(--chart-radial-fade-duration) var(--openbot-ease-out);
+}
+
+.openbot-chart-sunburst-arc.is-faded,
+.openbot-chart-sunburst-label.is-faded {
+  opacity: 0.32;
+}
+
+.openbot-chart-sunburst-label {
+  fill: var(--chart-ink);
+  font-weight: 550;
+  font-size: 11px;
+  text-anchor: middle;
+  pointer-events: none;
+  animation: openbot-chart-fade-in 220ms var(--openbot-ease-out) backwards;
+}
+
+.openbot-chart-sunburst-label.is-faded {
+  fill: var(--chart-foreground);
+}
+
+.openbot-chart-sunburst-trail {
+  display: flex;
+  position: absolute;
+  top: 0;
+  left: 0;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--chart-label);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.openbot-chart-sunburst-trail .ui-button {
+  min-width: 0;
+  padding: 0 2px;
+  font-size: 12px;
+}
+
+.openbot-chart-sunburst-place {
+  overflow: hidden;
+  color: var(--chart-foreground);
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .openbot-chart-sunburst :is(.openbot-chart-sunburst-arc, .openbot-chart-sunburst-label) {
+    animation: none;
+    transition: none;
+  }
+}

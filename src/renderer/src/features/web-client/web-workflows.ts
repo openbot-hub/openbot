@@ -407,7 +407,10 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
             ? post(WORKFLOWS_MEDIA_CATALOG_ROUTES.price, decodeRemoteWorkflowMediaPrice, input)
             : { credits: null },
       builderOpen: (input) => postBuilder(WORKFLOW_BUILDER_ROUTES.open, decoded(isWorkflowBuilderSession), input),
-      builderSend: (input) => postBuilder(WORKFLOW_BUILDER_ROUTES.send, decoded(isAgentTask), input),
+      builderSend: async (input, serverId) => {
+        if (options.hostId() !== serverId) throw new Error(currentText().t("webClient.error.hostChanged"));
+        return postBuilder(WORKFLOW_BUILDER_ROUTES.send, decoded(isAgentTask), input);
+      },
       builderRuntime: (input) => postBuilder(WORKFLOW_BUILDER_ROUTES.runtime, decoded(isWorkflowBuilderSession), input),
     },
     builderSupported,

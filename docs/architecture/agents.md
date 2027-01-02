@@ -2826,6 +2826,8 @@ teammate are not in the note and `message_task` refuses them. A turn in a thread
 chat only when it serves a `message_task` that expects a reply (`MailboxStore.turnServesTaskFollowUp`). A turn
 that the agent started itself follows the last request in the thread, so the answers to the user's own messages
 stay in the thread. A thread of the user counts as work of the main chat only while it serves such a message.
+A linked server of the same owner can send work to the same threads: see
+[Server links](openbot-mcp.md#connection-paths).
 
 An agent can start a side thread in a teammate: `openbot.send_message` with `newThreadTitle` and one
 recipient (#7559). `AgentTasks.startForTeammate` creates the thread in the recipient's task list, with the

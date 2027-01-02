@@ -18,6 +18,8 @@ export const TrustedResumeToken = Schema.Tuple([
     hostId: Schema.String,
     sessionId: Schema.String,
     authEpoch: Schema.Number,
+    membershipId: Schema.optional(Schema.String),
+    ticketIat: Schema.optional(Schema.Number),
   }),
 ]);
 
@@ -153,7 +155,9 @@ function decodeTrustedSlice(list: readonly unknown[], start: number, end: number
       !isFiniteNumber(meta.expiresAt) ||
       typeof meta.hostId !== "string" ||
       typeof meta.sessionId !== "string" ||
-      !isFiniteNumber(meta.authEpoch)
+      !isFiniteNumber(meta.authEpoch) ||
+      (meta.membershipId !== undefined && typeof meta.membershipId !== "string") ||
+      (meta.ticketIat !== undefined && !isFiniteNumber(meta.ticketIat))
     )
       return null;
     out.push([
@@ -163,6 +167,8 @@ function decodeTrustedSlice(list: readonly unknown[], start: number, end: number
         hostId: meta.hostId,
         sessionId: meta.sessionId,
         authEpoch: meta.authEpoch,
+        ...(meta.membershipId !== undefined ? { membershipId: meta.membershipId } : {}),
+        ...(meta.ticketIat !== undefined ? { ticketIat: meta.ticketIat } : {}),
       },
     ]);
   }

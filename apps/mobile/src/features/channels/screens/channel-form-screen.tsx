@@ -184,7 +184,7 @@ function ChannelForm({
   useEffect(() => {
     if (!finished) return;
     if (create) router.replace({ pathname: "/channel/[channelId]", params: { channelId, serverId } });
-    else router.back();
+    else router.dismissTo("/connected");
   }, [finished, create, channelId, serverId]);
   async function run(action: () => Promise<unknown>, close: boolean, onFailure: (cause: unknown) => void) {
     if (lock.current || disabled) return;

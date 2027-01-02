@@ -25,6 +25,7 @@ import {
   isAgentPromptQuestion,
   isConversationMessageSender,
 } from "./ipc-conversation-messages";
+import { PROMPT_SUGGESTION_MAX_LENGTH } from "./ipc-prompt-suggestions";
 import { isBoolean, isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
 export const AGENT_DOCK_LIMITS = {
@@ -192,6 +193,7 @@ export interface AgentDockChat {
   usageLimit: AgentDockUsageLimit | null;
   files?: boolean;
   loadFailed?: boolean;
+  suggestion?: string | null;
 }
 
 export interface AgentDockResult {
@@ -635,7 +637,10 @@ function isChat(value: unknown): value is AgentDockChat {
     (value.takeover === null || isTakeover(value.takeover)) &&
     (value.usageLimit === null || isUsageLimit(value.usageLimit)) &&
     (value.files === undefined || isBoolean(value.files)) &&
-    (value.loadFailed === undefined || isBoolean(value.loadFailed))
+    (value.loadFailed === undefined || isBoolean(value.loadFailed)) &&
+    (value.suggestion === undefined ||
+      value.suggestion === null ||
+      isBoundedString(value.suggestion, PROMPT_SUGGESTION_MAX_LENGTH))
   );
 }
 

@@ -70,6 +70,7 @@ function sessionUserSql(locator: SessionLocator): string {
      FROM auth_sessions
      JOIN users ON users.id = auth_sessions.user_id
      WHERE ${match}
+       AND users.deleted_at IS NULL
        AND auth_sessions.revoked_at IS NULL
        AND auth_sessions.expires_at > ?
        AND auth_sessions.last_used_at > ?`;
@@ -1215,7 +1216,8 @@ export class D1AuthRepository {
         database
           .prepare(
             `UPDATE team_auth_tickets SET consumed_at = ?
-         WHERE ticket_hash = ? AND server_id = ? AND consumed_at IS NULL AND expires_at > ?`,
+         WHERE ticket_hash = ? AND server_id = ? AND consumed_at IS NULL AND expires_at > ?
+           AND EXISTS (SELECT 1 FROM users WHERE id = team_auth_tickets.user_id AND deleted_at IS NULL)`,
           )
           .bind(input.now, input.ticketHash, input.serverId, input.now)
           .run(),
@@ -1275,7 +1277,8 @@ export class D1AuthRepository {
               `INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at)
                SELECT ?, user_id, ?, ?, ?, ?
                FROM team_auth_tickets
-               WHERE ticket_hash = ? AND server_id = ? AND consumed_at IS NULL AND expires_at > ? AND user_id = ?`,
+               WHERE ticket_hash = ? AND server_id = ? AND consumed_at IS NULL AND expires_at > ? AND user_id = ?
+                 AND EXISTS (SELECT 1 FROM users WHERE id = team_auth_tickets.user_id AND deleted_at IS NULL)`,
             )
             .bind(
               input.session.id,
@@ -1294,6 +1297,7 @@ export class D1AuthRepository {
            SELECT ?, user_id, ?, ?, ?, ?
            FROM team_auth_tickets
            WHERE ticket_hash = ? AND server_id = ? AND consumed_at IS NULL AND expires_at > ?
+             AND EXISTS (SELECT 1 FROM users WHERE id = team_auth_tickets.user_id AND deleted_at IS NULL)
              AND (mobile_host_id IS NULL OR EXISTS (
                SELECT 1 FROM remote_hosts h
                WHERE h.host_id = team_auth_tickets.mobile_host_id
@@ -2080,7 +2084,8 @@ export class D1AuthRepository {
           database
             .prepare(
               `UPDATE server_claims SET redeemed_at = ?, session_id = ?
-           WHERE claim_hash = ? AND redeemed_at IS NULL AND expires_at > ?`,
+           WHERE claim_hash = ? AND redeemed_at IS NULL AND expires_at > ?
+             AND EXISTS (SELECT 1 FROM users WHERE id = server_claims.user_id AND deleted_at IS NULL)`,
             )
             .bind(input.now, input.session.id, input.claimHash, input.now),
           database

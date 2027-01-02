@@ -69,13 +69,21 @@ export class ApnsProviderToken extends DurableObject<WorkerBindings> {
   async token(rejectedIssuedAt: number | null): Promise<ApnsProviderTokenValue | null> {
     const key = signingKey(this.env);
     if (!key) return null;
+    let pending = this.#signing;
+    if (!pending) {
+      const current = this.#token;
+      if (current && sameKey(current, key) && !this.#mustRenew(current, rejectedIssuedAt)) return publicToken(current);
+      pending = this.#sign(key).finally(() => {
+        if (this.#signing === pending) this.#signing = null;
+      });
+      this.#signing = pending;
+    }
+    const signed = await pending;
+    if (signed) return publicToken(signed);
     const current = this.#token;
-    if (current && sameKey(current, key) && !this.#mustRenew(current, rejectedIssuedAt)) return publicToken(current);
-    this.#signing ??= this.#sign(key).finally(() => {
-      this.#signing = null;
-    });
-    const signed = await this.#signing;
-    return signed ? publicToken(signed) : null;
+    return current && sameKey(current, key) && !this.#mustRenew(current, rejectedIssuedAt)
+      ? publicToken(current)
+      : null;
   }
 
   #mustRenew(token: StoredApnsProviderToken, rejectedIssuedAt: number | null): boolean {

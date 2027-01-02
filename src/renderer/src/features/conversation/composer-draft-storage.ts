@@ -40,6 +40,7 @@ export interface StoredComposerDrafts {
 }
 
 interface ComposerDraftOwner {
+  keepAttachments: boolean;
   accountId: () => string | null;
   drafts: () => Drafts;
   channelDrafts: () => Drafts;
@@ -131,7 +132,7 @@ export function writeComposerDraftsOnChange(owner: ComposerDraftOwner): void {
         COMPOSER_DRAFTS_STORAGE_KEY,
         JSON.stringify({
           accountId: owner.accountId(),
-          agents: storableDrafts(agents, true),
+          agents: storableDrafts(agents, owner.keepAttachments),
           channels: storableDrafts(owner.channelDrafts()),
           threads: storableThreadDrafts(threads),
         }),

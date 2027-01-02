@@ -219,7 +219,7 @@ import {
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { Deferred, Effect, Exit, Layer, Option, Result, Scope, Semaphore } from "effect";
 import { withoutLocationSuffix } from "../backend/workspace-paths";
-import type { CentralAuthOperationError } from "./central-auth-effects";
+import { type CentralAuthOperationError, hasAuthCode } from "./central-auth-effects";
 import type { RemoteInvitePreview } from "./central-auth-records";
 import { ComputerActivityReport } from "./computer-activity-report";
 import { contentDispositionFileName } from "./content-disposition";
@@ -435,6 +435,11 @@ function defaultComputerName(host: string, platform: NodeJS.Platform): string {
   return savedComputerName(name.slice(0, CLIENT_COMPUTER_LIMITS.name)) ?? platform;
 }
 
+export interface ThisComputerRegistrations {
+  accountListed(hostIds: ReadonlySet<string>): void;
+  checkRegistration(serverId: string): Effect.Effect<void>;
+}
+
 export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #scope = Scope.makeUnsafe();
   readonly #platform: Layer.Layer<RemoteRequest>;
@@ -483,6 +488,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   #thisComputerServers: ReadonlySet<string> = new Set();
   #chatWindowServerIds: ReadonlySet<string> = new Set();
   #registeredThisComputerServers: ReadonlySet<string> = new Set();
+  #removedThisComputerServers: ReadonlySet<string> = new Set();
+  #thisComputerRegistrations: ThisComputerRegistrations | null = null;
   #thisComputerMembersChanged: (serverId: string) => void = () => undefined;
   readonly #hostedServers: HostedServerWakeHooks | null;
   readonly #hostedStartAt = new Map<string, number>();
@@ -1099,6 +1106,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this.#localMemberLimit,
       (serverId) => this.#thisComputerServers.has(serverId),
       (serverId) => this.#keyChangedAt.get(serverId),
+      (serverId) => this.#removedThisComputerServers.has(serverId),
     )
       .filter((server) => !this.#store.localServerGone || server.kind !== "local")
       .map((server) => {
@@ -1908,9 +1916,35 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#emitChanged();
   }
 
-  setRegisteredThisComputerServers(serverIds: Iterable<string>): void {
+  setRegisteredThisComputerServers(serverIds: Iterable<string>, removedServerIds: Iterable<string> = []): void {
     this.#registeredThisComputerServers = new Set(serverIds);
+    this.#removedThisComputerServers = new Set(removedServerIds);
     this.#emitChanged();
+  }
+
+  setThisComputerRegistrations(registrations: ThisComputerRegistrations): void {
+    this.#thisComputerRegistrations = registrations;
+  }
+
+  #readAsRegistered<A>(
+    serverId: string,
+    read: Effect.Effect<A, RemoteWorkflowError>,
+  ): Effect.Effect<A, RemoteWorkflowError> {
+    const registrations = this.#thisComputerRegistrations;
+    if (!registrations || !this.#registeredThisComputerServers.has(serverId)) return read;
+    return read.pipe(
+      Effect.catch((error) =>
+        hasAuthCode(error, "remote_permission_denied")
+          ? registrations
+              .checkRegistration(serverId)
+              .pipe(
+                Effect.andThen(
+                  Effect.suspend(() => (this.#removedThisComputerServers.has(serverId) ? read : Effect.fail(error))),
+                ),
+              )
+          : Effect.fail(error),
+      ),
+    );
   }
 
   setThisComputerMembersListener(listener: (serverId: string) => void): void {
@@ -2563,7 +2597,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
 
   listMembers(serverId: string): Effect.Effect<TeamMemberSummary[], RemoteWorkflowError> {
     const authoritative = this.#store.servers.find((server) => server.id === serverId)?.transport === "webrtc-v2";
-    return this.#owned(this.#team.listMembers(serverId)).pipe(
+    return this.#readAsRegistered(serverId, this.#owned(this.#team.listMembers(serverId))).pipe(
       Effect.map((members) => {
         if (!authoritative) return this.#refresh.withMemberExtras(serverId, members);
         this.#refresh.rememberMemberLicensed(
@@ -2596,7 +2630,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   }
 
   listInvites(serverId: string): Effect.Effect<TeamInviteSummary[], RemoteWorkflowError> {
-    return this.#owned(this.#team.listInvites(serverId));
+    return this.#readAsRegistered(serverId, this.#owned(this.#team.listInvites(serverId)));
   }
 
   revokeInvite(serverId: string, inviteId: string): Effect.Effect<void, RemoteWorkflowError> {
@@ -3829,6 +3863,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     if (this.#store.accountId !== accountId) return;
     for (const serverId of staleTransportHostIds) this.#clearServerConnectionState(serverId);
     yield* this.#store.replaceServers(servers);
+    this.#thisComputerRegistrations?.accountListed(new Set(hosts.map((host) => host.hostId)));
     if (!this.#accountListed) {
       this.#accountListed = true;
       this.#emitChanged();
