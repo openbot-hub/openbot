@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { googleAppsMonth } from "@openbot/contracts/google-apps-usage";
@@ -14,6 +14,7 @@ import { exportJWK, type JWTPayload, SignJWT } from "jose";
 import { createRemoteCommandMailbox, decodeRemoteTeamCommand } from "../../packages/team-client/src/remote-peer";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "../../packages/team-client/src/webrtc-framing";
 import { createRemoteApiApp } from "../api/src/app";
+import { AuthEventJournal } from "../api/src/auth-event-journal";
 import { readRemoteApiConfig } from "../api/src/config";
 import { SignalEntry } from "../api/src/entry";
 import { IngressForward } from "../api/src/ingress-forward";
@@ -680,6 +681,35 @@ await check("Membership revocations, imported refusals, turn-refresh, and truste
   );
   service.close();
   await runtime.dispose();
+});
+
+await check("AuthEventJournal fails closed on corrupt or bad-MAC lines", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "signal-journal-"));
+  const secret = "j".repeat(48);
+  try {
+    const writer = new AuthEventJournal(dir, secret);
+    const now = Date.now();
+    await Effect.runPromise(writer.append('{"type":"remote-session-ended"}'));
+    await Effect.runPromise(writer.close());
+    const file = join(dir, readdirSync(dir)[0] ?? "");
+    const valid = readFileSync(file, "utf8");
+    const reader = new AuthEventJournal(dir, secret);
+    const clean = await Effect.runPromise(reader.read(now - 60_000));
+    assert.equal(clean.complete, true);
+    assert.equal(clean.bodies.length, 1);
+
+    writeFileSync(file, `${valid}\n{"truncated":\n`);
+    const corrupt = await Effect.runPromise(reader.read(now - 60_000));
+    assert.equal(corrupt.complete, false);
+
+    writeFileSync(file, `${valid}\n${JSON.stringify({ at: now + 1, body: '{"forged":true}', mac: "AAAA" })}\n`);
+    const forged = await Effect.runPromise(reader.read(now - 60_000));
+    assert.equal(forged.complete, false);
+    assert.equal(forged.bodies.length, 1);
+    await Effect.runPromise(reader.close());
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 signal.close();
