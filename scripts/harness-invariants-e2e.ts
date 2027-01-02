@@ -59,6 +59,7 @@ import { BrowserDiagnostics } from "../src/backend/browser-diagnostics";
 import {
   type DeliveredSnapshotPayload,
   deliverSnapshot,
+  elementBody,
   type FullSnapshotPayload,
   MAX_DELIVERED_SNAPSHOT_BYTES,
 } from "../src/backend/browser-snapshot-delivery";
@@ -2318,6 +2319,20 @@ const CASES: readonly CheckCase[] = [
       noisy.add({ kind: "console", level: "error", message: "API 503" });
       assert.equal(noisy.snapshot().diagnostics.length, 1);
 
+      const firstLongElement = browserElement({
+        ref: "1:e1",
+        tag: "textarea",
+        role: "textbox",
+        name: "Notes",
+        value: "a".repeat(500),
+      });
+      const editedLongElement = browserElement({
+        ref: "1:e1",
+        tag: "textarea",
+        role: "textbox",
+        name: "Notes",
+        value: `${"a".repeat(499)}b`,
+      });
       const longBase = browserSnapshot({
         tabId: "t3",
         url: "https://forms.example.com",
@@ -2325,9 +2340,7 @@ const CASES: readonly CheckCase[] = [
         revision: 1,
         focus: null,
         text: "Edit",
-        elements: [
-          browserElement({ ref: "1:e1", tag: "textarea", role: "textbox", name: "Notes", value: "a".repeat(500) }),
-        ],
+        elements: [firstLongElement],
         diagnostics: [],
       });
       const firstLong = deliverSnapshot(
@@ -2341,15 +2354,7 @@ const CASES: readonly CheckCase[] = [
         {
           ...longBase,
           revision: 2,
-          elements: [
-            browserElement({
-              ref: "1:e1",
-              tag: "textarea",
-              role: "textbox",
-              name: "Notes",
-              value: `${"a".repeat(499)}b`,
-            }),
-          ],
+          elements: [editedLongElement],
         },
         firstLong.delivered,
         { threadId: "th3", turnId: "tu3", full: false },
@@ -2360,6 +2365,7 @@ const CASES: readonly CheckCase[] = [
       assert.equal("title" in editedLong.payload, false);
       assert.equal("viewport" in editedLong.payload, false);
       assert.equal("diff" in editedLong.payload && (editedLong.payload.diff.changed?.length ?? 0), 1);
+      assert.notEqual(elementBody(firstLongElement), elementBody(editedLongElement));
     },
   },
 ];

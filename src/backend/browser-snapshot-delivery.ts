@@ -223,19 +223,23 @@ function sameViewport(a: BrowserSnapshot["viewport"], b: BrowserSnapshot["viewpo
 
 export function elementBody(element: BrowserElement, options?: ElementBodyOptions): string {
   const focused = element.states.includes("focused:true");
-  const maxNameChars = options?.maxNameChars ?? DEFAULT_MAX_NAME_CHARS;
-  const maxValueChars = options?.maxValueChars ?? DEFAULT_MAX_VALUE_CHARS;
-  const maxDescriptionChars = options?.maxDescriptionChars ?? DEFAULT_MAX_DESCRIPTION_CHARS;
-  const name = !focused ? clipField(element.name, maxNameChars) : element.name;
+  const name =
+    !focused && options?.maxNameChars !== undefined ? clipField(element.name, options.maxNameChars) : element.name;
   const tokens: string[] = [];
   if (element.role) tokens.push(element.role);
   tokens.push(JSON.stringify(name));
   if (!element.role || !ROLE_TAGS[element.role]?.includes(element.tag)) tokens.push(`<${element.tag}>`);
-  const value = element.value !== null && !focused ? clipField(element.value, maxValueChars) : element.value;
+  const value =
+    element.value !== null && !focused && options?.maxValueChars !== undefined
+      ? clipField(element.value, options.maxValueChars)
+      : element.value;
   const description =
-    element.description && !focused ? clipField(element.description, maxDescriptionChars) : element.description;
+    element.description && !focused && options?.maxDescriptionChars !== undefined
+      ? clipField(element.description, options.maxDescriptionChars)
+      : element.description;
   if (value !== null) tokens.push(`value=${JSON.stringify(value)}`);
-  if (description && description !== element.name && description !== name)
+  const dedupeDescription = options !== undefined;
+  if (description && (!dedupeDescription || (description !== element.name && description !== name)))
     tokens.push(`description=${JSON.stringify(description)}`);
   for (const state of element.states) {
     if (!DEFAULT_FALSE_STATES.has(state)) tokens.push(state);
@@ -284,7 +288,15 @@ export function fullSnapshotPayload(
 ): FullSnapshotPayload {
   const mainUrl = redactedMainUrl(snapshot.url);
   const allFrames = hoistedFrames(snapshot.elements, mainUrl);
-  const elements = snapshot.elements.map((element) => elementLine(element, { mainUrl, hoistedFrames: allFrames }));
+  const elements = snapshot.elements.map((element) =>
+    elementLine(element, {
+      mainUrl,
+      hoistedFrames: allFrames,
+      maxNameChars: DEFAULT_MAX_NAME_CHARS,
+      maxValueChars: DEFAULT_MAX_VALUE_CHARS,
+      maxDescriptionChars: DEFAULT_MAX_DESCRIPTION_CHARS,
+    }),
+  );
   let text = snapshot.text;
   let truncated = snapshot.truncated;
   let diagnostics = snapshot.diagnostics.map(compactDiagnostic);
