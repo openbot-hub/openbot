@@ -16,6 +16,7 @@ import { useChartFormat } from "./chart-format";
 import { createChartHover } from "./chart-hover";
 import { createSpring } from "./chart-motion";
 import { ChartTableFallback, ChartTooltip, plotStyle, sidePlacement, type TooltipState } from "./chart-parts";
+import { estimateLabelWidth } from "./chart-scales";
 import { createElementSize } from "./chart-size";
 import type { ChartValueFormat } from "./chart-types";
 import { entityColor } from "./radial-rows";
@@ -30,7 +31,7 @@ const HEADING_MIN_HEIGHT = 52;
 const HEADING_VALUE_WIDTH = 120;
 const LABEL_MIN_WIDTH = 40;
 const LABEL_MIN_HEIGHT = 24;
-const VALUE_MIN_WIDTH = 48;
+const VALUE_PADDING = 14;
 const VALUE_MIN_HEIGHT = 40;
 const LARGE_WIDTH = 128;
 const LARGE_HEIGHT = 84;
@@ -328,6 +329,7 @@ export function TreemapChart(props: TreemapChartProps) {
           <div class="openbot-chart-treemap-labels">
             <For each={layout().cells} keyed={(cell) => cell.key}>
               {(cell) => {
+                const value = () => formatShortValue(cell().part.value);
                 const fits = (width: number, height: number) =>
                   cell().box.width >= width && cell().box.height >= height;
                 return (
@@ -352,9 +354,9 @@ export function TreemapChart(props: TreemapChartProps) {
                   >
                     <Show when={fits(LABEL_MIN_WIDTH, LABEL_MIN_HEIGHT)}>
                       <span class="openbot-chart-treemap-name">{cell().part.label}</span>
-                      <Show when={fits(VALUE_MIN_WIDTH, VALUE_MIN_HEIGHT)}>
+                      <Show when={fits(estimateLabelWidth([value()]) + VALUE_PADDING, VALUE_MIN_HEIGHT)}>
                         <span class="openbot-chart-treemap-value">
-                          <RollingNumber value={formatShortValue(cell().part.value)} />
+                          <RollingNumber value={value()} />
                         </span>
                       </Show>
                     </Show>

@@ -7,6 +7,11 @@
   opacity: 0;
 }
 
+.openbot-chart-arrival[data-waiting]
+  :is(.openbot-chart-treemap-label, .openbot-chart-bar-value, .openbot-chart-end-label) {
+  visibility: hidden;
+}
+
 .openbot-chart-dust,
 .openbot-chart-dust-glow,
 .openbot-chart-dust-sharp {

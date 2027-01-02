@@ -855,6 +855,79 @@ async function main(): Promise<void> {
       return shown;
     });
 
+    for (const horizontal of [false, true]) {
+      await check(`no ${horizontal ? "horizontal" : "vertical"} goal mark covers a value`, async () => {
+        const page = await browser.newPage({
+          viewport: { width: WIDE_CARD_WIDTH, height: CHART_HEIGHT + 80 },
+          reducedMotion: "reduce",
+        });
+        await openDocument(page, document);
+        await showChart(page, {
+          source: `type: bar\nvariant: target\nhorizontal: ${horizontal}\nlabels: true\nTeam,Closed,Goal\nNorth,128,110\nSouth,94,120\nEast,156,160\nWest,71,90`,
+          title: "Deals",
+          height: CHART_HEIGHT,
+          scheme: "dark",
+        });
+        await waitForMessage(page, "shown");
+        await waitForStillChart(page);
+        const boxes = (selector: string) =>
+          page.locator(selector).evaluateAll((marks) =>
+            marks.map((mark) => {
+              const { left, right, top, bottom } = mark.getBoundingClientRect();
+              return { left, right, top, bottom };
+            }),
+          );
+        const values = await boxes(".openbot-chart-bar-value");
+        const goals = await boxes("line.is-outline");
+        await page.close();
+        assert.equal(values.length, 4);
+        assert.equal(goals.length, 4);
+        assert.ok(goals.every((goal) => goal.bottom - goal.top > goal.right - goal.left === horizontal));
+        const covered = values.filter((value) =>
+          goals.some(
+            (goal) =>
+              goal.left < value.right && goal.right > value.left && goal.top < value.bottom && goal.bottom > value.top,
+          ),
+        );
+        assert.equal(covered.length, 0, `${covered.length} values are under a goal mark`);
+      });
+    }
+
+    await check("a narrow treemap cell shows no cut value", async () => {
+      const page = await browser.newPage({
+        viewport: { width: PHONE_CARD_WIDTH, height: PHONE_HEIGHT },
+        reducedMotion: "reduce",
+      });
+      await openDocument(page, document);
+      await showChart(page, {
+        source:
+          "type: pie\nvariant: treemap\nunit: USD\nDepartment,Cost\nEngineering / Salaries,182000\nEngineering / Cloud,64000\nEngineering / Tools,21000\nMarketing / Ads,92000\nMarketing / Events,31000\nSales / Salaries,74000\nSales / Travel,16000\nOffice / Rent,38000",
+        title: "Costs",
+        height: CHART_HEIGHT,
+        scheme: "dark",
+        formatLocale: "en-GB",
+      });
+      await waitForMessage(page, "shown");
+      await waitForStillChart(page);
+      const values = await page.locator(".openbot-chart-treemap-value").evaluateAll((marks) =>
+        marks.map((mark) => {
+          const cell = mark.parentElement;
+          const range = globalThis.document.createRange();
+          range.selectNodeContents(mark);
+          return {
+            text: mark.textContent,
+            over: range.getBoundingClientRect().right - (cell?.getBoundingClientRect().right ?? 0),
+          };
+        }),
+      );
+      await page.close();
+      assert.ok(values.length >= 3, `${values.length} values`);
+      assert.deepEqual(
+        values.filter(({ over }) => over > 0),
+        [],
+      );
+    });
+
     await check("a scatter chart with a long column name keeps its horizontal numbers", async () => {
       const page = await browser.newPage({ viewport: { width: PHONE_CARD_WIDTH, height: PHONE_HEIGHT } });
       await openDocument(page, document);

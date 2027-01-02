@@ -160,7 +160,7 @@ type: pie
 variant: treemap
 title: Costs by team
 unit: USD
-where,Cost
+Department,Cost
 Engineering / Salaries,182000
 Engineering / Cloud,64000
 Marketing / Ads,92000

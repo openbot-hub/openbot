@@ -346,6 +346,16 @@ export function BarChart(props: BarChartProps) {
     });
   });
 
+  const clearOfTarget = (end: number, positive: boolean, text: string, row: ChartRow | undefined) => {
+    const target = targetValue(row);
+    if (target === null) return end;
+    const frame = layout();
+    const at = frame.value(target);
+    const distance = frame.horizontal === positive ? at - end : end - at;
+    const reach = labelGap() + (frame.horizontal ? estimateLabelWidth([text]) : VALUE_LABEL_HEIGHT);
+    return distance > 0 && distance <= reach ? at : end;
+  };
+
   const endLabels = createMemo((): EndLabel[] => {
     if (!props.valueLabels) return [];
     const frame = layout();
@@ -358,18 +368,20 @@ export function BarChart(props: BarChartProps) {
       const cross = bar.crossStart + bar.thickness / 2;
       const positive = rises(bar, frame.horizontal);
       const offset = positive ? labelGap() : -labelGap();
+      const text = formatValue(value);
+      const end = clearOfTarget(bar.to, positive, text, row);
       const style: JSX.CSSProperties = frame.horizontal
         ? {
-            left: `${bar.to + offset}px`,
+            left: `${end + offset}px`,
             top: `${cross}px`,
             transform: positive ? "translateY(-50%)" : "translate(-100%, -50%)",
           }
         : {
             left: `${cross}px`,
-            top: `${bar.to - offset}px`,
+            top: `${end - offset}px`,
             transform: positive ? "translate(-50%, -100%)" : "translateX(-50%)",
           };
-      return [{ band: bar.band, key: stacked() ? "" : bar.key, text: formatValue(value), style }];
+      return [{ band: bar.band, key: stacked() ? "" : bar.key, text, style }];
     });
   });
 

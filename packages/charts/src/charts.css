@@ -626,6 +626,10 @@
   margin: 0;
 }
 
+.openbot-chart .openbot-chart-legend > li {
+  display: flex;
+}
+
 .openbot-chart-fit > .openbot-chart > .openbot-chart-header {
   flex: none;
   max-height: 42%;
