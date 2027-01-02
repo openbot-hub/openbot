@@ -2978,4 +2978,14 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Задачи Notion",
   "marketplace.notion.webhook.routineInstruction":
     "Поступило событие вебхука Notion. Используйте инструменты Notion, чтобы загрузить страницу или ветку комментариев, проверить запрос или назначенную задачу и ответить либо обновить страницу. Если действий не требуется, ответьте [[no-update]].",
+  "marketplace.plugin.owndale.tagline": "Проверенные персональные приложения и сценарии за разовую оплату",
+  "marketplace.plugin.owndale.description":
+    "Owndale позволяет агентам искать проверенное персональное ПО за разовую оплату, сценарии автоматизации n8n и Make, шаблоны ИИ-агентов и инструменты CLI/MCP, а также проверять 6-ступенчатую карту безопасности Trust Card и заявленные разрешения. Поиск и проверка не требуют аккаунта или ключа. Оплата и загрузка проходят на owndale.com.",
+  "marketplace.plugin.owndale.app":
+    "Ищите проверенное персональное ПО и просматривайте карты безопасности Trust Card через публичный MCP-сервер Owndale без входа в систему.",
+  "marketplace.plugin.owndale.prompt.findTool":
+    "Найди на Owndale проверенный сценарий автоматизации или утилиту с разовой оплатой.",
+  "marketplace.plugin.owndale.prompt.trustCard":
+    "Проверь карту безопасности Trust Card для uptime-kuma-self-hosted на Owndale.",
+  "marketplace.plugin.owndale.prompt.categories": "Покажи категории программ и поддерживаемых ИИ-агентов на Owndale.",
 } as const satisfies PartialTranslation<typeof source>;

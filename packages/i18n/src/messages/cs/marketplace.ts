@@ -2946,4 +2946,14 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Úkoly Notion",
   "marketplace.notion.webhook.routineInstruction":
     "Přišla událost webhooku Notion. Pomocí svých nástrojů Notion načti odkazovanou stránku nebo vlákno komentářů, zkontroluj, zda tě někdo požádal o pomoc nebo ti přiřadil úkol, a odpověz na stránce nebo ji aktualizuj. Pokud není potřeba žádná akce, odpověz [[no-update]].",
+  "marketplace.plugin.owndale.tagline": "Ověřené osobní aplikace a workflow za jednorázovou cenu",
+  "marketplace.plugin.owndale.description":
+    "Owndale umožňuje agentům vyhledávat ověřený osobní software za jednorázovou cenu, automatizační workflow pro n8n a Make, plány AI agentů a nástroje CLI nebo MCP a kontrolovat 6stupňovou bezpečnostní kartu důvěry a deklarovaná oprávnění. Vyhledávání v katalogu ani kontrola nevyžadují účet ani klíč. Platby a stahování probíhají na owndale.com.",
+  "marketplace.plugin.owndale.app":
+    "Vyhledávejte ověřený osobní software a kontrolujte bezpečnostní karty důvěry přes veřejný MCP server Owndale bez přihlášení.",
+  "marketplace.plugin.owndale.prompt.findTool":
+    "Vyhledej na Owndale ověřené workflow nebo nástroj za jednorázovou cenu.",
+  "marketplace.plugin.owndale.prompt.trustCard":
+    "Zkontroluj bezpečnostní kartu důvěry pro uptime-kuma-self-hosted na Owndale.",
+  "marketplace.plugin.owndale.prompt.categories": "Vypiš kategorie softwaru a podporované AI agenty na Owndale.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -3027,4 +3027,15 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Tareas de Notion",
   "marketplace.notion.webhook.routineInstruction":
     "Llegó un evento webhook de Notion. Usa tus herramientas de Notion para leer la página o el hilo de comentarios, comprobar si te pidieron ayuda o asignaron una tarea, y responder o actualizar la página. Si no hace falta actuar, responde [[no-update]].",
+  "marketplace.plugin.owndale.tagline": "Apps personales y flujos verificados de pago único",
+  "marketplace.plugin.owndale.description":
+    "Owndale permite a los agentes buscar software personal verificado de pago único, flujos de automatización de n8n y Make, plantillas de agentes de IA y herramientas CLI o MCP, e inspeccionar la Trust Card de seguridad de 6 controles y los permisos declarados. La búsqueda e inspección no requieren cuenta ni clave. Los pagos y descargas se realizan en owndale.com.",
+  "marketplace.plugin.owndale.app":
+    "Busca software personal verificado de pago único e inspecciona Trust Cards de seguridad desde el servidor MCP público de Owndale sin iniciar sesión.",
+  "marketplace.plugin.owndale.prompt.findTool":
+    "Busca en Owndale un flujo de trabajo o utilidad verificada de pago único.",
+  "marketplace.plugin.owndale.prompt.trustCard":
+    "Inspecciona la Trust Card de seguridad de uptime-kuma-self-hosted en Owndale.",
+  "marketplace.plugin.owndale.prompt.categories":
+    "Lista las categorías de software y los agentes de IA compatibles en Owndale.",
 } as const satisfies PartialTranslation<typeof source>;

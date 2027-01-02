@@ -2612,4 +2612,13 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Notion 작업",
   "marketplace.notion.webhook.routineInstruction":
     "Notion 웹훅 이벤트가 도착했습니다. Notion 도구로 해당 페이지나 댓글 스레드를 가져와 도움 요청이나 할당된 작업인지 확인하고 답변하거나 페이지를 업데이트하세요. 조치가 필요 없으면 [[no-update]]로 답하세요.",
+  "marketplace.plugin.owndale.tagline": "검증된 일회성 구매 개인 앱 및 워크플로",
+  "marketplace.plugin.owndale.description":
+    "Owndale을 통해 에이전트는 검증된 일회성 구매 개인 소프트웨어, n8n 및 Make 자동화 워크플로, AI 에이전트 블루프린트, CLI 및 MCP 도구를 검색하고 6단계 보안 Trust Card와 선언된 권한을 확인할 수 있습니다. 카탈로그 검색과 확인에는 계정이나 키가 필요하지 않으며 결제와 다운로드는 owndale.com에서 진행됩니다.",
+  "marketplace.plugin.owndale.app":
+    "로그인 없이 Owndale 공개 MCP 서버에서 검증된 개인 소프트웨어를 검색하고 보안 Trust Card를 확인합니다.",
+  "marketplace.plugin.owndale.prompt.findTool": "Owndale에서 검증된 일회성 구매 워크플로나 유틸리티를 검색해 줘.",
+  "marketplace.plugin.owndale.prompt.trustCard": "Owndale에서 uptime-kuma-self-hosted의 보안 Trust Card를 확인해 줘.",
+  "marketplace.plugin.owndale.prompt.categories":
+    "Owndale의 소프트웨어 카테고리와 지원되는 AI 에이전트 목록을 보여 줘.",
 } as const satisfies PartialTranslation<typeof source>;

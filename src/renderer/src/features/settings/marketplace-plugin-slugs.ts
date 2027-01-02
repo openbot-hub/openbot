@@ -196,6 +196,7 @@ export const MARKETPLACE_PLUGIN_SLUGS: ReadonlySet<string> = new Set([
   "openart",
   "opusclip",
   "otter",
+  "owndale",
   "pandadoc",
   "parallel",
   "pennylane",

@@ -2430,4 +2430,12 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Notion 任务",
   "marketplace.notion.webhook.routineInstruction":
     "收到 Notion Webhook 事件。请使用 Notion 工具获取相关页面或评论串，确认是否需要帮助或处理分配的任务，并回复或更新页面。如无需操作，请回复 [[no-update]]。",
+  "marketplace.plugin.owndale.tagline": "经验证的一次性买断个人应用与工作流",
+  "marketplace.plugin.owndale.description":
+    "Owndale 让代理可以搜索经过安全验证的一次性买断个人软件、n8n 与 Make 自动化工作流、AI 代理蓝图以及 CLI 或 MCP 工具，并查看每个项目的 6 道安全检查 Trust Card 及声明权限。目录搜索与 Trust Card 查看无需账号或密钥。结账与下载均在 owndale.com 完成。",
+  "marketplace.plugin.owndale.app":
+    "无需登录即可通过 Owndale 公共 MCP 服务器搜索经验证的个人软件并查看安全 Trust Card。",
+  "marketplace.plugin.owndale.prompt.findTool": "在 Owndale 上搜索经验证的一次性买断自动化工作流或实用工具。",
+  "marketplace.plugin.owndale.prompt.trustCard": "查看 Owndale 上 uptime-kuma-self-hosted 的安全 Trust Card。",
+  "marketplace.plugin.owndale.prompt.categories": "列出 Owndale 上的软件分类和支持的 AI 代理。",
 } as const satisfies PartialTranslation<typeof source>;
