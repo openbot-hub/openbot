@@ -10,7 +10,7 @@ import {
   withReadCredits,
 } from "@openbot/contracts/ipc";
 import { currentText } from "@openbot/ui/text";
-import { createMemo, createSignal, createStore, flush, onCleanup, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, flush, onCleanup, onSettled } from "solid-js";
 import { type DesktopAnalyticsProperties, desktopAnalytics } from "../../analytics";
 import { createSimpleContext } from "../../simple-context";
 import { deleteSavedSendsOf, keepSavedSendsOf } from "../conversation/stores/pending-send-storage";
@@ -79,7 +79,10 @@ const Auth = createSimpleContext({
         forgetUnsavedAppData();
       if (state.status === "signed_out") {
         clearServerLastOnline();
-        if (previousAccountId) keepFirstRunOf((ownerId) => ownerId !== previousAccountId);
+        if (previousAccountId) {
+          keepFirstRunOf((ownerId) => ownerId !== previousAccountId);
+          deleteRemoteWorkspaceFrames(previousAccountId);
+        }
       }
       desktopAnalytics.setUser(state.status === "signed_in" ? state.user : null);
       if (state.status !== "signed_in") knownMobileDevices = null;
@@ -138,6 +141,17 @@ const Auth = createSimpleContext({
     const [addingEmail, setAddingEmail] = createSignal("");
     const savedAccounts = () => savedAccountsState().accounts;
     const addingAccount = () => savedAccountsState().adding;
+
+    createEffect(
+      () => {
+        if (centralAuth().status !== "signed_out") return null;
+        const state = savedAccountsState();
+        return state.complete ? state.accounts.map((account) => account.id) : null;
+      },
+      (kept) => {
+        if (kept !== null) keepRemoteWorkspaceFramesOf(kept);
+      },
+    );
 
     function confirmAccount(accountId: string): Promise<boolean> {
       setAddingEmail(savedAccounts().find((account) => account.id === accountId)?.email ?? "");
