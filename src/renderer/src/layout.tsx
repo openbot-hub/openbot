@@ -56,6 +56,13 @@ const RAIL_PINNED_BY_DEFAULT: ReadonlySet<PageRailPinnablePage> = new Set([
 
 const PAGES_UNPINNED_BY_RELEASED_SETUP: readonly PageRailPinnablePage[] = ["tasks", "library", "email"];
 
+const DEFAULT_SERVER_VIEW: ServerView = import.meta.env.DEV ? "rail" : "menu";
+
+function readServerView(): ServerView {
+  const stored = window.localStorage.getItem(SERVER_VIEW_STORAGE_KEY);
+  return stored === "rail" || stored === "menu" ? stored : DEFAULT_SERVER_VIEW;
+}
+
 const railPinChoicesSchema = z.record(z.string(), z.boolean().optional().catch(undefined));
 
 type RailPinChoices = z.infer<typeof railPinChoicesSchema>;
@@ -112,9 +119,7 @@ const Layout = createSimpleContext({
     const [leftPanelCollapsed, setLeftPanelCollapsed] = createSignal(
       window.localStorage.getItem(LEFT_PANEL_COLLAPSED_STORAGE_KEY) === "true",
     );
-    const [serverView, setServerViewSignal] = createSignal<ServerView>(
-      window.localStorage.getItem(SERVER_VIEW_STORAGE_KEY) === "rail" ? "rail" : "menu",
-    );
+    const [serverView, setServerViewSignal] = createSignal<ServerView>(readServerView());
     const [sidebarChatOrder, setSidebarChatOrderSignal] = createSignal<SidebarChatOrder>(readSidebarChatOrder());
     removeUnpinsOfReleasedSetup();
     const [railPinChoices, setRailPinChoices] = createSignal<RailPinChoices>(readRailPinChoices());
