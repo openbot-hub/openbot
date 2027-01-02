@@ -3813,6 +3813,8 @@ runs. OpenBot finds the caller's model in the models of the caller's account, so
 second account serves is inherited too (#31175). A request that names the caller's own model, with
 no provider or with the caller's provider, also gets the caller's account. For every other named model, the account choice is the
 same as before: the provider's own sign-in, or an account of its pool.
+When the saved account of the caller is gone, the caller runs on the provider's own sign-in, and so does
+the new agent (#47375).
 A request can name the account with `providerAccountId`, an id from `list_models` of the named provider,
 or of the caller's provider when it names none (#15933). The first task then runs on that account.
 With only an account, the new agent gets the caller's model and effort. OpenBot refuses an account that

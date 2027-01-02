@@ -1447,6 +1447,47 @@ try {
     await runCauseEffect(agents.deleteAgent(teammate.id));
   }
 
+  const goneAccount = "a0123456789abcdef";
+  await runCauseEffect(store.updateAgent({ agentId: worker.id, model: MODEL, providerAccountId: goneAccount }));
+  const heirTask = { initialMessage: "Heir first task." };
+  const heirs = [
+    await createdBy("Heir with no runtime", heirTask),
+    await createdBy("Heir with the caller's provider and model", {
+      ...heirTask,
+      provider: "codex",
+      model: MODEL,
+    }),
+    await createdBy("Heir with the caller's model", { ...heirTask, model: MODEL }),
+  ];
+  pass(
+    "create_agent uses the provider's own sign-in when the caller's saved account is gone",
+    storedAgent(worker.id).providerAccountId === goneAccount &&
+      heirs.every(
+        ({ call, agent }) =>
+          call.success && agent?.provider === "codex" && agent.model === MODEL && agent.providerAccountId === undefined,
+      ),
+    heirs.map(({ call }) => call.text).join("\n"),
+  );
+  const agentsBeforeGoneAccount = store.list().length;
+  const namedGoneAccount = await createdBy("Named gone account", { providerAccountId: goneAccount });
+  pass(
+    "create_agent still refuses the gone account when the call names it, and makes no agent",
+    refused(namedGoneAccount.call, sourceText("error.provider.accountNotFound", { provider: "ChatGPT" })) &&
+      store.list().length === agentsBeforeGoneAccount,
+    namedGoneAccount.call.text,
+  );
+  for (const { agent } of heirs) {
+    if (!agent) continue;
+    await waitFor(`${agent.name}'s first turn to end`, () => idle(agent.id));
+    await runCauseEffect(agents.deleteAgent(agent.id));
+  }
+  pass(
+    "The first task of each of these agents runs on the provider's own sign-in",
+    heirs.every(({ agent }) => agent !== undefined) &&
+      firstTaskAccounts("Heir first task").join() === "default,default,default",
+    JSON.stringify(firstTaskAccounts("Heir first task")),
+  );
+
   const reassigned = await callTool("set account again", coordinator.id, "update_profile", {
     agentId: worker.id,
     providerAccountId: second.id,

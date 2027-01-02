@@ -917,6 +917,7 @@ export interface OpenBotToolRouterHooks {
   namedAccountModels(provider: AgentProvider, accountId: string): AgentModelOption[];
   poolsAccount(provider: AgentProvider, accountId: string | undefined): boolean;
   offeredAccount(choice: AgentModelChoice, current: AgentModelChoice): string | undefined;
+  hasProviderAccount(provider: AgentProvider, accountId: string): boolean;
   providerAccounts: ProviderAccountRows;
   providerStatuses(): readonly ProviderStatusRow[];
   recheckMissingProviders(providers?: readonly AgentProvider[]): Effect.Effect<void>;
@@ -6399,7 +6400,13 @@ export class OpenBotToolRouter {
       let foldersAdded: string[] = [];
       const requested = named ?? inherited;
       const reasoningEffort = args.reasoningEffort ?? (omitsModel && requested ? caller.reasoningEffort : undefined);
-      const newAgentAccount = accountId ?? (callerAccount ? caller.providerAccountId : undefined);
+      const inheritedAccount =
+        callerAccount &&
+        caller.providerAccountId &&
+        this.#hooks.hasProviderAccount(caller.provider, caller.providerAccountId)
+          ? caller.providerAccountId
+          : undefined;
+      const newAgentAccount = accountId ?? inheritedAccount;
       const lateEffort = requested === null ? args.reasoningEffort : undefined;
       const sectionId = this.#sidebarLayout?.getSnapshot().agentAssignments[senderAgentId] ?? null;
       const limits = teammateLimits(caller);
