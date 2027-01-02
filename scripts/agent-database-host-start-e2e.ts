@@ -910,6 +910,15 @@ try {
     assert.match(await execute("A", "CREATE TEMP VIEW a_temp_view AS SELECT body FROM notes"), /new views/);
     assert.match(await execute("A", "CREATE TEMP TABLE b_table (id INTEGER PRIMARY KEY)"), /refused/);
     assert.match(await execute("A", "CREATE VIRTUAL TABLE temp.vt USING fts5(a)"), /refused/);
+    assert.match(await execute("A", "WITH replace AS (SELECT 1) DELETE FROM notes"), /no WHERE clause/);
+    assert.match(await execute("A", "WITH replace AS (SELECT 1) SELECT * FROM notes"), /Use query_data/);
+    assert.match(await execute("A", "DELETE FROM notes\0 WHERE true"), /NUL/);
+    const toolSecret = "sk-data-tool-secret-7741";
+    registerSecretValue(toolSecret);
+    const deleteToolError = await Effect.runPromise(
+      handleDataTool("delete_table", { name: `missing_${toolSecret}` }, "A", tables),
+    );
+    assert.equal(JSON.stringify(deleteToolError).includes(toolSecret), false);
     const joined = await Effect.runPromise(
       tables.query("SELECT count(*) FROM notes JOIN b_table ON b_table.id = notes.id", []),
     );

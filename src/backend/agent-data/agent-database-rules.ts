@@ -2,9 +2,13 @@ import { AGENT_DATABASE_LIMITS, type AgentDatabaseMode, type AgentDatabaseParame
 
 export type AgentDatabaseCheck<T> = { ok: true; value: T } | { ok: false; message: string };
 
+type TopToken = { kind: "word"; value: string } | { kind: "paren" } | { kind: "comma" } | { kind: "other" };
+
 interface ScannedStatement {
   words: string[];
+  topTokens: TopToken[];
   hasTrailingStatement: boolean;
+  hasNullByte: boolean;
   unterminated: boolean;
   placeholders: number | null;
 }
@@ -45,6 +49,7 @@ const TRANSITIONS: Readonly<Record<number, readonly number[]>> = {
 
 function scanStatement(sql: string): ScannedStatement {
   const words: string[] = [];
+  const topTokens: TopToken[] = [];
   let depth = 0;
   let index = 0;
   let state = NOTHING_YET;
@@ -60,9 +65,14 @@ function scanStatement(sql: string): ScannedStatement {
   while (index < sql.length) {
     const character = sql[index];
 
+    if (character === "\0") {
+      return { words, topTokens, hasTrailingStatement, hasNullByte: true, unterminated: false, placeholders: null };
+    }
+
     if (character === "?") {
       if (placeholders !== null) placeholders = /[0-9]/.test(sql.charAt(index + 1)) ? null : placeholders + 1;
       see(OTHER);
+      if (depth === 0) topTokens.push({ kind: "other" });
       index += 1;
       continue;
     }
@@ -75,14 +85,17 @@ function scanStatement(sql: string): ScannedStatement {
     }
     if (character === "/" && sql[index + 1] === "*") {
       const end = sql.indexOf("*/", index + 2);
-      if (end === -1) return { words, hasTrailingStatement, unterminated: true, placeholders: null };
+      if (end === -1)
+        return { words, topTokens, hasTrailingStatement, hasNullByte: false, unterminated: true, placeholders: null };
       index = end + 2;
       continue;
     }
     if ((character === "x" || character === "X") && sql[index + 1] === "'") {
       const end = sql.indexOf("'", index + 2);
-      if (end === -1) return { words, hasTrailingStatement, unterminated: true, placeholders: null };
+      if (end === -1)
+        return { words, topTokens, hasTrailingStatement, hasNullByte: false, unterminated: true, placeholders: null };
       see(OTHER);
+      if (depth === 0) topTokens.push({ kind: "other" });
       index = end + 1;
       continue;
     }
@@ -90,7 +103,8 @@ function scanStatement(sql: string): ScannedStatement {
       index += 1;
       for (;;) {
         const end = sql.indexOf(character, index);
-        if (end === -1) return { words, hasTrailingStatement, unterminated: true, placeholders: null };
+        if (end === -1)
+          return { words, topTokens, hasTrailingStatement, hasNullByte: false, unterminated: true, placeholders: null };
         if (sql[end + 1] === character) {
           index = end + 2;
           continue;
@@ -99,17 +113,21 @@ function scanStatement(sql: string): ScannedStatement {
         break;
       }
       see(OTHER);
+      if (depth === 0) topTokens.push({ kind: "other" });
       continue;
     }
     if (character === "[") {
       const end = sql.indexOf("]", index + 1);
-      if (end === -1) return { words, hasTrailingStatement, unterminated: true, placeholders: null };
+      if (end === -1)
+        return { words, topTokens, hasTrailingStatement, hasNullByte: false, unterminated: true, placeholders: null };
       see(OTHER);
+      if (depth === 0) topTokens.push({ kind: "other" });
       index = end + 1;
       continue;
     }
     if (character === "(") {
       see(OTHER);
+      if (depth === 0) topTokens.push({ kind: "paren" });
       depth += 1;
       index += 1;
       continue;
@@ -125,20 +143,62 @@ function scanStatement(sql: string): ScannedStatement {
       index += 1;
       continue;
     }
+    if (character === ",") {
+      see(OTHER);
+      if (depth === 0) topTokens.push({ kind: "comma" });
+      index += 1;
+      continue;
+    }
     if (character !== undefined && /[A-Za-z_\u0080-\uffff]/.test(character)) {
       let end = index;
       while (end < sql.length && /[A-Za-z0-9_$\u0080-\uffff]/.test(sql.charAt(end))) end += 1;
       const word = sql.slice(index, end).toLowerCase();
       see(KEYWORD_TOKENS[word] ?? OTHER);
-      if (depth === 0) words.push(word);
+      if (depth === 0) {
+        words.push(word);
+        topTokens.push({ kind: "word", value: word });
+      }
       index = end;
       continue;
     }
-    if (character !== undefined && !/\s/.test(character)) see(OTHER);
+    if (character !== undefined && !/\s/.test(character)) {
+      see(OTHER);
+      if (depth === 0) topTokens.push({ kind: "other" });
+    }
     index += 1;
   }
 
-  return { words, hasTrailingStatement, unterminated: false, placeholders };
+  return { words, topTokens, hasTrailingStatement, hasNullByte: false, unterminated: false, placeholders };
+}
+
+function isWord(token: TopToken | undefined, value: string): boolean {
+  return token?.kind === "word" && token.value === value;
+}
+
+function mainStatementWords(tokens: readonly TopToken[]): string[] {
+  if (!isWord(tokens[0], "with")) {
+    return tokens.flatMap((token) => (token.kind === "word" ? [token.value] : []));
+  }
+  let index = 1;
+  if (isWord(tokens[index], "recursive")) index += 1;
+  for (;;) {
+    const name = tokens[index];
+    if (!name || (name.kind !== "word" && name.kind !== "other")) return [];
+    index += 1;
+    if (tokens[index]?.kind === "paren") index += 1;
+    if (!isWord(tokens[index], "as")) return [];
+    index += 1;
+    if (isWord(tokens[index], "not")) index += 1;
+    if (isWord(tokens[index], "materialized")) index += 1;
+    if (tokens[index]?.kind !== "paren") return [];
+    index += 1;
+    if (tokens[index]?.kind === "comma") {
+      index += 1;
+      continue;
+    }
+    break;
+  }
+  return tokens.slice(index).flatMap((token) => (token.kind === "word" ? [token.value] : []));
 }
 
 const READ_KEYWORDS = new Set(["select", "values", "explain"]);
@@ -167,6 +227,9 @@ export function checkAgentSql(sql: string, mode: AgentDatabaseMode): AgentDataba
   }
 
   const scanned = scanStatement(sql);
+  if (scanned.hasNullByte) {
+    return { ok: false, message: "A SQL statement cannot contain NUL characters." };
+  }
   if (scanned.unterminated) {
     return { ok: false, message: "This statement has an unterminated string, identifier, or comment." };
   }
@@ -183,7 +246,8 @@ export function checkAgentSql(sql: string, mode: AgentDatabaseMode): AgentDataba
   const refusal = REFUSALS[first];
   if (refusal) return { ok: false, message: refusal };
 
-  const effective = first === "with" ? scanned.words.slice(1).find((word) => WITH_TARGETS.has(word)) : first;
+  const mainWords = first === "with" ? mainStatementWords(scanned.topTokens) : scanned.words;
+  const effective = first === "with" ? (WITH_TARGETS.has(mainWords[0] ?? "") ? mainWords[0] : undefined) : first;
   if (effective === undefined) {
     return { ok: false, message: "A WITH clause must end in SELECT, INSERT, UPDATE, or DELETE." };
   }
@@ -196,7 +260,7 @@ export function checkAgentSql(sql: string, mode: AgentDatabaseMode): AgentDataba
     return { ok: false, message: `${effective.toUpperCase()} is not available. query_data runs SELECT.` };
   }
 
-  if ((effective === "update" || effective === "delete") && !scanned.words.includes("where")) {
+  if ((effective === "update" || effective === "delete") && !mainWords.includes("where")) {
     return {
       ok: false,
       message: `This ${effective.toUpperCase()} has no WHERE clause, so it would ${effective} every row. Nothing changed. Add a WHERE clause that names the rows. If you mean every row, add WHERE true.`,
@@ -260,7 +324,8 @@ function matchPlaceholders(
   parameters: AgentDatabaseParameter[],
 ): AgentDatabaseCheck<AgentDatabaseParameter[]> {
   const scanned = scanStatement(sql);
-  const expected = scanned.unterminated || scanned.hasTrailingStatement ? null : scanned.placeholders;
+  const expected =
+    scanned.hasNullByte || scanned.unterminated || scanned.hasTrailingStatement ? null : scanned.placeholders;
   if (expected === null || expected === parameters.length) return { ok: true, value: parameters };
   const placeholders = expected === 1 ? "1 ? placeholder" : `${expected} ? placeholders`;
   const values = parameters.length === 1 ? "1 value" : `${parameters.length} values`;
