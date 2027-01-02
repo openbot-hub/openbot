@@ -2078,6 +2078,7 @@ export class FollowUps implements RoutineDueSource {
     const { memberId } = ref;
     if (ref.threadId !== threadId || !this.options.sources?.active(memberId) || !this.#canPost(memberId, agent.id))
       return null;
+    if (this.#assistance.savesBudget(memberId, agent)) return null;
     const recipient = this.options.agent(agent.id);
     const providerKey = reviewProviderKey(agent);
     if (!recipient || recipient.threadId !== threadId || reviewProviderKey(recipient) !== providerKey) return null;

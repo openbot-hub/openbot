@@ -720,7 +720,8 @@ provider or account has changed since it reviewed the plan.
 The host groups reminders by agent. If all the reminders in a group came from that agent's
 main chat, the host starts a turn there. The primary agent does the same. The host cannot
 estimate the cost of this turn. If a daily budget applies to the primary agent, or its plan reserve is
-reached, the host posts the date and title and makes no model request. The saved reason can be from an
+reached, the host posts the date and title and makes no model request. If this changes while the
+message waits in the queue, the turn does not start and the private alert comes. The saved reason can be from an
 earlier day, so the host never posts it as the message (#47448). Only a checked reply keeps its exact
 text. A plan in the same message then shows its date and title. If the agent waits for a usage limit,
 the host sends the private alert at once and queues no turn. The mailbox message has `reminder: true` and the

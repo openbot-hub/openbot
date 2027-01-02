@@ -72,6 +72,7 @@ let offerPrompts = 0;
 const starts: { id: string; bytes: number; investigation: boolean }[] = [];
 const posts: string[] = [];
 const turns: string[] = [];
+let lastReminder: Parameters<FollowUps["reminderText"]>[2] | undefined;
 let startsTurn = true;
 const alerts: string[] = [];
 const notified: string[] = [];
@@ -213,6 +214,7 @@ function open() {
         const text = service.reminderText(agent, ref.threadId, ref);
         assert.ok(agentId === agent.id && text);
         turns.push(text);
+        lastReminder = ref;
         if (!startsTurn) return false;
         database.appendConversationMessage({
           agentId,
@@ -3567,6 +3569,20 @@ try {
     );
   }
   pass("With a daily budget or a reached plan reserve, a due plan gives its date and title and no model request");
+
+  const heldPlan = await planFilter("2036-02-29T15:00:00Z", "2036-03-01");
+  await fire(DAY);
+  assert.equal(turns.length, heldPlan.turns + 1);
+  const queued = lastReminder;
+  assert.ok(queued && service.reminderText(agent, queued.threadId, queued));
+  await choose({ dailyLimitCents: 500 });
+  assert.equal(service.reminderText(agent, queued.threadId, queued), null);
+  service.reminderFailed(queued);
+  service.reminderFailed(queued);
+  assert.equal(alerts.length, heldPlan.alerts + 1);
+  await choose({ dailyLimitCents: null });
+  setAttention("normal");
+  pass("A budget that is set while the message waits in the queue stops the turn and gives one private alert");
 
   const permit = await waitForReply("2036-03-03T10:00:00Z", "permit", "2036-03-07", "Friday");
   const fridayPlan = "I have to change the filter on Friday.";
