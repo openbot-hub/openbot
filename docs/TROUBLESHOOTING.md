@@ -170,6 +170,9 @@ island is on or the dock is "Above other apps". This is also true when the launc
 dock to "In the OpenBot window". Without XWayland (no `DISPLAY`), OpenBot stays on Wayland and Settings has no
 Restart button.
 
+On niri, COSMIC and LordOS, these windows cannot show above other apps, also on XWayland. The agent dock then shows
+in the OpenBot window, the Dynamic Island does not show, and Settings says so.
+
 On Hyprland, OpenBot pins the island and the dock, so they show on each workspace, and turns off blur and shadow
 for them. When Hyprland refuses this, the log shows "Hyprland refused", and a window rule can do the same.
 

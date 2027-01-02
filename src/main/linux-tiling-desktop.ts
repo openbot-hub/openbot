@@ -32,7 +32,7 @@ export function onKdeDesktop(environment: NodeJS.ProcessEnv): boolean {
   return currentDesktopNames(environment).includes("kde");
 }
 
-const DESKTOPS_WITHOUT_ABOVE_APPS: ReadonlySet<string> = new Set(["niri", "cosmic"]);
+const DESKTOPS_WITHOUT_ABOVE_APPS: ReadonlySet<string> = new Set(["niri", "cosmic", "lordos"]);
 
 export function onDesktopWithoutAboveApps(environment: NodeJS.ProcessEnv): boolean {
   if (environment.NIRI_SOCKET?.trim()) return true;
