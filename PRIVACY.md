@@ -23,10 +23,14 @@ your account. The files stay on this computer for the other account.
 
 The optional browser client at `/app` connects to the computer that runs OpenBot. Conversation
 and attachment data travel through the existing encrypted host connection, not through the
-account Worker. The browser keeps chat pages, drafts, search results, and file previews in memory;
-it does not create a persistent offline chat cache. Files that the user downloads are saved by
-their browser. The host must stay online. An owner or admin can manage members and invitations from
-the browser; these requests go to the account Worker, as they do from the desktop app. A signed-in
+account Worker. The browser keeps chat pages, search results, and file previews in memory;
+it does not create a persistent offline chat cache. It keeps the text of messages that you typed but
+did not send in its `localStorage`, without encryption, so that a reload does not delete it. It does
+not keep the names or content of the files attached to this text. It removes the text when you send
+or clear it, sign out, change to another server, or lose access to the server, and when your session
+ends. If the app is closed at that time, it removes the text when you open the app again. Files that
+the user downloads are saved by their browser. The host must stay online. An owner or admin can manage
+members and invitations from the browser; these requests go to the account Worker, as they do from the desktop app. A signed-in
 user can also change the display name and avatar and disconnect account sessions from the browser;
 these requests and the avatar image go to the same account Worker as from the desktop app. Host
 settings, such as MCP servers and the server's hosted sites, travel through the encrypted host

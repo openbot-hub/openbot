@@ -198,7 +198,7 @@ function hasDraftContent(draft: Pick<ComposerDraft, "text" | "attachments">): bo
 
 export function createStableConversationState(
   props: Pick<ConversationProps, "onTypingChange">,
-  persistDrafts = true,
+  persistDrafts: boolean | "text" = true,
   storedDrafts: StoredComposerDrafts | null = null,
 ) {
   const restoredEdit = persistDrafts ? readStoredQueueEdit() : null;
@@ -351,6 +351,7 @@ export function createStableConversationState(
   const [draftsAccountId, setDraftsAccountId] = createSignal(storedDrafts?.accountId ?? null);
   if (storedDrafts && persistDrafts)
     writeComposerDraftsOnChange({
+      keepAttachments: persistDrafts !== "text",
       accountId: draftsAccountId,
       drafts,
       channelDrafts,
@@ -664,7 +665,7 @@ export function createStableConversationState(
     setEditingOriginalText,
     editingPendingSave,
     setEditingPendingSave,
-    persistDrafts,
+    persistDrafts: persistDrafts !== false,
     composerFocusRequest,
     setComposerFocusRequest,
     pendingSends,
@@ -873,7 +874,7 @@ export function closeBrowserWindowWithServerScope(
 
 export function createConversationController(
   props: Pick<ConversationProps, "onTypingChange">,
-  persistDrafts = true,
+  persistDrafts: boolean | "text" = true,
   storedDrafts: StoredComposerDrafts | null = null,
 ) {
   return { ...createStableConversationState(props, persistDrafts, storedDrafts), ...createServerConversationState() };

@@ -815,7 +815,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const savedDrafts = readStoredComposerDrafts(false);
   const controller = createConversationController(
     { onTypingChange: setTyping },
-    true,
+    "text",
     savedDrafts.accountId === props.accountId
       ? savedDrafts
       : { accountId: props.accountId, agents: {}, channels: {}, threads: {} },
