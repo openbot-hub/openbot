@@ -8583,7 +8583,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const lanes = new Set([null, ...this.#mailbox.queuedTaskIds(agent.id), ...this.#mailbox.sideLanes(agent.id, true)]);
     for (const laneId of lanes) {
       const next = this.#mailbox.nextQueued(agent.id, laneId);
-      if (!next || this.#drain.laneHold(agent.id, laneId) !== "usage-limit") continue;
+      if (!next || !this.#drain.queueAtUsageLimit(agent.id, laneId)) continue;
       const run = this.#deliveryRunAgent(agent, next.delivery.id);
       const limit = run === agent && !this.#waitsForLimit(agent.id) ? undefined : this.#usageLimits.limitOf(run);
       if (limit) return limit;
