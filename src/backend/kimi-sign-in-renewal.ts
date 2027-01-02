@@ -2,6 +2,7 @@ import { RequestError } from "@agentclientprotocol/sdk";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect, Fiber, Option, Schedule, Schema, type Scope } from "effect";
 import { AcpConnection } from "./acp-connection";
+import { USAGE_RETRY_MAX_MS, USAGE_RETRY_MS } from "./agent/usage-read-gate";
 import { type AgentCliInfo, kimiRenewsSignInAtStart } from "./cli";
 import { type KimiSavedSignIn, kimiSignInExpired, readKimiSavedSignIn } from "./kimi-usage";
 import type { ProcessLaunch } from "./process-launch";
@@ -30,30 +31,67 @@ const canRenew = (signIn: KimiSavedSignIn) =>
 export class KimiSignInRenewal {
   #running: Fiber.Fiber<void> | null = null;
   #startedAt = 0;
+  #waitedOut = false;
+  #resetReadAt = 0;
+  #resetAttempts = 0;
+  #nextResetAttemptAt = 0;
 
   readonly renew = Effect.fn("KimiSignInRenewal.renew")(function* (
     this: KimiSignInRenewal,
     options: KimiSignInRenewalOptions,
+    background = false,
   ) {
     if (!kimiRenewsSignInAtStart(options.cli.version)) return;
-    if (!this.#running) {
-      const sinceStart = Date.now() - this.#startedAt;
-      if (sinceStart >= 0 && sinceStart < RENEWAL_INTERVAL_MS) return;
+    if (!this.#running || (this.#waitedOut && !background)) {
+      if (this.#startedJustNow()) return;
       const signIn = yield* readKimiSavedSignIn(false, { ...process.env, ...options.environment });
       if (Option.isNone(signIn) || !canRenew(signIn.value)) return;
-      this.#startedAt = Date.now();
-      this.#running = yield* runUntilRenewed(options).pipe(
+      if (!background) this.#startedAt = Date.now();
+      this.#waitedOut = false;
+      const running: Fiber.Fiber<void> = yield* runUntilRenewed(options).pipe(
         Effect.ensuring(
           Effect.sync(() => {
-            this.#running = null;
+            if (this.#running === running) this.#running = null;
           }),
         ),
         Effect.forkIn(options.scope),
       );
+      this.#running = running;
     }
     yield* Fiber.join(this.#running).pipe(
-      Effect.timeoutOrElse({ duration: RENEWAL_WAIT_MS, orElse: () => Effect.void }),
+      Effect.timeoutOrElse({
+        duration: RENEWAL_WAIT_MS,
+        orElse: () =>
+          Effect.sync(() => {
+            this.#waitedOut = true;
+          }),
+      }),
     );
+  });
+
+  #startedJustNow(): boolean {
+    const sinceStart = Date.now() - this.#startedAt;
+    return sinceStart >= 0 && sinceStart < RENEWAL_INTERVAL_MS;
+  }
+
+  triedAfterReset(readAt: number): boolean {
+    return this.#resetAttempts > 0 && this.#resetReadAt === readAt;
+  }
+
+  readonly renewAfterReset = Effect.fn("KimiSignInRenewal.renewAfterReset")(function* (
+    this: KimiSignInRenewal,
+    options: KimiSignInRenewalOptions,
+    readAt: number,
+  ) {
+    if (readAt !== this.#resetReadAt) {
+      this.#resetReadAt = readAt;
+      this.#resetAttempts = 0;
+      this.#nextResetAttemptAt = 0;
+    }
+    if (this.#startedJustNow() || Date.now() < this.#nextResetAttemptAt) return;
+    this.#nextResetAttemptAt = Date.now() + Math.min(USAGE_RETRY_MS * 2 ** this.#resetAttempts, USAGE_RETRY_MAX_MS);
+    this.#resetAttempts += 1;
+    yield* this.renew.call(this, options, true);
   });
 }
 

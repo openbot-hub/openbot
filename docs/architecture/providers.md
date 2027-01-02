@@ -3422,7 +3422,7 @@ dock keeps the last reading. A completed Kimi turn reads the usage again, at mos
 sends it to the clients only when Kimi gave a quota: an empty usage event clears all readings on the desktop. An account with no Kimi Code plan
 has no reading, so a Kimi limit failure stays a turn error. The dock poll calls `readKimiUsage`
 directly, with the CLI that the last Kimi client ran on, so it does not start or wake the CLI for a
-reading. Before a Kimi client runs, the poll has no reading.
+reading, apart from the renewal after a window reset below. Before a Kimi client runs, the poll has no reading.
 
 **Refresh usage** with an expired token starts `kimi acp` for a moment (`KimiSignInRenewal`,
 `src/backend/kimi-sign-in-renewal.ts`). It sends only `initialize`, waits until the CLI saved a new token, stops the
@@ -3430,9 +3430,16 @@ process and reads the usage. OpenBot never sends the refresh token or writes the
 replaces the refresh token, and the CLI protects it with its own lock, also from a Kimi process that runs. On
 Windows, Kimi Code 2.10.1 has no such lock: a process that comes second reads the new token from the file. The
 refresh waits 20 seconds at most, but the process can stay for 2 minutes: a stop during the CLI's request loses
-the new token and can sign the user out. One process runs at a time, at most once a minute. An older Kimi Code
+the new token and can sign the user out. Reads at the same time share one process. A refresh after those 20 seconds
+starts a new one, at most once a minute, because the CLI does not try again. An older Kimi Code
 (checked: 2.8.1 to 2.9.1) renews only during a turn and the Python CLI 1.x only with a session, so a refresh does
 not start them and says at once that the usage could not be read.
+
+A poll does the same renewal only when the token has expired, a window of the last reading reset after that reading
+was taken, and Kimi is not in use (`renewAfterReset`). Without it, an idle Kimi would lose its reading at each reset.
+The last reading stays during the first try. When the token is not renewed, the usage could not be read, and the next
+try waits 5 minutes, then twice as long each time, 60 minutes at most. A new reading ends the wait, and **Refresh
+usage** does not wait.
 
 No frozen Team API protocol knows `kimi`. The host hides Kimi agents, models, status, and sign-in
 state from peers below protocol 8, and `providers-v8` carries it.

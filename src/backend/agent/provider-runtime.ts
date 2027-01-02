@@ -709,6 +709,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #endedSignInClients = new Map<AgentProvider, AgentClient>();
   readonly #endedSignInStaysListed = new Set<AgentProvider>();
   readonly #kimiSignInRenewal = new KimiSignInRenewal();
+  #kimiHoldsReading = false;
   readonly #usageForgets = new Map<AgentProvider, number>();
   readonly #checkedSignedInEmails = new WeakMap<AgentClient, string>();
   readonly #usageGates = new Map<AgentProvider, UsageReadGate>();
@@ -1824,6 +1825,7 @@ export class ProviderRuntime implements ProviderPort {
         const failure = this.#usageReadFailed.get(provider);
         if (failure?.reason) return readFailedUsageLimit(provider, failure);
         const last = this.#lastUsage.get(provider);
+        if (last && provider === "kimi" && this.#kimiHoldsReading) return last;
         if (last && !usageWindowResetSince(last, this.#usageGate(provider).readAt)) return last;
         return failure ? readFailedUsageLimit(provider, failure) : null;
       };
@@ -1856,6 +1858,10 @@ export class ProviderRuntime implements ProviderPort {
                 Effect.catchIf(
                   (error) => renewsSignIn && foundExpiredSignIn(error),
                   () => this.#renewKimiSignIn(cli).pipe(Effect.andThen(read)),
+                ),
+                Effect.catchIf(
+                  (error) => !asked && foundExpiredSignIn(error) && this.#kimiWindowResetWhileIdle(),
+                  () => this.#readKimiAfterReset(cli, read),
                 ),
                 usageReadDeadline,
               ),
@@ -1997,7 +2003,8 @@ export class ProviderRuntime implements ProviderPort {
                   Effect.forkIn(this.#scope, { startImmediately: true }),
                 );
               }
-              if (hasCachedReading || keptReading(provider) !== null) {
+              const renewsKimi = provider === "kimi" && this.#lastUsage.has(provider);
+              if (hasCachedReading || renewsKimi || keptReading(provider) !== null) {
                 const remaining = inFlight.startedAt + HOST_USAGE_READ_WAIT_MS - performance.now();
                 if (remaining <= 0) limit = keptReading(provider);
                 else {
@@ -2104,13 +2111,40 @@ export class ProviderRuntime implements ProviderPort {
     };
   }).bind(this);
 
-  #renewKimiSignIn(cli: AgentCliInfo): Effect.Effect<void> {
-    return this.#kimiSignInRenewal.renew.call(this.#kimiSignInRenewal, {
+  #kimiRenewalOptions(cli: AgentCliInfo) {
+    return {
       cli,
       environment: { ...KIMI_ENV, ...this.#credentials.agentEnvironment?.() },
       scope: this.#scope,
       launchProcess: this.#credentials.launchProcess,
-    });
+    };
+  }
+
+  #renewKimiSignIn(cli: AgentCliInfo): Effect.Effect<void> {
+    return this.#kimiSignInRenewal.renew.call(this.#kimiSignInRenewal, this.#kimiRenewalOptions(cli));
+  }
+
+  #kimiWindowResetWhileIdle(): boolean {
+    const last = this.#lastUsage.get("kimi");
+    return (
+      last !== undefined && usageWindowResetSince(last, this.#usageGate("kimi").readAt) && !this.#providerInUse("kimi")
+    );
+  }
+
+  #readKimiAfterReset<A, E>(cli: AgentCliInfo, read: Effect.Effect<A, E>): Effect.Effect<A, E> {
+    return Effect.suspend(() => {
+      const { readAt } = this.#usageGate("kimi");
+      this.#kimiHoldsReading = !this.#kimiSignInRenewal.triedAfterReset(readAt);
+      return this.#kimiSignInRenewal.renewAfterReset
+        .call(this.#kimiSignInRenewal, this.#kimiRenewalOptions(cli), readAt)
+        .pipe(Effect.andThen(read));
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          this.#kimiHoldsReading = false;
+        }),
+      ),
+    );
   }
 
   readonly #readKimiUsageAfterTurn = Effect.fn("ProviderRuntime.readKimiUsageAfterTurn")(function* (

@@ -206,6 +206,7 @@ async function checkKimi() {
   mkdirSync(kimiState, { recursive: true });
   const requests: string[] = [];
   let hasQuota = true;
+  let windowMinutes: number | null = null;
   const realFetch = globalThis.fetch;
   globalThis.fetch = Object.assign(
     async (input: string | URL | Request, init?: RequestInit) => {
@@ -213,7 +214,9 @@ async function checkKimi() {
       if (url !== "https://kimi.test/coding/v1/usages") throw new Error(`Unexpected request to ${url}.`);
       requests.push(new Headers(init?.headers).get("authorization")?.replace(/^Bearer /u, "") ?? "");
       if (!hasQuota) return Response.json({}, { status: 404 });
-      return Response.json({ usage: { limit: 100, used: requests.length } });
+      const resetTime =
+        windowMinutes === null ? undefined : new Date(Date.now() + windowMinutes * MINUTE).toISOString();
+      return Response.json({ usage: { limit: 100, used: requests.length, resetTime } });
     },
     { preconnect: realFetch.preconnect },
   );
@@ -279,6 +282,51 @@ async function checkKimi() {
       details: { refused, kept },
       passed: true,
     });
+
+    windowMinutes = 30;
+    writeFileSync(signInFile, kimiSignIn("window", 15));
+    skewMs += MINUTE;
+    const beforeReset = await percent();
+    assert.equal(beforeReset, requests.length, "The reading with a near reset is new.");
+    const startsBeforeReset = kimiStarts().length;
+    skewMs += 20 * MINUTE;
+    assert.equal(await percent(), beforeReset, "The reading stays while its window is open.");
+    assert.equal(kimiStarts().length, startsBeforeReset, "A poll starts no process while the window is open.");
+    writeFileSync(renewedSignIn, JSON.stringify({ path: signInFile, text: kimiSignIn("after-reset", 30) }));
+    skewMs += 11 * MINUTE;
+    await percent();
+    await waitFor("the reading after the reset", () => requests.at(-1) === "after-reset");
+    assert.equal(await percent(), requests.length, "The poll after the reset gives a new reading.");
+    assert.equal(kimiStarts().length - startsBeforeReset, 1, "It starts one Kimi process.");
+    report.cases.push({
+      name: "a poll after a window reset lets the Kimi CLI renew an expired token",
+      details: { beforeReset, after: requests.length },
+      passed: true,
+    });
+
+    writeFileSync(renewedSignIn, JSON.stringify({}));
+    const startsWhileRefused: number[] = [];
+    for (const minutes of [31, 1, 4, 5, 5]) {
+      skewMs += minutes * MINUTE;
+      const startsBeforePoll = kimiStarts().length;
+      assert.equal(await percent(), null, "A reading whose window reset goes away when the token is not renewed.");
+      startsWhileRefused.push(kimiStarts().length - startsBeforePoll);
+    }
+    assert.deepEqual(startsWhileRefused, [1, 0, 1, 0, 1], "Each failed renewal doubles the wait before the next one.");
+    writeFileSync(renewedSignIn, JSON.stringify({ path: signInFile, text: kimiSignIn("clicked", 15) }));
+    assert.equal(await refresh(), false, "A refresh by the user right after a failed poll does not wait.");
+    assert.equal(requests.at(-1), "clicked", "It reads with the renewed token.");
+    await rm(renewedSignIn);
+    report.cases.push({
+      name: "a failed renewal after a window reset waits before the next one, but not for the user",
+      details: { startsWhileRefused },
+      passed: true,
+    });
+    windowMinutes = null;
+    skewMs += 5 * MINUTE;
+    writeFileSync(signInFile, kimiSignIn("no-window", 15));
+    await percent();
+    skewMs += 2 * MINUTE;
 
     const pushed: number[] = [];
     const eventSizes: number[] = [];
@@ -362,13 +410,18 @@ async function checkKimi() {
       ["1.52.0", kimiPythonHome],
     ] as const) {
       await runCauseEffect(kimi.stop());
-      writeFileSync(kimiSignInFile(folder), kimiSignIn("old-cli", -1));
+      hasQuota = true;
+      windowMinutes = 5;
+      writeFileSync(kimiSignInFile(folder), kimiSignIn("old-cli", 5));
       kimi = await useKimi(version);
+      assert.equal(await percent(), requests.length, `Kimi ${version} has a reading.`);
       const startsOfOldCli = kimiStarts().length;
+      skewMs += 6 * MINUTE;
+      assert.equal(await percent(), null, `The reading of Kimi ${version} goes away after the window reset.`);
       assert.equal(await refresh(), true, `A refresh with Kimi ${version} says that the usage could not be read.`);
-      assert.equal(kimiStarts().length, startsOfOldCli, `A refresh does not start Kimi ${version}.`);
+      assert.equal(kimiStarts().length, startsOfOldCli, `A poll or a refresh does not start Kimi ${version}.`);
       report.cases.push({
-        name: `a refresh does not start Kimi ${version}, which does not renew its token at the start`,
+        name: `a poll or a refresh does not start Kimi ${version}, which does not renew its token at the start`,
         details: null,
         passed: true,
       });
