@@ -350,8 +350,17 @@ function savedFileLost(data: AttachmentFileData | undefined): boolean {
   return Boolean(data?.fileUri && !data.base64 && !new File(data.fileUri).exists);
 }
 
-function fetchTappedFile(client: QueryClient, query: ReturnType<typeof attachmentFileQuery>) {
-  return client.fetchQuery({ ...query, staleTime: ({ state }) => (savedFileLost(state.data) ? 0 : Infinity) });
+function fetchTappedFile(
+  client: QueryClient,
+  query: ReturnType<typeof attachmentFileQuery>,
+  serverBack: (stop: Error) => Promise<void>,
+) {
+  return requestFile(query.queryKey, () =>
+    loadAfterBackgroundStop(
+      () => client.fetchQuery({ ...query, staleTime: ({ state }) => (savedFileLost(state.data) ? 0 : Infinity) }),
+      serverBack,
+    ),
+  );
 }
 
 const COPY_MIN_BYTES = 256 * 1024;
@@ -503,12 +512,7 @@ export function useAttachmentFile(
     const loaded = queryClient.getQueryData(fileQuery(true).queryKey);
     if (loaded && !savedFileLost(loaded)) return loaded;
     prioritizeAttachmentDownload(serverId, attachment.id);
-    return requestFile(queryKeys.chatAttachment(serverId, attachment.id), () =>
-      loadAfterBackgroundStop(
-        () => fetchTappedFile(queryClient, fileQuery(true)),
-        (stop) => whenServerBack(serverId, stop),
-      ),
-    );
+    return fetchTappedFile(queryClient, fileQuery(true), (stop) => whenServerBack(serverId, stop));
   };
   const warmFullFile = () => {
     const queryKey = queryKeys.chatAttachment(serverId, attachment.id);
@@ -590,23 +594,22 @@ export function useAttachmentFile(
 }
 
 export function useAttachmentFiles(serverId: string, attachments: readonly AttachmentSummary[]) {
-  const { downloadAttachment } = useMobileWorkspaceActions();
+  const { downloadAttachment, whenServerBack } = useMobileWorkspaceActions();
   const queryClient = useQueryClient();
   const text = useText();
   const { t } = text;
   const [busy, setBusy] = useState(false);
   const load = (attachment: AttachmentSummary) =>
-    requestFile(queryKeys.chatAttachment(serverId, attachment.id), () =>
-      fetchTappedFile(
-        queryClient,
-        attachmentFileQuery(
-          serverId,
-          attachment,
-          downloadAttachment,
-          t("mobile.chat.attachment.tooLargeForMobile", { limit: fileLimitText(text, MOBILE_LARGE_FILE_BYTES) }),
-          true,
-        ),
+    fetchTappedFile(
+      queryClient,
+      attachmentFileQuery(
+        serverId,
+        attachment,
+        downloadAttachment,
+        t("mobile.chat.attachment.tooLargeForMobile", { limit: fileLimitText(text, MOBILE_LARGE_FILE_BYTES) }),
+        true,
       ),
+      (stop) => whenServerBack(serverId, stop),
     );
   const fail = (error: unknown, title: string) => showFileFailure(error, title, text);
 
