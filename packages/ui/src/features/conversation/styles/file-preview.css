@@ -153,6 +153,10 @@
   line-height: var(--openbot-leading-2xl);
 }
 
+.file-preview-markdown .message-markdown-heading {
+  scroll-margin-top: var(--openbot-space-6);
+}
+
 .file-preview-markdown .message-code-block {
   --message-block-inset: 0;
   --message-block-inner-radius: 0;

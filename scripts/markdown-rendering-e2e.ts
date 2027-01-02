@@ -583,6 +583,64 @@ async function checkFile(page: Page) {
   report.checks.push("The last code sample is available before scrolling and after a round trip to source.");
 }
 
+async function checkHeadingLinks(page: Page) {
+  const story = "conversation-filepreviewpanel--markdown";
+  const filler = Array.from({ length: 30 }, (_, index) => `Entry ${index + 1}.`).join("\n\n");
+  const source = [
+    "# Work log",
+    "",
+    "- [2026-01-01](#2026-01-01)",
+    "- [Tips & Tricks](#tips--tricks)",
+    "- [Second summary](#summary-1)",
+    "- [Überblick](#%C3%BCberblick)",
+    "- [Quoted](#in-a-quote)",
+    "- [`src/index.ts`](#srcindexts-notes)",
+    "- [Missing](#missing)",
+    "",
+    ...[
+      "## Summary",
+      "## 2026-01-01",
+      "## `Tips` & **Tricks**",
+      "## Summary",
+      "## Überblick",
+      "> ## In a quote",
+      "## src/index.ts notes",
+    ].flatMap((heading) => [heading, "", filler, ""]),
+  ].join("\n");
+  const bytes = new TextEncoder().encode(source);
+  await open(page, story);
+  await page.getByRole("heading", { name: "Release notes", exact: true }).first().waitFor();
+  await updateStoryArgs(page, story, {
+    preview: { name: "log.md", mimeType: "text/markdown", size: bytes.length, previewKind: "markdown", bytes },
+  });
+  await page.getByRole("heading", { name: "Work log", exact: true }).waitFor();
+  const address = page.url();
+  const targets = [
+    { link: "2026-01-01", heading: "2026-01-01", index: 0 },
+    { link: "Tips & Tricks", heading: "Tips & Tricks", index: 0 },
+    { link: "Second summary", heading: "Summary", index: 1 },
+    { link: "Überblick", heading: "Überblick", index: 0 },
+    { link: "Quoted", heading: "In a quote", index: 0 },
+    { link: "src/index.ts", heading: "src/index.ts notes", index: 0 },
+  ];
+  for (const { link, heading, index } of targets) {
+    const target = page.getByRole("heading", { name: heading, exact: true }).nth(index);
+    const control = page.getByRole("link", { name: link, exact: true });
+    await control.click({ timeout: 5_000 });
+    assert.equal(await control.getByRole("button").count(), 0, `${link} also opens a file.`);
+    const offset = await target.evaluate((element) => {
+      let scroller = element.parentElement;
+      while (scroller && getComputedStyle(scroller).overflowY !== "auto") scroller = scroller.parentElement;
+      return scroller ? element.getBoundingClientRect().top - scroller.getBoundingClientRect().top : Number.NaN;
+    });
+    assert.ok(offset >= 16 && offset < 48, `${link} put its heading at ${offset} px.`);
+  }
+  await page.screenshot({ path: resolve(OUT, "file-heading-link.png") });
+  assert.equal(page.url(), address);
+  assert.equal(await page.getByRole("link", { name: "Missing", exact: true }).count(), 0);
+  report.checks.push("A link to a heading in a Markdown file scrolls to that heading and keeps the page address.");
+}
+
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch(
   browserExecutable ? { executablePath: resolve(browserExecutable) } : { channel: "chrome" },
@@ -621,6 +679,7 @@ try {
   report.checks.push("The comparison table keeps its values in a narrow window.");
   await page.setViewportSize({ width: 980, height: 850 });
   await checkFile(page);
+  await checkHeadingLinks(page);
   await checkDiagramPermission(page);
   assert.deepEqual(report.errors, []);
   report.passed = true;

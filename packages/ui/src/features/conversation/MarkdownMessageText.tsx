@@ -94,6 +94,7 @@ type MarkdownContentProps = Omit<
   wholeBlock?: ((token: SourceToken) => SourceToken) | undefined;
   fromAgent?: boolean | undefined;
   lineBreakTags?: boolean | undefined;
+  headingAnchors?: (() => readonly string[]) | undefined;
   fileDirectory: FileDirectoryContext | null;
 };
 
@@ -344,8 +345,10 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
   const fileDirectory = createMemo(() => (props.document || props.agentReply ? null : messageFileDirectory(tokens())), {
     equals: (previous, next) => previous?.path === next?.path && previous?.kind === next?.kind,
   });
+  const headingAnchors = createMemo(() => (props.document ? documentHeadingAnchors(tokens()) : []));
   const contentProps = createMemo(
     (): MarkdownContentProps => ({
+      headingAnchors,
       fromAgent: fromAgentText(),
       wholeBlock: props.wholeBody ? wholeBlock : undefined,
       pages: props.pages,
@@ -1212,7 +1215,17 @@ function MarkdownInline(props: {
             const linkedAsWritten = linked === written ? undefined : written;
             const { shared, workspace } = linkFileTargets(linked);
             const label = markdownInlinePlainText(token.tokens) || token.text;
+            const headingIndex = () => linkedHeadingIndex(token.href, props.content.headingAnchors?.() ?? []);
             const link = () => {
+              if (headingIndex() !== -1)
+                return (
+                  <HeadingLink href={token.href} headingIndex={headingIndex()}>
+                    <MarkdownInline
+                      tokens={token.tokens}
+                      content={{ ...props.content, onOpenSharedFile: undefined, onOpenWorkspaceFile: undefined }}
+                    />
+                  </HeadingLink>
+                );
               const openShared = props.content.onOpenSharedFile;
               const openWorkspace = props.content.onOpenWorkspaceFile;
               if (shared && openShared)
@@ -1706,6 +1719,60 @@ function markdownInlinePlainText(tokens: Token[]): string {
       return token.raw;
     })
     .join("");
+}
+
+function documentHeadingAnchors(tokens: TokensList): string[] {
+  const anchors: string[] = [];
+  const repeats = new Map<string, number>();
+  void markdown.walkTokens(tokens, (token) => {
+    if (!tokenIs(token, "heading")) return;
+    const name = headingAnchorName(markdownInlinePlainText(token.tokens.filter((part) => part.type !== "html")));
+    let repeat = repeats.get(name) ?? 0;
+    let anchor = name;
+    while (repeats.has(anchor)) {
+      repeat += 1;
+      anchor = `${name}-${repeat}`;
+    }
+    repeats.set(name, repeat);
+    repeats.set(anchor, 0);
+    anchors.push(anchor);
+  });
+  return anchors;
+}
+
+function headingAnchorName(text: string): string {
+  return text
+    .normalize("NFC")
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control} -]/gu, "")
+    .replaceAll(" ", "-");
+}
+
+function linkedHeadingIndex(href: string, anchors: readonly string[]): number {
+  if (!/^#./u.test(href)) return -1;
+  return anchors.indexOf(decodeURIComponentSafely(href.slice(1)).normalize("NFC").toLowerCase());
+}
+
+function HeadingLink(props: { href: string; headingIndex: number; children: JSX.Element }) {
+  return (
+    <a
+      class="message-link"
+      href={props.href}
+      data-cuelume-navigate=""
+      data-cuelume-emphasis="subtle"
+      onClick={(event) => {
+        event.preventDefault();
+        const headings = event.currentTarget
+          .closest(".message-markdown")
+          ?.querySelectorAll(".message-markdown-heading");
+        headings?.[props.headingIndex]?.scrollIntoView({ block: "start" });
+      }}
+      onAuxClick={(event) => event.preventDefault()}
+    >
+      {props.children}
+    </a>
+  );
 }
 
 function LocalFileLink(props: {
