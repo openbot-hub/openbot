@@ -207,6 +207,47 @@ const PROMPT_ERRORS = [
   ["internal", false],
 ] as const;
 
+const DROID_LABEL = "Droid";
+const DROID_PLAN_USED_UP = sourceText("error.provider.acpPlanUsedUp", { provider: DROID_LABEL });
+const DROID_FAILURES = [
+  {
+    reason: "model_usage_exhausted",
+    message: "Agent turn ended: model_usage_exhausted",
+    before: "",
+    reply: "",
+    cause: "usage_limit",
+    reportOnly: false,
+    error: DROID_PLAN_USED_UP,
+  },
+  {
+    reason: "model_usage_exhausted",
+    message: "You have used your standard tokens",
+    before: "",
+    reply: "Error: You have used your standard tokens",
+    cause: "usage_limit",
+    reportOnly: true,
+    error: DROID_PLAN_USED_UP,
+  },
+  {
+    reason: "model_usage_exhausted",
+    message: "Agent turn ended: model_usage_exhausted",
+    before: "I changed one file.",
+    reply: "I changed one file.",
+    cause: "usage_limit",
+    reportOnly: false,
+    error: DROID_PLAN_USED_UP,
+  },
+  {
+    reason: "prompt_rejected",
+    message: "Agent turn ended: prompt_rejected",
+    before: "",
+    reply: "Error: Agent turn ended: prompt_rejected",
+    cause: "provider_internal_error",
+    reportOnly: false,
+    error: "RequestError: Internal error: Agent turn ended: prompt_rejected",
+  },
+] as const;
+
 interface PromptCaseResult {
   promptError: string;
   status: string | null;
@@ -1006,6 +1047,7 @@ interface Report {
   passed: boolean;
   cases: CaseResult[];
   promptCases: PromptCaseResult[];
+  droidFailures: { reason: string; reply: string; cause: string | null; reportOnly: boolean; error: string | null }[];
   hermesEmptyReply: HermesCase[];
   hermesFailures: { flavor: string; reason: string; cause: string | null }[];
   hermesRefusals: { flavor: string; name: string; start: string; turn: string | null }[];
@@ -1423,6 +1465,7 @@ const report: Report = {
   passed: false,
   cases: [],
   promptCases: [],
+  droidFailures: [],
   hermesEmptyReply: [],
   hermesFailures: [],
   hermesRefusals: [],
@@ -1590,6 +1633,50 @@ try {
     assert.equal(result.error === sendAgain, ended, `${id}: the turn error tells the user to send again.`);
     assert.equal(result.missingSession, ended, `${id}: the next send ${ended ? "opens a new" : "keeps the"} session.`);
     if (ended) assert.equal(result.loadedAgain, false, `${id}: OpenBot does not load the ended session again.`);
+  }
+
+  const droidClient = new AcpAgentClient(
+    { executable: join(root, "bin", "droid"), version: "1.44.1", source: "managed" },
+    20_000,
+    {
+      provider: "acp",
+      flavor: customAgentFlavor("droid"),
+      argv: ["exec", "--output-format", "acp"],
+      env: {},
+      label: DROID_LABEL,
+      signInMessage: "Sign in to the fake Droid.",
+      allowNoModels: true,
+    },
+  );
+  clients.push(droidClient);
+  droidClient.start();
+  const droidThread = await startThread(droidClient, { cwd: workspace });
+  let droidCause: string | null = null;
+  let droidReportOnly = false;
+  droidClient.on("notification", (n) => {
+    if (n.method === "item/completed" && getRecord(n.params, "item")?.failureReport === true) droidReportOnly = true;
+    if (n.method === "error") droidCause = getString(n.params, "causeCode");
+  });
+  for (const { reason, message, before, reply, cause, reportOnly, error } of DROID_FAILURES) {
+    droidCause = null;
+    droidReportOnly = false;
+    const result = await runTurn(droidClient, droidThread, {
+      text: `DROID_FAILURE:${JSON.stringify({ reason, message, before })}`,
+      timeoutMs: 10_000,
+    });
+    report.droidFailures.push({
+      reason,
+      reply: result.reply,
+      cause: droidCause,
+      reportOnly: droidReportOnly,
+      error: result.error,
+    });
+    const name = `Droid, ${reason}, ${before}${message}`;
+    assert.equal(result.status, "failed", `${name}: the turn status.`);
+    assert.equal(result.reply, reply, `${name}: the reply in the chat.`);
+    assert.equal(droidCause, cause, `${name}: the cause.`);
+    assert.equal(droidReportOnly, reportOnly, `${name}: the reply is only a report.`);
+    assert.equal(result.error, error, `${name}: the turn error.`);
   }
 
   const hermes = join(root, "hermes", "bin", "hermes");

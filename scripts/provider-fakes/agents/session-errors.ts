@@ -1,4 +1,4 @@
-import { type AcpError, logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpError, logEntry, promptText, serveFakeAcpAgent } from "../acp-agent";
 
 const LOAD_ERRORS: Readonly<Partial<Record<string, (sessionId: string) => AcpError>>> = {
   unsupported: (sessionId) => internalError(`Unsupported ACP session: ${sessionId}`),
@@ -113,7 +113,15 @@ serveFakeAcpAgent(
       else peer.reply(request, {});
     },
     "session/prompt": (request, peer) => {
-      if (promptError) peer.fail(request, promptError);
+      const droidFailure = /DROID_FAILURE:(\{.*\})/su.exec(promptText(request))?.[1];
+      if (droidFailure) {
+        const { reason, message, before }: { reason: string; message: string; before: string } =
+          JSON.parse(droidFailure);
+        const { sessionId } = request.params;
+        if (before) peer.say(sessionId, before);
+        peer.say(sessionId, `${before ? "\n\n" : ""}Error: ${message}`);
+        peer.fail(request, { code: -32603, message: `Internal error: ${message}`, data: { sessionId, reason } });
+      } else if (promptError) peer.fail(request, promptError);
       else peer.reply(request, { stopReason: "end_turn" });
     },
   },
