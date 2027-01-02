@@ -44,7 +44,14 @@ const breakdown = (input, cached, written, output) => ({ totalTokens: input + ou
       const prompts = (/prompts=([0-9,]+)/.exec(JSON.stringify(params.input))?.[1] ?? "1000").split(",").map(Number);
       startTurn(message, turnId);
       const tools = [
-        ...[1, 2].map((index) => ({ type: "commandExecution", id: "cmd-" + index, command: "printf PRIVATE_COMMAND_FIXTURE", cwd: "/private/path", status: "inProgress" })),
+        ...[1, 2].map((index) => ({
+          type: "commandExecution", id: "cmd-" + index, cwd: "/private/path", status: "inProgress",
+          command: index === 1 ? "cat $PRIVATE_COMMAND_FIXTURE" : "cat skills/notes/SKILL.md",
+          commandActions: [
+            { type: "read", path: index === 1 ? "skills/brief/SKILL.md" : "skills/notes/SKILL.md" },
+            { type: "search", path: "skills/unused/SKILL.md" },
+          ],
+        })),
         { type: "dynamicToolCall", id: "mcp", namespace: "private-server", tool: "bash", arguments: {} },
       ];
       for (const item of tools) write({ method: "item/started", params: { threadId: params.threadId, turnId, item } });
@@ -263,6 +270,13 @@ try {
       .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
   );
   check("chat turn", chatThread, chatTurn, agent.id, expected([12000, 15000], 0));
+  const loadedSkills = () =>
+    sqlite()
+      .prepare("SELECT skill FROM agent_usage_skill_loads WHERE agent_id = ? AND turn_id = ? ORDER BY skill")
+      .all(agent.id, chatTurn)
+      .map((row) => row.skill);
+  await waitFor("both skill reads", () => loadedSkills().length >= 2);
+  assert.deepEqual(loadedSkills(), ["brief", "notes"]);
 
   const task = await runCauseEffect(agents.startTask({ agentId: agent.id, text: "prompts=12000,15000" }));
   assert.notEqual(task.threadId, chatThread, "The task runs in its own thread.");
