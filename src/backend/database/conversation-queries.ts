@@ -159,7 +159,6 @@ export class ConversationQueries {
       .statement(
         `SELECT 1 FROM projection_thread_messages message
          WHERE message.rowid > ?
-           AND message.status IS NOT 'streaming'
            AND NOT EXISTS (
              SELECT 1 FROM thread_message_search_map fts_map
              WHERE fts_map.thread_id = message.thread_id AND fts_map.message_id = message.message_id
@@ -189,7 +188,6 @@ export class ConversationQueries {
             `SELECT message.rowid AS message_rowid, message.thread_id, message.message_id
              FROM projection_thread_messages message
              WHERE message.rowid > ?
-               AND message.status IS NOT 'streaming'
                AND NOT EXISTS (
                  SELECT 1 FROM thread_message_search_map fts_map
                  WHERE fts_map.thread_id = message.thread_id AND fts_map.message_id = message.message_id

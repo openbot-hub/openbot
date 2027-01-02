@@ -4076,7 +4076,7 @@ describe("OpenBotDatabase", () => {
     database.close();
   });
 
-  it("skips streaming rows in backfillMessageSearchBatch and keeps search state uncommitted on rollback", async () => {
+  it("keeps search backfill state uncommitted on rollback and indexes pre-v84 streaming rows without indexing pending live streams", async () => {
     const database = await createDatabase();
     const agent = testAgent();
     database.replaceAgents("seed-backfill", [agent], "agents.updated");
@@ -4096,10 +4096,10 @@ describe("OpenBotDatabase", () => {
             createdAt: "2026-10-01T00:00:01.000Z",
           },
           {
-            id: "m-stream",
+            id: "m-stuck-stream",
             turnId: "turn-b",
             author: "assistant",
-            text: "partial streaming draft",
+            text: "older streaming row kept after boot",
             status: "streaming",
             createdAt: "2026-10-01T00:00:02.000Z",
           },
@@ -4110,23 +4110,43 @@ describe("OpenBotDatabase", () => {
     database.connection.exec(
       "DELETE FROM thread_message_search; DELETE FROM thread_message_search_map; DELETE FROM thread_message_search_pending; UPDATE thread_message_search_state SET backfilled = 0, after_rowid = 0 WHERE id = 1",
     );
+    database.persistStreamingMessage({
+      snapshot: {
+        agentId: agent.id,
+        threadId: agent.threadId,
+        activeTurnId: "turn-live",
+        revision: 1,
+        messages: [
+          {
+            id: "m-live-stream",
+            turnId: "turn-live",
+            author: "assistant",
+            text: "live pending streaming draft",
+            status: "streaming",
+            createdAt: "2026-10-01T00:00:03.000Z",
+          },
+        ],
+      },
+      messageId: "m-live-stream",
+      eventType: "conversation.streamed",
+    });
     database.close();
 
     const reopened = new OpenBotDatabase(database.path.replace(/\/openbot\.db$/u, ""));
     await runCauseEffect(reopened.initialize());
     expect(() =>
       withTransaction(reopened.connection, () => {
-        expect(reopened.backfillMessageSearchBatch(10)).toBe(1);
+        expect(reopened.backfillMessageSearchBatch(10)).toBe(2);
         throw new Error("rollback search backfill");
       }),
     ).toThrow("rollback search backfill");
     expect(reopened.isMessageSearchReady()).toBe(false);
-    expect(reopened.backfillMessageSearchBatch(10)).toBe(1);
+    expect(reopened.backfillMessageSearchBatch(10)).toBe(2);
     expect(reopened.isMessageSearchReady()).toBe(true);
     const indexedIds = databaseRows(
       reopened.connection.prepare("SELECT message_id FROM thread_message_search_map ORDER BY message_id").all(),
     ).map((row) => requiredStringColumn(row, "message_id"));
-    expect(indexedIds).toEqual(["m-done"]);
+    expect(indexedIds).toEqual(["m-done", "m-stuck-stream"]);
     reopened.close();
   });
 
