@@ -1460,10 +1460,15 @@ export function createWebWorkspaceRuntime(
     if (size > WEB_FILE_BYTES && !capabilities.includes(ATTACHMENT_UPLOAD_PARTS_CAPABILITY))
       throw new Error(currentText().t("error.remote.hostFileTooLarge"));
   }
-  const uploadWebFileInParts = (file: File, active: () => boolean, onProgress?: UploadProgressListener) =>
-    Effect.runPromise(
+  const uploadWebFileInParts = (file: File, active: () => boolean, onProgress?: UploadProgressListener) => {
+    const uploadGeneration = generation;
+    const sameHostApi: TeamApiRequest = async (method, path, decode, body, upload) => {
+      if (disposed || uploadGeneration !== generation) throw new Error(currentText().t("webClient.error.hostChanged"));
+      return teamApi(method, path, decode, body, upload);
+    };
+    return Effect.runPromise(
       uploadAttachmentInParts(
-        teamApi,
+        sameHostApi,
         {
           name: file.name,
           size: file.size,
@@ -1477,6 +1482,7 @@ export function createWebWorkspaceRuntime(
         onProgress,
       ).pipe(Effect.mapError((error) => error.cause)),
     );
+  };
   async function readRanges(
     size: number,
     pathOf: (range: AttachmentByteRange) => string,
@@ -1487,11 +1493,13 @@ export function createWebWorkspaceRuntime(
     let name = "";
     for (let start = 0; start < size; start += ATTACHMENT_RANGE_MAX_BYTES) {
       const length = Math.min(ATTACHMENT_RANGE_MAX_BYTES, size - start);
-      const read = () =>
-        requestFile("GET", pathOf({ start, length }), {}, WEB_BINARY_FILE_DOWNLOAD, {
+      const read = async () => {
+        if (readGeneration !== generation) throw new Error(currentText().t("webClient.error.hostChanged"));
+        return requestFile("GET", pathOf({ start, length }), {}, WEB_BINARY_FILE_DOWNLOAD, {
           size: length,
           onProgress: (received) => onProgress?.(start + received, size),
         });
+      };
       const part = decodeWebFile(
         await Effect.runPromise(
           teamFilePart(read, (error) => readGeneration === generation && !isFilePartRefusal(error)).pipe(

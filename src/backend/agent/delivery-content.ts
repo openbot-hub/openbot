@@ -618,6 +618,10 @@ const PROVIDERS_WITHOUT_PDF_READER: ReadonlySet<AgentProviderId | undefined> = n
 const PASTED_TEXT_FILE_NAME = /^pasted-text(?:-\d+)?\.txt$/iu;
 const MOST_UTF8_BYTES_PER_UTF16_UNIT = 3;
 
+export function isInlinePicture({ kind, size }: Pick<DeliveryContext["managedAttachments"][number], "kind" | "size">) {
+  return kind === "image" && size <= LOADED_FILE_LIMITS.fileBytes;
+}
+
 export function isPastedTextFile(
   attachment: Pick<DeliveryContext["managedAttachments"][number], "name" | "mimeType">,
 ): boolean {
@@ -1606,9 +1610,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     ...prompt,
     ...managedAttachments.map(
       (attachment): DeliveryInputItem =>
-        attachment.kind === "image" &&
-        attachment.size <= LOADED_FILE_LIMITS.fileBytes &&
-        !linkedPictures.has(attachment)
+        isInlinePicture(attachment) && !linkedPictures.has(attachment)
           ? { type: "localImage", path: attachment.path }
           : { type: "mention", name: attachment.name, path: attachment.path },
     ),

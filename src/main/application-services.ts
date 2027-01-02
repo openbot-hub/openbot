@@ -5079,7 +5079,7 @@ export async function createApplicationServices({
   );
   const attachmentUploads = new AttachmentUploads(join(app.getPath("userData"), "attachment-uploads"), (path) =>
     service.prepareImportedAttachments([path], [], { preserveOnRestart: true }).pipe(
-      Effect.mapError((cause) => new ArchiveOperationError({ cause })),
+      Effect.mapError(({ cause }) => new ArchiveOperationError({ cause })),
       Effect.flatMap(([attachment]) =>
         attachment ? Effect.succeed(attachment) : archiveFailure(new Error("The attachment was not prepared.")),
       ),

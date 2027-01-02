@@ -2942,20 +2942,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       return yield* sendFileInParts(
         { path: file.path, size: file.size, partBytes: upload.partBytes },
         (part, bytes, onProgress) =>
-          Effect.gen({ self: this }, function* () {
-            const url = new URL(attachmentUploadPartPath(upload.uploadId, part.index, part.sha256), server.apiUrl);
-            const response = yield* this.#client.fetch(
-              server,
-              url,
-              { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: Buffer.from(bytes) },
-              true,
-              INSTANCE_TRANSFER_PART_TIMEOUT_MS,
-              undefined,
-              onProgress,
-              INSTANCE_TRANSFER_PART_IDLE_MS,
-            );
-            yield* this.#rejectHostError(response, url);
-          }),
+          this.#sendPart(
+            server,
+            new URL(attachmentUploadPartPath(upload.uploadId, part.index, part.sha256), server.apiUrl),
+            bytes,
+            onProgress,
+          ),
         progress,
       ).pipe(
         Effect.andThen(
@@ -3101,6 +3093,26 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     (operation) => this.#owned(operation),
   ).bind(this);
 
+  readonly #sendPart = Effect.fnUntraced(function* (
+    this: RemoteServerManager,
+    server: StoredRemoteServer,
+    url: URL,
+    bytes: Uint8Array,
+    onProgress?: (sent: number) => void,
+  ): Effect.fn.Return<void, RemoteWorkflowError, RemoteRequest> {
+    const response = yield* this.#client.fetch(
+      server,
+      url,
+      { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: Buffer.from(bytes) },
+      true,
+      INSTANCE_TRANSFER_PART_TIMEOUT_MS,
+      undefined,
+      onProgress,
+      INSTANCE_TRANSFER_PART_IDLE_MS,
+    );
+    yield* this.#rejectHostError(response, url);
+  });
+
   readonly sendInstanceTransferPart = Effect.fn("RemoteManager.sendInstanceTransferPart")(
     function* (
       this: RemoteServerManager,
@@ -3114,17 +3126,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       url.searchParams.set("uploadId", part.uploadId);
       url.searchParams.set("index", String(part.index));
       url.searchParams.set("sha256", part.sha256);
-      const response = yield* this.#client.fetch(
-        server,
-        url,
-        { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: Buffer.from(bytes) },
-        true,
-        INSTANCE_TRANSFER_PART_TIMEOUT_MS,
-        undefined,
-        onProgress,
-        INSTANCE_TRANSFER_PART_IDLE_MS,
-      );
-      yield* this.#rejectHostError(response, url);
+      yield* this.#sendPart(server, url, bytes, onProgress);
     },
     (operation) => this.#owned(operation),
   ).bind(this);
