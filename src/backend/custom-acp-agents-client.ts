@@ -161,6 +161,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
   readonly #history: AcpHistoryPersistence | undefined;
   readonly #confined: boolean;
   readonly #children = new Map<string, Deferred.Deferred<AgentClient, ProviderClientOperationError>>();
+  readonly #endingChildren = new Map<string, Deferred.Deferred<void>>();
   readonly #sessions = new Map<string, HeldSession>();
   readonly #sessionKeys = new Set<string>();
   readonly #historyReaders = new Map<AgentClient, number>();
@@ -361,21 +362,28 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     folder: string | null,
   ) {
     const key = childKey(agentId, folder);
+    const ending = this.#endingChildren.get(key);
+    if (ending) yield* Deferred.await(ending);
     const pending = this.#children.get(key);
     if (!pending || !Deferred.isDoneUnsafe(pending)) return true;
     const started = yield* Effect.exit(Deferred.await(pending));
     if (Exit.isFailure(started) || this.#children.get(key) !== pending) return true;
     const child = started.value;
-    if (child.ignoresStop?.() !== true) return true;
-    if (child.worksOnTurn?.() === true || child.runsBackgroundWork?.() === true) return false;
+    const missed = child.missedStop?.() ?? null;
+    if (missed === null) return true;
+    if (missed === "busy") return false;
     logger.warn("A custom ACP agent did not answer a stop. OpenBot ends its process.", { agentId });
+    const ended = Deferred.makeUnsafe<void>();
+    this.#endingChildren.set(key, ended);
     yield* this.#stopSessionChild(key, child);
+    this.#endingChildren.delete(key);
+    yield* Deferred.succeed(ended, undefined);
     return true;
   }, Effect.uninterruptible);
 
   readonly mustResume = (externalThreadId: string): boolean => {
     const held = this.#sessions.get(externalThreadId);
-    return held === undefined || held.child.ignoresStop?.() === true;
+    return held === undefined || (held.child.missedStop?.() ?? null) !== null;
   };
 
   readonly mcpToolsFixedAtStart = (externalThreadId: string): boolean =>
@@ -450,7 +458,7 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
 
   #stillStopping(agentId: string): ProviderClientOperationError {
     const name = this.#source().find((config) => config.id === agentId)?.name ?? agentId;
-    return new ProviderClientOperationError({ cause: new ProviderSessionBusyError(name) });
+    return new ProviderClientOperationError({ cause: new ProviderSessionBusyError(this.#redact(name)) });
   }
 
   #notReadyFailure(agentId: string, failure: ProviderClientOperationError): ProviderClientOperationError {

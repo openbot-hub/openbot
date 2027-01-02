@@ -148,8 +148,7 @@ export interface AgentClient {
   readonly structuredOutput?: boolean;
   readonly mcpToolCallLimitMs?: (externalThreadId: string) => number | undefined;
   readonly canReleaseProcess?: () => boolean;
-  ignoresStop?(): boolean;
-  worksOnTurn?(): boolean;
+  missedStop?(): "busy" | "free" | null;
   readonly outgrewProcess?: () => boolean;
   readonly handOverCutAnswers?: () => void;
   readonly runsBackgroundWork?: () => boolean;
