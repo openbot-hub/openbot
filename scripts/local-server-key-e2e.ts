@@ -209,6 +209,8 @@ async function check() {
   const registrations: string[] = [];
   const registeredNames: string[] = [];
   let failedRegistrations = 0;
+  let removedFromAccount = false;
+  let refusedAutomatic = 0;
   let heldRegistration: Promise<void> | null = null;
   const handovers: HostKeyHandover[] = [];
   let mode: "accept" | "refuse" | "lose-reply" = "accept";
@@ -223,7 +225,7 @@ async function check() {
     cipher,
     remoteServers: {
       setThisComputerServers: (ids) => manager.setThisComputerServers(ids),
-      setRegisteredThisComputerServers: (ids) => manager.setRegisteredThisComputerServers(ids),
+      setRegisteredThisComputerServers: (ids, removedIds) => manager.setRegisteredThisComputerServers(ids, removedIds),
       detachLocalServer: manager.detachLocalServer,
       attachLocalServer: (input) => {
         attachments.push(input);
@@ -241,15 +243,21 @@ async function check() {
     account: {
       accountId: () => accountId,
       accountPending: () => false,
-      register: ({ devicePublicKey, name }) =>
+      register: ({ devicePublicKey, name, automatic }) =>
         Effect.suspend(() => {
           if (failedRegistrations > 0) {
             failedRegistrations--;
             return Effect.fail(new RemoteWorkflowError({ cause: new Error("The account service is not available.") }));
           }
+          if (removedFromAccount && automatic) {
+            refusedAutomatic++;
+            const cause = Object.assign(new Error("The owner removed this host."), { code: "host_removed" });
+            return Effect.fail(new RemoteWorkflowError({ cause }));
+          }
           const held = heldRegistration;
           return Effect.promise(async () => {
             await held;
+            removedFromAccount = false;
             registrations.push(devicePublicKey);
             registeredNames.push(name);
           });
@@ -436,6 +444,52 @@ async function check() {
     assert.equal(starts, runningStarts);
     await registeredAs("Name during a key change", accepted);
     await runCauseEffect(manager.refreshIdentity(server.id));
+    const shown = () => {
+      const summary = manager.list().find(({ id }) => id === server.id);
+      assert.ok(summary);
+      return { removed: summary.removedFromAccount === true, state: summary.state };
+    };
+    const staysRemoved = async (refusals: number) => {
+      const deadline = Date.now() + 30000;
+      while (refusedAutomatic < refusals || existsSync(join(root, "published")) || !shown().removed) {
+        assert.ok(Date.now() < deadline, "The removed server still shows as published.");
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      assert.equal(locals.list().servers[0]?.published, false);
+      assert.deepEqual(shown(), { removed: true, state: "online" });
+    };
+    const beforeStaleList = registrations.length;
+    locals.accountListed(new Set());
+    while (registrations.length === beforeStaleList) await new Promise((resolve) => setTimeout(resolve, 30));
+    await published();
+    assert.equal(shown().removed, false);
+    failedRegistrations = 1;
+    removedFromAccount = true;
+    locals.accountListed(new Set());
+    await staysRemoved(1);
+    assert.equal(failedRegistrations, 0);
+    await runCauseEffect(locals.restart(server.id));
+    await staysRemoved(2);
+    accountId = null;
+    await runCauseEffect(locals.accountChanged());
+    assert.equal(shown().removed, false);
+    await assert.rejects(runCauseEffect(locals.publish(server.id)));
+    accountId = "owner";
+    await runCauseEffect(locals.accountChanged());
+    await staysRemoved(3);
+    failedRegistrations = 1;
+    await assert.rejects(runCauseEffect(locals.publish(server.id)), /not available/u);
+    await staysRemoved(3);
+    await runCauseEffect(locals.publish(server.id));
+    await published();
+    assert.deepEqual(shown(), { removed: false, state: "online" });
+    removedFromAccount = true;
+    locals.accountListed(new Set());
+    await staysRemoved(4);
+    removedFromAccount = false;
+    locals.accountListed(new Set([server.id]));
+    await published();
+    assert.deepEqual(shown(), { removed: false, state: "online" });
     const report = {
       passed: true,
       checks: [
@@ -451,6 +505,7 @@ async function check() {
         "verified handovers",
         "sign out and back in",
         "rename reaches the account before the answer",
+        "a server that the owner removed stays removed until the user publishes it again",
         "rename after an account failure, during a slow answer, while signed out and during a key change",
       ],
       registrations: registrations.length,

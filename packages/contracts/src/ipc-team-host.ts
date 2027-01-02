@@ -118,6 +118,7 @@ export interface ServerSummary {
   customPlan?: CustomServerPlan;
   keyChangedAt?: number;
   thisComputer?: true;
+  removedFromAccount?: true;
   sharedWithAnotherAccount?: true;
   mobileConnectAvailable?: true;
   hidden?: boolean;

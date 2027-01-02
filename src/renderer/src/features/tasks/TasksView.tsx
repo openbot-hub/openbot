@@ -61,6 +61,7 @@ import {
   withoutUploadingFiles,
 } from "../conversation/stores/composer-actions";
 import { createThreadQuestionCard } from "../conversation/ThreadQuestionCard";
+import { useThreadSuggestion } from "../conversation/thread-suggestion";
 import { linesUntilTrace, type TurnStepLines } from "../conversation/turn-step-lines";
 import { createTurnAnswers, createTurnSteps, sameList } from "../conversation/turn-steps";
 import { createTurnStreamHold } from "../conversation/turn-stream-hold";
@@ -818,6 +819,14 @@ export function TasksView(props: TasksViewProps) {
         state.conversations[taskId]?.messages.filter((message) => message.questionPrompt?.resolution !== null) ?? [],
     );
     const messages = createProjectedAgentMessages(visibleMessages, () => task()?.agentId);
+    const threadSuggestion = useThreadSuggestion({
+      serverId: () => props.serverId,
+      threadIds: () => {
+        const current = hosted();
+        return current ? [current.threadId] : [];
+      },
+      messages,
+    });
     const streamHeld = createTurnStreamHold(() => hosted()?.activeTurnId);
     const showAcpNotes = useShowAcpNotes();
     const answerTexts = createTurnAnswers(messages);
@@ -934,6 +943,8 @@ export function TasksView(props: TasksViewProps) {
               canOpenAgent={(agentId) => props.agents.some((agent) => agent.id === agentId)}
               messages={shownMessages()}
               draft={textOf(taskId)}
+              suggestion={threadSuggestion.text()}
+              onDismissSuggestion={threadSuggestion.dismiss}
               draftAttachments={filesOf(taskId)}
               rowAttachments={rowFilesOf(taskId)}
               failureText={props.failureText}

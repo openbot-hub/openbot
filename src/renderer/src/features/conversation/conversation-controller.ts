@@ -148,6 +148,7 @@ interface ConversationResources {
 }
 
 const TYPED_PROMPT_ANSWERS_LIMIT = 50;
+const PROMPT_SUGGESTIONS_LIMIT = 100;
 const SEEN_MESSAGE_IDS_LIMIT = 2_000;
 const RESOURCE_MAP_LIMIT = 256;
 const LEFT_RECORDING_TOAST_ID = "dictation-left-chat";
@@ -599,7 +600,9 @@ export function createStableConversationState(
     promptSuggestions,
     showPromptSuggestion(key: string, suggestion: PromptSuggestion) {
       setPromptSuggestions((current) => {
+        delete current[key];
         current[key] = suggestion;
+        for (const oldest of Object.keys(current).slice(0, -PROMPT_SUGGESTIONS_LIMIT)) delete current[oldest];
       });
     },
     clearPromptSuggestion(key: string) {

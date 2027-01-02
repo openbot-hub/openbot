@@ -46,6 +46,7 @@ import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
 import { SideThreadModelPicker } from "./SideThreadModelPicker";
 import { composerUploadFiles } from "./stores/attachment-upload-store";
 import { createThreadQuestionCard } from "./ThreadQuestionCard";
+import { useThreadSuggestion } from "./thread-suggestion";
 import { linesUntilTrace } from "./turn-step-lines";
 import { createTurnAnswers, createTurnSteps, sameList } from "./turn-steps";
 import { createTurnStreamHold } from "./turn-stream-hold";
@@ -159,6 +160,14 @@ export function ConversationSideThread(props: {
     { key: "id" },
   );
   const messages = () => (thread()?.channel?.rows ? channelMessages : projectedSourceMessages());
+  const threadSuggestion = useThreadSuggestion({
+    serverId: () => view.server?.id ?? LOCAL_SERVER_ID,
+    threadIds: () => {
+      const current = thread();
+      return current?.channel?.threadIds ?? (current ? [current.task.threadId] : []);
+    },
+    messages,
+  });
   const streamHeld = createTurnStreamHold(() => thread()?.task.activeTurnId);
   const showAcpNotes = useShowAcpNotes();
   const threadProvider = () => thread()?.task.model?.provider ?? agent()?.provider;
@@ -416,6 +425,8 @@ export function ConversationSideThread(props: {
             threads={forOwnThread(taggableThreads)}
             onOpenTag={openTaggedReference}
             draft={draft()?.text ?? ""}
+            suggestion={threadSuggestion.text()}
+            onDismissSuggestion={threadSuggestion.dismiss}
             draftAttachments={draft()?.attachments}
             rowAttachments={rowImages()}
             pendingImages={threadComposer.pendingImages(draftKey())}

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,6 +7,12 @@ import { AGENT_PROVIDERS, type AgentEvent, defaultProviderModel } from "@openbot
 import { isString } from "@openbot/contracts/runtime-values";
 import type { AgentCliInfo } from "../src/backend/cli";
 import { isRecord } from "../src/backend/protocol";
+import {
+  createPromptSuggestionTracker,
+  type PromptSuggestion,
+  suggestionForLatestTurn,
+  threadSuggestionKey,
+} from "../src/renderer/src/features/conversation/prompt-suggestions";
 import { completeLines } from "./complete-lines";
 import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
 import { claudeProgram, claudeTranscript } from "./provider-fakes/claude-program";
@@ -24,6 +31,9 @@ const FAKE_SECRET = "ghp_FAKEFAKEFAKEFAKEFAKE0000";
 const SECRET_MARKER = "ASK-FOR-SECRET";
 const IGNORE_FLAG_MARKER = "IGNORE-SUGGESTION-FLAG";
 const SUGGEST_FROM_NOW_MARKER = "SUGGEST-FROM-NOW ";
+const HOLD_MARKER = "HOLD-REPLY";
+const releasePath = join(root, "release-held-reply");
+const PERSON = { id: "local", name: "You" };
 const RUSSIAN_SUGGESTION = "Запусти тесты снова";
 
 process.env.HOME = home;
@@ -48,6 +58,11 @@ let turns = 0;
 let fixedSuggestion = null;
 const turn = (message) => {
   const text = typeof message.message.content === "string" ? message.message.content : JSON.stringify(message.message);
+  const assignment = text.split("Current assignment, again:")[1] ?? "";
+  if (assignment.includes(${JSON.stringify(HOLD_MARKER)}) && !fs.existsSync(${JSON.stringify(releasePath)})) {
+    setTimeout(() => turn(message), 25);
+    return;
+  }
   turns += 1;
   log({ prompt: text });
   save({ type: "user", uuid: message.uuid, message: message.message });
@@ -168,6 +183,20 @@ const report: {
       suggestionEventsForAgentTurn: number;
     };
     chatScripts?: { sentByStandIn: number; shown: Record<string, string | null> };
+    sideThread?: {
+      threadId: string;
+      differsFromMainChat: boolean;
+      turnIds: string[];
+      suggestions: Array<{ turnId: string; text: string }>;
+    };
+    channel?: {
+      memberThreads: Array<{ agentId: string; threadId: string }>;
+      first: { agentId: string; threadId: string; text: string };
+      whileOtherMemberWorks: { standInSuggestion: string | null; suggestionEvents: number };
+      afterLastMember: { agentId: string; threadId: string; text: string };
+      fromAgent: { standInSuggestion: string | null; suggestionEvents: number };
+    };
+    shownInView?: { thread: string | undefined; channel: string | undefined };
     everySuggestionFollowsUserTurn?: { suggestions: number; withoutUserTurn: string[] };
     errors?: string[];
   };
@@ -255,6 +284,22 @@ const nextCompletion = (agentId: string, before: number, label: string) =>
     const found = completions(agentId)[before];
     return found && idle(agentId) ? found : null;
   });
+const taskCompletions = (taskId: string): TurnCompleted[] =>
+  events.flatMap((event) => (event.type === "thread-turn-completed" && event.taskId === taskId ? [event.turn] : []));
+const shownOnDesktop = (threadIds: string[], messages: Parameters<typeof suggestionForLatestTurn>[1]) => {
+  const shown = new Map<string, PromptSuggestion>();
+  const track = createPromptSuggestionTracker({
+    showPromptSuggestion: (key, suggestion) => shown.set(key, suggestion),
+    clearPromptSuggestion: (key) => shown.delete(key),
+  });
+  for (const event of events)
+    track(event, "local", (agentId, threadId) =>
+      store.list().some((agent) => agent.id === agentId && agent.threadId === threadId),
+    );
+  return threadIds
+    .map((threadId) => suggestionForLatestTurn(shown.get(threadSuggestionKey("local", threadId)), messages))
+    .find((text) => text !== null);
+};
 const suggestionFor = (agentId: string, turnId: string, label: string) =>
   waitFor(label, () => suggestions(agentId).find((event) => event.turnId === turnId));
 const runTurn = async (agentId: string, text: string) => {
@@ -442,14 +487,179 @@ try {
   if (report.cases.chatScripts.shown.portuguese !== null)
     report.failures.push("A Portuguese chat shows a suggestion in Cyrillic letters.");
 
-  await waitFor("all agents to be idle", () => [alpha.id, bravo.id, charlie.id, delta.id].every(idle));
+  const echo = await createAgent("Echo", "Echo first message.");
+  await suggestionFor(
+    echo.id,
+    (await nextCompletion(echo.id, 0, "the first turn of Echo to end")).turnId,
+    "the suggestion in the main chat of Echo",
+  );
+  const task = await runCauseEffect(agents.startTask({ agentId: echo.id, text: "Echo thread message." }));
+  const taskFirst = await waitFor("the first thread turn of Echo to end", () => taskCompletions(task.id)[0]);
+  await suggestionFor(echo.id, taskFirst.turnId, "the suggestion after the first thread turn");
+  await runCauseEffect(agents.sendMessage({ agentId: echo.id, taskId: task.id, text: "Echo thread follow-up." }));
+  const taskSecond = await waitFor("the second thread turn of Echo to end", () => taskCompletions(task.id)[1]);
+  await suggestionFor(echo.id, taskSecond.turnId, "the suggestion after the second thread turn");
+  const inTask = suggestions(echo.id).filter((event) => event.threadId === task.threadId);
+  report.cases.sideThread = {
+    threadId: task.threadId,
+    differsFromMainChat: task.threadId !== publicThread(echo.id),
+    turnIds: [taskFirst.turnId, taskSecond.turnId],
+    suggestions: inTask.map(({ turnId, text }) => ({ turnId, text })),
+  };
+  if (!report.cases.sideThread.differsFromMainChat)
+    report.failures.push("The thread of Echo has the thread ID of the main chat.");
+  if (inTask.map((event) => event.turnId).join() !== [taskFirst.turnId, taskSecond.turnId].join())
+    report.failures.push("The thread of Echo does not have one suggestion for each of its two turns.");
+
+  const foxtrot = await createAgent("Foxtrot", "Foxtrot first message.");
+  await suggestionFor(
+    foxtrot.id,
+    (await nextCompletion(foxtrot.id, 0, "the first turn of Foxtrot to end")).turnId,
+    "the suggestion in the main chat of Foxtrot",
+  );
+  const channelId = randomUUID();
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: {
+          name: "Checks",
+          title: "",
+          instructions: "",
+          members: [{ agentId: echo.id }, { agentId: foxtrot.id }],
+          leadAgentId: echo.id,
+        },
+      },
+      PERSON,
+    ),
+  );
+  const askInChannel = (recipientAgentId: string, text: string) =>
+    runCauseEffect(
+      agents.channels.command(
+        {
+          type: "send",
+          operationId: randomUUID(),
+          channelId,
+          text,
+          recipientAgentId,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        },
+        PERSON,
+      ),
+    );
+  const memberThreads = () =>
+    (agents.channels.store.summaries(PERSON.id, [channelId])[0]?.threads ?? []).map(({ agentId, threadId }) => ({
+      agentId,
+      threadId,
+    }));
+  const channelSuggestions = () =>
+    suggestions().filter((event) => memberThreads().some((thread) => thread.threadId === event.threadId));
+  const channelSettled = () =>
+    agents.channels.store.tasks(channelId).every((item) => item.state !== "queued" && item.state !== "running");
+  const place = ({ agentId, threadId, text }: Suggestion) => ({ agentId, threadId, text });
+
+  await askInChannel(echo.id, "Channel request for Echo.");
+  const channelFirst = await waitFor("the first suggestion in the channel", () => channelSuggestions()[0]);
+  await waitFor("the first channel request to settle", channelSettled);
+
+  await askInChannel(foxtrot.id, `Channel request for Foxtrot, ${HOLD_MARKER}.`);
+  await waitFor("Foxtrot to work in the channel", () =>
+    agents.channels.store.tasks(channelId).some((item) => item.state === "running"),
+  );
+  await askInChannel(echo.id, `Second channel request for Echo, ${IGNORE_FLAG_MARKER}.`);
+  await waitFor("Echo to end its second channel request", () =>
+    agents.channels.store
+      .tasks(channelId)
+      .some((item) => item.instruction.includes("Second channel request") && item.state === "completed"),
+  );
+  const whileOtherMemberWorks = {
+    standInSuggestion: await waitFor("the stand-in suggestion while Foxtrot works", () =>
+      suggestedAfterPrompt("Second channel request for Echo"),
+    ),
+    suggestionEvents: channelSuggestions().length - 1,
+  };
+  writeFileSync(releasePath, "");
+  const channelLast = await waitFor(
+    "the suggestion after the last member",
+    () => channelSuggestions()[1 + whileOtherMemberWorks.suggestionEvents],
+  );
+  await waitFor("the second channel requests to settle", channelSettled);
+
+  const beforeHandoff = channelSuggestions().length;
+  await runCauseEffect(
+    agents.channels.handoff({
+      operationId: randomUUID(),
+      channelId,
+      senderAgentId: alpha.id,
+      text: `Channel request from Alpha, ${IGNORE_FLAG_MARKER}.`,
+      recipientAgentIds: [echo.id],
+      sourcePaths: [],
+    }),
+  );
+  const fromAgentSuggestion = await waitFor("the stand-in suggestion for the request from Alpha", () =>
+    suggestedAfterPrompt("Channel request from Alpha"),
+  );
+  await waitFor("the request from Alpha to settle", channelSettled);
+  await waitFor("Alpha and Echo to be idle", () => [alpha.id, echo.id].every(idle));
+  await askInChannel(echo.id, "Last channel request for Echo.");
+  await waitFor("the suggestion after the last channel request", () =>
+    channelSuggestions().find((event) => event.text === suggestedAfterPrompt("Last channel request for Echo")),
+  );
+  await waitFor("the last channel request to settle", channelSettled);
+  const channelRows = agents.channels.store.messages(channelId).map(({ author, message }) => ({
+    author: author.kind === "member" ? "you" : "agent",
+    turnId: message.turnId,
+  }));
+  const taskRows = agents
+    .readTask(echo.id, task.id)
+    .messages.map(({ author, turnId }) => ({ author: author === "user" ? "you" : author, turnId }));
+  const shownInView = {
+    thread: shownOnDesktop([task.threadId], taskRows),
+    channel: shownOnDesktop(
+      memberThreads().map(({ threadId }) => threadId),
+      channelRows,
+    ),
+  };
+  report.cases.shownInView = shownInView;
+  if (shownInView.thread !== inTask.at(-1)?.text)
+    report.failures.push("The desktop view does not show the suggestion of the thread.");
+  if (shownInView.channel !== channelSuggestions().at(-1)?.text)
+    report.failures.push("The desktop view does not show the suggestion of the channel.");
+  report.cases.channel = {
+    memberThreads: memberThreads(),
+    first: place(channelFirst),
+    whileOtherMemberWorks,
+    afterLastMember: place(channelLast),
+    fromAgent: {
+      standInSuggestion: fromAgentSuggestion,
+      suggestionEvents: channelSuggestions().length - beforeHandoff - 1,
+    },
+  };
+  if (channelFirst.agentId !== echo.id) report.failures.push("The first channel suggestion is not from Echo.");
+  if (whileOtherMemberWorks.suggestionEvents !== 0)
+    report.failures.push("A suggestion event came in the channel while another member worked.");
+  if (channelLast.agentId !== foxtrot.id)
+    report.failures.push("The suggestion after two parallel requests is not from the last member.");
+  if (report.cases.channel.fromAgent.suggestionEvents !== 0)
+    report.failures.push("A suggestion event came for a channel request from another agent.");
+
+  await waitFor("all agents to be idle", () =>
+    [alpha.id, bravo.id, charlie.id, delta.id, echo.id, foxtrot.id].every(idle),
+  );
   const userTurnIds = new Set(
     events
-      .filter((event): event is TurnCompleted => event.type === "turn-completed" && event.origin === "user")
-      .map((event) => event.turnId),
+      .flatMap((event) =>
+        event.type === "turn-completed" ? [event] : event.type === "thread-turn-completed" ? [event.turn] : [],
+      )
+      .filter((turn) => turn.origin === "user")
+      .map((turn) => turn.turnId),
   );
+  const inChannel = new Set(channelSuggestions());
   const withoutUserTurn = suggestions()
-    .filter((event) => !userTurnIds.has(event.turnId))
+    .filter((event) => !inChannel.has(event) && !userTurnIds.has(event.turnId))
     .map((event) => event.turnId);
   report.cases.everySuggestionFollowsUserTurn = { suggestions: suggestions().length, withoutUserTurn };
   if (withoutUserTurn.length > 0) report.failures.push("A suggestion event has no completed user turn.");

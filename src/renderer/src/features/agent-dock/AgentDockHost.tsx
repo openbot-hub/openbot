@@ -89,6 +89,7 @@ import { useChannels } from "../channels/channels-context";
 import { browserSecretVault } from "../conversation/browser-secret-vault";
 import { useConversation } from "../conversation/conversation-context";
 import { useConversationController } from "../conversation/conversation-controller-context";
+import { composerDraftKey } from "../conversation/conversation-keys";
 import { latestVisibleAgentMessageId } from "../conversation/conversation-read-state";
 import { useDesktopMediaApproval } from "../conversation/desktop-media-approval";
 import {
@@ -98,9 +99,11 @@ import {
   questionContextRows,
   sameRow,
 } from "../conversation/narration-rows";
+import { suggestionForLatestTurn, threadSuggestionKey } from "../conversation/prompt-suggestions";
 import { useServerUsageLimitAsk } from "../conversation/server-usage-limit-ask";
 import { importPastedFiles } from "../conversation/stores/composer-actions";
 import { withQuestionContext } from "../conversation/stores/scroll-store";
+import { useThreadSuggestion } from "../conversation/thread-suggestion";
 import { createTurnStreamHold, heldWhileWritten } from "../conversation/turn-stream-hold";
 import { openScreenAsk } from "../screen-ask/screen-ask-preference";
 import { createServerResponseStyle } from "../servers/server-personality";
@@ -636,6 +639,15 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     },
   };
 
+  const { promptSuggestions } = useConversationController();
+  const channelSuggestion = useThreadSuggestion({
+    serverId: () => serverId,
+    threadIds: () =>
+      shownChannels()
+        .find((channel) => channel.id === shownChannelId())
+        ?.threads?.map((thread) => thread.threadId) ?? [],
+    messages: channelMessages,
+  });
   const chat = (seat: AgentDockSeatRef): AgentDockChatModel => {
     if (seat.kind === "channel") {
       const summary = shownChannels().find((channel) => channel.id === seat.id);
@@ -647,6 +659,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
         prompt: promptOf(seat),
         takeover: takeoverOf(seat),
         usageLimit: null,
+        suggestion: shownChannelId() === seat.id ? channelSuggestion.text() : null,
       };
     }
     const state = agentStates()[seat.id];
@@ -668,6 +681,14 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
       takeover: takeoverOf(seat),
       usageLimit: usageLimitOf(seat),
       loadFailed: !draft && !thread && failedLoads().has(seat.id),
+      suggestion: draft
+        ? null
+        : suggestionForLatestTurn(
+            promptSuggestions[
+              thread ? threadSuggestionKey(serverId, thread.threadId) : composerDraftKey({ agentId: seat.id, serverId })
+            ],
+            thread ? threadMessages(seat.id, thread) : (conversations[seat.id]?.messages ?? []),
+          ),
     };
   };
 
@@ -1330,6 +1351,7 @@ function openChats(
       usageLimit: model.usageLimit ?? null,
       files: filesAccepted(seat),
       loadFailed: model.loadFailed === true,
+      suggestion: model.suggestion ?? null,
     },
   ];
 }

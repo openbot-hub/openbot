@@ -13,6 +13,7 @@ const scenarios = [
   "replaced-client",
   "silent-sign-in",
   "confirmed-sign-in",
+  "network-changes",
 ] as const;
 
 interface DesktopConnection {
@@ -91,7 +92,8 @@ async function connectDesktop({ scenario, signalUrl, host, client }: DesktopConn
   if (hellos.join() !== "host 0.96.7") throw new Error(`The host sent another hello: ${hellos.join()}.`);
   const reorder = scenario === "early-candidate" || scenario === "candidate-before-answer";
   const signsIn = scenario === "silent-sign-in" || scenario === "confirmed-sign-in";
-  const direct = scenario === "direct" || scenario === "replaced-client" || signsIn || reorder;
+  const direct =
+    scenario === "direct" || scenario === "replaced-client" || scenario === "network-changes" || signsIn || reorder;
   const sendCandidateFirst = (delay: "offer" | "answer") => {
     const sendFrame = WebSocket.prototype.send;
     const addCandidate: (this: RTCPeerConnection, candidate?: RTCIceCandidateInit | null) => Promise<void> =
@@ -262,6 +264,43 @@ async function connectDesktop({ scenario, signalUrl, host, client }: DesktopConn
     await next("data", replacement.peerId);
     if (messages.some((event) => event.type === "peer-disconnected" || event.type === "incoming-peer"))
       throw new Error("An ICE restart replaced the peer.");
+  }
+  if (scenario === "network-changes") {
+    send({ type: "confirm-sign-in", peerId: "client" });
+    await readLink();
+    const offers: string[] = [];
+    const sendFrame = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (data) {
+      if (typeof data === "string" && data.startsWith('{"type":"offer"')) offers.push(data);
+      sendFrame.call(this, data);
+    };
+    for (let change = 1; change <= 12; change += 1) {
+      messages.length = 0;
+      window.dispatchEvent(new Event("online"));
+      await Promise.all([next("signal-ready", "host"), next("signal-ready", "client")]);
+      send({ type: "send", peerId: "client", channel: "rpc", data: `after change ${change}` });
+      if ((await next("data", hostPeerId)).data !== `after change ${change}`)
+        throw new Error(`The RPC after network change ${change} is lost.`);
+      if (messages.some((event) => event.type === "peer-disconnected"))
+        throw new Error(`Network change ${change} closed a working link.`);
+    }
+    messages.length = 0;
+    await new Promise((resolveWait) => setTimeout(resolveWait, 2_000));
+    if (offers.length > 0) throw new Error("A working link restarted ICE after a network change.");
+    const readStats = RTCPeerConnection.prototype.getStats;
+    const frozen = new WeakMap<RTCPeerConnection, Promise<RTCStatsReport>>();
+    RTCPeerConnection.prototype.getStats = function () {
+      const first = frozen.get(this) ?? readStats.call(this);
+      frozen.set(this, first);
+      return first;
+    };
+    window.dispatchEvent(new Event("online"));
+    await next("remote-candidates", "client");
+    RTCPeerConnection.prototype.getStats = readStats;
+    WebSocket.prototype.send = sendFrame;
+    if (offers.length !== 1) throw new Error(`A silent link sent ${offers.length} ICE restarts.`);
+    send({ type: "send", peerId: "client", channel: "rpc", data: "after the repair" });
+    if ((await next("data", hostPeerId)).data !== "after the repair") throw new Error("The repair lost the RPC.");
   }
   if (scenario === "stalled") {
     messages.length = 0;

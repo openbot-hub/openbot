@@ -2675,6 +2675,10 @@ if (!hasSingleInstanceLock) {
       screen.on("display-added", reconcileAgentDock);
       screen.on("display-removed", reconcileAgentDock);
       screen.on("display-metrics-changed", reconcileAgentDock);
+      const placeWisper = () => built.wisper?.displaysChanged();
+      screen.on("display-added", placeWisper);
+      screen.on("display-removed", placeWisper);
+      screen.on("display-metrics-changed", placeWisper);
       overlayWorkAreas?.onChange(reconcileDynamicIsland);
       overlayWorkAreas?.onChange(reconcileAgentDock);
       if (overlayWorkAreas) {

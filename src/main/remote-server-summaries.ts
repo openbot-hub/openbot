@@ -12,6 +12,7 @@ export function remoteServerSummaries(
   localMemberLimit: Pick<ServerSummary, "memberLimit" | "organization" | "licenseRaisesMemberLimit"> = {},
   isThisComputer: (serverId: string) => boolean = () => false,
   keyChangedAt: (serverId: string) => number | undefined = () => undefined,
+  isRemovedFromAccount: (serverId: string) => boolean = () => false,
 ): ServerSummary[] {
   const localKeyChangedAt = keyChangedAt(LOCAL_SERVER_ID);
   return [
@@ -65,6 +66,7 @@ export function remoteServerSummaries(
         ...(server.customPlan ? { customPlan: server.customPlan } : {}),
         ...(changedAt === undefined ? {} : { keyChangedAt: changedAt }),
         ...(isThisComputer(server.id) ? { thisComputer: true as const } : {}),
+        ...(isRemovedFromAccount(server.id) ? { removedFromAccount: true as const } : {}),
         compatibility: status.compatibility,
         issue: status.issue,
         connectionSequence: status.connectionSequence,

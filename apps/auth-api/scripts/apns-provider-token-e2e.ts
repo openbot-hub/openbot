@@ -235,6 +235,41 @@ try {
   );
   fake.expired.delete(third);
 
+  await at(105);
+  const concurrentRefresh = await probe<{
+    before: number | null;
+    refreshed: number | null;
+    concurrent: number | null;
+    sameNewToken: boolean;
+    changedFromBefore: boolean;
+    concurrentReturnedRejected: boolean;
+  }>(worker, { op: "concurrent-refresh" });
+  const afterConcurrentRows = await rows();
+  check(
+    "concurrent token(null) during an in-flight forced refresh awaits and returns the new token, not the rejected one",
+    concurrentRefresh.changedFromBefore &&
+      concurrentRefresh.sameNewToken &&
+      !concurrentRefresh.concurrentReturnedRejected &&
+      afterConcurrentRows === earlyRows + 1,
+    { ...concurrentRefresh, rowsWritten: afterConcurrentRows, expectedRows: earlyRows + 1 },
+  );
+
+  await at(130);
+  const failedRefresh = await probe<{
+    before: number | null;
+    refreshed: number | null;
+    concurrent: number | null;
+    concurrentReturnedCurrent: boolean;
+  }>(worker, { op: "concurrent-refresh-fail" });
+  const afterFailedRows = await rows();
+  check(
+    "when a forced refresh fails to sign, a concurrent token(null) gets the still-valid current token",
+    failedRefresh.refreshed === null &&
+      failedRefresh.concurrentReturnedCurrent &&
+      afterFailedRows === afterConcurrentRows,
+    { ...failedRefresh, rowsWritten: afterFailedRows, expectedRows: afterConcurrentRows },
+  );
+
   const before = fake.requests.length;
   const broken = await send("isolate-broken", "broken");
   const warning = broken.warnings.at(0);
