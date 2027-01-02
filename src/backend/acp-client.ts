@@ -8270,22 +8270,22 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.quietStop = turn.quietNoUpdate;
     if (!turn.quietStop) turn.failureCause = "turn_limit";
     turn.stoppedByOpenBot = true;
+    const status = turn.quietStop ? "interrupted" : "failed";
+    const error = turn.quietStop
+      ? null
+      : sourceText(reason, {
+          provider: this.options.customEndpoint?.(thread.currentModelId)?.name ?? this.#label,
+        });
     Effect.runFork(
       Effect.gen({ self: this }, function* () {
         yield* this.#cancelSession(thread).pipe(Effect.ignore);
-        if (turn.unprompted && this.#sendsBackgroundTurns("tasks")) yield* this.#endBackgroundRun(thread);
-        if (turn.quietStop) {
-          yield* this.#abandonTurn(thread, turn, "interrupted", null);
+        if (turn.unprompted && this.#sendsBackgroundTurns("tasks")) {
+          turn.abandoned = true;
+          yield* this.#endBackgroundRun(thread);
+          yield* this.#completeTurn(thread, turn, status, error);
           return;
         }
-        yield* this.#abandonTurn(
-          thread,
-          turn,
-          "failed",
-          sourceText(reason, {
-            provider: this.options.customEndpoint?.(thread.currentModelId)?.name ?? this.#label,
-          }),
-        );
+        yield* this.#abandonTurn(thread, turn, status, error);
       }).pipe(Effect.forkIn(this.#scope)),
     );
   }
