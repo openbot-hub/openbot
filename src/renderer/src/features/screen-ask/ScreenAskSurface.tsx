@@ -20,7 +20,7 @@ import { composerVoice, createAgentDockVoice } from "../agent-dock/agent-dock-vo
 import { reportUnsavedWork } from "../updates/unsaved-work";
 import { ScreenAskConversation } from "./ScreenAskConversation";
 import { ScreenAssistantDrip } from "./ScreenAssistantDrip";
-import { ScreenAssistantPanel } from "./ScreenAssistantPanel";
+import { type GlobalTalk, ScreenAssistantPanel } from "./ScreenAssistantPanel";
 import { createScreenMarkup, ScreenEditor } from "./ScreenEditor";
 import { ScreenSelection } from "./ScreenSelection";
 import { ScreenSessionBar } from "./ScreenSessionBar";
@@ -67,7 +67,7 @@ export function ScreenAskSurface() {
   const [session, setSession] = createSignal<ScreenAskSession>();
   const [quick, setQuick] = createSignal<ScreenAskQuickLaunch>();
   const [quickShown, setQuickShown] = createSignal(false);
-  const [talkHeld, setTalkHeld] = createSignal(false);
+  const [globalTalk, setGlobalTalk] = createSignal<GlobalTalk>("released");
   const [closing, setClosing] = createSignal<number>();
   const [face, setFace] = createSignal<HTMLElement>();
   const [compact, setCompact] = createSignal(false);
@@ -174,7 +174,7 @@ export function ScreenAskSurface() {
     if (current && !closing() && current.workspace.serverId === launch.workspace.serverId) return;
     setClosing(undefined);
     setQuickShown(false);
-    setTalkHeld(false);
+    setGlobalTalk("released");
     setQuick(launch);
     flush();
     try {
@@ -236,7 +236,8 @@ export function ScreenAskSurface() {
   onSettled(() => {
     const unlisten = port.screenAsk.onModeChange((change) => {
       if (change.mode === "quick") void showQuick(change);
-      else if (change.mode === "talk") setTalkHeld(change.held);
+      else if (change.mode === "talk")
+        setGlobalTalk(change.held ? "held" : change.cancelled ? "cancelled" : "released");
       else if (quick()) setClosing(change.id);
     });
     const unsubscribe = port.screenAsk.onReplies((update) => {
@@ -520,7 +521,7 @@ export function ScreenAskSurface() {
             topInset={topInset()}
             shown={quickShown()}
             closing={Boolean(closing())}
-            talkHeld={talkHeld()}
+            globalTalk={globalTalk()}
             onFace={setFace}
             onClose={dismissQuick}
           />

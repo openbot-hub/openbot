@@ -42,7 +42,7 @@ interface GlideVoice {
   spoken: () => { text: string; language: string | null }[];
   ask: (text: string) => void;
   blocked: () => number;
-  hold: (held: boolean) => void;
+  hold: (held: boolean, cancelled?: boolean) => void;
   saved: () => string | undefined;
   checkSlowly: () => void;
   endCheck: (phase: "ready" | "error") => void;
@@ -208,7 +208,7 @@ try {
           }
         },
         blocked: () => blocked,
-        hold: (held) => modeChange?.({ mode: "talk", held }),
+        hold: (held, cancelled) => modeChange?.({ mode: "talk", held, ...(cancelled && { cancelled }) }),
         saved: () => saved,
         checkSlowly: () => {
           slowCheck = Promise.withResolvers<"ready" | "error">();
@@ -691,6 +691,25 @@ try {
   await wait("cancel", cancelled);
   await unsent(cancelled);
   checks.push("Loss of focus stops the microphone and discards the held request.");
+  for (const inWindow of [false, true]) {
+    await shortcut(true);
+    const interrupted = await speakWhileHeld();
+    if (inWindow) await key(true);
+    await frame.evaluate(() => window.glideVoice.hold(false, true));
+    await quiet();
+    if (inWindow) await key(false);
+    await wait("cancel", interrupted);
+    await unsent(interrupted);
+    await shortcut(true);
+    const next = await speakWhileHeld();
+    await shortcut(false);
+    await wait("transcribe", next);
+    await release("Request after a cancel.");
+    assert.deepEqual(texts(await wait("say", next)), ["Request after a cancel."]);
+  }
+  checks.push(
+    "Another key during a hold of the talk key in any app discards the words. The next hold sends its words.",
+  );
   const tap = (await read()).length;
   await shortcut(true);
   await shortcut(false);

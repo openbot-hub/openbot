@@ -86,6 +86,17 @@ const WINDOWS_KEYS: ReadonlyMap<string, number> = new Map([
   ["IntlBackslash", 0xe2],
 ]);
 const WINDOWS_F1 = 0x70;
+const WINDOWS_SCAN_ROWS: readonly (readonly [number, readonly string[]])[] = [
+  [0x02, [..."1234567890"].map((digit) => `Digit${digit}`).concat("Minus", "Equal")],
+  [0x10, [..."QWERTYUIOP"].map((letter) => `Key${letter}`).concat("BracketLeft", "BracketRight")],
+  [0x1e, [..."ASDFGHJKL"].map((letter) => `Key${letter}`).concat("Semicolon", "Quote", "Backquote")],
+  [0x2b, ["Backslash", ...[..."ZXCVBNM"].map((letter) => `Key${letter}`), "Comma", "Period", "Slash"]],
+  [0x56, ["IntlBackslash"]],
+];
+const WINDOWS_SCAN_CODES: ReadonlyMap<string, number> = new Map(
+  WINDOWS_SCAN_ROWS.flatMap(([first, codes]) => codes.map((code, index): [string, number] => [code, first + index])),
+);
+const MAPVK_VSC_TO_VK_EX = 3;
 const MAC_MODIFIER_KEY_CODES = new Set([0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f]);
 const MAC_NON_MODIFIER_KEY_CODES = Array.from({ length: 128 }, (_, code) => code).filter(
   (code) => !MAC_MODIFIER_KEY_CODES.has(code),
@@ -93,8 +104,11 @@ const MAC_NON_MODIFIER_KEY_CODES = Array.from({ length: 128 }, (_, code) => code
 const WINDOWS_MODIFIER_OR_LOCK_VKS = new Set([
   0x10, 0x11, 0x12, 0x14, 0x5b, 0x5c, 0x90, 0x91, 0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xa5,
 ]);
+const WINDOWS_INPUT_METHOD_VKS = new Set([
+  0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1c, 0x1d, 0x1e, 0x1f, 0xe5, 0xf0, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5,
+]);
 const WINDOWS_NON_MODIFIER_VKS = Array.from({ length: 0xff - 0x08 }, (_, index) => 0x08 + index).filter(
-  (vk) => !WINDOWS_MODIFIER_OR_LOCK_VKS.has(vk),
+  (vk) => !WINDOWS_MODIFIER_OR_LOCK_VKS.has(vk) && !WINDOWS_INPUT_METHOD_VKS.has(vk),
 );
 const MODIFIERS = ["shift", "ctrl", "alt", "meta"] as const;
 
@@ -102,7 +116,9 @@ type Modifier = (typeof MODIFIERS)[number];
 
 interface KeyStates {
   modifierDown: (modifier: Modifier) => boolean;
-  keyDown: (code: string) => boolean;
+  key: (code: string) => number | undefined;
+  keyAtPosition: (code: string) => number | undefined;
+  down: (key: number | undefined) => boolean;
   anyNonModifierDown: () => boolean;
 }
 
@@ -115,12 +131,12 @@ function macKeyStates(): KeyStates {
   const library = koffi.load(APPLICATION_SERVICES_PATH);
   const keyState = library.func("bool CGEventSourceKeyState(int32_t state, uint16_t key)");
   const flagsState = library.func("uint64_t CGEventSourceFlagsState(int32_t state)");
+  const key = (code: string) => LAYOUT_INDEPENDENT_KEY_CODES.get(code) ?? MAC_ANSI_KEY_CODES.get(code);
   return {
     modifierDown: (modifier) => (Number(flagsState(HID_SYSTEM_STATE)) & EVENT_FLAGS[modifier]) !== 0,
-    keyDown(code) {
-      const key = LAYOUT_INDEPENDENT_KEY_CODES.get(code) ?? MAC_ANSI_KEY_CODES.get(code);
-      return key !== undefined && Boolean(keyState(HID_SYSTEM_STATE, key));
-    },
+    key,
+    keyAtPosition: key,
+    down: (key) => key !== undefined && Boolean(keyState(HID_SYSTEM_STATE, key)),
     anyNonModifierDown() {
       for (const key of MAC_NON_MODIFIER_KEY_CODES) {
         if (keyState(HID_SYSTEM_STATE, key)) return true;
@@ -139,14 +155,23 @@ function windowsKey(code: string): number | undefined {
 
 function windowsKeyStates(): KeyStates {
   const koffi: typeof Koffi = requireModule("koffi");
-  const keyState = koffi.load("user32.dll").func("int16_t __stdcall GetAsyncKeyState(int key)");
+  const user = koffi.load("user32.dll");
+  const keyState = user.func("int16_t __stdcall GetAsyncKeyState(int key)");
+  const foregroundWindow = user.func("intptr_t __stdcall GetForegroundWindow()");
+  const windowThread = user.func("uint32_t __stdcall GetWindowThreadProcessId(intptr_t window, void *processId)");
+  const keyboardLayout = user.func("intptr_t __stdcall GetKeyboardLayout(uint32_t thread)");
+  const mapKey = user.func("uint32_t __stdcall MapVirtualKeyExW(uint32_t code, uint32_t type, intptr_t layout)");
   const down = (key: number) => Number(keyState(key)) < 0;
   return {
     modifierDown: (modifier) => WINDOWS_MODIFIER_KEYS[modifier].some(down),
-    keyDown(code) {
-      const key = windowsKey(code);
-      return key !== undefined && down(key);
+    key: windowsKey,
+    keyAtPosition(code) {
+      const scanCode = WINDOWS_SCAN_CODES.get(code);
+      if (scanCode === undefined) return windowsKey(code);
+      const layout = keyboardLayout(windowThread(foregroundWindow(), null));
+      return Number(mapKey(scanCode, MAPVK_VSC_TO_VK_EX, layout)) || windowsKey(code);
     },
+    down: (key) => key !== undefined && down(key),
     anyNonModifierDown() {
       for (const vk of WINDOWS_NON_MODIFIER_VKS) {
         if (down(vk)) return true;
@@ -167,9 +192,10 @@ export function holdShortcut(shortcut: GlobalShortcutKey): ShortcutHold | null {
     const states = readKeyStates();
     if (!states) return null;
     const modifiers = MODIFIERS.filter((modifier) => shortcut[modifier]);
-    const readsKey = states.keyDown(shortcut.code);
+    const key = states.key(shortcut.code);
+    const readsKey = states.down(key);
     if (!readsKey && modifiers.length === 0) return null;
-    const held = () => modifiers.every(states.modifierDown) && (!readsKey || states.keyDown(shortcut.code));
+    const held = () => modifiers.every(states.modifierDown) && (!readsKey || states.down(key));
     return held() ? held : null;
   } catch (error) {
     logger.warn("Unable to read whether the Glide shortcut is held:", toLogValue(error));
@@ -181,7 +207,8 @@ export function watchKeyDown(code: string): ShortcutHold | null {
   try {
     const states = readKeyStates();
     if (!states) return null;
-    return () => states.keyDown(code);
+    const key = states.key(code);
+    return () => states.down(key);
   } catch (error) {
     logger.warn("Unable to read whether a key is held:", toLogValue(error));
     return null;
@@ -195,13 +222,14 @@ export interface ModifierChordState {
 }
 
 export function watchModifierChordState(talkKey: GlideTalkKey): ModifierChordState | null {
+  if (talkKey.code !== null && talkKey.code !== "Fn") return null;
   try {
     const states = readKeyStates();
     if (!states) return null;
     const includesFn = talkKey.code === "Fn";
     const extraModifiers = MODIFIERS.filter((modifier) => !talkKey[modifier]);
     return {
-      anyModifierDown: () => MODIFIERS.some(states.modifierDown) || (includesFn && states.keyDown("Fn")),
+      anyModifierDown: () => MODIFIERS.some(states.modifierDown) || (includesFn && states.down(states.key("Fn"))),
       extraModifierDown: () => extraModifiers.some(states.modifierDown),
       anyNonModifierDown: () => states.anyNonModifierDown(),
     };
@@ -216,11 +244,12 @@ export function watchTalkKey(talkKey: GlideTalkKey, excludeCode: string | null =
     const states = readKeyStates();
     if (!states) return null;
     const targetCode = talkKey.code;
-    const excluded = excludeCode && excludeCode !== targetCode ? excludeCode : null;
-    return () =>
-      MODIFIERS.every((modifier) => states.modifierDown(modifier) === talkKey[modifier]) &&
-      (targetCode === null || states.keyDown(targetCode)) &&
-      (excluded === null || !states.keyDown(excluded));
+    const excluded = excludeCode ? states.key(excludeCode) : undefined;
+    return () => {
+      if (!MODIFIERS.every((modifier) => states.modifierDown(modifier) === talkKey[modifier])) return false;
+      const target = targetCode === null ? undefined : states.keyAtPosition(targetCode);
+      return (targetCode === null || states.down(target)) && (excluded === target || !states.down(excluded));
+    };
   } catch (error) {
     logger.warn("Unable to read whether the Glide talk key is held:", toLogValue(error));
     return null;

@@ -1847,6 +1847,8 @@ export async function createApplicationServices({
         hasScreenAccess,
         holdShortcut,
         watchTalkKey,
+        watchModifierChordState,
+        computerUseActive: () => cuaDriver.callInProgress(),
         assistantSupported: (serverId) =>
           serverId === LOCAL_SERVER_ID || remoteServers?.supportsCapability(serverId, GLIDE_CAPABILITY) === true,
         createAssistant: (panel) =>
