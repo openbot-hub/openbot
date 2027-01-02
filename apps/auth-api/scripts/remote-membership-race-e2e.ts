@@ -522,12 +522,88 @@ async function ownerTransferDeleteHostAndOAuthOwnership() {
   );
 }
 
+async function acceptInviteConcurrentRevokedMembershipAndRevokedSelfLeave() {
+  const host = await seed("host-invite-race");
+  const ownerId = `${host.hostId}-owner`;
+  const memberUserId = `${host.hostId}-member`;
+  const joinerId = `${host.hostId}-joiner`;
+  await d1
+    .prepare(
+      "INSERT INTO users(id, identity_key, email, name, avatar_url, created_at, updated_at) VALUES (?, ?, ?, ?, NULL, ?, ?)",
+    )
+    .bind(joinerId, `email:${joinerId}@example.test`, `${joinerId}@example.test`, joinerId, clock, clock)
+    .run();
+  await Effect.runPromise(
+    plane.changeMembership(ownerId, { hostId: host.hostId, membershipId: host.memberId, revoke: true }),
+  );
+  const eventsBeforeSelfLeave = await host.events();
+  tick();
+  const selfLeave = await outcome(
+    plane.changeMembership(memberUserId, { hostId: host.hostId, membershipId: host.memberId, revoke: true }),
+  );
+  const eventsAfterSelfLeave = await host.events();
+  check(
+    "revoked self-leave: already-revoked member calling revoke on own membership queues no new auth events",
+    selfLeave.code === null && eventsAfterSelfLeave === eventsBeforeSelfLeave,
+    { selfLeave, eventsBeforeSelfLeave, eventsAfterSelfLeave },
+  );
+
+  tick();
+  const ownerUser: AuthUser = {
+    id: ownerId,
+    email: `${ownerId}@example.test`,
+    name: ownerId,
+    avatarUrl: null,
+    analyticsEnabled: null,
+    chatColor: null,
+  };
+  const joinerUser: AuthUser = {
+    id: joinerId,
+    email: `${joinerId}@example.test`,
+    name: joinerId,
+    avatarUrl: null,
+    analyticsEnabled: null,
+    chatColor: null,
+  };
+  const invite = await Effect.runPromise(
+    plane.createInvite(ownerUser, { hostId: host.hostId, role: "member", permanent: false }),
+  );
+  interleave.beforeNextBatch(async () => {
+    await d1
+      .prepare(
+        `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, removed_at, created_at, updated_at)
+         VALUES ('prior-revoked-id', ?, ?, 'member', 'revoked', ?, 1, 1)`,
+      )
+      .bind(host.hostId, joinerId, clock - 5_000)
+      .run();
+  });
+  tick();
+  const accepted = await outcome(plane.acceptInvite(joinerUser, invite.token));
+  const joinerRow = await d1
+    .prepare("SELECT membership_id, status FROM remote_memberships WHERE host_id = ? AND user_id = ?")
+    .bind(host.hostId, joinerId)
+    .first<{ membership_id: string; status: string }>();
+  const inviteRow = await d1
+    .prepare("SELECT used_at FROM remote_invites WHERE invite_id = ?")
+    .bind(invite.inviteId)
+    .first<{ used_at: number | null }>();
+  check(
+    "invite race: concurrent revoked membership with a different ID reactivates cleanly and consumes the single-use invite",
+    accepted.code === null &&
+      joinerRow?.membership_id === "prior-revoked-id" &&
+      joinerRow.status === "active" &&
+      inviteRow?.used_at !== null,
+    { accepted, joinerRow, inviteRow },
+  );
+}
+
 const scenarios = [
   staleRoleChangeCannotBringBackARemovedMember,
   roleChangeWithNoRaceSucceeds,
   twoRemovalsBothSucceed,
   removalWinsOverAConcurrentRoleChange,
   ownerTransferDeleteHostAndOAuthOwnership,
+  acceptInviteConcurrentRevokedMembershipAndRevokedSelfLeave,
 ];
 try {
   for (const scenario of scenarios) {

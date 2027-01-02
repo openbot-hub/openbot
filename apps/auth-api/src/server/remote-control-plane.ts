@@ -522,7 +522,7 @@ interface MemberLimit {
 
 const JOINED_NOW_SQL = `EXISTS(
   SELECT 1 FROM remote_memberships
-   WHERE host_id = ? AND user_id = ? AND status = 'active' AND membership_id = ? AND updated_at = ?
+   WHERE host_id = ? AND user_id = ? AND status = 'active' AND updated_at = ?
 )`;
 
 const INVITE_STILL_GRANTED_SQL = `(
@@ -3451,8 +3451,7 @@ export class RemoteControlPlane {
       );
       const membershipId = crypto.randomUUID();
       const seat = memberPlace.binds;
-      const joinedId = existingMembership?.membership_id ?? membershipId;
-      const joinedNow = [invite.host_id, user.id, joinedId, now] as const;
+      const joinedNow = [invite.host_id, user.id, now] as const;
       const accepted = yield* remoteCall(() =>
         writes.database.batch([
           writes.database
@@ -3467,7 +3466,8 @@ export class RemoteControlPlane {
                ON CONFLICT(host_id, user_id) DO UPDATE SET
                  role = excluded.role, status = 'active', guest = excluded.guest, updated_at = excluded.updated_at,
                  removed_at = NULL, hidden_at = NULL
-                WHERE remote_memberships.status = 'revoked' AND remote_memberships.role <> 'owner'`
+                WHERE remote_memberships.status = 'revoked' AND remote_memberships.role <> 'owner'
+               RETURNING 1`
                 : `INSERT INTO remote_memberships(
                  membership_id, host_id, user_id, role, status, guest, created_at, updated_at
                ) SELECT ?, ?, ?, ?, 'active', ?, ?, ?
@@ -3477,7 +3477,8 @@ export class RemoteControlPlane {
                ON CONFLICT(host_id, user_id) DO UPDATE SET
                  role = excluded.role, status = 'active', guest = excluded.guest, updated_at = excluded.updated_at,
                  removed_at = NULL, hidden_at = NULL
-                WHERE remote_memberships.status = 'revoked' AND remote_memberships.role <> 'owner'`,
+                WHERE remote_memberships.status = 'revoked' AND remote_memberships.role <> 'owner'
+               RETURNING 1`,
             )
             .bind(
               membershipId,
@@ -3497,14 +3498,16 @@ export class RemoteControlPlane {
                 .prepare(
                   `UPDATE remote_invites SET use_count = use_count + 1
                 WHERE invite_id = ? AND revoked_at IS NULL AND expires_at > ? AND ${memberPlace.sql}
-                  AND ${INVITE_STILL_GRANTED_SQL} AND ${JOINED_NOW_SQL}`,
+                  AND ${INVITE_STILL_GRANTED_SQL} AND ${JOINED_NOW_SQL}
+                RETURNING 1`,
                 )
                 .bind(invite.invite_id, now, ...seat, user.id, ...joinedNow)
             : writes.database
                 .prepare(
                   `UPDATE remote_invites SET used_at = ?
                 WHERE invite_id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?
-                  AND ${memberPlace.sql} AND ${INVITE_STILL_GRANTED_SQL} AND ${JOINED_NOW_SQL}`,
+                  AND ${memberPlace.sql} AND ${INVITE_STILL_GRANTED_SQL} AND ${JOINED_NOW_SQL}
+                RETURNING 1`,
                 )
                 .bind(now, invite.invite_id, now, ...seat, user.id, ...joinedNow),
           writes.database
@@ -3513,7 +3516,12 @@ export class RemoteControlPlane {
                 AND ${JOINED_NOW_SQL}`,
             )
             .bind(now, invite.host_id, user.id, ...joinedNow),
-          this.#authEventStatement({ type: "account-servers-changed", userId: user.id }, now, undefined, writes),
+          this.#authEventStatement(
+            { type: "account-servers-changed", userId: user.id },
+            now,
+            { sql: JOINED_NOW_SQL, binds: [...joinedNow] },
+            writes,
+          ),
           this.#ownerServersChangedStatement(
             invite.host_id,
             user.id,
@@ -3523,9 +3531,10 @@ export class RemoteControlPlane {
           ),
         ]),
       );
-      if ((accepted[0]?.meta.changes ?? 0) > 0)
-        yield* this.#hostChanged(invite.host_id, true, "all", "notified-by-caller");
-      if (!d1Wrote(accepted[0]) || !d1Wrote(accepted[1])) {
+      const membershipWritten = (accepted[0]?.results.length ?? 0) > 0;
+      const inviteWritten = (accepted[1]?.results.length ?? 0) > 0;
+      if (membershipWritten) yield* this.#hostChanged(invite.host_id, true, "all", "notified-by-caller");
+      if (!membershipWritten || !inviteWritten) {
         const concurrent = yield* remoteCall(() =>
           writes.database
             .prepare(
@@ -3534,7 +3543,7 @@ export class RemoteControlPlane {
             .bind(invite.host_id, user.id)
             .first<Pick<RemoteMembershipRow, "membership_id" | "role">>(),
         );
-        if ((accepted[0]?.meta.changes ?? 0) === 0 && concurrent && concurrent.role !== "owner") {
+        if (!membershipWritten && concurrent && concurrent.role !== "owner") {
           return { hostId: invite.host_id, membershipId: concurrent.membership_id, role: concurrent.role };
         }
         yield* this.#requireMemberPlace(memberPlace);
@@ -3586,7 +3595,7 @@ export class RemoteControlPlane {
       const memberPlace = this.#memberPlace(rules, hostId, userId, admission === "guest");
       const now = dependencies.now();
       const membershipId = crypto.randomUUID();
-      const joinedNow = [hostId, userId, existing?.membership_id ?? membershipId, now] as const;
+      const joinedNow = [hostId, userId, now] as const;
       const joined = yield* remoteCall(() =>
         writes.database.batch([
           writes.database
@@ -3692,6 +3701,7 @@ export class RemoteControlPlane {
         return yield* new RemoteControlPlaneError(404, "membership_not_found", "The membership does not exist.");
       }
       const leavingOwnMembership = input.revoke === true && membership.user_id === actorUserId;
+      if (leavingOwnMembership && membership.status !== "active") return;
       if (!leavingOwnMembership) yield* this.#requireRole(input.hostId, actorUserId, ["owner", "admin"]);
       if (membership.role === "owner") {
         return yield* new RemoteControlPlaneError(
