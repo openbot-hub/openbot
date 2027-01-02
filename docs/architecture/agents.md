@@ -3931,7 +3931,8 @@ saves the folder that is left in `agent-folder-removals/` in the user data folde
 can hold the folder. When something else holds the folder, or the computer still refuses access, it shows
 one `agent_folder_held` error with the text for that cause and goes on. It never removes the folder of an
 agent that is in the list again. The agent stays in the list only when the folder cannot be saved for later or
-its record cannot be removed. The `delete_agent` result marks such an agent with `folderLeft: true`.
+its record cannot be removed. The `delete_agent` result marks a deleted agent whose folder is left with
+`folderLeft: true`.
 `AgentStore` tries a held folder 11 times in about 8 seconds, each time as a whole. It does not use the
 retries of `rm`, because they multiply at each folder level: one locked file took 100 seconds, and 18
 minutes one folder deeper. A later removal holds the lock for new agents only during a try, and a new idle
