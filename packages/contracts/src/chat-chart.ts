@@ -90,7 +90,7 @@ export function parseInlineSparkline(text: string): InlineSparkline | null {
   return { variant: match[1].toLowerCase() === "sparkbar" ? "bar" : "line", values };
 }
 
-const COMPARABLE_TABLE_NUMBER = /^([-+]?)\s*[$€£¥]?\s*([-+]?\d[\d,\s]*(?:\.\d+)?)\s*%?$/u;
+const COMPARABLE_TABLE_NUMBER = /^([-+]?)\s*(?:R\$|[$€£¥])?\s*([-+]?\d[\d,\s]*(?:\.\d+)?)\s*%?$/u;
 
 export function parseComparableTableNumber(text: string): number | null {
   const spark = parseInlineSparkline(text);
@@ -106,6 +106,45 @@ export function parseComparableTableNumber(text: string): number | null {
   if (lead !== "" && (body.startsWith("-") || body.startsWith("+"))) return null;
   const parsed = Number(`${lead}${body}`);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+const TABLE_NUMBER_BODY = /^[-+]?\s*(?:R\$|[$€£¥])?\s*[-+]?(\d[\d.,\s]*)%?$/u;
+const DECIMAL_COMMA_BODY = /^(?:[1-9]\d{0,2}(?:\.\d{3})+|\d+)(?:,\d+)?$/u;
+const DECIMAL_DOT_BODY = /^(?:[1-9]\d{0,2}(?:,\d{3})+|\d+)(?:\.\d+)?$/u;
+
+function tableNumberBody(text: string): string {
+  return TABLE_NUMBER_BODY.exec(text.trim())?.[1]?.replace(/\s/gu, "") ?? "";
+}
+
+export function tableColumnNumberParser(
+  column: readonly string[],
+  appUsesDecimalComma: boolean,
+): (text: string) => number | null {
+  let showsComma = false;
+  let showsDot = false;
+  let hasDotGroup = false;
+  let hasCommaGroup = false;
+  for (const text of column) {
+    const body = tableNumberBody(text);
+    const fitsComma = DECIMAL_COMMA_BODY.test(body);
+    const fitsDot = DECIMAL_DOT_BODY.test(body);
+    if (fitsComma && fitsDot) {
+      hasDotGroup ||= body.includes(".");
+      hasCommaGroup ||= body.includes(",");
+    } else {
+      showsComma ||= fitsComma;
+      showsDot ||= fitsDot;
+    }
+  }
+  const undecided = !showsComma && !showsDot;
+  const decimalComma = undecided ? appUsesDecimalComma && hasDotGroup && !hasCommaGroup : showsComma && !showsDot;
+  if (!decimalComma) return parseComparableTableNumber;
+  return (text) =>
+    parseComparableTableNumber(
+      DECIMAL_COMMA_BODY.test(tableNumberBody(text))
+        ? text.replace(/[.,]/gu, (separator) => (separator === "." ? "," : "."))
+        : text,
+    );
 }
 
 export function chatChartHeading({ title, unit }: Pick<ChatChartSpec, "title" | "unit">, fallback = ""): string {

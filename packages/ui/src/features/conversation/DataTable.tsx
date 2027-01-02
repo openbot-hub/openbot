@@ -1,4 +1,4 @@
-import { parseComparableTableNumber, parseInlineSparkline } from "@openbot/contracts/chat-chart";
+import { parseInlineSparkline, tableColumnNumberParser } from "@openbot/contracts/chat-chart";
 import { markdownInlinePlainText } from "@openbot/contracts/markdown-preview-text";
 import { Button, Input } from "@openbot/ui";
 import { Dynamic, type JSX } from "@solidjs/web";
@@ -16,11 +16,16 @@ type SortState = Readonly<{ column: number; direction: SortDirection }>;
 
 const FILTER_MIN_ROWS = 6;
 
-function compareCells(left: Tokens.TableCell | undefined, right: Tokens.TableCell | undefined, locale: string): number {
+function compareCells(
+  left: Tokens.TableCell | undefined,
+  right: Tokens.TableCell | undefined,
+  locale: string,
+  parseNumber: (text: string) => number | null,
+): number {
   const leftText = markdownInlinePlainText(left?.text ?? "");
   const rightText = markdownInlinePlainText(right?.text ?? "");
-  const leftNum = parseComparableTableNumber(leftText);
-  const rightNum = parseComparableTableNumber(rightText);
+  const leftNum = parseNumber(leftText);
+  const rightNum = parseNumber(rightText);
   if (leftNum !== null && rightNum !== null) return leftNum - rightNum;
   return leftText.localeCompare(rightText, locale, { numeric: true, sensitivity: "base" });
 }
@@ -66,7 +71,7 @@ export function DataTable(props: {
   wholeTable?: (() => Tokens.Table | undefined) | undefined;
   renderCell: (cell: Tokens.TableCell) => JSX.Element;
 }) {
-  const { t, locale } = useText();
+  const { t, locale, format } = useText();
   const Sparkline = useSparklineView();
   const tableId = createUniqueId();
   const [copied, setCopied] = createSignal<DataTableFormat | null>(null);
@@ -90,8 +95,12 @@ export function DataTable(props: {
     const current = sort();
     if (!current) return rows;
     const factor = current.direction === "asc" ? 1 : -1;
+    const parseNumber = tableColumnNumberParser(
+      props.table.rows.map((row) => markdownInlinePlainText(row[current.column]?.text ?? "")),
+      format.number(1.5).includes(","),
+    );
     return [...rows].sort(
-      (left, right) => compareCells(left[current.column], right[current.column], locale()) * factor,
+      (left, right) => compareCells(left[current.column], right[current.column], locale(), parseNumber) * factor,
     );
   });
   const displayedTable = createMemo<Tokens.Table>(() => ({ ...props.table, rows: displayedRows() }));

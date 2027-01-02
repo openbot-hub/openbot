@@ -3,8 +3,8 @@ import {
   type ChatChartSpec,
   chatChartHeading,
   chatChartSource,
-  parseComparableTableNumber,
   parseInlineSparkline,
+  tableColumnNumberParser,
 } from "@openbot/contracts/chat-chart";
 import { chatMathStart } from "@openbot/contracts/chat-math";
 import type { MathToken } from "@openbot/contracts/chat-math-marked";
@@ -1184,6 +1184,7 @@ function MarkdownTable({
     "--openbot-data-table-text",
   ]).map((value) => (value === undefined ? "" : String(value)));
   const [sort, setSort] = useState<TableSort | null>(null);
+  const { format } = useText();
   const { tone } = presentation;
   const card = useTableCardColor(presentation);
   const rowsBackground = tone?.deep ?? canvas;
@@ -1197,15 +1198,19 @@ function MarkdownTable({
   const sortedRows = useMemo(() => {
     if (!sort) return token.rows;
     const factor = sort.direction === "asc" ? 1 : -1;
+    const parseNumber = tableColumnNumberParser(
+      token.rows.map((row) => markdownInlinePlainText(row[sort.column]?.text ?? "")),
+      format.number(1.5).includes(","),
+    );
     return [...token.rows].sort((left, right) => {
       const leftText = markdownInlinePlainText(left[sort.column]?.text ?? "");
       const rightText = markdownInlinePlainText(right[sort.column]?.text ?? "");
-      const leftNum = parseComparableTableNumber(leftText);
-      const rightNum = parseComparableTableNumber(rightText);
+      const leftNum = parseNumber(leftText);
+      const rightNum = parseNumber(rightText);
       if (leftNum !== null && rightNum !== null) return (leftNum - rightNum) * factor;
       return leftText.localeCompare(rightText, undefined, { numeric: true, sensitivity: "base" }) * factor;
     });
-  }, [token.rows, sort]);
+  }, [token.rows, sort, format]);
   const toggleSort = (column: number) => {
     setSort((current) => {
       if (!current || current.column !== column) return { column, direction: "asc" };
