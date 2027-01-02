@@ -331,12 +331,14 @@ export function toThinkingAgentMessage(
       items: [],
       itemIds: [],
       itemCreatedAt: [],
+      itemSentAt: [],
       itemStreaming: [],
     };
   }
   const items: string[] = [];
   const itemIds: string[] = [];
   const itemCreatedAt: string[] = [];
+  const itemSentAt: (string | undefined)[] = [];
   const itemStreaming: boolean[] = [];
   let streaming = false;
   let trace = first.trace;
@@ -349,6 +351,7 @@ export function toThinkingAgentMessage(
     items.push(commentary?.body ?? cleanAgentMessageText(message.text));
     itemIds.push(message.id);
     itemCreatedAt.push(message.createdAt);
+    itemSentAt.push(message.sentAt);
     const itemIsStreaming = message.status === "streaming";
     itemStreaming.push(itemIsStreaming);
     streaming = streaming || itemIsStreaming;
@@ -368,6 +371,7 @@ export function toThinkingAgentMessage(
     items,
     itemIds,
     itemCreatedAt,
+    itemSentAt,
     itemStreaming,
     ...(trace === undefined ? {} : { trace }),
   };
@@ -397,10 +401,12 @@ export function toAgentMessages(
       if (!existing.items) existing.items = [];
       if (!existing.itemIds) existing.itemIds = [];
       if (!existing.itemCreatedAt) existing.itemCreatedAt = [];
+      if (!existing.itemSentAt) existing.itemSentAt = [];
       if (!existing.itemStreaming) existing.itemStreaming = [];
       existing.items.push(text);
       existing.itemIds.push(message.id);
       existing.itemCreatedAt.push(message.createdAt);
+      existing.itemSentAt.push(message.sentAt);
       existing.itemStreaming.push(message.status === "streaming");
       existing.streaming = existing.streaming || message.status === "streaming";
       if (message.trace) existing.trace = message.trace;
@@ -522,6 +528,7 @@ export function agentMessagesEqual(left: AgentMessage, right: AgentMessage): boo
     primitiveArraysEqual(left.itemIds, right.itemIds) &&
     primitiveArraysEqual(left.itemStreaming, right.itemStreaming) &&
     primitiveArraysEqual(left.itemCreatedAt, right.itemCreatedAt) &&
+    primitiveArraysEqual(left.itemSentAt, right.itemSentAt) &&
     sameJson(left.plan, right.plan) &&
     sameJson(left.subagents, right.subagents) &&
     sameJson(left.voiceRecording, right.voiceRecording) &&

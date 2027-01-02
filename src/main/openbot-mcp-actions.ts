@@ -369,7 +369,7 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
               id: message.id,
               author: message.author,
               text: message.text,
-              createdAt: message.createdAt,
+              createdAt: message.sentAt ?? message.createdAt,
             })),
           nextCursor: page.nextCursor,
         };

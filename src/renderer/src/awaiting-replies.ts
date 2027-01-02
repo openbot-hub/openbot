@@ -197,7 +197,7 @@ export function teammateThreadResults(
     if (!endedWithoutResult(delivery.status)) answered.set(exchange.messageId, delivery.recipientAgentId);
   }
   const sent = (
-    message: Pick<ConversationMessage, "id" | "text" | "attachments" | "createdAt">,
+    message: Pick<ConversationMessage, "id" | "text" | "attachments" | "createdAt" | "sentAt">,
     requestId: string,
     teammateId: string,
   ): ConversationMessage => ({
@@ -207,6 +207,7 @@ export function teammateThreadResults(
     text: message.text,
     attachments: message.attachments,
     createdAt: message.createdAt,
+    ...(message.sentAt === undefined ? {} : { sentAt: message.sentAt }),
     status: "completed",
     itemType: AGENT_EXCHANGE_ITEM_TYPE,
     exchange: {
@@ -219,12 +220,13 @@ export function teammateThreadResults(
       deliveries: [{ id: message.id, recipientAgentId: leadId, status: "completed", position: null, error: null }],
     },
   });
-  const received = messages.flatMap(({ id, body, attachments, exchange, actionMarker }) => {
+  const received = messages.flatMap(({ id, body, attachments, exchange, actionMarker, createdAt, sentAt }) => {
     const requestId = exchange?.direction === "incoming" ? exchange.replyToMessageId : null;
     const teammateId = requestId ? answered.get(requestId) : undefined;
     if (!requestId || !teammateId || exchange?.senderAgentId !== teammateId || actionMarker?.kind !== "agent-message")
       return [];
-    return [sent({ id, text: body, attachments, createdAt: actionMarker.timestamp }, requestId, teammateId)];
+    const order = createdAt ?? actionMarker.timestamp;
+    return [sent({ id, text: body, attachments, createdAt: order, sentAt }, requestId, teammateId)];
   });
   const queued = (queue?.deliveries ?? []).flatMap((delivery) => {
     const requestId = isQueuedAgentReply(delivery) ? delivery.replyToMessageId : null;

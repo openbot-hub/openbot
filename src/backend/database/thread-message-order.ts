@@ -148,17 +148,11 @@ const NEWEST_STORED_TIME_SQL = `SELECT MAX(created_at) AS created_at FROM projec
   )`;
 
 const CLOCK_CORRECTION_MS = 60_000;
+const EARLIEST_CORRECT_CLOCK_MS = Date.UTC(2027, 0, 1);
 
 function withOrderTime(message: ConversationMessage, createdAt: string, sentAt: string | undefined) {
   const { sentAt: _sentAt, ...rest } = message;
   return { ...rest, createdAt, ...(sentAt === undefined ? {} : { sentAt }) };
-}
-
-function clockIsBeforeFirstEvent(db: DatabaseSync): boolean {
-  const first = databaseRow(
-    cachedStatement(db, "SELECT occurred_at FROM orchestration_events ORDER BY sequence LIMIT 1").get(),
-  );
-  return first !== null && Date.parse(requiredStringColumn(first, "occurred_at")) > Date.now();
 }
 
 export function keepNewMessagesAfterStored(
@@ -192,7 +186,7 @@ export function keepNewMessagesAfterStored(
     if (Number.isFinite(createdAt)) unstored.push({ index, message, createdAt });
   }
   unstored.sort((left, right) => left.createdAt - right.createdAt);
-  const clockIsBehind = unstored.length > 0 && clockIsBeforeFirstEvent(db);
+  const clockIsBehind = Date.now() < EARLIEST_CORRECT_CLOCK_MS;
   for (const { index, message, createdAt } of unstored) {
     if (createdAt > floor) {
       floor = createdAt;

@@ -440,6 +440,36 @@ const CASES: Record<string, (chat: Chat) => Promise<void>> = {
     await chat.restart();
     check("after a replay of the events");
   },
+  "a message that waited after the correction shows the time when it started": async (chat) => {
+    clockOffsetMs = NativeDate.UTC(2043, 0, 1) - NativeDate.now();
+    await chat.turn("wrong clock");
+    clockOffsetMs = 0;
+    const running = await chat.send("running prompt");
+    await chat.start(running, "turn-running");
+    const waiting = await chat.send("waiting prompt");
+    await chat.say("turn-running", "running answer");
+    await chat.finish(running);
+    clockOffsetMs = 2 * HOUR_MS;
+    const started = Date.now();
+    await chat.start(waiting, "turn-waiting");
+    await chat.say("turn-waiting", "waiting answer");
+    await chat.finish(waiting);
+    chat.expectShownNear(["waiting"], started, "after the start");
+    await chat.restart();
+    chat.expectShownNear(["waiting"], started, "after the restart");
+  },
+  "new messages show the correct time when the first start had a clock that was years ahead": async () => {
+    clockOffsetMs = NativeDate.UTC(2043, 0, 1) - NativeDate.now();
+    const installed = await Chat.open();
+    try {
+      await installed.turn("wrong clock");
+      clockOffsetMs = 0;
+      await installed.turn("corrected");
+      installed.expectShownNear(["corrected"], Date.now(), "after the correction");
+    } finally {
+      await installed.close();
+    }
+  },
   "a clock that is years behind does not change the shown times": async (chat) => {
     const now = Date.now();
     await chat.turn("before");

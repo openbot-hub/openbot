@@ -307,6 +307,7 @@ export interface AgentMessage {
   items?: string[];
   itemIds?: string[];
   itemCreatedAt?: string[];
+  itemSentAt?: (string | undefined)[];
   itemStreaming?: boolean[];
   plan?: AgentMessagePlan | undefined;
   subagents?: ConversationSubagent[] | undefined;

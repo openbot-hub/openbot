@@ -1231,6 +1231,7 @@ const Conversation = createSimpleContext({
               items: [...existingItems, cleanedBody],
               itemIds: [...(turnThinking.itemIds ?? []), event.messageId],
               itemCreatedAt: [...(turnThinking.itemCreatedAt ?? []), event.createdAt],
+              itemSentAt: [...existingItems.map((_, index) => turnThinking.itemSentAt?.[index]), event.sentAt],
               itemStreaming: [...existingItems.map((_, index) => turnThinking.itemStreaming?.[index] ?? false), true],
             });
             if (replaceMessages) conversation.messages = baseMessages;
@@ -1249,6 +1250,7 @@ const Conversation = createSimpleContext({
               items: [cleanedBody],
               itemIds: [event.messageId],
               itemCreatedAt: [event.createdAt],
+              itemSentAt: [event.sentAt],
               itemStreaming: [true],
               animate,
             });

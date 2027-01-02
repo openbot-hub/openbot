@@ -1817,7 +1817,7 @@ export function renderHandoffMessage(
       : "";
   const body = displayMessageReferences(message.text, message.attachments ?? [], agentNames);
   const note = stoppedBeforeStart(message) ? NOT_STARTED_NOTE : "";
-  return [`[${message.createdAt}] ${message.author}${sender}:`, note, body, attachmentMetadata]
+  return [`[${message.sentAt ?? message.createdAt}] ${message.author}${sender}:`, note, body, attachmentMetadata]
     .filter(Boolean)
     .join("\n");
 }

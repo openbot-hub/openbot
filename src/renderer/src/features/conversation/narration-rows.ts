@@ -189,15 +189,16 @@ function freshNarrationRows(
     const item = { id, text: body, streaming: thinking.itemStreaming?.[index] === true };
     if (!shownItem(item, provider, lifted, asidesWithLaterNote) || !showsNarration(body, shown)) continue;
     const createdAt = thinking.itemCreatedAt?.[index];
+    const sentAt = thinking.itemSentAt?.[index];
     rows.push({
       id,
       ...(thinking.turnId === undefined ? {} : { turnId: thinking.turnId }),
       author: "agent",
       ...(thinking.senderAgentId === undefined ? {} : { senderAgentId: thinking.senderAgentId }),
       body,
-      time: createdAt && thinking.sentAt === undefined ? formatMessageTime(createdAt) : thinking.time,
+      time: createdAt ? formatMessageTime(sentAt ?? createdAt) : thinking.time,
       ...(createdAt ? { createdAt } : {}),
-      ...(thinking.sentAt === undefined ? {} : { sentAt: thinking.sentAt }),
+      ...(sentAt === undefined ? {} : { sentAt }),
       streaming: thinking.itemStreaming?.[index] === true,
       itemType: "commentary",
       kind: "text",

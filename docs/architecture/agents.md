@@ -123,8 +123,8 @@ A message keeps the time of the clock that was ahead. To stay at the end of the 
 `createdAt` just after the newest saved time (`keepNewMessagesAfterStored` in
 `src/backend/database/thread-message-order.ts`). When this moves the time by 1 minute or more, the message also gets
 its real time in `sentAt`. `createdAt` is for the order only; the apps, the pins, the file search and the history
-tools show `sentAt`. When the clock is before the first saved event, the clock is wrong, and the message gets no
-`sentAt`. A message that was saved with a wrong time before this version keeps it.
+tools show `sentAt`. When the clock is before the year 2027, in which this rule was written, the clock is behind, and
+the message gets no `sentAt`. A message that was saved with a wrong time before this version keeps it.
 
 ## How a routine can finish without a message
 

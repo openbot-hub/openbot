@@ -14,7 +14,7 @@ interface MessageTimes {
   sentAt?: string;
 }
 
-function sentTime(source: unknown): { sentAt?: string } {
+export function sentTime(source: unknown): { sentAt?: string } {
   if (!isDynamicRecord(source) || source.sentAt === undefined) return {};
   if (!isBoundedString(source.sentAt, 160)) throw new Error("Invalid conversation message sent time.");
   return { sentAt: source.sentAt };
