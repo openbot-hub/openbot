@@ -30,7 +30,6 @@ const LISTED_TAB_URL_MAX_CHARS = 200;
 const LISTED_TAB_TITLE_MAX_CHARS = 120;
 const CLIENT_TABS_MAX_BYTES = 12_000;
 const CLIENT_TABS_MAX_COUNT = 30;
-const TOOL_RESULT_TEXT_MAX_CHARS = 32_000;
 
 export class ClientBrowserFailed extends Schema.TaggedError<ClientBrowserFailed>()("ClientBrowserFailed", {
   code: Schema.Literals(CLIENT_BROWSER_FAILURE_CODES),
@@ -387,18 +386,16 @@ function stripDuplicateTabHeader(text: string, tab: ClientTab | null): string {
   return text;
 }
 
-function boundedToolText(raw: string): string {
-  const redacted = redactSecretsKeepingUnscanned(raw);
-  if (redacted.length <= TOOL_RESULT_TEXT_MAX_CHARS) return redacted;
-  const marker = `\n[OpenBot cut this browser output from ${redacted.length} characters.]`;
-  return `${capHeadTailText(redacted, TOOL_RESULT_TEXT_MAX_CHARS - marker.length)}${marker}`;
-}
-
-function toolResult(memberId: string, chrome: string, result: ClientBrowserResult): DynamicToolResult["contentItems"] {
-  const raw = result.text ? stripDuplicateTabHeader(result.text, result.tab) : "";
-  const text = raw ? boundedToolText(raw) : "";
+function toolResult(
+  memberId: string,
+  chrome: string,
+  result: ClientBrowserResult,
+  includeTab = true,
+): DynamicToolResult["contentItems"] {
+  const stripped = result.text ? stripDuplicateTabHeader(result.text, result.tab) : "";
+  const text = stripped ? capHeadTailText(redactSecretsKeepingUnscanned(stripped), CLIENT_RESULT_TEXT_MAX_CHARS) : "";
   return [
-    ...(result.tab
+    ...(includeTab && result.tab
       ? [{ type: "inputText" as const, text: JSON.stringify({ tab: sharedTab(memberId, chrome, result.tab) }) }]
       : []),
     ...(text ? [{ type: "inputText" as const, text }] : []),
@@ -406,6 +403,7 @@ function toolResult(memberId: string, chrome: string, result: ClientBrowserResul
   ];
 }
 
+const CLIENT_RESULT_TEXT_MAX_CHARS = 32_000;
 const CLIENT_SCRIPT_READ_VALUE_MAX_CHARS = 32_000;
 
 function redactScriptValue(value: BrowserJsonValue | undefined): BrowserJsonValue | undefined {
@@ -450,16 +448,25 @@ type ChromeCall = (command: ClientBrowserCommand) => Effect.Effect<ClientBrowser
 
 type ExplainFailure = (error: ClientBrowserFailed) => string;
 
-function readAfter(call: ChromeCall, tabId: string, memberId: string, chrome: string, explain: ExplainFailure) {
+function readAfter(
+  call: ChromeCall,
+  tabId: string,
+  memberId: string,
+  chrome: string,
+  explain: ExplainFailure,
+  includeTab = true,
+) {
   return call({ kind: "snapshot", tabId }).pipe(
     Effect.map((result) => ({
-      items: toolResult(memberId, chrome, result),
+      items: toolResult(memberId, chrome, result, includeTab),
       rawText: result.text ?? "",
+      tab: result.tab,
     })),
     Effect.catchTag("ClientBrowserFailed", (error) =>
       Effect.succeed({
         items: [{ type: "inputText" as const, text: JSON.stringify({ snapshotError: explain(error) }) }],
         rawText: "",
+        tab: null,
       }),
     ),
   );
@@ -482,9 +489,11 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
   tabId: string,
   memberId: string,
   chrome: string,
-  firstUrl: string | undefined,
+  firstTab: ClientTab | undefined,
 ) {
-  let url = firstUrl;
+  let url = firstTab?.url;
+  let title = firstTab?.title;
+  let didMutate = false;
   const latest: { read: ClientBrowserResult | null } = { read: null };
   const run = yield* runBrowserScript({
     script: args.script,
@@ -493,10 +502,12 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
     currentUrl: () => url,
     stepsRunToEnd: true,
     onSleep: () => {
+      didMutate = true;
       latest.read = null;
     },
     runStep: (step) => {
       const { action, ...fields } = step;
+      if (action !== "snapshot") didMutate = true;
       const command = clientCommand(action, { ...fields, tabId: args.tabId }, tabId, runsSelect);
       if (isString(command))
         return Effect.succeed<BrowserStepOutcome>({
@@ -506,7 +517,10 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
       latest.read = null;
       return call(command).pipe(
         Effect.map((result): BrowserStepOutcome => {
-          if (result.tab) url = result.tab.url;
+          if (result.tab) {
+            url = result.tab.url;
+            title = result.tab.title;
+          }
           if (action === "snapshot") latest.read = result;
           return action === "snapshot" ? { status: "ok", value: result.text } : { status: "ok" };
         }),
@@ -515,16 +529,30 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
     },
   });
   const valueIsRead = latest.read !== null && run.value === latest.read.text;
+  const boundedValue = boundedClientScriptValue(run.value, valueIsRead);
   const ended = run.status === "tab_closed" || run.status === "user_control" || run.status === "dialog";
+  const skipLatestRead =
+    args.finalSnapshot === undefined &&
+    run.status === "completed" &&
+    !didMutate &&
+    run.value !== undefined &&
+    !valueIsRead &&
+    boundedValue.valueCut === undefined;
   const after =
     args.finalSnapshot === false || ended || latest.read
       ? null
-      : yield* readAfter(call, tabId, memberId, chrome, explain);
+      : yield* readAfter(call, tabId, memberId, chrome, explain, false);
+  if (after?.tab) {
+    url = after.tab.url;
+    title = after.tab.title;
+  }
   const final =
     args.finalSnapshot === false || ended
       ? []
       : latest.read
-        ? toolResult(memberId, chrome, valueIsRead ? { ...latest.read, text: "" } : latest.read)
+        ? skipLatestRead
+          ? []
+          : toolResult(memberId, chrome, valueIsRead ? { ...latest.read, text: "" } : latest.read, false)
         : (after?.items ?? []);
   const shownRawText = latest.read ? (latest.read.text ?? "") : (after?.rawText ?? "");
   const localFailure = localPageFailure(shownRawText, [url]);
@@ -532,9 +560,10 @@ const runChromeScript = Effect.fn("runChromeScript")(function* (
     tabId: args.tabId,
     pageRead: shownRawText.startsWith("Title: "),
     ...(url === undefined ? {} : { url }),
+    ...(title === undefined ? {} : { title: redactSecretsKeepingUnscanned(title) }),
     status: run.status,
     steps: run.steps,
-    ...boundedClientScriptValue(run.value, valueIsRead),
+    ...boundedValue,
     ...(run.error === undefined ? {} : { error: redactText(run.error) }),
     ...(run.writeStatus === undefined ? {} : { writeStatus: run.writeStatus }),
     ...(run.possibleCommit === undefined ? {} : { possibleCommit: run.possibleCommit }),
@@ -617,11 +646,11 @@ export const runClientBrowserTool = Effect.fn("runClientBrowserTool")(function* 
     }
     if (parsed.tool !== "run_script") return failure(UNSUPPORTED);
     const script = parsed.args;
-    const firstUrl = browser
+    const firstTab = browser
       .tabs(member)
       ?.find((shared) => shared.chrome === chrome)
-      ?.tabs.find((tab) => tab.id === tabId)?.url;
-    return yield* runChromeScript(call, explain, runsSelect, script, tabId, member, chrome, firstUrl);
+      ?.tabs.find((tab) => tab.id === tabId);
+    return yield* runChromeScript(call, explain, runsSelect, script, tabId, member, chrome, firstTab);
   }
   const command = clientCommand(tool, args, tabId, runsSelect);
   if (isString(command)) return failure(command);

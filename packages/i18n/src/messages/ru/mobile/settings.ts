@@ -183,7 +183,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "Показывать сохранённые воспоминания",
   "mobile.settings.appearance.showAcpNotes": "Показывать заметки ACP-агентов",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Показывает как сообщения в чате заметки, которые Gemini, Grok и другие ACP-агенты пишут между шагами. Некоторые заметки содержат размышления агента.",
+    "Показывает как сообщения в чате заметки, которые Grok и другие ACP-агенты пишут между шагами. Некоторые заметки содержат размышления агента.",
   "mobile.settings.appearance.fullVisuals": "Показывать визуальные превью полностью",
   "mobile.settings.gestures.title": "Жесты и отклик",
   "mobile.settings.gestures.drawerSwipe": "Свайп назад открывает боковую панель",

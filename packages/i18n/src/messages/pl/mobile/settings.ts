@@ -183,7 +183,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "Pokazuj zapisane wspomnienia",
   "mobile.settings.appearance.showAcpNotes": "Pokazuj notatki agentów ACP",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Pokazuje jako wiadomości czatu notatki, które Gemini, Grok i inni agenci ACP piszą między krokami. Niektóre notatki zawierają myślenie agenta.",
+    "Pokazuje jako wiadomości czatu notatki, które Grok i inni agenci ACP piszą między krokami. Niektóre notatki zawierają myślenie agenta.",
   "mobile.settings.appearance.fullVisuals": "Pokazuj pełne podglądy wizualne",
   "mobile.settings.gestures.title": "Gesty i haptyka",
   "mobile.settings.gestures.drawerSwipe": "Gest cofania otwiera pasek boczny",

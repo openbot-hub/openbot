@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { isProgressBubbleItemId } from "@openbot/contracts/conversation-narration";
 import {
   type AgentSummary,
   type BrowserElement,
@@ -16,6 +17,7 @@ import { advertisedJsonSchema } from "../src/backend/agent/advertised-json-schem
 import { runClientBrowserTool } from "../src/backend/agent/client-browser-tools";
 import { runUserComputerTool, SHARED_COMPUTERS_CLEARED_NOTE } from "../src/backend/agent/client-computer-tools";
 import { runDashboardTool } from "../src/backend/agent/dashboard-tools";
+import { deliveryPromptInput, teammatePrompts, teammateProtocolKey } from "../src/backend/agent/delivery-content";
 import {
   agentContextUpdate,
   developerInstructionParts,
@@ -30,13 +32,18 @@ import { finishCheckPrompt } from "../src/backend/agent/finish-check";
 import { renderProviderHandoff } from "../src/backend/agent/handoff-history";
 import { mcpToolCallResponse } from "../src/backend/agent/mcp-tools";
 import { memoryReviewPrompt } from "../src/backend/agent/memory-review-prompt";
-import { NATURAL_TURN_REMINDER, openBotOpeningPersonality } from "../src/backend/agent/openbot-personality";
+import {
+  NATURAL_TURN_REMINDER,
+  openBotOpeningPersonality,
+  openBotPlanRule,
+} from "../src/backend/agent/openbot-personality";
 import { openBotToolResult } from "../src/backend/agent/openbot-tool-result";
 import { withdrawsFailureReport } from "../src/backend/agent/routine-quiet-runs";
 import { routineReportCheckPrompt } from "../src/backend/agent/routine-report-check";
 import { mayRoutineDoRest, routineRestCheckPrompt } from "../src/backend/agent/routine-rest-check";
 import { RunawayRepetitionWatch } from "../src/backend/agent/runaway-repetition";
 import { skillWriterPrompt } from "../src/backend/agent/skill-learning";
+import { stepLabel } from "../src/backend/agent/step-labels";
 import { toolInputText, toolTraceDetail } from "../src/backend/agent/thread-items";
 import { fastThreadTitle, threadTitlePrompt } from "../src/backend/agent/thread-title";
 import {
@@ -60,6 +67,7 @@ import { BrowserDiagnostics } from "../src/backend/browser-diagnostics";
 import {
   type DeliveredSnapshotPayload,
   deliverSnapshot,
+  elementBody,
   type FullSnapshotPayload,
   MAX_DELIVERED_SNAPSHOT_BYTES,
 } from "../src/backend/browser-snapshot-delivery";
@@ -370,7 +378,7 @@ const CASES: readonly CheckCase[] = [
     },
   },
   {
-    name: "TurnContext emits NATURAL_TURN_REMINDER on turn 1, omits on turns 2..N, and re-emits after resend and noteCompaction",
+    name: "TurnContext emits NATURAL_TURN_REMINDER on every non-command turn and omits it on commands",
     run: () => {
       const context = new TurnContext();
       const threadId = "thread-style";
@@ -378,15 +386,16 @@ const CASES: readonly CheckCase[] = [
       context.set(threadId, { turnStyleReminder: true }, false);
 
       assert.ok(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER));
-      assert.equal(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER), false);
-      assert.equal(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER), false);
+      assert.ok(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER));
+      assert.equal(context.take(threadId, {}, true).includes(NATURAL_TURN_REMINDER), false);
 
       context.resend(threadId);
       assert.ok(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER));
-      assert.equal(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER), false);
 
       context.noteCompaction(threadId);
       assert.ok(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER));
+
+      context.set(threadId, {}, false);
       assert.equal(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER), false);
     },
   },
@@ -918,6 +927,16 @@ const CASES: readonly CheckCase[] = [
       assert.equal(agentsLead.match(/AGENTS\.md/g)?.length, 1);
       assert.ok(agentsLead.includes("Quick question, quick answer."));
       assert.ok(agentsLead.includes("Requested content in full."));
+      assert.ok(agentsLead.includes("after findings or each phase, then wrap up without recapping."));
+      assert.ok(NATURAL_TURN_REMINDER.includes("after findings or each phase, then wrap up without recapping"));
+      assert.equal(openBotPlanRule("natural").includes("not prose"), false);
+      assert.ok(openBotPlanRule("classic").includes("not prose"));
+      assert.equal(isProgressBubbleItemId("turn-1:assistant", "antigravity"), true);
+      assert.equal(isProgressBubbleItemId("turn-1:assistant:2", "antigravity"), true);
+      assert.equal(isProgressBubbleItemId("turn-1:thought", "antigravity"), false);
+      assert.equal(isProgressBubbleItemId("turn-1:thought:1", "antigravity"), false);
+      assert.equal(isProgressBubbleItemId("turn-1:assistant:2", "grok"), false);
+      assert.equal(isProgressBubbleItemId("turn-1:assistant:2", "opencode"), false);
 
       const claudeLead = openBotOpeningPersonality("natural", "CLAUDE.md", "Mina", "Editor");
       assert.ok(claudeLead.includes("Profile and CLAUDE.md/AGENTS.md override these defaults:"));
@@ -1032,10 +1051,10 @@ const CASES: readonly CheckCase[] = [
         preset: "desktop",
       });
       assert.equal(compact.loading, false);
-      assert.equal(compact.truncated, false);
-      assert.equal(compact.focus, null);
-      assert.deepEqual(compact.diagnostics, []);
-      assert.deepEqual(compact.actions, []);
+      assert.equal("truncated" in compact, false);
+      assert.equal("focus" in compact, false);
+      assert.equal("diagnostics" in compact, false);
+      assert.equal("actions" in compact, false);
 
       const [mainLine, subframeLine] = compact.elements;
       assert.ok(mainLine !== undefined);
@@ -1884,7 +1903,7 @@ const CASES: readonly CheckCase[] = [
         },
         true,
       );
-      assert.deepEqual(resumed.take("t1", {}, false), []);
+      assert.deepEqual(resumed.take("t1", {}, false), [NATURAL_TURN_REMINDER]);
 
       const changedMemory = new TurnContext();
       changedMemory.set(
@@ -1944,7 +1963,7 @@ const CASES: readonly CheckCase[] = [
 
       const shared = `${SHARED_COMPUTERS_START}\nmac-mini: ready\n</openbot_shared_computers>`;
       resumed.noteSteer("t1", [{ type: "text", text: `${shared}\nhello` }]);
-      assert.deepEqual(resumed.take("t1", { openBotSharedComputers: shared }, false), []);
+      assert.deepEqual(resumed.take("t1", { openBotSharedComputers: shared }, false), [NATURAL_TURN_REMINDER]);
     },
   },
   {
@@ -2313,6 +2332,193 @@ const CASES: readonly CheckCase[] = [
           ),
         true,
       );
+
+      const noisy = new BrowserDiagnostics();
+      noisy.add({ kind: "console", level: "info", message: "analytics ping" });
+      noisy.add({ kind: "console", level: "debug", message: "hydration trace" });
+      noisy.add({ kind: "console", level: "error", message: "API 503" });
+      assert.equal(noisy.snapshot().diagnostics.length, 1);
+
+      const firstLongElement = browserElement({
+        ref: "1:e1",
+        tag: "textarea",
+        role: "textbox",
+        name: "Notes",
+        value: "a".repeat(500),
+      });
+      const editedLongElement = browserElement({
+        ref: "1:e1",
+        tag: "textarea",
+        role: "textbox",
+        name: "Notes",
+        value: `${"a".repeat(499)}b`,
+      });
+      const longBase = browserSnapshot({
+        tabId: "t3",
+        url: "https://forms.example.com",
+        title: "Form",
+        revision: 1,
+        focus: null,
+        text: "Edit",
+        elements: [firstLongElement],
+        diagnostics: [],
+      });
+      const firstLong = deliverSnapshot(
+        longBase,
+        undefined,
+        { threadId: "th3", turnId: "tu3", full: false },
+        1,
+        () => true,
+      );
+      const editedLong = deliverSnapshot(
+        {
+          ...longBase,
+          revision: 2,
+          elements: [editedLongElement],
+        },
+        firstLong.delivered,
+        { threadId: "th3", turnId: "tu3", full: false },
+        1,
+        () => true,
+      );
+      assert.equal("diff" in editedLong.payload, true);
+      assert.equal("title" in editedLong.payload, false);
+      assert.equal("viewport" in editedLong.payload, false);
+      assert.equal("diff" in editedLong.payload && (editedLong.payload.diff.changed?.length ?? 0), 1);
+      assert.notEqual(elementBody(firstLongElement), elementBody(editedLongElement));
+    },
+  },
+  {
+    name: "TurnContext deduplicates apiReference and no-person picture notes, compact teammate framing stays parseable, routineReportCheckPrompt bounds inputs, and stepLabel reads aliased web_search",
+    run: () => {
+      const turnContext = new TurnContext();
+      const apiRef = `<openbot_api_reference>\n${"endpoint ".repeat(500)}\n</openbot_api_reference>`;
+      turnContext.set("th-api", { sectionTeammates: null }, false);
+      const firstBlocks = turnContext.take(
+        "th-api",
+        { openBotApiReference: apiRef, openBotNoPersonWaits: false },
+        false,
+        "free-plan",
+      );
+      assert.equal(firstBlocks.includes(apiRef), true);
+      assert.equal(
+        firstBlocks.some((block) => block.includes("<openbot_picture_access>")),
+        true,
+      );
+
+      const secondBlocks = turnContext.take(
+        "th-api",
+        { openBotApiReference: apiRef, openBotNoPersonWaits: true },
+        false,
+        "free-plan",
+      );
+      assert.equal(secondBlocks.includes(apiRef), false);
+      assert.equal(
+        secondBlocks.some((block) => block.includes("No person can answer in this turn")),
+        true,
+      );
+
+      const thirdBlocks = turnContext.take(
+        "th-api",
+        { openBotApiReference: apiRef, openBotNoPersonWaits: true },
+        false,
+        "free-plan",
+      );
+      assert.equal(thirdBlocks.includes(apiRef), false);
+      assert.equal(
+        thirdBlocks.some((block) => block.includes("<openbot_picture_access>")),
+        false,
+      );
+
+      const fourthBlocks = turnContext.take(
+        "th-api",
+        { openBotApiReference: apiRef, openBotNoPersonWaits: false },
+        false,
+        "free-plan",
+      );
+      assert.equal(
+        fourthBlocks.some((block) => block.includes("a ChatGPT account with the Free plan")),
+        true,
+      );
+
+      turnContext.noteCompaction("th-api");
+      const afterCompactBlocks = turnContext.take(
+        "th-api",
+        { openBotApiReference: apiRef, openBotNoPersonWaits: false },
+        false,
+        "free-plan",
+      );
+      assert.equal(afterCompactBlocks.includes(apiRef), true);
+
+      const deliveryContext = {
+        delivery: {
+          id: "del-tm-1",
+          messageId: "msg-tm-1",
+          recipientAgentId: "agent-b",
+          sender: { kind: "agent" as const, agentId: "agent-a", name: "Alex" },
+          text: "Check Q1 revenue totals.",
+          attachments: [],
+          status: "queued" as const,
+          createdAt: "2026-12-28T10:00:00.000Z",
+          updatedAt: "2026-12-28T10:00:00.000Z",
+          expectsReply: true,
+          replyToMessageId: null,
+          position: 1,
+          turnId: null,
+          error: null,
+        },
+        managedAttachments: [],
+      };
+      const baseSources = {
+        routineRun: null,
+        snapshot: {
+          agentId: "agent-b",
+          threadId: "th-tm",
+          activeTurnId: null,
+          revision: 1,
+          messages: [],
+        },
+        agentNames: new Map([
+          ["agent-a", "Alex"],
+          ["agent-b", "Mina"],
+        ]),
+        externalChat: null,
+      };
+      assert.equal(teammateProtocolKey(deliveryContext, baseSources), "teammate:request:chat");
+      const fullInput = deliveryPromptInput(deliveryContext, { ...baseSources, compactTeammateProtocol: false });
+      const compactInput = deliveryPromptInput(deliveryContext, { ...baseSources, compactTeammateProtocol: true });
+      const fullText = fullInput
+        .filter((item): item is { type: "text"; text: string } => item.type === "text")
+        .map((item) => item.text)
+        .join("\n");
+      const compactText = compactInput
+        .filter((item): item is { type: "text"; text: string } => item.type === "text")
+        .map((item) => item.text)
+        .join("\n");
+      assert.ok(compactText.length < fullText.length);
+      const parsedCompact = teammatePrompts(compactText);
+      assert.equal(parsedCompact.length, 1);
+      assert.equal(parsedCompact[0]?.senderAgentId, "agent-a");
+      assert.equal(parsedCompact[0]?.expectsReply, true);
+      assert.equal(parsedCompact[0]?.text, "Check Q1 revenue totals.");
+
+      const reportPrompt = routineReportCheckPrompt({
+        task: "Daily ops digest",
+        answer: "A".repeat(20_000),
+        notes: Array.from({ length: 12 }, (_, index) => `Note-${index + 1}-${"N".repeat(3_000)}`),
+      });
+      assert.ok(reportPrompt.length < 20_000);
+      assert.ok(!reportPrompt.includes('<earlier-text number="4">'));
+      assert.ok(reportPrompt.includes('<earlier-text number="5">'));
+      assert.ok(reportPrompt.includes('<earlier-text number="12">'));
+
+      const aliasedSearch = stepLabel({
+        id: "s-search",
+        type: "dynamicToolCall",
+        tool: "tool_call",
+        arguments: { name: "openbot.web_search", args: JSON.stringify({ query: "openbot release notes" }) },
+      });
+      assert.equal(aliasedSearch?.includes("openbot release notes"), true);
     },
   },
   {

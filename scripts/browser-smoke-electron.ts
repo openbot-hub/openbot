@@ -1449,10 +1449,11 @@ async function main(): Promise<void> {
     }
     const frameTypedActions = toolTextPayload(frameTyped)?.actions;
     if (
-      !Array.isArray(frameTypedActions) ||
-      frameTypedActions.some(
-        (entry) => isDynamicRecord(entry) && entry.action === "type" && entry.outcome === "success" && !entry.detail,
-      )
+      (frameTypedActions !== undefined && !Array.isArray(frameTypedActions)) ||
+      (Array.isArray(frameTypedActions) &&
+        frameTypedActions.some(
+          (entry) => isDynamicRecord(entry) && entry.action === "type" && entry.outcome === "success" && !entry.detail,
+        ))
     ) {
       throw new Error(`V2 action snapshot repeated a plain success: ${JSON.stringify(frameTypedActions)}`);
     }

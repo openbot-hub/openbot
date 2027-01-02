@@ -22,7 +22,14 @@ import {
 import { compactionLanguageReminder, NATURAL_TURN_REMINDER } from "./openbot-personality";
 import { NO_BIG_FILES_NOTE } from "./runner-files-tool";
 
-const DELIVERED_PICTURE_ACCESS_VALUES = ["available", "free-plan", "api-key", "unknown", "lifted"] as const;
+const DELIVERED_PICTURE_ACCESS_VALUES = [
+  "available",
+  "free-plan",
+  "api-key",
+  "unknown",
+  "lifted",
+  "no-person",
+] as const;
 
 export interface DeliveredTurnContext {
   readonly agentContext?: string | null | undefined;
@@ -31,7 +38,6 @@ export interface DeliveredTurnContext {
   readonly memoryState?: string | undefined;
   readonly sectionTeammates?: string | null | undefined;
   readonly savedLogins?: boolean | undefined;
-  readonly turnStyleReminder?: boolean | undefined;
   readonly developerInstructions?: string | null | undefined;
   readonly promptsSinceInstructions?: number | undefined;
   readonly sharedComputers?: string | null | undefined;
@@ -93,7 +99,6 @@ export function deliveredTurnContextFromParams(params: unknown, includeSessionTe
       ? { sectionTeammates: sectionTeammatesDigest(readSectionTeammates(params.sectionTeammates)) }
       : {}),
     ...(typeof params.savedLogins === "boolean" ? { savedLogins: params.savedLogins } : {}),
-    ...(params.turnStyleReminder === true ? { turnStyleReminder: true } : {}),
     ...(developerInstructions.length > 0 ? { developerInstructions: turnContextDigest(developerInstructions) } : {}),
     ...(isString(params.openBotSharedComputers)
       ? {
@@ -117,7 +122,6 @@ export function parseDeliveredTurnContext(value: unknown): DeliveredTurnContext 
   const memoryState = isString(value.memoryState) ? value.memoryState : undefined;
   const sectionTeammates = readNullableString(value.sectionTeammates);
   const savedLogins = typeof value.savedLogins === "boolean" ? value.savedLogins : undefined;
-  const turnStyleReminder = typeof value.turnStyleReminder === "boolean" ? value.turnStyleReminder : undefined;
   const developerInstructions = readNullableString(value.developerInstructions);
   const promptsSinceInstructions =
     isNumber(value.promptsSinceInstructions) &&
@@ -135,7 +139,6 @@ export function parseDeliveredTurnContext(value: unknown): DeliveredTurnContext 
     memoryState === undefined &&
     sectionTeammates === undefined &&
     savedLogins === undefined &&
-    turnStyleReminder === undefined &&
     developerInstructions === undefined &&
     promptsSinceInstructions === undefined &&
     sharedComputers === undefined &&
@@ -150,7 +153,6 @@ export function parseDeliveredTurnContext(value: unknown): DeliveredTurnContext 
     ...(memoryState !== undefined ? { memoryState } : {}),
     ...(sectionTeammates !== undefined ? { sectionTeammates } : {}),
     ...(savedLogins !== undefined ? { savedLogins } : {}),
-    ...(turnStyleReminder !== undefined ? { turnStyleReminder } : {}),
     ...(developerInstructions !== undefined ? { developerInstructions } : {}),
     ...(promptsSinceInstructions !== undefined ? { promptsSinceInstructions } : {}),
     ...(sharedComputers !== undefined ? { sharedComputers } : {}),
@@ -193,9 +195,10 @@ export class TurnContext {
   readonly #instructionsFiles = new Map<string, SessionText<InstructionsFileText | null>>();
   readonly #savedLogins = new Map<string, { current: boolean; delivered: boolean | undefined }>();
   readonly #agentContexts = new Map<string, SessionText<string>>();
-  readonly #styleReminders = new Map<string, boolean>();
+  readonly #styleReminders = new Set<string>();
   readonly #sharedComputers = new Map<string, string>();
   readonly #bigFiles = new Map<string, string>();
+  readonly #apiReferences = new Map<string, string>();
   readonly #pictureAccess = new Map<string, DeliveredPictureAccess>();
   readonly #memoryMoved = new Map<string, string>();
   readonly #stopNotes = new Map<string, string>();
@@ -212,10 +215,8 @@ export class TurnContext {
       this.#sharedComputers.set(threadId, persisted.sharedComputers);
     if (resume && !this.#bigFiles.has(threadId) && persisted?.bigFiles !== undefined)
       this.#bigFiles.set(threadId, persisted.bigFiles ?? "");
-    if (isDynamicRecord(params) && params.turnStyleReminder === true) {
-      if (!this.#styleReminders.has(threadId))
-        this.#styleReminders.set(threadId, persisted?.turnStyleReminder === true);
-    } else this.#styleReminders.delete(threadId);
+    if (isDynamicRecord(params) && params.turnStyleReminder === true) this.#styleReminders.add(threadId);
+    else this.#styleReminders.delete(threadId);
     const current = readMemoryContext(params);
     if (current) {
       const memory = this.#memories.get(threadId);
@@ -344,13 +345,30 @@ export class TurnContext {
     if (bigFilesDigest !== undefined) this.#bigFiles.set(threadId, bigFilesDigest);
     if (command || sharedComputers === "") this.#sharedComputers.delete(threadId);
     else if (sharedComputersDigest !== undefined) this.#sharedComputers.set(threadId, sharedComputersDigest);
+    const apiReference =
+      !command && isDynamicRecord(params) && isString(params.openBotApiReference)
+        ? params.openBotApiReference
+        : undefined;
+    const apiReferenceDigest = apiReference !== undefined ? turnContextDigest(apiReference) : undefined;
+    const apiReferenceBlock =
+      apiReference !== undefined && apiReferenceDigest !== this.#apiReferences.get(threadId) ? apiReference : null;
+    if (command) this.#apiReferences.delete(threadId);
+    else if (apiReferenceDigest !== undefined) this.#apiReferences.set(threadId, apiReferenceDigest);
     const deliveredAccess = this.#pictureAccess.get(threadId);
     const noPersonWaits = isDynamicRecord(params) && params.openBotNoPersonWaits === true;
     const pictureNote =
-      teammates && pictureAccess ? codexPictureAccessNote(deliveredAccess, pictureAccess, noPersonWaits) : null;
-    if (pictureAccess && (pictureAccess === "available" || !noPersonWaits)) {
-      const hadNote = deliveredAccess !== undefined && deliveredAccess !== "available";
-      this.#pictureAccess.set(threadId, pictureAccess === "available" && hadNote ? "lifted" : pictureAccess);
+      !command && teammates && pictureAccess
+        ? codexPictureAccessNote(deliveredAccess, pictureAccess, noPersonWaits)
+        : null;
+    if (!command && pictureAccess) {
+      if (pictureAccess === "available") {
+        const hadNote = deliveredAccess !== undefined && deliveredAccess !== "available";
+        this.#pictureAccess.set(threadId, hadNote ? "lifted" : "available");
+      } else if (!noPersonWaits) {
+        this.#pictureAccess.set(threadId, pictureAccess);
+      } else if (pictureNote !== null) {
+        this.#pictureAccess.set(threadId, "no-person");
+      }
     }
     const blocks = command
       ? []
@@ -365,9 +383,9 @@ export class TurnContext {
           pictureNote,
           sharedComputersBlock,
           bigFilesBlock,
-          this.#styleReminders.get(threadId) === false ? NATURAL_TURN_REMINDER : null,
+          this.#styleReminders.has(threadId) ? NATURAL_TURN_REMINDER : null,
           this.#compacted.has(threadId) ? compactionLanguageReminder(this.#userLanguageSamples.get(threadId)) : null,
-          isDynamicRecord(params) && isString(params.openBotApiReference) ? params.openBotApiReference : null,
+          apiReferenceBlock,
           isDynamicRecord(params) && isString(params.openBotLocalTime) ? params.openBotLocalTime : null,
         ].filter((block): block is string => block !== null);
     if (memory) memory.delivered = command ? null : memory.current;
@@ -380,7 +398,6 @@ export class TurnContext {
     if (file) file.delivered = command ? file.atStart?.value : file.current;
     if (logins) logins.delivered = command ? undefined : logins.current;
     if (context) context.delivered = command ? context.atStart?.value : context.current;
-    if (this.#styleReminders.has(threadId)) this.#styleReminders.set(threadId, !command);
     return blocks;
   }
 
@@ -395,9 +412,9 @@ export class TurnContext {
     if (logins) logins.delivered = undefined;
     const context = this.#agentContexts.get(threadId);
     if (context) context.delivered = context.atStart?.value;
-    if (this.#styleReminders.has(threadId)) this.#styleReminders.set(threadId, false);
     this.#sharedComputers.delete(threadId);
     this.#bigFiles.delete(threadId);
+    this.#apiReferences.delete(threadId);
     const pictureAccess = this.#pictureAccess.get(threadId);
     if (pictureAccess && pictureAccess !== "available") this.#pictureAccess.set(threadId, "unknown");
     if (this.#reminded.delete(threadId)) this.#compacted.add(threadId);
@@ -450,6 +467,7 @@ export class TurnContext {
     this.#styleReminders.delete(threadId);
     this.#sharedComputers.delete(threadId);
     this.#bigFiles.delete(threadId);
+    this.#apiReferences.delete(threadId);
     this.#pictureAccess.delete(threadId);
     this.#memoryMoved.delete(threadId);
     this.#stopNotes.delete(threadId);

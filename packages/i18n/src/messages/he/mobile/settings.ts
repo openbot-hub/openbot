@@ -168,7 +168,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "הצגת זיכרונות שנשמרו",
   "mobile.settings.appearance.showAcpNotes": "הצגת הערות של סוכני ACP",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "מציג כהודעות בצ׳אט את ההערות ש-Gemini, Grok וסוכני ACP אחרים כותבים בין הצעדים. חלק מההערות כוללות את החשיבה של הסוכן.",
+    "מציג כהודעות בצ׳אט את ההערות ש-Grok וסוכני ACP אחרים כותבים בין הצעדים. חלק מההערות כוללות את החשיבה של הסוכן.",
   "mobile.settings.appearance.fullVisuals": "הצגת תצוגות חזותיות מלאות",
   "mobile.settings.gestures.title": "מחוות ומשוב haptic",
   "mobile.settings.gestures.drawerSwipe": "החלקה חזרה פותחת את סרגל הצד",

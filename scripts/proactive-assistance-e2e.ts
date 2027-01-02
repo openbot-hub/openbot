@@ -71,6 +71,9 @@ const prompts: string[] = [];
 let offerPrompts = 0;
 const starts: { id: string; bytes: number; investigation: boolean }[] = [];
 const posts: string[] = [];
+const turns: string[] = [];
+let lastReminder: Parameters<FollowUps["reminderText"]>[2] | undefined;
+let startsTurn = true;
 const alerts: string[] = [];
 const notified: string[] = [];
 const failures: string[] = [];
@@ -206,7 +209,29 @@ function open() {
         return standardReply;
       }),
     compose: () => Effect.die("unexpected composition"),
-    turn: () => Effect.die("unexpected full turn"),
+    turn: (agentId, ref) =>
+      Effect.sync(() => {
+        const text = service.reminderText(agent, ref.threadId, ref);
+        assert.ok(agentId === agent.id && text);
+        turns.push(text);
+        lastReminder = ref;
+        if (!startsTurn) return false;
+        database.appendConversationMessage({
+          agentId,
+          threadId: "main-ada",
+          message: {
+            id: `m${++serial}`,
+            author: "assistant",
+            source: "assistant",
+            status: "completed",
+            createdAt: iso(now),
+            text: "This is due today.",
+          },
+          activeTurnId: null,
+          eventType: "message.completed",
+        });
+        return true;
+      }),
     assistance: {
       describe: () => (loaded ? { model, remainingPercent: remaining } : null),
       available: () => available,
@@ -1210,6 +1235,7 @@ try {
   const deadline = "I will send the release notes today at 13:00.";
   const beforeDeadline = starts.length;
   const oldPosts = posts.length;
+  const oldTurns = turns.length;
   reply = () => ({
     ...none,
     items: [
@@ -1233,15 +1259,16 @@ try {
   say(text);
   await fire();
   assert.equal(starts.length, beforeDeadline + 2);
-  assert.equal(posts.length, oldPosts + 1);
+  assert.equal(posts.length, oldPosts);
+  assert.equal(turns.length, oldTurns + 1);
   assert.equal((await snapshot()).offers[0]?.kind, "nextStep");
-  const reminder = database.readLatestConversation(agent.id, "main-ada", 1).messages[0];
-  assert.ok(reminder?.text.includes("release notes"));
+  assert.ok(turns.at(-1)?.includes("release notes"));
   await fire(2 * HOUR);
-  assert.equal(posts.length, oldPosts + 2);
+  assert.equal(posts.length, oldPosts + 1);
+  assert.equal(turns.length, oldTurns + 1);
   assert.equal(starts.length, beforeDeadline + 2);
   assert.equal(legacy, 0);
-  pass("A timed reminder takes priority. The saved suggestion arrives later without a composition call or a full turn");
+  pass("A timed reminder takes priority and starts a turn. The saved suggestion arrives later without one");
   await act("stop");
   text = "I need a specification for project P-653.";
   reply = (request) => {
@@ -1252,7 +1279,7 @@ try {
   await fire();
   assert.equal((await snapshot()).offers.length, 0);
   assert.ok(service.list(owner).items.some((item) => item.evidence === text));
-  assert.equal(posts.length, oldPosts + 2);
+  assert.equal(posts.length, oldPosts + 1);
   pass("Stopping next step drafts preserves ordinary reminders and skips the draft instruction");
 
   for (const related of [false, true]) {
@@ -1277,6 +1304,7 @@ try {
     await fire();
     const heldStarts: number = starts.length;
     const initialPosts: number = posts.length;
+    const initialTurns: number = turns.length;
     await choose({ dailyLimitCents: 1 });
     now += 2 * HOUR - 2 * MINUTE;
     say(related ? `Cancel the release notes for ${project}.` : "I need a specification for project P-725.");
@@ -1284,6 +1312,7 @@ try {
     assert.equal((await snapshot()).issue, "limit");
     assert.equal(starts.length, heldStarts);
     assert.equal(posts.length, initialPosts + Number(!related));
+    assert.equal(turns.length, initialTurns);
     reply = () => none;
     await choose({ dailyLimitCents: null });
     await fire(2 * HOUR);
@@ -3456,6 +3485,136 @@ try {
   unfinished = null;
   pass("A refused tool call or an answer that is too long does not run again");
 
+  const earlierReply = reply;
+  const setAttention = (attention: "normal" | "high") =>
+    service.controls(owner, { kind: "attention", revision: service.controls(owner).revision, attention });
+  const planFilter = async (start: string, due: string) => {
+    await freshDay(start);
+    const plan = "I have to change the filter tomorrow.";
+    reply = () => ({
+      resolved: [],
+      items: [
+        {
+          ...nextStep(plan).items[0],
+          topic: "commitment",
+          title: "Change the filter",
+          reason: "Task you planned for tomorrow, not done yet.",
+          due,
+          dateQuote: "tomorrow",
+        },
+      ],
+    });
+    say(plan);
+    await fire();
+    reply = () => none;
+    setAttention("high");
+    assert.ok(service.list(owner).items.some((item) => item.evidence === plan && item.dueAt === due));
+    return { posts: posts.length, turns: turns.length, alerts: alerts.length };
+  };
+  const planned = await planFilter("2036-02-04T15:00:00Z", "2036-02-05");
+  await fire(DAY);
+  assert.equal(posts.length, planned.posts);
+  assert.equal(turns.length, planned.turns + 1);
+  assert.equal(alerts.length, planned.alerts);
+  assert.match(turns.at(-1) ?? "", /"now":"2036-02-05T.*"due":"2036-02-05"/su);
+  pass("On the due day the primary agent writes about a saved plan in a turn and does not post the old reason");
+
+  const unable = await planFilter("2036-02-11T15:00:00Z", "2036-02-12");
+  startsTurn = false;
+  await fire(DAY);
+  await fire(3 * HOUR);
+  startsTurn = true;
+  assert.equal(posts.length, unable.posts);
+  assert.equal(alerts.length, unable.alerts + 1);
+  pass("When the primary agent cannot start a turn, one private alert comes");
+
+  const muted = await planFilter("2036-02-18T15:00:00Z", "2036-02-19");
+  await choose({ contact: false });
+  await fire(DAY);
+  await fire(3 * HOUR);
+  assert.deepEqual({ posts: posts.length, turns: turns.length, alerts: alerts.length }, muted);
+  setAttention("normal");
+  pass("A primary agent that may not contact the person starts no turn and sends no alert");
+
+  for (const [limit, start, due] of [
+    ["own", "2036-02-20T15:00:00Z", "2036-02-21"],
+    ["shared", "2036-02-25T15:00:00Z", "2036-02-26"],
+    ["reserve", "2036-02-27T15:00:00Z", "2036-02-28"],
+  ] as const) {
+    const capped = await planFilter(start, due);
+    const available: number | null = remaining;
+    if (limit === "own") await choose({ dailyLimitCents: 500 });
+    if (limit === "shared") await setAccountLimit(500);
+    if (limit === "reserve") {
+      remaining = 10;
+      await choose({ reservePercent: 20 });
+    }
+    const paid: number = starts.length + openChecks.length;
+    await fire(DAY);
+    await fire(3 * HOUR);
+    remaining = available;
+    await choose({ dailyLimitCents: null, reservePercent: 0 });
+    await setAccountLimit(null);
+    setAttention("normal");
+    assert.deepEqual(
+      { posts: posts.length, turns: turns.length, alerts: alerts.length },
+      { ...capped, posts: capped.posts + 1 },
+      limit,
+    );
+    assert.equal(starts.length + openChecks.length, paid, limit);
+    assert.equal(
+      database.readLatestConversation(agent.id, "main-ada", 1).messages.at(-1)?.text,
+      `${due} · Change the filter`,
+      limit,
+    );
+  }
+  pass("With a daily budget or a reached plan reserve, a due plan gives its date and title and no model request");
+
+  const heldPlan = await planFilter("2036-02-29T15:00:00Z", "2036-03-01");
+  await fire(DAY);
+  assert.equal(turns.length, heldPlan.turns + 1);
+  const queued = lastReminder;
+  assert.ok(queued && service.reminderText(agent, queued.threadId, queued));
+  await choose({ dailyLimitCents: 500 });
+  assert.equal(service.reminderText(agent, queued.threadId, queued), null);
+  service.reminderFailed(queued);
+  service.reminderFailed(queued);
+  assert.equal(alerts.length, heldPlan.alerts + 1);
+  await choose({ dailyLimitCents: null });
+  setAttention("normal");
+  pass("A budget that is set while the message waits in the queue stops the turn and gives one private alert");
+
+  const permit = await waitForReply("2036-03-03T10:00:00Z", "permit", "2036-03-07", "Friday");
+  const fridayPlan = "I have to change the filter on Friday.";
+  reply = () => ({
+    resolved: [],
+    items: [
+      {
+        ...nextStep(fridayPlan).items[0],
+        topic: "commitment",
+        title: "Change the filter",
+        reason: "Planned for Friday in four days.",
+        due: "2036-03-07",
+        dateQuote: "Friday",
+      },
+    ],
+  });
+  say(fridayPlan);
+  await fire();
+  reply = () => none;
+  setAttention("high");
+  const beforeBoth = { posts: posts.length, turns: turns.length };
+  await fire(Date.parse("2036-03-07T09:00:00Z") - now);
+  await fire(HOUR);
+  setAttention("normal");
+  assert.ok(permit.record());
+  assert.deepEqual({ posts: posts.length, turns: turns.length }, { ...beforeBoth, posts: beforeBoth.posts + 1 });
+  const together = database.readLatestConversation(agent.id, "main-ada", 1).messages.at(-1)?.text ?? "";
+  assert.ok(together.includes("I could not confirm that Maya approved “permit” by the deadline."));
+  assert.ok(together.includes("2036-03-07 · Change the filter") && !together.includes("four days"));
+  reply = earlierReply;
+  pass("A checked reply keeps its exact text next to a plan, and the plan shows no old reason");
+
   now = Date.parse("2037-01-05T10:00:00.000Z");
   await snapshot(owner, { kind: "reset", revision: (await snapshot()).revision });
   await choose({ contact: true });
@@ -3476,15 +3635,15 @@ try {
   say(deadline);
   await fire(20 * MINUTE);
   now = Date.parse("2037-01-05T11:20:00.000Z");
-  const beforeReminder = posts.length;
+  const beforeReminder = turns.length;
   unfinished = "time limit";
   say("I need a new keyboard for the office.");
   await fire(20 * MINUTE);
   assert.equal((await snapshot()).pending, 1);
   await fire(25 * MINUTE);
   assert.equal((await snapshot()).pending, 1);
-  assert.equal(posts.length, beforeReminder + 1);
-  assert.ok(database.readLatestConversation(agent.id, "main-ada", 1).messages[0]?.text.includes("release notes"));
+  assert.equal(turns.length, beforeReminder + 1);
+  assert.ok(turns.at(-1)?.includes("release notes"));
   pass("A message that waits for a new try does not hold a reminder that is due");
 
   unfinished = null;
@@ -3621,12 +3780,12 @@ try {
   reply = notesDue("2038-01-04T13:00");
   say("I need a specification for project P-400.");
   await fire(5 * MINUTE);
-  const refusedPosts = posts.length;
+  const refusedTurns = turns.length;
   say(deadline);
   await fire(5 * MINUTE);
   await fire(2 * HOUR);
-  assert.equal(posts.length, refusedPosts + 1);
-  assert.ok(database.readLatestConversation(agent.id, "main-ada", 1).messages[0]?.text.includes("release notes"));
+  assert.equal(turns.length, refusedTurns + 1);
+  assert.ok(turns.at(-1)?.includes("release notes"));
   await fire(DAY);
   assert.equal((await snapshot()).pending, 0);
   pass("A refused message does not cost the reminder of a plan that the user writes after it");
@@ -3638,6 +3797,7 @@ try {
   await fire(20 * MINUTE);
   now = Date.parse("2039-01-05T11:20:00.000Z");
   const postsBeforeBurst = posts.length;
+  const turnsBeforeBurst = turns.length;
   const sent = "I sent the release notes to everyone.";
   reply = () => ({ ...none, resolved: [{ source: 0, id: "t1", evidence: sent, outcome: "done" }] });
   hook = (request) => {
@@ -3649,6 +3809,7 @@ try {
   assert.equal((await snapshot()).pending, 12);
   await fire(HOUR);
   assert.equal(posts.length, postsBeforeBurst);
+  assert.equal(turns.length, turnsBeforeBurst);
   hook = () => {};
   unfinished = null;
   pass("The unread end of a long burst is reviewed at once, so finished work gets no reminder");

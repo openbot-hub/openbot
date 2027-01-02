@@ -1763,7 +1763,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return threadId;
       },
       turn: (agentId, ref, current) =>
-        this.#startReminderTurn(agentId, { ref, current }).pipe(
+        Effect.suspend(() =>
+          this.#queueWaitsForLimitReset(agentId) || this.#queueWaitsForSignIn(agentId)
+            ? Effect.succeed(false)
+            : this.#startReminderTurn(agentId, { ref, current }),
+        ).pipe(
           Effect.tapError((error) =>
             Effect.sync(() =>
               logger.warn("Could not start a turn for a due reminder.", { agentId, operation: error.operation }),
@@ -13797,7 +13801,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#steerOnceTurnStarts(agent, deliveryId, taskId, threadId);
       return Effect.succeed(null);
     }
-    const ownTurn = this.#ownTurnReason(recipientAgentId, entry, snapshot.activeTurnId, taskId, deliveryId);
+    const ownTurn =
+      this.#ownTurnReason(recipientAgentId, entry, snapshot.activeTurnId, taskId, deliveryId) ??
+      (this.#threadAgent(agent, task?.threadId).provider === "codex" &&
+      this.#turn.writesFinalAnswer(snapshot, snapshot.activeTurnId)
+        ? "own-turn"
+        : null);
     return this.#steerWhenBusy(agent, task, snapshot, deliveryId, false, wait, Effect.void, false, ownTurn);
   }
 
@@ -15016,6 +15025,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#readWorkingAgentIds.clear();
     this.#silentTurns.announced(snapshot.silentTurns ?? []);
     this.#emit({ type: "runtime-snapshot", snapshot });
+  }
+
+  hasRunningSubagents(agentId: string): boolean {
+    return this.#turn.runsSubagents(agentId);
   }
 
   readTransferHistory(agentId: string): HistoryThread[] {

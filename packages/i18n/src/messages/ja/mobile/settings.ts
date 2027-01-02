@@ -164,7 +164,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "保存した記憶を表示",
   "mobile.settings.appearance.showAcpNotes": "ACP エージェントのメモを表示",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Gemini、Grok などの ACP エージェントがステップの間に書くメモをチャットメッセージとして表示します。メモにはエージェントの思考が含まれることがあります。",
+    "Grok などの ACP エージェントがステップの間に書くメモをチャットメッセージとして表示します。メモにはエージェントの思考が含まれることがあります。",
   "mobile.settings.appearance.fullVisuals": "ビジュアルのプレビューを全体表示",
   "mobile.settings.gestures.title": "ジェスチャーと触覚",
   "mobile.settings.gestures.drawerSwipe": "戻るスワイプでサイドバーを開く",

@@ -171,7 +171,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "Mostrar memórias salvas",
   "mobile.settings.appearance.showAcpNotes": "Mostrar notas de agentes ACP",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Mostra como mensagens do chat as notas que Gemini, Grok e outros agentes ACP escrevem entre as etapas. Algumas notas contêm o raciocínio do agente.",
+    "Mostra como mensagens do chat as notas que Grok e outros agentes ACP escrevem entre as etapas. Algumas notas contêm o raciocínio do agente.",
   "mobile.settings.appearance.fullVisuals": "Mostrar prévias visuais completas",
   "mobile.settings.gestures.title": "Gestos e feedback tátil",
   "mobile.settings.gestures.drawerSwipe": "Deslize para abrir a barra lateral",

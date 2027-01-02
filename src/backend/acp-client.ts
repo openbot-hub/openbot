@@ -38,7 +38,6 @@ import {
   COMPUTER_USE_MCP_SERVER_NAME,
   decodedModelId,
   encodedModelId,
-  GITHUB_CONNECTOR_MCP_SERVER_ID,
   isReasoningEffort,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
@@ -191,6 +190,7 @@ import {
   chatThreadParam,
   computerUseParam,
   forwardedMcpServer,
+  isUnproxiedHttpMcpServer,
   MCP_RECONNECT_HEADER,
   type McpDropReporter,
   type McpEndpointSource,
@@ -4198,14 +4198,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #unproxiedHttpMcpServerNames(usable: readonly UsableMcpServer[], own: readonly string[]): ReadonlySet<string> {
     return new Set(
-      usable.flatMap((server) =>
-        server.error === undefined &&
-        server.config.transport === "http" &&
-        !server.proxied &&
-        server.config.id !== GITHUB_CONNECTOR_MCP_SERVER_ID
-          ? [acpMcpServerName(server.config, own, this.#flavor.mcpServerName)]
-          : [],
-      ),
+      usable
+        .filter(isUnproxiedHttpMcpServer)
+        .map((server) => acpMcpServerName(server.config, own, this.#flavor.mcpServerName)),
     );
   }
 

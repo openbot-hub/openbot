@@ -244,7 +244,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "แสดงความจำที่บันทึก",
   "mobile.settings.appearance.showAcpNotes": "แสดงบันทึกจากเอเจนต์ ACP",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "แสดงบันทึกที่ Gemini, Grok และเอเจนต์ ACP อื่นๆ เขียนระหว่างขั้นตอนเป็นข้อความแชท บันทึกบางรายการมีการคิดของเอเจนต์",
+    "แสดงบันทึกที่ Grok และเอเจนต์ ACP อื่นๆ เขียนระหว่างขั้นตอนเป็นข้อความแชท บันทึกบางรายการมีการคิดของเอเจนต์",
   "mobile.settings.appearance.fullVisuals": "แสดงตัวอย่างภาพแบบเต็ม",
   "mobile.settings.gestures.title": "ท่าทางและการสั่น",
   "mobile.settings.gestures.drawerSwipe": "ปัดย้อนกลับเพื่อเปิดแถบด้านข้าง",

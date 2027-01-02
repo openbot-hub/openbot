@@ -432,7 +432,7 @@ async function allocateDevelopmentPorts(
     reservedPorts.add(apiPort);
     sharedEnvironment.OPENBOT_API_PORT = String(apiPort);
     if (!sharedEnvironment.OPENBOT_AUTH_API_URL) {
-      sharedEnvironment.OPENBOT_AUTH_API_URL = `http://127.0.0.1:${apiPort}`;
+      sharedEnvironment.OPENBOT_AUTH_API_URL = `http://localhost:${apiPort}`;
     }
     configureSiteHostingDevelopmentEnvironment(sharedEnvironment, apiPort);
     if (services.includes("remote")) {

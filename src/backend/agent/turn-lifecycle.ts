@@ -5809,6 +5809,13 @@ export class TurnLifecycle {
     return [...snapshot.messages.filter((message) => message.turnId === turnId), ...held];
   }
 
+  writesFinalAnswer(snapshot: ConversationSnapshot, turnId: string): boolean {
+    const lastItemId = this.#lastTurnItems.get(turnId);
+    return this.#turnAnswers(snapshot, turnId).some(
+      (message) => message.id === lastItemId && message.itemType === "final_answer" && message.status === "streaming",
+    );
+  }
+
   #noteRetriedAnswers(agentId: string, threadId: string, turnId: string): void {
     if (!this.#runningTurns.has(turnId)) return;
     const snapshot = this.#conversation.ensureSnapshot(agentId, this.#conversation.publicThreadId(agentId, threadId));
@@ -8161,7 +8168,31 @@ export class TurnLifecycle {
       } else this.#promptSuggestions.withdraw(threadId, turnId);
       if (proposed?.kind === "check") this.#hooks.emitRuntimeSnapshot();
       if (!channelTurn && !routineRun) {
-        const counts = outcome === "completed" && !quiet && !continuation && !includesRoutine;
+        const briefs = this.#hooks.reportBriefs(agentId);
+        const countsForMemory =
+          deliveries.length === 0
+            ? running === undefined ||
+              running.continues.length === 0 ||
+              running.continues.some(
+                (origin) =>
+                  !this.#mailbox.turnWorksForTeammate(agentId, origin, turnId, briefs, (id) => this.#store.has(id)),
+              )
+            : answersUser ||
+              deliveries.some((item) => {
+                if (item.delivery.sender.kind === "user") return true;
+                if (item.delivery.sender.kind !== "agent") return false;
+                if (item.delivery.sender.agentId === agentId) {
+                  return (
+                    this.#mailbox.userRequestThroughReport(agentId, item.delivery.messageId, briefs) !== null ||
+                    !this.#mailbox.turnWorksForTeammate(agentId, turnId, turnId, briefs, (id) => this.#store.has(id))
+                  );
+                }
+                return (
+                  item.delivery.replyToMessageId !== null &&
+                  this.#mailbox.userRequestOfReply(agentId, item.delivery.messageId) !== null
+                );
+              });
+        const counts = outcome === "completed" && !quiet && !continuation && !includesRoutine && countsForMemory;
         const memoryCommitted = memoryChanges.some((change) => change.action !== "notChanged");
         const sideThreadId = taskTurn ? snapshot.threadId : null;
         yield* this.#hooks.conversationTurnEnded(agentId, sideThreadId, counts, memoryCommitted);

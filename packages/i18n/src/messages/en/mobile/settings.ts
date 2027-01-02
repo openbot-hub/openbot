@@ -256,7 +256,7 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.appearance.showMemoryChanges": "Show saved memories",
   "mobile.settings.appearance.showAcpNotes": "Show notes from ACP agents",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Show the notes that Gemini, Grok and other ACP agents write between steps as chat messages. Some notes contain the agent's reasoning.",
+    "Show the notes that Grok and other ACP agents write between steps as chat messages. Some notes contain the agent's reasoning.",
   "mobile.settings.appearance.fullVisuals": "Show full visual previews",
   "mobile.settings.gestures.title": "Gestures and haptics",
   "mobile.settings.gestures.drawerSwipe": "Swipe back to open sidebar",

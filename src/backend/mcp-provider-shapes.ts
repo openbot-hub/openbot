@@ -148,6 +148,15 @@ type UnusableMcpServer = Extract<UsableMcpServer, { error: string }>;
 
 export type ResolvedMcpServer = Extract<UsableMcpServer, { error?: undefined }>;
 
+export function isUnproxiedHttpMcpServer(server: UsableMcpServer): server is ResolvedMcpServer {
+  return (
+    server.error === undefined &&
+    server.config.transport === "http" &&
+    !server.proxied &&
+    server.config.id !== GITHUB_CONNECTOR_MCP_SERVER_ID
+  );
+}
+
 function unusableDrop(server: UnusableMcpServer): McpServerDrop {
   return { name: server.config.name, reason: server.reason, detail: server.error };
 }

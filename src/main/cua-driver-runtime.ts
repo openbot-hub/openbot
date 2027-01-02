@@ -315,8 +315,8 @@ export class CuaDriverRuntime {
     return this.#tap.stopAgent(agentId);
   }
 
-  agentTurnStarted(agentId: string, threadId: string): void {
-    this.#tap.turnStarted(agentId, threadId);
+  agentTurnStarted(agentId: string, threadId: string, allowFold = true): void {
+    this.#tap.turnStarted(agentId, threadId, allowFold);
   }
 
   agentTurnEnded(agentId: string, threadId: string): void {
@@ -325,6 +325,18 @@ export class CuaDriverRuntime {
 
   releaseComputerUseAgent(agentId: string): void {
     this.#tap.releaseAgent(agentId);
+  }
+
+  resetComputerUseFoldState(agentId: string): void {
+    this.#tap.resetFoldState(agentId);
+  }
+
+  setComputerUseSubagentActive(agentId: string, active: boolean): void {
+    this.#tap.setSubagentActive(agentId, active);
+  }
+
+  setComputerUseSubagentCheck(check: (agentId: string) => boolean): void {
+    this.#tap.setSubagentCheck(check);
   }
 
   computerUseAddress(agentId: string): string | null {

@@ -2008,6 +2008,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         return {
           serverId: preview.hostId,
           serverName: preview.hostName,
+          ...(preview.appearance === undefined ? {} : { appearance: preview.appearance }),
           apiHostname: new URL(invite.apiUrl).hostname,
           role: preview.role,
           expiresAt: new Date(preview.expiresAt).toISOString(),

@@ -96,6 +96,7 @@ import {
   type TagReferenceSource,
   type TaskReportSharedOmitted,
   type TaskReportState,
+  teammateProtocolKey,
   zonedTime,
 } from "./delivery-content";
 import {
@@ -191,6 +192,7 @@ interface DeliveredTurnFraming {
   openThreadsNote?: string;
   externalChatsNote?: string;
   routineContractKey?: string;
+  teammateProtocolKeys: Set<string>;
   lastTurnSpoken: boolean;
   appChromeDelivered?: boolean;
   lastTurnFromChrome: boolean;
@@ -2055,10 +2057,13 @@ export class DrainScheduler {
           ? this.#reusableFraming(agent.id, threadId, deliveryStart.session, compactionKeyAtStart)
           : null;
       let batchRoutineContractKey: string | null = null;
+      const batchTeammateProtocolKeys = new Set<string>();
       const promptInput = (executionText: string | undefined, reuse: DeliveredTurnFraming | null = null) => {
         const continued = new Set<string>();
         const routineTasksSent = new Set<string>();
         const seenRoutineKeys = new Set<string>();
+        const seenTeammateKeys = new Set<string>();
+        batchTeammateProtocolKeys.clear();
         let seenSpoken = false;
         let seenFromChrome = false;
         let currentLiveVoiceMode: LiveVoiceFramingMode | null = reuse?.lastTurnLiveVoice ?? null;
@@ -2187,6 +2192,28 @@ export class DrainScheduler {
                 ? externalChatPlatforms
                 : [];
             const followsUpOwnAnswer = this.#mailbox.followsUpOwnAnswer(item.delivery);
+            const repeatsHandledResult = this.#mailbox.answersHandledRequest(item.delivery.id);
+            const continuesUserThread = this.continuesUserThread(item);
+            const teammateQuestion = this.#mailbox.isTeammateQuestion(item.delivery.id);
+            const externalChat = this.#messaging?.chatReader(item.delivery.id) ?? null;
+            const teammateKey = teammateProtocolKey(item, {
+              followsUpOwnAnswer,
+              repeatsHandledResult,
+              channelReturn: quietChannelReturns,
+              taskReport,
+              continuesUserThread,
+              skippableTaskReport: skippableTaskReports,
+              shownTaskReport,
+              teammateQuestion,
+              externalChat,
+            });
+            const compactTeammateProtocol =
+              teammateKey !== null &&
+              ((reuse?.teammateProtocolKeys.has(teammateKey) ?? false) || seenTeammateKeys.has(teammateKey));
+            if (teammateKey !== null) {
+              seenTeammateKeys.add(teammateKey);
+              batchTeammateProtocolKeys.add(teammateKey);
+            }
             return deliveryPromptInput(repeated ? rest : item, {
               agentNames,
               snapshot,
@@ -2210,15 +2237,15 @@ export class DrainScheduler {
                 ? null
                 : routineTaskOnce(this.answeredRoutine(item.delivery), item.delivery, routineTasksSent),
               followsUpOwnAnswer,
-              repeatsHandledResult: this.#mailbox.answersHandledRequest(item.delivery.id),
+              repeatsHandledResult,
               channelReturn: quietChannelReturns,
               taskReport,
-              continuesUserThread: this.continuesUserThread(item),
+              continuesUserThread,
               taskReportWaiting: this.taskReportWaiting(item),
               skippableTaskReport: skippableTaskReports,
               shownTaskReport,
               taskReportOmitted,
-              teammateQuestion: this.#mailbox.isTeammateQuestion(item.delivery.id),
+              teammateQuestion,
               personAnswers: this.#hooks.personAnswers(item.delivery),
               meetingContext: index === openThreadsItem ? meetingContext : undefined,
               openThreads: sendOpenThreads,
@@ -2233,6 +2260,7 @@ export class DrainScheduler {
               spoken,
               compactSpokenNote,
               compactRoutineProtocol,
+              compactTeammateProtocol,
               fromChrome,
               compactFromChromeNote,
               appChrome: sendAppChrome,
@@ -2255,7 +2283,7 @@ export class DrainScheduler {
                 mainLane && index === openThreadsItem && !item.resumeAfterUsageLimit
                   ? this.#hooks.chatGuidance
                   : undefined,
-              externalChat: this.#messaging?.chatReader(item.delivery.id) ?? null,
+              externalChat,
               pastedTexts,
               separatesCommand,
               ...(executionText === undefined ? {} : { executionText }),
@@ -2634,6 +2662,10 @@ export class DrainScheduler {
         !reminder && planNote === undefined && batchRoutineContractKey !== null
           ? batchRoutineContractKey
           : reusable?.routineContractKey;
+      const savedTeammateProtocolKeys = new Set<string>(reusable?.teammateProtocolKeys);
+      if (!reminder && planNote === undefined) {
+        for (const key of batchTeammateProtocolKeys) savedTeammateProtocolKeys.add(key);
+      }
       const savedAppChromeDelivered = tracksAppChrome ? appChrome : reusable?.appChromeDelivered;
       const savedPersonInMcpTaskDelivered =
         !reminder && planNote === undefined && batchPersonInMcpTask !== undefined
@@ -2646,6 +2678,7 @@ export class DrainScheduler {
         ...(savedOpenThreadsNote !== undefined ? { openThreadsNote: savedOpenThreadsNote } : {}),
         ...(savedExternalChatsNote !== undefined ? { externalChatsNote: savedExternalChatsNote } : {}),
         ...(savedRoutineContractKey !== undefined ? { routineContractKey: savedRoutineContractKey } : {}),
+        teammateProtocolKeys: savedTeammateProtocolKeys,
         lastTurnSpoken: turnSpoken,
         ...(savedAppChromeDelivered !== undefined ? { appChromeDelivered: savedAppChromeDelivered } : {}),
         lastTurnFromChrome: turnFromChrome,

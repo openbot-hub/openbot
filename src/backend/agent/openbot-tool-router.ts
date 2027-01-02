@@ -574,7 +574,7 @@ const AGENT_MEMORY_TOOLS: ReadonlySet<string> = new Set([
   "forget_memory",
 ]);
 
-const LISTED_DESCRIPTION_LENGTH = 300;
+const LISTED_DESCRIPTION_LENGTH = 150;
 const READ_AGENT_MAX_BYTES = 32_000;
 const READ_AGENT_SKILLS = 500;
 const READ_AGENT_SKILL_DESCRIPTIONS = 200;
@@ -3980,10 +3980,11 @@ export class OpenBotToolRouter {
           (latest, delivery) => Math.max(latest, Date.parse(delivery.createdAt) || 0),
           Math.max(lastEventAt ?? 0, startedAt ?? 0, storedActivity.get(agent.id) ?? 0),
         );
+        const title = redact(agent.title);
         return {
           id: agent.id,
           name: redact(agent.name),
-          title: redact(agent.title),
+          ...(title ? { title } : {}),
           description: listedDescription(redact(agent.description)),
           ...(computers.has(agent.id) ? { computer: computers.get(agent.id) } : {}),
           status: this.#hooks.isDeleting(agent.id)
@@ -7170,7 +7171,7 @@ const STATIC_PAGE_NOTE =
   "Remote content is off on this server, so the user sees the page without scripts and remote files until they click Run page. If the page needs them, tell the user to click Run page.";
 
 const TEAMMATE_THREAD_NOTE =
-  "The work runs in its own thread of the recipient, and its result comes back to you. To continue it later, reply to that result with replyToMessageId.";
+  "Runs in recipient's own thread; result returns automatically. Continue later via replyToMessageId.";
 
 const TEAMMATE_THREAD_UNREADABLE =
   "This thread belongs to the teammate that you gave the work to, so you cannot read it. Its result comes back to you by itself, often only after this turn ends, so do not check for it: finish the work that does not need it, then end your turn. To continue the thread, reply to its result with replyToMessageId.";
@@ -7187,19 +7188,16 @@ const TEAMMATE_THREAD_REFUSED = {
   full: "The recipient has no room for a new thread, so no thread started and nothing was sent. Send the work without newThreadTitle to the recipient's main chat.",
 } as const;
 
-const RECIPIENT_QUEUES_NOTE =
-  "The recipient's While working setting is Queue, so the message waits for its next turn. The user can set it to Steer.";
+const RECIPIENT_QUEUES_NOTE = "Recipient's While working is Queue; waits for next turn (user can set Steer).";
 
-const WAITING_MESSAGE_NOTE =
-  "Your message starts by itself, so do not send it again. If it is urgent, the user can click Steer on it in the recipient's chat.";
+const WAITING_MESSAGE_NOTE = "Starts by itself—do not send it again (user can click Steer if urgent).";
 
 const OWN_TURN_NOTES = {
-  "reply-expects-answer": `Your reply expects an answer, so it waits for a turn of its own after the recipient's current turn. The answer of that turn comes back to you. ${WAITING_MESSAGE_NOTE} Next time, send information that needs no answer with expectsReply false: it can join a running turn.`,
-  "group-answer": `Your answer belongs to a request to several agents, so it does not join the recipient's current turn. ${WAITING_MESSAGE_NOTE}`,
-  "person-turn": `The recipient works on a message from a person. Your message waits for a turn of its own after the current turn. ${WAITING_MESSAGE_NOTE}`,
-  "new-chat":
-    "You asked for a new chat for the recipient, so your message waits until its current turn ends. It starts by itself, so do not send it again.",
-  "own-turn": `Your message waits for a turn of its own after the recipient's current turn. ${WAITING_MESSAGE_NOTE}`,
+  "reply-expects-answer": `Expects reply, so it waits for its own turn; answer returns automatically. ${WAITING_MESSAGE_NOTE} Use expectsReply false for info to join a running turn.`,
+  "group-answer": `Multi-agent reply; waits for its own turn. ${WAITING_MESSAGE_NOTE}`,
+  "person-turn": `Recipient is answering a person; waits for its own turn. ${WAITING_MESSAGE_NOTE}`,
+  "new-chat": "New chat requested; waits for current turn to end. Starts by itself—do not send it again.",
+  "own-turn": `Waits for its own turn after current turn. ${WAITING_MESSAGE_NOTE}`,
 } as const satisfies Record<OwnTurnReason, string>;
 
 const isOwnTurnReason = (steer: AgentMessageSteer): steer is OwnTurnReason =>
@@ -7210,10 +7208,10 @@ function limitResetTime(wait: ProviderWait | QueuedWait): string | null {
 }
 
 const LOW_MEMORY_NOTE =
-  "OpenBot's computer is low on memory, so the message waits. It starts by itself when memory is free, so do not send it again. If it is urgent, tell the user about the wait.";
+  "Host low on memory; waits and starts by itself when free—do not send it again. Tell the user if urgent.";
 
 const THREAD_LIMIT_NOTE =
-  'OpenBot already runs as many threads as its limit allows, so the message waits. It starts by itself when a thread ends, so do not send it again. Your turn uses one of these threads: do not wait for the answer in this turn. If it is urgent, tell the user about the wait: the owner or an admin can raise "Threads at the same time" in the server settings.';
+  'Thread limit reached; waits and starts by itself when a thread ends—do not send it again. End your turn rather than waiting. If urgent, tell the user (owner/admin can raise "Threads at the same time" in server settings).';
 
 const AGENT_CHANGED_SETTINGS: ReadonlySet<string> = new Set(["agent.model", "agent.backup-models"]);
 
@@ -7221,7 +7219,7 @@ const CHANGE_OWN_MODEL_NOTE =
   "You can change your own model, provider and backup models. When the user asks you to change them, show no card: call list_models, then update_profile with your id from read_agent. Show the card only when the user wants to change them by hand.";
 
 const MODEL_CHANGE_NOTE =
-  "The recipient waits to change its model, provider or account, usually until its other work ends, such as a side thread. New messages wait for the change. The message starts by itself after it, so do not send it again. If it is urgent, tell the user about the wait: they can stop that work, or choose the recipient's current model again to cancel the change.";
+  "Recipient is changing model/provider/account; waits and starts by itself after—do not send it again. If urgent, tell the user (they can stop active work or re-select current model).";
 
 function providerWaitNote(wait: ProviderWait): string {
   if (wait.reason === "model-change") return MODEL_CHANGE_NOTE;
@@ -7229,11 +7227,11 @@ function providerWaitNote(wait: ProviderWait): string {
   const name = agentProviderName(wait.provider);
   if (wait.reason === "usage-limit") {
     const resetsAt = limitResetTime(wait);
-    return `The recipient's model on ${name} is at its usage limit, so the message waits. It starts by itself when the limit resets${resetsAt ? ` at ${resetsAt}` : ""} or when the recipient moves to another account or model, so do not send it again. Tell the user about the wait: they can choose another model in the chat where the message waits.`;
+    return `${name} is at usage limit; waits and starts by itself on reset${resetsAt ? ` (${resetsAt})` : ""} or failover—do not send it again. Tell the user (they can switch model in that chat).`;
   }
   return wait.reason === "sign-in"
-    ? `The recipient's provider, ${name}, needs a sign-in, so the message waits. It starts by itself after the sign-in or on a ready backup model, so do not send it again. Tell the user to sign in to ${name} in OpenBot.`
-    : `The recipient's provider, ${name}, restarts when its running tasks end. The message starts by itself after the restart, so do not send it again.`;
+    ? `${name} needs sign-in; waits and starts by itself after sign-in or on a backup model—do not send it again. Tell the user to sign in to ${name} in OpenBot.`
+    : `${name} restarts after running tasks end; starts by itself—do not send it again.`;
 }
 
 const PERSON_WAITS = {
@@ -7243,7 +7241,7 @@ const PERSON_WAITS = {
 } as const satisfies Record<AgentPersonWait, string>;
 
 const PROVIDER_UNSUPPORTED_NOTE =
-  "The recipient works on a turn, and its provider cannot take a message during a turn. Your message is saved and starts by itself after that turn, so do not send it again.";
+  "Recipient is busy and its provider cannot take mid-turn messages. Saved and starts by itself after—do not send it again.";
 
 function sentDelivery(
   delivery: QueuedMessageReceipt["deliveries"][number],
