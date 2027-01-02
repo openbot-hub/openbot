@@ -45,6 +45,10 @@ import {
 import { addRecipientThreads } from "@openbot/contracts/team-protocol/teammate-threads-v1";
 import { addUiBlockAdminActions } from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
 import { addUiBlockArchiveThreads } from "@openbot/contracts/team-protocol/ui-block-archive-threads-v1";
+import { addUiBlockAutoAnswers } from "@openbot/contracts/team-protocol/ui-block-auto-answer-v1";
+import { addUiBlockHealthRequests } from "@openbot/contracts/team-protocol/ui-block-health-v1";
+import { addUiBlockLocationRequests } from "@openbot/contracts/team-protocol/ui-block-location-v1";
+import { addUiBlockVaultRequests } from "@openbot/contracts/team-protocol/ui-block-vault-v1";
 import {
   type TeamProtocolV1CurrentEventControl,
   toWireTeamProtocolV1ClientEvent,
@@ -981,6 +985,10 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           addPromptAnsweringAgents(body, wire.body);
           addPromptTeammateMarks(body, wire.body);
           addRecipientThreads(body, wire.body);
+          addUiBlockAutoAnswers(body, wire.body);
+          addUiBlockVaultRequests(body, wire.body);
+          addUiBlockLocationRequests(body, wire.body);
+          addUiBlockHealthRequests(body, wire.body);
           addUiBlockAdminActions(body, wire.body);
           addUiBlockArchiveThreads(body, wire.body);
           addReplySteps(body, wire.body);
@@ -2255,6 +2263,10 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
             addPromptAnsweringAgents(decoded.event, frame.payload);
             addPromptTeammateMarks(decoded.event, frame.payload);
             addRecipientThreads(decoded.event, frame.payload);
+            addUiBlockAutoAnswers(decoded.event, frame.payload);
+            addUiBlockVaultRequests(decoded.event, frame.payload);
+            addUiBlockLocationRequests(decoded.event, frame.payload);
+            addUiBlockHealthRequests(decoded.event, frame.payload);
             addUiBlockAdminActions(decoded.event, frame.payload);
             addUiBlockArchiveThreads(decoded.event, frame.payload);
             addReplySteps(decoded.event, frame.payload);

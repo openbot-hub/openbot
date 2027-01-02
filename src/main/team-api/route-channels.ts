@@ -602,7 +602,7 @@ function requireChatAgent(context: TeamApiRequestContext, agentId: string, hidde
   requireAgentLevel(context, agentId, "chat");
 }
 
-function requireChatLead(
+export function requireChatLead(
   context: TeamApiRequestContext,
   channels: ChannelService,
   channelId: string,

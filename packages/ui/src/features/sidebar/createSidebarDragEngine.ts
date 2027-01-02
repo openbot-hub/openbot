@@ -267,7 +267,16 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
   function resolveSidebarDropTarget(point: SidebarDragPoint): SidebarDropTarget | null {
     const session = dragSession;
     if (!session || pointerIsAtDragOrigin(point)) return null;
-    return sidebarDropTargetAt(sidebarDragWorld(session), point);
+    const target = sidebarDropTargetAt(sidebarDragWorld(session), point);
+    if (
+      target &&
+      (target.kind === "chat" || target.kind === "section") &&
+      session.source.kind === "chat" &&
+      chatKind(session.source.id) === "agent" &&
+      deps.props.canMoveAgent?.(session.source.id) === false
+    )
+      return null;
+    return target;
   }
 
   function sidebarDragOffsets(target: SidebarDropTarget | null): Record<string, DragOffset> {

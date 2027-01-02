@@ -9,7 +9,7 @@ import { base64ToBytes } from "@openbot/team-client/base64";
 import {
   applyInstanceTransfer,
   applyInstanceTransferFullCopy,
-  beginInstanceTransferFullCopy,
+  beginInstanceTransferExport,
   discardInstanceTransfer,
   downloadInstanceTransfer,
   finishInstanceTransferExport,
@@ -56,7 +56,7 @@ export function createWebInstanceTransferCalls(options: {
       ),
     async export(input, serverId) {
       reportDownload({ serverId, sent: 0, total: 0 });
-      if (options.fullCopy(serverId)) return exportInParts(options, input, serverId, reportDownload);
+      if (options.sendsParts(serverId)) return exportInParts(options, input, serverId, reportDownload);
       const file = await runTeamEffect(
         downloadInstanceTransfer(options.download(serverId), input).pipe(Effect.mapError((error) => error.cause)),
       );
@@ -124,10 +124,9 @@ async function exportInParts(
   report: (progress: InstanceTransferUploadProgress) => void,
 ) {
   const request = options.request(serverId);
+  const mode = options.large(serverId) ? "large" : options.fullCopy(serverId) ? "fullCopy" : "chunks";
   const file = await runTeamEffect(
-    beginInstanceTransferFullCopy(request, input, options.large(serverId)).pipe(
-      Effect.mapError((error) => error.cause),
-    ),
+    beginInstanceTransferExport(request, input, mode).pipe(Effect.mapError((error) => error.cause)),
   );
   try {
     const parts: Blob[] = [];

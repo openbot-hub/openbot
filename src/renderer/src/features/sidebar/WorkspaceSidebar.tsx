@@ -427,6 +427,7 @@ export function WorkspaceSidebar(props: {
         agentMoods={agentMoods()}
         layout={sidebarLayout()}
         layoutMutable={activeServerSupportsCapability("sidebar-layout")}
+        canMoveAgent={(agentId) => !agentThreads.chatRefused(agentId)}
         chatOrder={layout.sidebarChatOrder()}
         onChatOrderChange={layout.setSidebarChatOrder}
         tabIds={sidebarTabIds()}

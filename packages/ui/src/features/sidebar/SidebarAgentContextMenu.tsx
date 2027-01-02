@@ -33,6 +33,7 @@ export function SidebarAgentContextMenu(menuProps: { agent: AgentProfile; pinned
   const muted = () => props.mutedAgentIds?.has(menuProps.agent.id) ?? false;
   const newAgentThread = () =>
     props.agentThreads?.canNew?.(menuProps.agent.id) === false ? undefined : props.onNewAgentThread;
+  const canMove = () => props.canMoveAgent?.(menuProps.agent.id) ?? true;
   const hasOpenActions = () =>
     !menuProps.userHidden && (newAgentThread() !== undefined || props.onOpenAgentWindow !== undefined);
   const restoreLabel = () => {
@@ -102,7 +103,9 @@ export function SidebarAgentContextMenu(menuProps: { agent: AgentProfile; pinned
           <EditIcon />
           <span>{t("sidebar.agentMenu.edit")}</span>
         </ContextMenu.Item>
-        <SidebarMoveToSubmenu chatId={menuProps.agent.id} />
+        <Show when={canMove()}>
+          <SidebarMoveToSubmenu chatId={menuProps.agent.id} />
+        </Show>
         <Show when={menuProps.userHidden && props.onRestoreAgent}>
           <ContextMenu.Item onSelectAfterClose={() => props.onRestoreAgent?.(menuProps.agent.id)}>
             <RotateCcw class="agent-context-icon size-4" aria-hidden="true" />

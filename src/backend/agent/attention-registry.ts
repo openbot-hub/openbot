@@ -1653,16 +1653,20 @@ export class AttentionRegistry {
       [...this.#prompts.values()].some(
         (pending) =>
           !pending.detached &&
-          getString(pending.params, "threadId") === threadId &&
+          (pending.publicThreadId === threadId || getString(pending.params, "threadId") === threadId) &&
           getString(pending.params, "turnId") === turnId,
       ) ||
       [...this.#approvals.values()].some(
         (pending) =>
-          (getString(pending.params, "threadId") ?? getString(pending.params, "conversationId")) === threadId &&
+          (pending.approval.threadId === threadId ||
+            (getString(pending.params, "threadId") ?? getString(pending.params, "conversationId")) === threadId) &&
           (getString(pending.params, "turnId") ?? turnId) === turnId,
       ) ||
       [...this.#takeovers.values()].some(
-        (pending) => !pending.released && pending.params.threadId === threadId && pending.params.turnId === turnId,
+        (pending) =>
+          !pending.released &&
+          (pending.request.threadId === threadId || pending.params.threadId === threadId) &&
+          pending.params.turnId === turnId,
       )
     );
   }

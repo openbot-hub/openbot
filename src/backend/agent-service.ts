@@ -418,7 +418,7 @@ import {
 import { LOW_USAGE_RETURN_CAUSE, LowUsageSwitch, type UsageLeft } from "./agent/low-usage-switch";
 import { MailboxSync } from "./agent/mailbox-sync";
 import { type GitHubConnectorSource, McpGateway, type TestMcpServerOptions } from "./agent/mcp-gateway";
-import { permitsMcpTasks, readMcpTaskGrant } from "./agent/mcp-task-access";
+import { isMcpTaskSender, permitsMcpTasks, readMcpTaskGrant } from "./agent/mcp-task-access";
 import { agentFallbackMcpServers, type MarketplaceAppServer, mcpServersFromGateway } from "./agent/mcp-tools";
 import { AgentMeet, type AgentMeetOptions, isMeetRetryMessage } from "./agent/meet";
 import { MeetWork } from "./agent/meet-work";
@@ -631,7 +631,13 @@ import {
 } from "./agent-history-transfer";
 import { agentScopeLowMemoryStopText } from "./agent-process-scope";
 import type { AgentStore } from "./agent-store";
-import { type AgentTaskBranchFailed, AgentTasks, publicHold, type ShownTaskReport } from "./agent-tasks/agent-tasks";
+import {
+  type AgentTaskBranchFailed,
+  AgentTasks,
+  type MessageThread,
+  publicHold,
+  type ShownTaskReport,
+} from "./agent-tasks/agent-tasks";
 import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-thread-store";
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
@@ -13025,9 +13031,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return { taskIds: archived.map((task) => task.taskId) };
   }
 
+  listMessageThreads(agentId: string, query: string, offset: number, limit: number): MessageThread[] {
+    return this.#tasks.messageThreads(agentId, query, offset, limit);
+  }
+
+  messageThread(agentId: string, taskId: string): MessageThread | null {
+    return this.#tasks.messageThread(agentId, taskId);
+  }
+
   reopenTask(input: AgentTaskInput): void {
     this.#tasks.restore(this.#tasks.require(input.agentId, input.taskId));
     this.#drain.scheduleDrain(input.agentId);
+  }
+
+  archiveAfterFailedSend(input: AgentTaskInput): void {
+    this.#tasks.archiveAfterFailedRetry(this.#tasks.require(input.agentId, input.taskId));
   }
 
   renameTask(input: AgentTaskInput, title: string): void {
@@ -13473,9 +13491,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       taskId && !unsavedThread
         ? yield* lifecycleStep("find message task", () => this.#tasks.requireOpen(agent.id, taskId))
         : null;
+    const joinsThread =
+      openTask !== null &&
+      sender !== undefined &&
+      !("agentId" in sender) &&
+      isMcpTaskSender(sender.id) &&
+      !this.#tasks.isMcpTaskThread(openTask.threadId);
     const receipt = yield* this.#mailbox
       .enqueue({
         ...enqueuedSender(sender),
+        ...(joinsThread ? { joinsThread } : {}),
         ...(openTask ? { taskId: openTask.taskId } : {}),
         ...(taskId && unsavedThread ? { taskId, unsavedThread } : {}),
         recipientAgentIds: [agent.id],
@@ -13560,7 +13585,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const runAgent = this.#threadAgent(agent, task?.threadId);
     const runsOnClaude = runAgent.provider === "claude";
     const compacts = this.#drain.compactsTypedCommand(runAgent, delivery.delivery.id);
-    if (targetThreadId) {
+    if (targetThreadId && !joinsThread) {
       if (fromScript) this.#attention.cancelReleasedTakeovers(agent.id, targetThreadId);
       else if (!welcome && !agentSetup && !lateAnswer && !compacts)
         this.#attention.closeDetachedForUserMessage(agent.id, targetThreadId, privileged, spoken);
@@ -13573,7 +13598,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     }
     const releaseQuestions = Effect.sync(() => {
-      if (!targetThreadId || fromScript || continuesStep) return;
+      if (!targetThreadId || fromScript || continuesStep || joinsThread) return;
       if (waitingTurnId && !this.#stopHolds(agent.id, task?.taskId ?? null, waitingTurnId))
         this.#attention.releaseForUserMessage(agent.id, targetThreadId, waitingTurnId, privileged, spoken, fromOwner);
     });
@@ -13583,7 +13608,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         : undefined;
     if (openWelcome) yield* this.#skipWelcome(agent.id, openWelcome, snapshot.activeTurnId);
     if (!runsOnClaude && !compacts) yield* releaseQuestions;
-    const waitsForTurn = fromScript || openWelcome || compacts || continuesStep;
+    const waitsForTurn = fromScript || openWelcome || compacts || continuesStep || joinsThread;
     const busyMessageMode = waitsForTurn ? "queue" : relayed?.steers ? "steer" : agent.busyMessageMode;
     yield* this.#steerWhenBusy(
       busyMessageMode ? { ...agent, busyMessageMode } : agent,
@@ -13751,6 +13776,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     if (!steers) return yield* notSteered("recipient-queues");
     if (ownTurn) return yield* notSteered(ownTurn);
+    if (task && !answersQuestion && this.#turnServesLinkedServer(agent.id, steerTurnId, task)) {
+      if (explain) yield* this.#markSteerFallback(agent.id, deliveryId, "steer-failed");
+      return yield* notSteered("recipient-queues");
+    }
     if (explain && !answersQuestion && this.#servesAgentRequest(agent.id, steerTurnId, task?.taskId ?? null)) {
       yield* this.#markSteerFallback(agent.id, deliveryId, "steer-failed");
       return yield* notSteered("recipient-queues");
@@ -13972,6 +14001,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ? undefined
         : this.#conversation.workingTaskSnapshots(agentId).find((candidate) => candidate.threadId === threadId);
     return threadId !== null && snapshot ? { taskId, threadId, snapshot } : null;
+  }
+
+  #turnServesLinkedServer(
+    agentId: string,
+    turnId: string,
+    { taskId, threadId }: Pick<AgentThreadRecord, "taskId" | "threadId">,
+  ): boolean {
+    if (this.#tasks.isMcpTaskThread(threadId)) return false;
+    return this.#turnDeliveries(agentId, turnId, taskId).some(({ delivery }) => {
+      const sender = this.#mailbox.senderMember(delivery.messageId);
+      return sender !== undefined && isMcpTaskSender(sender.id);
+    });
   }
 
   #servesAgentRequest(agentId: string, turnId: string, taskId: string | null): boolean {

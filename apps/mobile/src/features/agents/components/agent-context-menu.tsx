@@ -12,6 +12,7 @@ import { agentDeleteBodyKey } from "@/features/agents/model/agent-delete-text";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { useAgentThreadUnread, useMarkAgentThreadsRead } from "@/features/chat/components/use-agent-thread-reads";
 import { usePrimaryAgentAction } from "@/features/servers/model/use-primary-agent";
+import { useAgentViewOnly } from "@/features/servers/model/use-server-roles";
 import {
   setSyncedNotificationLevels,
   showAgentNotificationLevel,
@@ -35,7 +36,8 @@ type AgentMenuTarget = Pick<MobileAgent, "id" | "serverId" | "name">;
 function useAgentMenuActions(agent: AgentMenuTarget, sectionMenuMounted = true) {
   const workspace = useMobileWorkspaceReader();
   const { toggleAgentPin } = useChatPinToggle();
-  const sectionMenu = useChatSectionMenu(agent.serverId, agent.id, sectionMenuMounted);
+  const canMove = !useAgentViewOnly(agent.serverId, agent.id);
+  const sectionMenu = useChatSectionMenu(agent.serverId, agent.id, sectionMenuMounted, canMove);
   const isPinned = useMobileWorkspaceSelector(({ pinnedAgentIds }) => pinnedAgentIds.includes(agent.id));
   const canPin = useMobileWorkspaceSelector(({ pinnedAgentIds, pinnedChannelIds }) =>
     canToggleChatPin(pinnedAgentIds, pinnedChannelIds, agent.id),

@@ -5193,6 +5193,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       layoutMutable={
                         workspace.state.status === "online" && workspace.state.capabilities.includes("sidebar-layout")
                       }
+                      canMoveAgent={(agentId) => !chatRefused(agentId)}
                       foldersSupported={
                         workspace.state.status === "online" &&
                         workspace.state.capabilities.includes("sidebar-folders-v1")
@@ -5717,6 +5718,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       hostName={target().name}
                       onBack={closeHostPage}
                       ownChatColor={account().chatColor ?? undefined}
+                      isOwnSender={isOwnAgentChatSender}
                       source={tasksSource}
                       failureText={(text) => agentErrorForServer(text, server())}
                       responseStyle={responseStyle()}
