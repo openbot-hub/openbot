@@ -25,6 +25,7 @@ import type { ScriptOutput } from "../agent-client";
 import { isWithin } from "../workspace-paths";
 import { LOCAL_PAGE_NOT_OPENED } from "./client-browser-tools";
 import { stoppedProgramLine, tagSafe } from "./developer-instructions";
+import { asksForSecret } from "./prompts";
 import { ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
 import type { StoppedProgram } from "./stopped-programs";
 import { WEB_SEARCH_STEP } from "./thread-items";
@@ -55,6 +56,7 @@ const EARLIER_ANSWERS = 3;
 const EARLIER_ANSWER_CHARACTERS = 2_000;
 const FORM_LINES = 10;
 const FORM_CHARACTERS = 800;
+const TYPED_ANSWER_CHARACTERS = 300;
 const SHOWN_FILES = 20;
 const SCRIPTS_SHOWN = 3;
 const SCRIPT_CHARACTERS = 600;
@@ -515,22 +517,30 @@ function optionLabels(question: AgentPromptQuestion, spec: UiBlockSpec | undefin
   return menu.length > 0 ? menu : (question.options?.map((option) => option.label) ?? []);
 }
 
+type MaskText = (text: string) => string;
+
 function givenAnswer(
   question: AgentPromptQuestion,
   spec: UiBlockSpec | undefined,
   answers: readonly string[],
-  showsTyped: boolean,
+  maskTyped: MaskText | null,
 ): string {
   if (question.isSecret) return "";
   const labels = new Set(optionLabels(question, spec).map((label) => label.trim()));
   const lines = answers.flatMap((answer) => answer.split("\n"));
   const chosen = lines.map((line) => line.trim()).filter((line) => labels.has(line));
-  const typed = showsTyped
-    ? lines
-        .filter((line) => !labels.has(line.trim()))
-        .join("\n")
-        .trim()
-    : "";
+  const typed =
+    maskTyped && !asksForSecret(question)
+      ? clip(
+          maskTyped(
+            lines
+              .filter((line) => !labels.has(line.trim()))
+              .join("\n")
+              .trim(),
+          ),
+          TYPED_ANSWER_CHARACTERS,
+        )
+      : "";
   const parts = [
     ...chosen.map((label) => `"${oneLine(label)}"`),
     ...(typed ? [`typed "${typed}"${labels.size > 0 && chosen.length === 0 ? " with no option chosen" : ""}`] : []),
@@ -538,7 +548,10 @@ function givenAnswer(
   return parts.length > 0 ? `: ${parts.join(", ")}` : "";
 }
 
-export function completedFormLine(message: Pick<ConversationMessage, "questionPrompt" | "uiBlock">): string | null {
+export function completedFormLine(
+  message: Pick<ConversationMessage, "questionPrompt" | "uiBlock">,
+  maskTyped: MaskText,
+): string | null {
   const resolution = message.questionPrompt?.resolution;
   const block = message.uiBlock;
   if (resolution?.status !== "answered" || block?.state.autoAnswer?.done) return null;
@@ -573,11 +586,12 @@ export function completedFormLine(message: Pick<ConversationMessage, "questionPr
               : "form";
   const title = block && "title" in block.spec && block.spec.title ? ` "${oneLine(block.spec.title)}"` : "";
   const hidesAnswers = block?.apiKey || block?.vault || block?.location || block?.health;
+  const showsTyped = !block && resolution.answeredBy === undefined;
   const fields = answered
     .map((question) => {
       const response = resolution.responses[question.id];
       const answers = response?.status === "answered" && !hidesAnswers ? (response.answers ?? []) : [];
-      return `${oneLine(question.header)}${givenAnswer(question, block?.spec, answers, !block)}`;
+      return `${oneLine(question.header)}${givenAnswer(question, block?.spec, answers, showsTyped ? maskTyped : null)}`;
     })
     .join(", ");
   return `${status}: ${kind}${title} (${fields})`;
@@ -603,7 +617,7 @@ export function skippedFormLine(message: Pick<ConversationMessage, "questionProm
   return `question "${skipped.map((question) => oneLine(question.header)).join(", ")}"`;
 }
 
-function cardEnding(prompt: ConversationQuestionPrompt, spec: UiBlockSpec | undefined): string {
+function cardEnding(prompt: ConversationQuestionPrompt, spec: UiBlockSpec | undefined, maskTyped: MaskText): string {
   const { questions, resolution } = prompt;
   const skipped = skippedQuestions(prompt);
   if (skipped.length === questions.length) return "The user closed it without an answer.";
@@ -611,7 +625,7 @@ function cardEnding(prompt: ConversationQuestionPrompt, spec: UiBlockSpec | unde
   const answerOf = (question: AgentPromptQuestion) => {
     const response = resolution.responses[question.id];
     const answers = response?.status === "answered" ? (response.answers ?? []) : [];
-    return givenAnswer(question, spec, answers, !spec);
+    return givenAnswer(question, spec, answers, spec ? null : maskTyped);
   };
   const first = questions[0];
   if (first && (spec || questions.length === 1)) return `The user answered it${answerOf(first)}.`;
@@ -624,7 +638,10 @@ function cardEnding(prompt: ConversationQuestionPrompt, spec: UiBlockSpec | unde
     : `The user answered it (${answered}).`;
 }
 
-export function shownCardText(message: Pick<ConversationMessage, "questionPrompt" | "uiBlock">): string | null {
+export function shownCardText(
+  message: Pick<ConversationMessage, "questionPrompt" | "uiBlock">,
+  maskTyped: MaskText,
+): string | null {
   const { questionPrompt: prompt, uiBlock: block } = message;
   const resolution = prompt?.resolution;
   const userSaw =
@@ -637,7 +654,7 @@ export function shownCardText(message: Pick<ConversationMessage, "questionPrompt
   if (block?.spec.type === "confirm") {
     const { title, fields = [], preview, actions } = block.spec;
     const buttons = actions.map((action) => `"${oneLine(action.label)}"`).join(", ");
-    const heading = `Card with the buttons ${buttons}. ${cardEnding(prompt, block.spec)}`;
+    const heading = `Card with the buttons ${buttons}. ${cardEnding(prompt, block.spec, maskTyped)}`;
     const rows = fields.map((field) =>
       "value" in field ? `${field.label}: ${field.value}` : `${field.label} (options): ${field.options.join(", ")}`,
     );
@@ -652,7 +669,7 @@ export function shownCardText(message: Pick<ConversationMessage, "questionPrompt
       .filter(Boolean)
       .join("\n"),
   );
-  return [`Question to the user. ${cardEnding(prompt, block?.spec)}`, ...questions].join("\n\n");
+  return [`Question to the user. ${cardEnding(prompt, block?.spec, maskTyped)}`, ...questions].join("\n\n");
 }
 
 function earlierStepLines(steps: readonly FinishCheckStep[]): string[] {

@@ -71,6 +71,13 @@ const SECRET_FIELD_PATTERN = /api[_-]?key|secret|token|password|passphrase|crede
 
 export type ElicitationFieldValue = string | number | boolean | string[];
 
+const SECRET_QUESTION_PATTERN = /api key|passcode|\b(?:pin|otp|cvc|cvv)\b|(?:one-time|verification) code/i;
+
+export function asksForSecret({ header, question, isSecret }: AgentPromptQuestion): boolean {
+  const asked = `${header} ${question}`;
+  return isSecret || SECRET_FIELD_PATTERN.test(asked) || SECRET_QUESTION_PATTERN.test(asked);
+}
+
 export function secretElicitationField(id: string, property: DynamicRecord | undefined): boolean {
   if (property?.writeOnly === true || getString(property, "format") === "password") return true;
   return SECRET_FIELD_PATTERN.test(`${id} ${getString(property, "title") ?? ""}`);

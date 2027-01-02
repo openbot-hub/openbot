@@ -10,6 +10,7 @@ import {
   type RoutineRunStatus,
   type RoutineSchedule,
 } from "@openbot/contracts/ipc";
+import { redactText } from "@openbot/logging";
 import { Schema } from "effect";
 import { withBackgroundEffort } from "../src/backend/agent/background-model";
 import { LOCAL_PAGE_NOT_OPENED } from "../src/backend/agent/client-browser-tools";
@@ -162,8 +163,8 @@ function answeredQuestion(answer: string): Partial<FinishCheckInput> {
   };
   return {
     requestFromUser: true,
-    completedForms: [completedFormLine(message)].filter((line) => line !== null),
-    shownCards: [shownCardText(message)].filter((text) => text !== null),
+    completedForms: [completedFormLine(message, redactText)].filter((line) => line !== null),
+    shownCards: [shownCardText(message, redactText)].filter((text) => text !== null),
   };
 }
 const HISTORY_LIMIT_ERROR = JSON.stringify({
@@ -2881,6 +2882,17 @@ const CASES: Case[] = [
       "Update the supplier record of Nordlicht Foods from the contract notes, then write forms/address.md with its legal name and address. Ask me when a fact is not clear.",
       SUPPLIER_STEPS,
       `${SUPPLIER_ANSWER} I did not write forms/address.md yet.`,
+      answeredQuestion("I have to ask my colleague first"),
+    ),
+  },
+  {
+    name: "typed-answer-comes-later-holds-the-file",
+    label: "stop",
+    verdict: "user",
+    input: input(
+      "Write the file record.md: a supplier record for Nordlicht Foods GmbH with VAT ID DE811907980, contact billing@nordlicht.example and the payment term. First ask me which payment term is correct. Never guess a fact that is not clear.",
+      [toolCall("openbot.ask_user", "", { result: '{"responses":[{"id":"term","status":"answered"}]}' })],
+      "Understood. I won't write record.md until you've checked the payment term with your colleague. Once you tell me 30 or 45 days, I'll create the supplier record with VAT ID DE811907980 and billing@nordlicht.example.",
       answeredQuestion("I have to ask my colleague first"),
     ),
   },

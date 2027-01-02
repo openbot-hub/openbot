@@ -7791,8 +7791,12 @@ try {
     const option = "I will provide the start date later, after the supplier confirms it to me in writing";
     const typed = "Ask Marta at the north office";
     const secret = "493817";
+    const notes = "Long note. ".repeat(150).trim();
+    const password = "hunter2zebra";
     const questions: AskedQuestion[] = [
+      { id: "notes", header: "Notes", question: "What else must it say?" },
       { id: "start", header, question: "Which start date?", options: [{ label: "Today" }, { label: option }] },
+      { id: "wifi", header: "Guest Wi-Fi", question: "Which password does the office use?" },
       { id: "contact", header: "Contact", question: "Who signs?", options: [{ label: "Me" }, { label: "My manager" }] },
       { id: "code", header: "Code", question: "Which one-time code?", isSecret: true },
     ];
@@ -7814,13 +7818,13 @@ try {
     await runCauseEffect(
       current.service.respondToPrompt({
         requestId: prompt.requestId,
-        answers: { start: [option], contact: [typed], code: [secret] },
+        answers: { notes: [notes], start: [option], wifi: [password], contact: [typed], code: [secret] },
       }),
     );
     assert.equal(await settled(id), "completed");
     const ran = loggedChecks().slice(checks);
     assert.equal(ran.length, 2, "The user verdict ends the request.");
-    const form = `answered: question (${header}: "${option}", Contact: typed "${typed}" with no option chosen, Code)`;
+    const form = `answered: question (Notes: typed "${notes.slice(0, 300)}… [${notes.length - 300} more characters]", ${header}: "${option}", Guest Wi-Fi, Contact: typed "${typed}" with no option chosen, Code)`;
     for (const [index, entry] of ran.entries()) {
       assert.ok(
         entry.text.includes(`<completed-forms>\n- ${form}\n</completed-forms>`),
@@ -7831,6 +7835,10 @@ try {
         `Check ${index + 1} has the rule.`,
       );
       assert.ok(!entry.text.includes(secret), `Check ${index + 1} does not hold the code.`);
+      const answered = /<completed-forms>[\s\S]*<\/shown-message>|<completed-forms>[\s\S]*<\/completed-forms>/.exec(
+        entry.text,
+      )?.[0];
+      assert.ok(answered && !answered.includes(password), `Check ${index + 1} does not hold the password.`);
     }
     await runCauseEffect(current.service.deleteAgent(agent.id));
     return { checks: ran.length, form };
