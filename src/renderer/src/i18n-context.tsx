@@ -6,6 +6,7 @@ import {
   loadLocale,
   localeDirection,
   localeLoaded,
+  preferredSystemLocale,
   resolveLocale,
   type TranslatedLocale,
   translateFor,
@@ -134,7 +135,11 @@ export function I18nProvider(props: ParentProps<{ waitForLanguage?: boolean }>):
     <I18nContext value={value}>
       <TextProvider
         locale={value.locale()}
-        formatLocale={formatLocale(value.language(), navigator.language, value.hourCycle())}
+        formatLocale={formatLocale(
+          value.language(),
+          preferredSystemLocale(navigator.language, navigator.languages),
+          value.hourCycle(),
+        )}
       >
         <Show when={started()}>{props.children}</Show>
       </TextProvider>

@@ -102,41 +102,43 @@ export function ServerLinksGuide() {
         and answer there. Your local agent can't approve it for you.
       </p>
       <h2>Send files and get results back</h2>
-      <table>
-        <thead>
-          <tr>
-            <td />
-            <th>File sent with a task</th>
-            <th>File returned with a result</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>
-              <strong>What works</strong>
-            </td>
-            <td>Plain text, CSV, PDF, PNG, JPEG and WebP</td>
-            <td>
-              Only media, such as pictures, that a Codex or Grok agent creates with its provider's own tool, if it fits
-              the limit. Ask for everything else as text
-            </td>
-          </tr>
-          <tr>
-            <td>
-              <strong>What the limit covers</strong>
-            </td>
-            <td>The whole request: message and all files, 512 KiB</td>
-            <td>The whole reply, 1.5 MiB</td>
-          </tr>
-          <tr>
-            <td>
-              <strong>Transfer ceiling</strong>
-            </td>
-            <td>About 380 KB for all files together, up to 10 files</td>
-            <td>About 570 KB for one file</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="post-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <td />
+              <th>File sent with a task</th>
+              <th>File returned with a result</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <strong>What works</strong>
+              </td>
+              <td>Plain text, CSV, PDF, PNG, JPEG and WebP</td>
+              <td>
+                Only media, such as pictures, that a Codex or Grok agent creates with its provider's own tool, if it
+                fits the limit. Ask for everything else as text
+              </td>
+            </tr>
+            <tr>
+              <td>
+                <strong>What the limit covers</strong>
+              </td>
+              <td>The whole request: message and all files, 512 KiB</td>
+              <td>The whole reply, 1.5 MiB</td>
+            </tr>
+            <tr>
+              <td>
+                <strong>Transfer ceiling</strong>
+              </td>
+              <td>About 380 KB for all files together, up to 10 files</td>
+              <td>About 570 KB for one file</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <p>
         Files are converted to text for the trip, which makes them about a third larger. A returned file is also
         included twice in the reply, so its real limit is much lower than 1.5 MiB.

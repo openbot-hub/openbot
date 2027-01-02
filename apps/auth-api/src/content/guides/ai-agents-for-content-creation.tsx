@@ -19,32 +19,34 @@ export function AIAgentsForContentCreation() {
         chat and give it one job in <strong>Agent settings → Instructions</strong>.
       </p>
 
-      <table>
-        <thead>
-          <tr>
-            <th>Agent name</th>
-            <th>Provider</th>
-            <th>Job</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Researcher</td>
-            <td>ChatGPT, which runs Codex in OpenBot</td>
-            <td>Check the sources and save findings with links and checked dates.</td>
-          </tr>
-          <tr>
-            <td>Writer</td>
-            <td>Claude, which runs Claude Code</td>
-            <td>Draft the article from the brief and checked evidence.</td>
-          </tr>
-          <tr>
-            <td>Reviewer</td>
-            <td>Grok, which runs xAI’s Grok Build</td>
-            <td>Compare the draft with the sources and save specific corrections.</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="post-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Agent name</th>
+              <th>Provider</th>
+              <th>Job</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Researcher</td>
+              <td>ChatGPT, which runs Codex in OpenBot</td>
+              <td>Check the sources and save findings with links and checked dates.</td>
+            </tr>
+            <tr>
+              <td>Writer</td>
+              <td>Claude, which runs Claude Code</td>
+              <td>Draft the article from the brief and checked evidence.</td>
+            </tr>
+            <tr>
+              <td>Reviewer</td>
+              <td>Grok, which runs xAI’s Grok Build</td>
+              <td>Compare the draft with the sources and save specific corrections.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <p>
         For help with the reviewer’s account or CLI, see{" "}

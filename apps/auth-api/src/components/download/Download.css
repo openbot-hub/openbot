@@ -95,6 +95,8 @@
 
 .download-panel-installers li {
   display: flex;
+  min-width: 0;
+  max-width: 100%;
   flex-direction: column;
   align-items: flex-start;
   gap: 10px;
@@ -143,16 +145,18 @@
 
 .download-installer-button {
   display: inline-flex;
+  max-width: 100%;
+  min-height: 52px;
   align-items: center;
   gap: 10px;
-  height: 52px;
-  padding: 0 24px 0 20px;
+  padding: 12px 24px 12px 20px;
   border: 1px solid var(--openbot-text-on-light);
   border-radius: var(--openbot-radius-pill);
   font-size: 15px;
   font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
+  line-height: 1.25;
+  text-align: start;
+  white-space: normal;
   transition:
     background-color var(--openbot-duration-normal) ease,
     color var(--openbot-duration-normal) ease,
@@ -507,7 +511,7 @@
 }
 
 .download-hub-card .download-installer-button {
-  height: 46px;
+  min-height: 46px;
   padding: 0 20px 0 16px;
   font-size: 14px;
 }

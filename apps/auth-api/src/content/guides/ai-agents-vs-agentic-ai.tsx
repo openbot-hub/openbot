@@ -18,47 +18,49 @@ export function AIAgentsVsAgenticAI() {
 
       <h2>Agentic AI vs AI agents: the differences in one table</h2>
 
-      <table>
-        <thead>
-          <tr>
-            <th>Question</th>
-            <th>AI agent</th>
-            <th>Agentic AI</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>What is it?</td>
-            <td>One program with a role, instructions and tools.</td>
-            <td>A system, or a way of working, that pursues a goal over many steps.</td>
-          </tr>
-          <tr>
-            <td>How big is the job?</td>
-            <td>One task, such as checking prices.</td>
-            <td>A whole process, such as checking prices, reviewing them and preparing a report.</td>
-          </tr>
-          <tr>
-            <td>How many agents?</td>
-            <td>One.</td>
-            <td>Often several, but one capable agent can also work in an agentic way.</td>
-          </tr>
-          <tr>
-            <td>Who decides the next step?</td>
-            <td>The agent, inside its own task.</td>
-            <td>The system: it splits the goal, assigns the parts and reacts to the results.</td>
-          </tr>
-          <tr>
-            <td>What can go wrong?</td>
-            <td>A wrong fact or a missed step in one task.</td>
-            <td>The same mistakes, plus errors that pass from one agent to the next.</td>
-          </tr>
-          <tr>
-            <td>What should you check?</td>
-            <td>The result and its sources.</td>
-            <td>Each handoff, and the points where a person approves the work.</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="post-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Question</th>
+              <th>AI agent</th>
+              <th>Agentic AI</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>What is it?</td>
+              <td>One program with a role, instructions and tools.</td>
+              <td>A system, or a way of working, that pursues a goal over many steps.</td>
+            </tr>
+            <tr>
+              <td>How big is the job?</td>
+              <td>One task, such as checking prices.</td>
+              <td>A whole process, such as checking prices, reviewing them and preparing a report.</td>
+            </tr>
+            <tr>
+              <td>How many agents?</td>
+              <td>One.</td>
+              <td>Often several, but one capable agent can also work in an agentic way.</td>
+            </tr>
+            <tr>
+              <td>Who decides the next step?</td>
+              <td>The agent, inside its own task.</td>
+              <td>The system: it splits the goal, assigns the parts and reacts to the results.</td>
+            </tr>
+            <tr>
+              <td>What can go wrong?</td>
+              <td>A wrong fact or a missed step in one task.</td>
+              <td>The same mistakes, plus errors that pass from one agent to the next.</td>
+            </tr>
+            <tr>
+              <td>What should you check?</td>
+              <td>The result and its sources.</td>
+              <td>Each handoff, and the points where a person approves the work.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <h2>One job, three ways: chatbot, AI agent and agentic AI</h2>
 

@@ -1,5 +1,5 @@
 import { formatTranslation } from "./format-catalogs";
-import type { TranslatedLocale } from "./locale";
+import { localeSubtags, type TranslatedLocale } from "./locale";
 import { createTranslate } from "./message";
 import { messages as en } from "./messages/en/format";
 
@@ -73,6 +73,10 @@ export function clockUsesDayPeriod(locale: string | null) {
   }
 }
 
+function sameLanguage(tag: string | undefined, locale: TranslatedLocale): boolean {
+  return tag !== undefined && localeSubtags(tag)[0] === localeSubtags(locale)[0];
+}
+
 const formats = new Map<string, AppFormat>();
 
 export function createFormat(locale: TranslatedLocale, intlLocale: string | null = locale): AppFormat {
@@ -80,13 +84,15 @@ export function createFormat(locale: TranslatedLocale, intlLocale: string | null
   const cached = formats.get(cacheKey);
   if (cached) return cached;
   const tag = intlLocale ?? undefined;
+  const wordTag = sameLanguage(tag, locale) ? tag : locale;
   const translation = formatTranslation(locale);
   const t = createTranslate({ source: en, translation, locale });
+  const whole = (value: number) => numberFormat(tag, { maximumFractionDigits: 0, useGrouping: false }).format(value);
   const oneDecimal = (value: number) =>
     numberFormat(tag, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }).format(value);
   const fileSizeAmount = (bytes: number, exponent: number, base = 1024) => {
-    if (exponent === 0) return String(bytes);
-    if (exponent === 1) return String(Math.round(bytes / base));
+    if (exponent === 0) return whole(bytes);
+    if (exponent === 1) return whole(Math.round(bytes / base));
     return oneDecimal(bytes / base ** exponent);
   };
   const sizeText = (bytes: number, base: number) => {
@@ -99,13 +105,15 @@ export function createFormat(locale: TranslatedLocale, intlLocale: string | null
     return t("format.fileSize.terabytes", { size });
   };
 
+  const numberTag = (options?: Intl.NumberFormatOptions) => (options?.notation === "compact" ? wordTag : tag);
+
   const format: AppFormat = {
     locale,
-    number: (value, options) => numberFormat(tag, options).format(value),
-    compact: (value) => compactNumber(locale, value),
-    percent: (value, options) => numberFormat(tag, { style: "percent", ...options }).format(value),
+    number: (value, options) => numberFormat(numberTag(options), options).format(value),
+    compact: (value) => compactNumber(wordTag, value),
+    percent: (value, options) => numberFormat(numberTag(options), { style: "percent", ...options }).format(value),
     currencyUsd: (value, options) =>
-      numberFormat(tag, { style: "currency", currency: "USD", ...options }).format(value),
+      numberFormat(numberTag(options), { style: "currency", currency: "USD", ...options }).format(value),
     date: (value, options) => dateFormat(tag, options).format(value),
     dateRange: (from, to, options) => {
       const dates = dateFormat(tag, options);
@@ -115,7 +123,7 @@ export function createFormat(locale: TranslatedLocale, intlLocale: string | null
     hour12: clockUsesDayPeriod(intlLocale),
     list: (items) => {
       if (typeof Intl.ListFormat === "function") {
-        return new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(items);
+        return new Intl.ListFormat(wordTag, { style: "long", type: "conjunction" }).format(items);
       }
       const [first, second] = items;
       if (first === undefined) return "";

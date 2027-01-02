@@ -47,7 +47,10 @@ export function sourceTranslateOnce(locale: TranslatedLocale): Translate<SourceM
   return createTranslate({ source: en, translation: sourceTranslation(locale), locale });
 }
 
-const GMAIL_SEND_TITLE_KEY = "status.agent.gmailSend.title";
+const GMAIL_SEND_TITLE_KEYS = [
+  "status.agent.gmailSend.title",
+  "status.agent.gmailSend.automaticTitle",
+] as const satisfies readonly (keyof SourceMessages)[];
 
 const GMAIL_SEND_FIELD_KEYS = [
   "status.agent.gmailSend.from",
@@ -56,32 +59,65 @@ const GMAIL_SEND_FIELD_KEYS = [
   "status.agent.gmailSend.bcc",
   "status.agent.gmailSend.subject",
   "status.agent.gmailSend.attachments",
+  "status.agent.emailSend.signature",
+  "status.agent.emailSend.original",
 ] as const satisfies readonly (keyof SourceMessages)[];
 
-type GmailSendLabelKey =
-  | (typeof GMAIL_SEND_FIELD_KEYS)[number]
+type GmailSendTitleKey = (typeof GMAIL_SEND_TITLE_KEYS)[number];
+type GmailSendFieldKey = (typeof GMAIL_SEND_FIELD_KEYS)[number];
+type GmailSendValueKey =
+  | "status.agent.gmailSend.noSubject"
+  | "status.agent.emailSend.noSignature"
+  | "status.agent.emailSend.signatureUnread"
+  | "status.agent.emailSend.originalNewPeople"
+  | "status.agent.emailSend.originalTooLong";
+type GmailSendActionKey =
   | "status.agent.gmailSend.send"
+  | "status.agent.gmailSend.sendAlways"
   | "status.agent.gmailSend.cancel";
 
-const GMAIL_SEND_ACTION_KEYS: ReadonlyMap<string, GmailSendLabelKey> = new Map([
+const GMAIL_SEND_FIELD_VALUE_KEYS: Partial<Record<GmailSendFieldKey, readonly GmailSendValueKey[]>> = {
+  "status.agent.gmailSend.subject": ["status.agent.gmailSend.noSubject"],
+  "status.agent.emailSend.signature": ["status.agent.emailSend.noSignature", "status.agent.emailSend.signatureUnread"],
+  "status.agent.emailSend.original": [
+    "status.agent.emailSend.originalNewPeople",
+    "status.agent.emailSend.originalTooLong",
+  ],
+};
+
+const GMAIL_SEND_ACTION_KEYS: ReadonlyMap<string, GmailSendActionKey> = new Map([
   ["send", "status.agent.gmailSend.send"],
+  ["send-always", "status.agent.gmailSend.sendAlways"],
   ["cancel", "status.agent.gmailSend.cancel"],
 ]);
 
-function gmailSendFieldKey(field: UiConfirmField): GmailSendLabelKey | undefined {
+function gmailSendTitleKey(title: string): GmailSendTitleKey | undefined {
+  return GMAIL_SEND_TITLE_KEYS.find((key) => sourceText(key) === title);
+}
+
+function gmailSendFieldKey(field: UiConfirmField): GmailSendFieldKey | undefined {
   if ("select" in field) return undefined;
   return GMAIL_SEND_FIELD_KEYS.find((key) => sourceText(key) === field.label);
 }
 
-function gmailSendActionKey(action: UiAction): GmailSendLabelKey | undefined {
+function gmailSendValueKey(fieldKey: GmailSendFieldKey | undefined, value: string): GmailSendValueKey | undefined {
+  if (!fieldKey) return undefined;
+  return GMAIL_SEND_FIELD_VALUE_KEYS[fieldKey]?.find((key) => sourceText(key) === value);
+}
+
+function gmailSendActionKey(action: UiAction): GmailSendActionKey | undefined {
   const key = GMAIL_SEND_ACTION_KEYS.get(action.id);
   return key && sourceText(key) === action.label ? key : undefined;
 }
 
 function isGmailSendCard(spec: UiConfirmBlock): boolean {
+  const actionIds = new Set(spec.actions.map((action) => action.id));
   return (
-    spec.title === sourceText(GMAIL_SEND_TITLE_KEY) &&
-    spec.actions.length === GMAIL_SEND_ACTION_KEYS.size &&
+    gmailSendTitleKey(spec.title) !== undefined &&
+    spec.actions.length >= 2 &&
+    actionIds.size === spec.actions.length &&
+    actionIds.has("send") &&
+    actionIds.has("cancel") &&
     spec.actions.every((action) => gmailSendActionKey(action) !== undefined) &&
     (spec.fields ?? []).every((field) => gmailSendFieldKey(field) !== undefined)
   );
@@ -112,13 +148,24 @@ export function localizeHostCard(spec: UiConfirmBlock, locale: TranslatedLocale)
 function localizeGmailSendCard(spec: UiConfirmBlock, locale: TranslatedLocale): UiConfirmBlock {
   if (locale === "en" || !isGmailSendCard(spec)) return spec;
   const translate = sourceTranslateFor(locale);
-  const label = (text: string, key: GmailSendLabelKey | undefined) => (key ? translate(key) : text);
+  const titleKey = gmailSendTitleKey(spec.title);
+  const localizeValue = (field: UiConfirmField) => {
+    if ("select" in field) return field;
+    const labelKey = gmailSendFieldKey(field);
+    const valueKey = gmailSendValueKey(labelKey, field.value);
+    return {
+      ...field,
+      label: labelKey ? translate(labelKey) : field.label,
+      value: valueKey ? translate(valueKey) : field.value,
+    };
+  };
   return {
     ...spec,
-    title: translate(GMAIL_SEND_TITLE_KEY),
-    ...(spec.fields
-      ? { fields: spec.fields.map((field) => ({ ...field, label: label(field.label, gmailSendFieldKey(field)) })) }
-      : {}),
-    actions: spec.actions.map((action) => ({ ...action, label: label(action.label, gmailSendActionKey(action)) })),
+    title: titleKey ? translate(titleKey) : spec.title,
+    ...(spec.fields ? { fields: spec.fields.map(localizeValue) } : {}),
+    actions: spec.actions.map((action) => {
+      const key = gmailSendActionKey(action);
+      return { ...action, label: key ? translate(key) : action.label };
+    }),
   };
 }
