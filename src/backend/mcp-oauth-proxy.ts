@@ -79,6 +79,7 @@ const MAX_BUFFERED_BYTES = 2 * MAX_BODY_BYTES;
 const BODY_COPIES_IN_MEMORY = 2;
 const UNCOUNTED_BODY_BYTES = 64 * 1024;
 const CALL_IDLE_MS = 5 * 60_000;
+const APPROVAL_PROGRESS_MS = 20_000;
 const withoutTimeLimits = new Agent({ headersTimeout: 0, bodyTimeout: 0 });
 const MIN_UPLOAD_BYTES_PER_SECOND = 128 * 1024;
 const OTHER_HEADER_TIMEOUT_MS = 30_000;
@@ -139,6 +140,7 @@ export interface McpOAuthProxyOptions {
   approve?: McpApprovalHandler;
   toolCallLimitMs?: (agentKey: string) => number;
   callIdleMs?: number;
+  approvalProgressMs?: number;
   client?: McpOAuthProxyClient;
 }
 
@@ -525,7 +527,18 @@ export class McpOAuthProxy {
     if (call) held.body = null;
     else this.#sent(held);
     const approval =
-      call && agentKey ? { call, origin: callOrigin(call), agentKey, target, token, controller, startedAt } : null;
+      call && agentKey
+        ? {
+            call,
+            origin: callOrigin(call),
+            agentKey,
+            target,
+            token,
+            controller,
+            startedAt,
+            progressToken: claudeFiles ? call.meta.progressToken : undefined,
+          }
+        : null;
     const refusalRewriter = explainsRefusals
       ? approvalRefusalRewriter(
           upstream.headers.get("content-type"),
@@ -558,8 +571,16 @@ export class McpOAuthProxy {
         refusalRewriter,
         scope,
       );
-    response.writeHead(upstream.status, forwardedHeaders(upstream));
-    response.flushHeaders();
+    const headers = forwardedHeaders(upstream);
+    const startsWithAnswer =
+      approval?.progressToken !== undefined &&
+      upstream.ok &&
+      upstream.body !== null &&
+      !isEventStream(upstream.headers.get("content-type"));
+    if (!startsWithAnswer) {
+      response.writeHead(upstream.status, headers);
+      response.flushHeaders();
+    }
     start.answered = upstream.ok;
     if (!upstream.body) {
       response.end();
@@ -569,7 +590,7 @@ export class McpOAuthProxy {
     if (approval && upstream.ok)
       return yield* this.#relayToolCall(
         stream,
-        upstream.headers.get("content-type"),
+        { status: upstream.status, headers },
         response,
         approval,
         scope,
@@ -630,10 +651,15 @@ export class McpOAuthProxy {
     logger.warn("The MCP server refused a tool call. The sign-in proxy gives its answer to the provider.", {
       status: upstream.status,
     });
-    const resolved = approval ? yield* this.#approved(approval, answer) : null;
+    const json = { ...headers, "content-type": "application/json" };
+    const resolved = approval ? yield* this.#approvedWithProgress(approval, answer, response, json) : null;
     const final = resolved ?? answer;
     const bounded = scope !== null ? this.#pages.boundMessage(final, scope) : final;
-    response.writeHead(200, { ...headers, "content-type": "application/json" });
+    if (approval?.streamed) {
+      response.end(eventMessage(bounded));
+      return;
+    }
+    response.writeHead(200, json);
     response.end(JSON.stringify(bounded));
   });
 
@@ -690,7 +716,7 @@ export class McpOAuthProxy {
   readonly #relayToolCall = Effect.fn("McpOAuthProxy.relayToolCall")(function* (
     this: McpOAuthProxy,
     stream: ReadableStream<Uint8Array>,
-    contentType: string | null,
+    start: { status: number; headers: Record<string, string> },
     response: ServerResponse,
     approval: ApprovalContext,
     scope: string | null,
@@ -700,8 +726,13 @@ export class McpOAuthProxy {
     const eventLimit = claudeFiles ? MAX_CLAUDE_RESULT_FILE_BYTES : MAX_PENDING_MCP_RESULT_BYTES;
     const reader = stream.getReader();
     const decoder = new TextDecoder();
-    const events = contentType?.toLowerCase().includes("text/event-stream") === true;
-    const write = (value: Uint8Array | string) => mcpCall(() => writeOut(response, value, approval.controller.signal));
+    const contentType = start.headers["content-type"] ?? null;
+    const events = isEventStream(contentType);
+    const write = (value: Uint8Array | string) =>
+      mcpCall(() => {
+        if (!response.headersSent) response.writeHead(start.status, start.headers);
+        return writeOut(response, value, approval.controller.signal);
+      });
     let pending = "";
     const chunks: Uint8Array[] = [];
     let bytes = 0;
@@ -727,10 +758,11 @@ export class McpOAuthProxy {
           if (!done) continue;
           const body = Buffer.concat(chunks);
           const answer = answerFor(body.toString("utf8"), contentType, approval.call.id);
-          const resolved = answer ? yield* this.#approved(approval, answer) : null;
+          const resolved = answer ? yield* this.#approvedWithProgress(approval, answer, response, start.headers) : null;
           const final = resolved ?? answer;
           const bounded = final && scope !== null ? this.#pages.boundMessage(final, scope, true, claudeFiles) : final;
-          yield* write(bounded ? JSON.stringify(bounded) : body);
+          if (bounded) yield* write(approval.streamed ? eventMessage(bounded) : JSON.stringify(bounded));
+          else yield* write(body);
           response.end();
           return;
         }
@@ -746,7 +778,9 @@ export class McpOAuthProxy {
           Effect.gen({ self: this }, function* () {
             const payload = eventPayload(event);
             const answer = payload === null ? null : parsedResponse(payload, approval.call.id);
-            const resolved = answer ? yield* this.#approved(approval, answer) : null;
+            const resolved = answer
+              ? yield* this.#approvedWithProgress(approval, answer, response, start.headers)
+              : null;
             if (resolved) {
               const bounded = scope !== null ? this.#pages.boundMessage(resolved, scope, true, claudeFiles) : resolved;
               yield* write(`event: message\ndata: ${JSON.stringify(bounded)}\n\n`);
@@ -802,6 +836,30 @@ export class McpOAuthProxy {
       startedAt: chat.startedAt,
     };
     return yield* this.#approved(approval, { result }).pipe(Effect.ensuring(Effect.sync(() => controller.abort())));
+  });
+
+  readonly #approvedWithProgress = Effect.fn("McpOAuthProxy.approvedWithProgress")(function* (
+    this: McpOAuthProxy,
+    approval: ApprovalContext,
+    answer: DynamicRecord,
+    response: ServerResponse,
+    headers: Record<string, string>,
+  ): Effect.fn.Return<DynamicRecord | null, McpOperationError> {
+    const { progressToken } = approval;
+    if (progressToken === undefined) return yield* this.#approved(approval, answer);
+    let progress = 0;
+    const timer = setInterval(() => {
+      if (response.writableEnded || response.destroyed) return;
+      if (!response.headersSent) {
+        response.writeHead(200, { ...headers, "content-type": "text/event-stream" });
+        approval.streamed = true;
+      }
+      progress += 1;
+      response.write(
+        eventMessage({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken, progress } }),
+      );
+    }, this.#options.approvalProgressMs ?? APPROVAL_PROGRESS_MS);
+    return yield* this.#approved(approval, answer).pipe(Effect.ensuring(Effect.sync(() => clearInterval(timer))));
   });
 
   readonly #approved = Effect.fn("McpOAuthProxy.approved")(function* (
@@ -928,6 +986,16 @@ interface ApprovalContext {
   token: string;
   controller: AbortController;
   startedAt: number;
+  progressToken?: unknown;
+  streamed?: true;
+}
+
+function isEventStream(contentType: string | null): boolean {
+  return contentType?.toLowerCase().includes("text/event-stream") === true;
+}
+
+function eventMessage(message: DynamicRecord): string {
+  return `event: message\ndata: ${JSON.stringify(message)}\n\n`;
 }
 
 const WITHHELD_ANSWER_MS = 165_000;

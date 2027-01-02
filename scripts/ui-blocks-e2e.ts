@@ -11,6 +11,7 @@ import {
 } from "@openbot/contracts/health";
 import {
   type AgentEvent,
+  type AgentRuntimePrompt,
   type ConversationMessage,
   type ConversationNearPayment,
   type ConversationPage,
@@ -90,6 +91,7 @@ import {
   uiBlockAnswersFromResponse,
   uiConfirmAnswersWithPreview,
 } from "@openbot/contracts/ui-blocks";
+import { reconcilePendingRequests, withListedRequests } from "@openbot/team-client/runtime-attention";
 import { Effect } from "effect";
 import { AttentionRegistry, type PromptResponder, type SurfacedUiBlock } from "../src/backend/agent/attention-registry";
 import { ForbiddenAttentionAnswer } from "../src/backend/agent/inactive-attention-request";
@@ -172,7 +174,8 @@ const registry = new AttentionRegistry({
     lateAnswers.push({ text, sender: sender?.name });
   },
   conversation: {
-    agentForThread: (threadId) => (threadId === THREAD ? "agent-1" : undefined),
+    agentForThread: (threadId) =>
+      threadId === THREAD ? "agent-1" : threadId.startsWith("waiting-") ? `agent-${threadId}` : undefined,
     publicThreadId: (_agentId, threadId) => threadId,
     ensureSnapshot: () => snapshot,
     emitConversation: () => {
@@ -193,13 +196,18 @@ const registry = new AttentionRegistry({
 
 let nextRequest = 1;
 
-function ask(spec: UiBlockSpec, turnId: string, autoAnswer?: { actionId: string; afterMs: number }) {
+function ask(
+  spec: UiBlockSpec,
+  turnId: string,
+  autoAnswer?: { actionId: string; afterMs: number },
+  threadId: string = THREAD,
+) {
   const normalized = normalizeUiBlockSpec(spec);
   assert(normalized, "the router would refuse this spec");
   const id = nextRequest++;
   registry.surfaceUiBlock(
     client,
-    { id, method: "item/tool/call", params: { threadId: THREAD, turnId } },
+    { id, method: "item/tool/call", params: { threadId, turnId } },
     { blockId: `block-${id}`, spec: normalized },
     autoAnswer,
   );
@@ -1128,6 +1136,71 @@ try {
       assert.equal(ownerOnly.message.uiBlock?.state.status, "pending", "the task message closed an owner-only card");
       await answer(ownerOnly.id, asNewClient(ownerOnly.spec, { actionId: "yes" }), OWNER);
       return { plain: plain.message.uiBlock?.state, ownerOnly: ownerOnly.message.uiBlock?.state };
+    } finally {
+      lateAnswersOn = false;
+    }
+  });
+
+  await step("the browser shows an app approval before an older card when many cards wait (#47438)", async () => {
+    const question: UiBlockSpec = {
+      type: "confirm",
+      title: "Send the reply?",
+      fields: [],
+      actions: [
+        { id: "yes", label: "Yes", style: "primary" },
+        { id: "no", label: "No" },
+      ],
+    };
+    lateAnswersOn = true;
+    try {
+      let shown: AgentRuntimePrompt[] = [];
+      const follow = () => {
+        const all = registry.pendingPrompts();
+        const added = all.filter((prompt) => !shown.some((item) => item.requestId === prompt.requestId));
+        const { pendingPrompts, attentionComplete } = registry.runtimeAttention();
+        const open = shown.filter((item) => all.some((prompt) => prompt.requestId === item.requestId));
+        const merged = reconcilePendingRequests([...open, ...added], pendingPrompts, attentionComplete);
+        shown = attentionComplete ? merged : withListedRequests(merged, all);
+        return shown.findLast((prompt) => prompt.threadId === THREAD)?.requestId;
+      };
+      const wait = (turnId: string, threadId?: string, spec = question) => {
+        const card = ask(spec, turnId, undefined, threadId);
+        registry.cancelRequest(client, card.id, true);
+        return card.id;
+      };
+      const older = wait("turn-older-1", THREAD, { ...question, title: "Keep the draft?" });
+      const newer = wait("turn-older-2");
+      const others: number[] = [];
+      for (let index = 1; index <= 5; index += 1) {
+        others.push(wait(`turn-other-${index}`, `waiting-${index}`));
+        assert.equal(follow(), newer, `the newest card of the chat shows with ${index} newer cards elsewhere`);
+      }
+      await answer(newer, asNewClient(question, { actionId: "yes" }), OWNER);
+      assert.equal(follow(), older);
+      const approval = nextRequest++;
+      registry.surfaceMcpElicitation(client, {
+        id: approval,
+        method: "mcpServer/elicitation/request",
+        params: {
+          threadId: THREAD,
+          turnId: "turn-older-3",
+          serverName: "Gmail",
+          mode: "form",
+          message: "Send the email?",
+          requestedSchema: {
+            type: "object",
+            required: ["approval_choice"],
+            properties: { approval_choice: { type: "string", enum: ["ALLOW_ONCE", "DENY_ONCE"] } },
+          },
+        },
+      });
+      assert.equal(registry.runtimeAttention().attentionComplete, false, "the snapshot leaves cards out");
+      assert.equal(follow(), approval, "the approval shows, not the older card");
+      assert.equal(follow(), approval, "the approval stays after the next snapshot");
+      registry.cancelRequest(client, approval);
+      assert.equal(follow(), older, "the older card comes back after the approval");
+      for (const id of [older, ...others]) await answer(id, {}, OWNER);
+      return { waiting: others.length + 2 };
     } finally {
       lateAnswersOn = false;
     }

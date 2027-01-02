@@ -328,6 +328,7 @@ try {
     logger: createOpenBotLogger("mcp-gateway", () => undefined),
     agents: () => [...agents, ...shortLimitAgents],
     providerVersion: () => openCodeVersion,
+    approvalProgressMs: 20,
     hooks: {
       emitError: () => undefined,
       refreshAllAgentRuntimes: () => Effect.void,
@@ -745,6 +746,48 @@ try {
       await new Promise((tick) => setImmediate(tick));
     }
     return "aborted signal reached the card";
+  });
+
+  await step("Claude Code gets progress while the card waits, other clients get only the answer", async () => {
+    const claude = { [CLAUDE_RESULT_FILES_HEADER]: "1" };
+    const waits = async () => {
+      await new Promise((resolveWait) => setTimeout(resolveWait, 150));
+      return allowOnce();
+    };
+    const counts: number[] = [];
+    for (const [name, extra] of [
+      ["delete_event", {}],
+      ["delete_event", { stream: true }],
+      ["refused_event", {}],
+    ] as const) {
+      answers.push(waits);
+      const held = await exchange("agent-claude", legacyCall(91, name, extra), undefined, row, claude);
+      const progress = held.filter(
+        (message) => message.method === "notifications/progress" && params(message).progressToken === 91,
+      );
+      assert.ok(progress.length >= 2, `${name}: the call is not silent while the card waits`);
+      assert.deepEqual(
+        progress.map((message) => params(message).progress),
+        progress.map((_, index) => index + 1),
+      );
+      assert.equal(held.at(-1)?.id, 91);
+      assert.equal(text(held.at(-1)), "deleted e-1");
+      assert.equal(held.filter((message) => "result" in message).length, 1, "one answer");
+      counts.push(progress.length);
+      for (const agentId of ["agent-claude", "agent-codex", "agent-antigravity"]) {
+        answers.push(waits);
+        const plain = await exchange(agentId, legacyCall(92, name, extra));
+        assert.equal(
+          plain.some((message) => isDynamicRecord(message.params) && message.params.progressToken === 92),
+          false,
+        );
+        assert.equal(text(plain.at(-1)), "deleted e-1");
+      }
+    }
+    answers.push(async () => allowOnce());
+    const fast = await exchange("agent-claude", legacyCall(93, "delete_event"), undefined, row, claude);
+    assert.equal(fast.length, 1, "a quick answer stays one message");
+    return `${counts.join(", ")} progress messages`;
   });
 
   await step("parallel calls of two agents each get their own card and answer", async () => {

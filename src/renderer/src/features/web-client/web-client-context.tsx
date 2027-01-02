@@ -83,6 +83,7 @@ import {
   keepWholeApprovals,
   keepWholePrompts,
   reconcilePendingRequests,
+  withListedRequests,
   withWholeApproval,
 } from "@openbot/team-client/runtime-attention";
 import { markRemoteSync } from "@openbot/team-client/sync-profile";
@@ -622,10 +623,7 @@ export function createWebWorkspace(
     prompts: [],
   };
   function withListedPrompts(prompts: Array<Extract<AgentEvent, { type: "prompt" }>>) {
-    if (listedPrompts.generation !== generation) return prompts;
-    const known = new Set(prompts.map((item) => String(item.requestId)));
-    const missing = listedPrompts.prompts.filter((prompt) => !known.has(String(prompt.requestId)));
-    return missing.length > 0 ? [...prompts, ...missing] : prompts;
+    return listedPrompts.generation === generation ? withListedRequests(prompts, listedPrompts.prompts) : prompts;
   }
   let unconfirmedPromptIds = new Set<string>();
   function keepPromptsUnconfirmed(prompts: readonly { requestId: string | number }[]): void {

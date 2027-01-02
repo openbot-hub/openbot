@@ -795,7 +795,8 @@ snapshot entry. A runtime snapshot holds at most 4 questions, approvals and
 browser takeovers of all agents together, and sets `attentionComplete: false` when it leaves some out.
 A client that gets such a snapshot reads this list. It shows each listed question in its chat, in
 place of an older question that the list does not confirm, and keeps the listed questions until a
-complete snapshot comes. Without the read, a question that came while the client was away had no card after a restart, a
+complete snapshot comes. The web client keeps its questions in the order of this list
+(`withListedRequests`), because a snapshot leaves out the oldest ones and a chat shows its newest question (#47438). Without the read, a question that came while the client was away had no card after a restart, a
 reload or a reconnect, and the agent waited (#13486). `src/main/team-api/route-pending-prompts.ts`
 leaves out the questions of a hidden or missing agent and of an agent that the member cannot see.
 The phone draws a question card from the chat messages, so it does not read this list.
