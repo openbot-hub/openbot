@@ -35,6 +35,7 @@ const WRITE_BASELINE = process.argv.includes("--write-baseline");
 const NOW = 1_800_000_000_000;
 const HOST = "host-1";
 const HOST_NAME = "Studio";
+const HOST_APPEARANCE = { shape: "capsule", color: "#123456" };
 const BOT_ID = "7000000003";
 const SLACK_TEAM = "T-write-reads";
 const SLACK_APP = "A-write-reads";
@@ -329,6 +330,9 @@ async function prepare(plane: RemoteControlPlane, target: World, database: Datab
   const first = await hostKey();
   const next = await hostKey();
   database.prepare("UPDATE remote_hosts SET device_public_key = ? WHERE host_id = ?").run(first.pem, HOST);
+  database
+    .prepare("UPDATE remote_hosts SET appearance_shape = ?, appearance_color = ? WHERE host_id = ?")
+    .run(HOST_APPEARANCE.shape, HOST_APPEARANCE.color, HOST);
   const step = await hostKeyHandover(HOST, first, next, target.clock.now);
   await runOperation(plane.handOverHostKey(OWNER, { hostId: HOST, machineToken, handover: step }));
   const invite = await runOperation(plane.createInvite(OWNER, { hostId: HOST, role: "member", email: INVITE_EMAIL }));
@@ -362,14 +366,17 @@ async function previewInviteReadsHost({ target, inviteToken }: Prepared) {
   const write = target.plane({ write: true });
   const preview = await traced(target, () => write.previewInvite(inviteToken), "request-replica");
   check(
-    "previewInvite: the invite, the server name and the key handovers come from HOST_DB",
+    "previewInvite: the invite, the server name, its shape and colour, and the key handovers come from HOST_DB",
     hostRead(preview) &&
       preview.result.ok &&
       preview.result.value.hostName === HOST_NAME &&
+      preview.result.value.appearance?.shape === HOST_APPEARANCE.shape &&
+      preview.result.value.appearance.color === HOST_APPEARANCE.color &&
       preview.result.value.keyHandovers.length === 1,
     {
       ...evidence(preview),
       hostName: preview.result.ok ? preview.result.value.hostName : null,
+      appearance: preview.result.ok ? preview.result.value.appearance : null,
       keyHandovers: preview.result.ok ? preview.result.value.keyHandovers.length : null,
     },
   );

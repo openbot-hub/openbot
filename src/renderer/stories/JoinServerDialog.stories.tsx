@@ -55,6 +55,12 @@ export const PermanentAdminInvite: Story = {
   },
 };
 
+export const CustomServerShape: Story = {
+  args: {
+    onPreview: fn(async () => ({ ...preview, appearance: { shape: "nuage" as const, color: "#2f7de1" as const } })),
+  },
+};
+
 export const Checking: Story = {
   args: {
     onPreview: () => new Promise<typeof preview>(() => undefined),

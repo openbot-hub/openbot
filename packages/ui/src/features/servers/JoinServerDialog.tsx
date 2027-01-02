@@ -241,7 +241,7 @@ export function JoinServerDialog(props: JoinServerDialogProps) {
                 {(item) => (
                   <>
                     <header class="server-invite-header">
-                      <ServerPlushLogo seed={item().serverId} />
+                      <ServerPlushLogo seed={item().serverId} appearance={item().appearance} />
                       <Text as="p">{t("server.join.invitedToJoin")}</Text>
                       <Heading as="h2">{item().serverName}</Heading>
                       <Text as="p">{inviteTerms(item(), t, format)}</Text>
