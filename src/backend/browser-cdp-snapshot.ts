@@ -1408,7 +1408,9 @@ export const visibleTextObjectMatches = Effect.fn("Browser.visibleTextObjectMatc
           }
           if (truncated) break;
         }
-        if (truncated && matches.length < 2) throw new Error('Semantic target uniqueness scan exceeded the safe node limit.');
+        if (truncated && matches.length < 2) {
+          throw new Error('The page is too large to verify that the text matches only one element. Use a role target with the exact accessible name, or use a ref from a fresh snapshot.');
+        }
         if (!plainText) return matches;
         const ranked = matches.length < ${collectLimit} ? prefer(prefer(matches, hasPointer), isOnTop) : matches;
         return ranked.slice(0, ${limit});

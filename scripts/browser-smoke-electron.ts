@@ -7068,6 +7068,24 @@ function largeChatPage(turns: number, scrollBottom: boolean, appShell = false, b
 }
 
 async function runLargePageScenario(browser: BrowserHost, origin: string): Promise<void> {
+  const longChat = await openTabWithContents(browser, `${origin}/large-chat-page?turns=1500`);
+  try {
+    const byText = await callBrowserTool(browser, "click", {
+      tabId: longChat.tab.id,
+      target: { kind: "text", text: "Reply 1", exact: true },
+    });
+    assert(!byText.success);
+    assert.match(toolError(byText), /role.*name/i);
+    assert.equal(await longChat.contents.executeJavaScript("window.lastClicked", true), "");
+    const byRole = await callBrowserTool(browser, "click", {
+      tabId: longChat.tab.id,
+      target: { kind: "role", role: "button", name: "Reply 1", exact: true },
+    });
+    assert(byRole.success, toolError(byRole));
+    assert.equal(await longChat.contents.executeJavaScript("window.lastClicked", true), "Reply 1");
+  } finally {
+    await runCauseEffect(browser.close(longChat.tab.id));
+  }
   const TURNS = 40_000;
   const waitRendered = (contents: WebContents) =>
     contents.executeJavaScript(
