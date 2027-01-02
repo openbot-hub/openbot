@@ -1027,8 +1027,8 @@ and the driver ends each idle session after 5 minutes too. So a pause between tw
   the driver, so it does not count as an action of the agent. A call with no name does not keep a named session.
 - After 5 minutes with no call the session is paused. `active()` is then false: the display can turn off, and
   the highlight stops. The tray menu still shows "Stop <agent name>" (`chromeAgents`).
-- Stop, the end of sharing, a restart of the driver (also when the person turns off access to browser
-  profiles) and the end of the Chrome process end the session at once.
+- Stop, the end of sharing and a restart of the driver (also when the person turns off access to browser
+  profiles) end the session at once. When Chrome closes, a paused session ends in 1 minute.
 - A session with a mouse button that the agent holds down ends after 5 minutes, because the end of the
   session releases the button.
 

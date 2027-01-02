@@ -89,7 +89,7 @@ interface RemoteSession {
   lastCallAt: number;
   paused: boolean;
   buttonHeld: boolean;
-  chrome: Map<string, number>;
+  chrome: Map<string, Set<number>>;
   refresh: ReturnType<typeof setInterval> | undefined;
   turn: Semaphore.Semaphore;
   started: boolean;
@@ -209,6 +209,10 @@ export class RemoteComputerUse {
 
   chromeAgents(): string[] {
     return [...this.#sessions].flatMap(([tapId, session]) => (session.chrome.size > 0 ? [tapId] : []));
+  }
+
+  chromeServerIds(): string[] {
+    return [...this.#sessions.values()].flatMap(({ agent, chrome }) => (chrome.size > 0 ? [agent.serverId] : []));
   }
 
   label(tapId: string): RemoteComputerUseLabel | null {
@@ -433,6 +437,7 @@ export class RemoteComputerUse {
     const run = Effect.suspend(() => {
       if (this.#sessions.get(tapId) !== session) return Effect.fail(failed(STOPPED_BY_PERSON));
       this.#touch(tapId, session);
+      const heldBefore = session.buttonHeld;
       if (holdsButton(args, false)) session.buttonHeld = true;
       const timeoutMs =
         tool === "browser_prepare"
@@ -444,7 +449,7 @@ export class RemoteComputerUse {
             .call(tool, withScreenshotSize(tool, args), timeoutMs)
             .pipe(Effect.mapError((error) => this.#callFailed(session, tool, error))),
         ),
-        Effect.tap((answer) => Effect.sync(() => this.#noteAnswer(tapId, session, args, answer))),
+        Effect.tap((answer) => Effect.sync(() => this.#noteAnswer(tapId, session, args, answer, heldBefore))),
       );
     });
     return session.turn
@@ -552,12 +557,19 @@ export class RemoteComputerUse {
     this.#changed();
   }
 
-  #noteAnswer(tapId: string, session: RemoteSession, args: DynamicRecord, answer: CuaDriverAnswer): void {
+  #noteAnswer(
+    tapId: string,
+    session: RemoteSession,
+    args: DynamicRecord,
+    answer: CuaDriverAnswer,
+    heldBefore: boolean,
+  ): void {
+    session.buttonHeld = heldBefore;
     if (!answer.ok || !isDynamicRecord(answer.result) || answer.result.isError === true) return;
-    session.buttonHeld = holdsButton(args, session.buttonHeld);
+    session.buttonHeld = holdsButton(args, heldBefore);
     const pid = attachedChrome(answer.result);
     if (pid === null || !isString(args.session) || this.#sessions.get(tapId) !== session) return;
-    session.chrome.set(args.session, pid);
+    session.chrome.set(args.session, (session.chrome.get(args.session) ?? new Set()).add(pid));
     if (session.refresh) return;
     session.refresh = setInterval(() => this.#refreshChrome(tapId, session), this.#timing.refreshMs);
     session.refresh.unref?.();
@@ -573,8 +585,8 @@ export class RemoteComputerUse {
       this.#endIfCurrent(tapId, session);
       return;
     }
-    for (const [label, pid] of session.chrome) {
-      if (processRuns(pid)) this.#driver.refreshSession?.(session.connectionId, label);
+    for (const [label, pids] of session.chrome) {
+      if ([...pids].some(processRuns)) this.#driver.refreshSession?.(session.connectionId, label);
       else session.chrome.delete(label);
     }
     if (session.chrome.size > 0) return;

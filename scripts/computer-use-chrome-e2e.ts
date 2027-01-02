@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { type DynamicRecord, isDynamicRecord, isValueArray } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
+import { ClientComputerClient } from "../src/main/client-computer-client";
 import { RemoteComputerUse } from "../src/main/client-computer-use";
 import { shippedCuaDriverPath } from "../src/main/cua-driver-artifact";
 import { CuaDriverDaemonClient } from "../src/main/cua-driver-daemon-client";
@@ -155,6 +156,28 @@ async function checkSharedPause(directory: string, pid: number) {
         Effect.catch(({ message }) => Effect.succeed(message)),
       ),
     );
+  const sharing = { on: true };
+  const computer = new ClientComputerClient(
+    {
+      computerId: () => "machine-bob",
+      computerName: () => "bob",
+      renameComputer: () => Effect.void,
+      sharedServerIds: () => (sharing.on ? [SHARED_AGENT.serverId] : []),
+      access: () => (sharing.on ? "full" : null),
+      unattended: () => null,
+      computerUseHost: () => true,
+      serverName: () => "Team VPS",
+      post: () => Effect.fail(new Error("The server is offline.")),
+    },
+    {
+      approve: async () => "deny",
+      screenshot: () => Effect.fail(new Error("This check takes no screenshot.")),
+      imageFile: async () => null,
+      open: async () => undefined,
+    },
+    { platform: process.platform, home: directory, shell: process.env.SHELL, environment: process.env },
+    shared,
+  );
   const reads = new CuaDriverDaemonClient(() => driver.socketPath(), "openbot-e2e-windows");
   const attach = async () => {
     const window = await fixtureWindow(reads, pid);
@@ -179,10 +202,19 @@ async function checkSharedPause(directory: string, pid: number) {
     const readAgain = await attach();
     await until(() => shared.chromeAgents().length === 0);
     assert((await readAgain()).includes("is not bound in this session"));
-    return { keptInPause: true, endedByStop: true, endedByTime: true };
+    const readOffline = await attach();
+    computer.reconcile();
+    await delay(200);
+    assert.equal(shared.chromeAgents().length, 1);
+    sharing.on = false;
+    computer.reconcile();
+    assert.deepEqual(shared.chromeAgents(), []);
+    assert((await readOffline()).includes("is not bound in this session"));
+    return { keptInPause: true, endedByStop: true, endedByTime: true, endedBySharingOffWhileOffline: true };
   } finally {
     if (before === undefined) delete process.env[DRIVER_IDLE_ENV];
     else process.env[DRIVER_IDLE_ENV] = before;
+    computer.dispose();
     shared.dispose();
     await Effect.runPromise(reads.close());
     await Effect.runPromise(driver.stop());
