@@ -412,11 +412,17 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
   let readId = 0;
   let reading: string | null = null;
   let readAgain = false;
+  let readStartedAt = Number.NEGATIVE_INFINITY;
+  let readTimer: ReturnType<typeof setTimeout> | undefined;
+  const CHANNEL_READ_GAP_MS = 250;
   const readChannel = (channelId: string) => {
     if (reading === channelId) {
       readAgain = true;
       return;
     }
+    clearTimeout(readTimer);
+    readTimer = undefined;
+    readStartedAt = performance.now();
     const id = ++readId;
     reading = channelId;
     readAgain = false;
@@ -430,9 +436,22 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
       .finally(() => {
         if (id !== readId) return;
         reading = null;
-        if (readAgain && !disposed && openChannelId() === channelId) readChannel(channelId);
+        if (readAgain && !disposed && openChannelId() === channelId) readChangedChannel(channelId);
       });
   };
+  const readChangedChannel = (channelId: string) => {
+    const wait = document.visibilityState === "hidden" ? 0 : readStartedAt + CHANNEL_READ_GAP_MS - performance.now();
+    if (reading === channelId || wait <= 0) {
+      readChannel(channelId);
+      return;
+    }
+    readTimer ??= setTimeout(() => {
+      readTimer = undefined;
+      const open = openChannelId();
+      if (open && channels.state.page?.channel.id !== open) readChannel(open);
+    }, wait);
+  };
+  onCleanup(() => clearTimeout(readTimer));
   const mainChannelId = createMemo(() => channels.state.page?.channel.id ?? null);
   createEffect(
     () => [openChannelId(), mainChannelId()] as const,
@@ -444,7 +463,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     channels.onChange((changed) => {
       const channelId = openChannelId();
       if (!channelId || (changed !== null && changed !== channelId)) return;
-      if (channels.state.page?.channel.id !== channelId) readChannel(channelId);
+      if (channels.state.page?.channel.id !== channelId) readChangedChannel(channelId);
     }),
   );
 

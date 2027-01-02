@@ -28,6 +28,7 @@ import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 import { currentDevicePlatform } from "../../send-shortcut-preference";
 import { windowExtent, windowShape } from "../../window-shape";
+import { sameData } from "../agents/agent-runtime-snapshot";
 import { importPastedFiles } from "../conversation/stores/composer-actions";
 import { openScreenAsk } from "../screen-ask/screen-ask-preference";
 import { reportUnsavedWork } from "../updates/unsaved-work";
@@ -134,9 +135,20 @@ export function AgentDockSurface() {
   let shrinkTimer: ReturnType<typeof setTimeout> | undefined;
   let failed: { seatKey: string; taskId: string | undefined; text: string; clientMessageId: string } | null = null;
 
+  let newest: AgentDockPresentation | null = null;
+  let drawTimer: ReturnType<typeof setTimeout> | undefined;
+  const draw = () => {
+    if (drawTimer === undefined) return;
+    clearTimeout(drawTimer);
+    drawTimer = undefined;
+    setPresentation(newest);
+  };
   const apply = (next: AgentDockPresentation | null) => {
     received = true;
-    setPresentation(next);
+    const serverChanged = next?.serverId !== newest?.serverId;
+    newest = next;
+    drawTimer ??= setTimeout(draw, 0);
+    if (serverChanged) draw();
   };
 
   const perform = (action: AgentDockAction) => agentDockPort().agentDock.performAction(action);
@@ -288,9 +300,13 @@ export function AgentDockSurface() {
 
   onSettled(() => {
     const unsubscribe = agentDockPort().agentDock.onPresentation(apply);
-    const stopCloseChat = agentDockPort().agentDock.onCloseChat(() => setCloseRequest((value) => value + 1));
+    const stopCloseChat = agentDockPort().agentDock.onCloseChat(() => {
+      draw();
+      setCloseRequest((value) => value + 1);
+    });
     const stopScreenChat = agentDockPort().agentDock.onScreenChat((question) => {
-      if (presentation()?.serverId === question.serverId) setScreenChat({ kind: "agent", id: question.agentId });
+      draw();
+      if (newest?.serverId === question.serverId) setScreenChat({ kind: "agent", id: question.agentId });
     });
     void agentDockPort()
       .agentDock.getPresentation()
@@ -380,6 +396,7 @@ export function AgentDockSurface() {
       unsubscribe();
       stopCloseChat();
       stopScreenChat();
+      clearTimeout(drawTimer);
       if (menuFrame !== undefined) cancelAnimationFrame(menuFrame);
       menuFrame = undefined;
       menus.disconnect();
@@ -421,11 +438,13 @@ export function AgentDockSurface() {
     return shown;
   });
   const availableChannels = createMemo(() => (presentation()?.availableChannels ?? []).map(uiChannel));
-  const chats = createMemo(() => {
+  const chats = createMemo((previous?: ReadonlyMap<string, AgentDockChatModel>) => {
     const bySeat = new Map<string, AgentDockChatModel>();
     for (const chat of presentation()?.chats ?? []) {
-      const messages = chat.messages.map(
-        (message): AgentMessage => ({
+      const seatKey = agentDockSeatKey(chat.seat);
+      const drawn = new Map(previous?.get(seatKey)?.messages.map((message) => [message.id, message]));
+      const messages = chat.messages.map((message): AgentMessage => {
+        const row: AgentMessage = {
           id: message.id,
           author: message.author,
           ...(message.senderAgentId ? { senderAgentId: message.senderAgentId } : {}),
@@ -436,9 +455,11 @@ export function AgentDockSurface() {
           attachments: message.attachments,
           ...(message.visual ? { itemType: chatVisualItemType() } : {}),
           ...(message.streaming ? { streaming: true } : {}),
-        }),
-      );
-      bySeat.set(agentDockSeatKey(chat.seat), {
+        };
+        const known = drawn.get(row.id);
+        return known && sameData(known, row) ? known : row;
+      });
+      bySeat.set(seatKey, {
         thread: chat.thread ?? null,
         threads: chat.threads
           ? {
@@ -459,7 +480,7 @@ export function AgentDockSurface() {
     }
     return bySeat;
   });
-  const agents = createMemo(() => [...(presentation()?.agents ?? [])]);
+  const agents = createMemo(() => [...(presentation()?.agents ?? [])], { equals: sameData });
   const results = createMemo(() => [...(presentation()?.results ?? [])]);
   const chat = (seat: AgentDockSeatRef): AgentDockChatModel =>
     chats().get(agentDockSeatKey(seat)) ?? {
