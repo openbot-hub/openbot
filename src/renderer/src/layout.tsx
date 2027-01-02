@@ -1,4 +1,10 @@
-import { type AppInfo, SIDEBAR_CHAT_ORDERS, type SidebarChatOrder } from "@openbot/contracts/ipc";
+import {
+  type AgentProviderId,
+  type AppInfo,
+  isAgentProvider,
+  SIDEBAR_CHAT_ORDERS,
+  type SidebarChatOrder,
+} from "@openbot/contracts/ipc";
 import type { ServerView } from "@openbot/ui/features/servers/ServerMenu";
 import {
   PAGE_RAIL_HIDDEN_BY_DEFAULT,
@@ -21,6 +27,7 @@ import {
   MAC_SERVER_RAIL_WIDTH,
   NARROW_SERVER_RAIL_WIDTH,
   RAIL_HIDDEN_STORAGE_KEY,
+  RAIL_HIDDEN_USAGE_STORAGE_KEY,
   RAIL_PINS_CORRECTED_STORAGE_KEY,
   RAIL_PINS_STORAGE_KEY,
   SERVER_RAIL_WIDTH,
@@ -131,6 +138,14 @@ const Layout = createSimpleContext({
       const choices = railHiddenChoices();
       return PAGE_RAIL_HIDEABLE_ITEMS.filter((item) => choices[item] ?? PAGE_RAIL_HIDDEN_BY_DEFAULT.has(item));
     });
+    const [railHiddenUsageChoices, setRailHiddenUsageChoices] = createSignal<RailPinChoices>(
+      readRailChoices(RAIL_HIDDEN_USAGE_STORAGE_KEY),
+    );
+    const railHiddenUsageProviders = createMemo(() =>
+      Object.entries(railHiddenUsageChoices()).flatMap(([provider, hidden]) =>
+        hidden === true && isAgentProvider(provider) ? [provider] : [],
+      ),
+    );
     const [usagePaceChoices, setUsagePaceChoices] = createSignal<RailPinChoices>(readUsagePaceChoices());
     const usagePaceShown = createMemo(() =>
       Object.entries(usagePaceChoices()).flatMap(([key, shown]) => (shown === true ? [key] : [])),
@@ -166,6 +181,8 @@ const Layout = createSimpleContext({
     function readRailPinsFromStorage(event: StorageEvent): void {
       if (event.key === null || event.key === RAIL_PINS_STORAGE_KEY) setRailPinChoices(readRailPinChoices());
       if (event.key === null || event.key === RAIL_HIDDEN_STORAGE_KEY) setRailHiddenChoices(readRailHiddenChoices());
+      if (event.key === null || event.key === RAIL_HIDDEN_USAGE_STORAGE_KEY)
+        setRailHiddenUsageChoices(readRailChoices(RAIL_HIDDEN_USAGE_STORAGE_KEY));
       if (event.key === null || event.key === USAGE_PACE_STORAGE_KEY) setUsagePaceChoices(readUsagePaceChoices());
       if (event.key === null || event.key === SIDEBAR_CHAT_ORDER_STORAGE_KEY)
         setSidebarChatOrderSignal(readSidebarChatOrder());
@@ -217,6 +234,19 @@ const Layout = createSimpleContext({
       } catch {}
     }
 
+    function setRailUsageHidden(provider: AgentProviderId, hidden: boolean): void {
+      const choices: RailPinChoices = {
+        ...railHiddenUsageChoices(),
+        ...readRailChoices(RAIL_HIDDEN_USAGE_STORAGE_KEY),
+      };
+      if (hidden) choices[provider] = true;
+      else delete choices[provider];
+      setRailHiddenUsageChoices(choices);
+      try {
+        window.localStorage.setItem(RAIL_HIDDEN_USAGE_STORAGE_KEY, JSON.stringify(choices));
+      } catch {}
+    }
+
     function setUsagePaceShown(key: string, shown: boolean): void {
       const choices: RailPinChoices = { ...usagePaceChoices(), ...readUsagePaceChoices() };
       if (shown) choices[key] = true;
@@ -255,6 +285,8 @@ const Layout = createSimpleContext({
       setRailPinned,
       railHidden,
       setRailHidden,
+      railHiddenUsageProviders,
+      setRailUsageHidden,
       usagePaceShown,
       setUsagePaceShown,
     };

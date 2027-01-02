@@ -6,6 +6,7 @@ export const SIDEBAR_CHAT_ORDER_STORAGE_KEY = "openbot:sidebar-chat-order";
 export const RAIL_PINS_STORAGE_KEY = "openbot:rail-pins";
 export const RAIL_PINS_CORRECTED_STORAGE_KEY = "openbot:rail-pins-corrected";
 export const RAIL_HIDDEN_STORAGE_KEY = "openbot:rail-hidden";
+export const RAIL_HIDDEN_USAGE_STORAGE_KEY = "openbot:rail-hidden-usage";
 export const USAGE_PACE_STORAGE_KEY = "openbot:usage-pace-lines";
 export const LEFT_PANEL_DEFAULT = 280;
 export const LEFT_PANEL_MIN = 128;

@@ -214,6 +214,7 @@ function RailPreview(props: {
   creditWalletName?: string | undefined;
   onCreditMove?: PageRailProps["onCreditMove"];
   hiddenItems?: readonly PageRailHideableItem[];
+  hiddenUsageProviders?: PageRailProps["hiddenUsageProviders"];
   crm?: boolean;
   email?: boolean;
   emailNotice?: boolean;
@@ -230,6 +231,9 @@ function RailPreview(props: {
   const [creditAgents, setCreditAgents] = createSignal(props.creditAgents);
   const [creditAsk, setCreditAsk] = createSignal(props.creditAsk);
   const [hidden, setHidden] = createSignal<readonly PageRailHideableItem[]>(props.hiddenItems ?? []);
+  const [hiddenUsage, setHiddenUsage] = createSignal<NonNullable<PageRailProps["hiddenUsageProviders"]>>(
+    props.hiddenUsageProviders ?? [],
+  );
   const [paceShown, setPaceShown] = createSignal<readonly string[]>([]);
   function crmAction(): (() => void) | undefined {
     if (!props.crm) return undefined;
@@ -295,6 +299,10 @@ function RailPreview(props: {
           hiddenItems={hidden()}
           onHiddenChange={(item, hide) =>
             setHidden((items) => (hide ? [...items, item] : items.filter((other) => other !== item)))
+          }
+          hiddenUsageProviders={hiddenUsage()}
+          onUsageProviderHiddenChange={(provider, hide) =>
+            setHiddenUsage((items) => (hide ? [...items, provider] : items.filter((other) => other !== provider)))
           }
           onMarketplace={fn()}
           onSettings={() => setCurrent("settings")}
@@ -466,6 +474,10 @@ export const CreditsLarge: Story = {
 
 export const HiddenItems: Story = {
   args: { creditBalance: 1250, hiddenItems: ["marketplace", "help"] },
+};
+
+export const HiddenUsageRings: Story = {
+  args: { usageRows: manyAccountRows, hiddenUsageProviders: ["codex", "grok"] },
 };
 
 export const MediaCreditsQuota: Story = {

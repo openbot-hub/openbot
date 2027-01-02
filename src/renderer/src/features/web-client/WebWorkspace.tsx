@@ -4605,6 +4605,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               onCreditAskChange={creditAgents.changeAsk()}
               hiddenItems={layout.railHidden()}
               onHiddenChange={layout.setRailHidden}
+              hiddenUsageProviders={layout.railHiddenUsageProviders()}
+              onUsageProviderHiddenChange={layout.setRailUsageHidden}
               onMarketplace={workspace.state.status === "online" ? openMarketplace : undefined}
               onSettings={openAccountSettings}
               server={
