@@ -123,14 +123,12 @@ export function webLiveVoicePort(
     },
     stopLive: async ({ sessionId }) => {
       const server = calls.get(sessionId)?.();
-      calls.delete(sessionId);
       if (!server) throw new Error(currentText().t("webClient.error.connectionClosed"));
       return runTeamEffect(stopLiveVoice(server, sessionId).pipe(Effect.mapError((error) => error.cause)));
     },
     onLiveEvent: (listener) =>
       onHostEvent((event) => {
         if (event.type !== "live-voice") return;
-        if (event.kind === "ended") calls.delete(event.sessionId);
         listener(
           event.kind === "transcript"
             ? { type: "transcript", sessionId: event.sessionId, role: event.role, text: event.text, final: event.final }
@@ -162,16 +160,18 @@ export function webGeminiLivePort(
       if (!server) return Promise.reject(new Error(currentText().t("webClient.error.connectionClosed")));
       return runTeamEffect(askGeminiLiveVoice(server, input).pipe(Effect.mapError((error) => error.cause)));
     },
-    stopGeminiLive: (input) => {
+    stopGeminiLive: async (input) => {
       const server = calls.get(input.sessionId)?.();
+      if (!server) throw new Error(currentText().t("webClient.error.connectionClosed"));
+      const result = await runTeamEffect(
+        stopGeminiLiveVoice(server, input.sessionId).pipe(Effect.mapError((error) => error.cause)),
+      );
       calls.delete(input.sessionId);
-      if (!server) return Promise.reject(new Error(currentText().t("webClient.error.connectionClosed")));
-      return runTeamEffect(stopGeminiLiveVoice(server, input.sessionId).pipe(Effect.mapError((error) => error.cause)));
+      return result;
     },
     onGeminiLiveEvent: (listener) =>
       onHostEvent((event) => {
         if (event.type !== "gemini-live-voice") return;
-        if (event.kind === "ended") calls.delete(event.sessionId);
         listener(
           event.kind === "answer"
             ? {
