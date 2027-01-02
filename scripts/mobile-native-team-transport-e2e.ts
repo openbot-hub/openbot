@@ -82,6 +82,7 @@ const NATIVE_BURST_BYTES = 256 * 1024;
 const LARGE_FILE_BYTES = 32 * 1024 * 1024;
 const FULL_QUEUE_BYTES = 3 * 1024 * 1024;
 const DRAIN_LIMIT_MS = 60_000;
+const FIRST_VISIT_MS = 31_000;
 const DOWNLOAD_BYTES = [2, 61_441, 3 * 1024 * 1024 + 1, LARGE_FILE_BYTES];
 const HOST_MESSAGE_BYTES = 256 * 1024;
 const MULTI_PART_BYTES = 1024 * 1024;
@@ -1340,6 +1341,48 @@ try {
     } finally {
       nativeQueue.holdFiles = false;
       Object.assign(globalThis, { setTimeout: realSetTimeout, clearTimeout: realClearTimeout });
+    }
+  });
+
+  await step("Stop a blocked upload after 60 s of open app time over two visits", async () => {
+    const updates = phoneLog.updates.length;
+    const { setTimeout: realSetTimeout } = globalThis;
+    const realNow = performance.now.bind(performance);
+    let skipped = 0;
+    const armed: { delay: number; fire: () => void }[] = [];
+    performance.now = () => realNow() + skipped;
+    Reflect.set(globalThis, "setTimeout", (handler: () => void, delay?: number, ...rest: unknown[]) => {
+      if (delay !== undefined && delay > STEP_DEADLINE_MS / 2 && delay <= DRAIN_LIMIT_MS)
+        armed.push({ delay, fire: handler });
+      return realSetTimeout(handler, delay, ...rest);
+    });
+    try {
+      nativeQueue.peakFileBytes = 0;
+      const upload = uploadLargeFile();
+      upload.catch(() => undefined);
+      await until(() => nativeQueue.peakFileBytes > FULL_QUEUE_BYTES);
+      nativeQueue.holdFiles = true;
+      await new Promise((resolveWait) => realSetTimeout(resolveWait, 500));
+      skipped += FIRST_VISIT_MS;
+      transport.setActive(false);
+      skipped += DRAIN_LIMIT_MS;
+      armed.length = 0;
+      transport.setActive(true);
+      const limit = armed.reduce((least, timer) => (timer.delay < least.delay ? timer : least));
+      assert.ok(
+        limit.delay <= DRAIN_LIMIT_MS - FIRST_VISIT_MS && limit.delay > DRAIN_LIMIT_MS / 3,
+        `The second visit has ${limit.delay} ms left.`,
+      );
+      limit.fire();
+      await assert.rejects(upload, { message: sourceText("error.remote.uploadTimeout") });
+      nativeQueue.holdFiles = false;
+      const attachment = await uploadLargeFile();
+      assert.equal(attachment.size, LARGE_FILE_BYTES);
+      assert.equal(phoneLog.updates.length, updates, "The connection changed.");
+      return { secondVisitLimitMs: Math.round(limit.delay), fileBytes: attachment.size };
+    } finally {
+      nativeQueue.holdFiles = false;
+      Object.assign(globalThis, { setTimeout: realSetTimeout });
     }
   });
 

@@ -549,7 +549,7 @@ export class OutboxStore {
       this.stopNotSent(clientMessageId, error, message);
     } else if (!this.online.has(message.target.serverId)) {
       this.update(clientMessageId, { state: "waiting", error: null });
-    } else if (lostPart && this.uploadTriesUsed(clientMessageId)) {
+    } else if (uploadTimedOut(error) || (lostPart && this.uploadTriesUsed(clientMessageId))) {
       this.stopNotSent(clientMessageId, error, message);
     } else if (error instanceof Error && isConnectionStop(error) && this.retryNotSentLater(clientMessageId)) {
       this.update(clientMessageId, { state: "waiting", error: null });
@@ -638,6 +638,10 @@ function notSentRetryDelay(attempt: number): number {
 
 function fileUnavailable(error: unknown): boolean {
   return error instanceof Error && error.message === sourceText("error.remote.attachmentChanged");
+}
+
+function uploadTimedOut(error: unknown): boolean {
+  return error instanceof Error && error.message === sourceText("error.remote.uploadTimeout");
 }
 
 function removable(message: OutboxMessage): boolean {
