@@ -1030,10 +1030,10 @@ const CASES: readonly CheckCase[] = [
         preset: "desktop",
       });
       assert.equal(compact.loading, false);
-      assert.equal(compact.truncated, false);
-      assert.equal(compact.focus, null);
-      assert.deepEqual(compact.diagnostics, []);
-      assert.deepEqual(compact.actions, []);
+      assert.equal("truncated" in compact, false);
+      assert.equal("focus" in compact, false);
+      assert.equal("diagnostics" in compact, false);
+      assert.equal("actions" in compact, false);
 
       const [mainLine, subframeLine] = compact.elements;
       assert.ok(mainLine !== undefined);
@@ -2311,6 +2311,55 @@ const CASES: readonly CheckCase[] = [
           ),
         true,
       );
+
+      const noisy = new BrowserDiagnostics();
+      noisy.add({ kind: "console", level: "info", message: "analytics ping" });
+      noisy.add({ kind: "console", level: "debug", message: "hydration trace" });
+      noisy.add({ kind: "console", level: "error", message: "API 503" });
+      assert.equal(noisy.snapshot().diagnostics.length, 1);
+
+      const longBase = browserSnapshot({
+        tabId: "t3",
+        url: "https://forms.example.com",
+        title: "Form",
+        revision: 1,
+        focus: null,
+        text: "Edit",
+        elements: [
+          browserElement({ ref: "1:e1", tag: "textarea", role: "textbox", name: "Notes", value: "a".repeat(500) }),
+        ],
+        diagnostics: [],
+      });
+      const firstLong = deliverSnapshot(
+        longBase,
+        undefined,
+        { threadId: "th3", turnId: "tu3", full: false },
+        1,
+        () => true,
+      );
+      const editedLong = deliverSnapshot(
+        {
+          ...longBase,
+          revision: 2,
+          elements: [
+            browserElement({
+              ref: "1:e1",
+              tag: "textarea",
+              role: "textbox",
+              name: "Notes",
+              value: `${"a".repeat(499)}b`,
+            }),
+          ],
+        },
+        firstLong.delivered,
+        { threadId: "th3", turnId: "tu3", full: false },
+        1,
+        () => true,
+      );
+      assert.equal("diff" in editedLong.payload, true);
+      assert.equal("title" in editedLong.payload, false);
+      assert.equal("viewport" in editedLong.payload, false);
+      assert.equal("diff" in editedLong.payload && (editedLong.payload.diff.changed?.length ?? 0), 1);
     },
   },
 ];

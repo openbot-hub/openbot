@@ -50,7 +50,9 @@ export class BrowserDiagnostics {
     return {
       diagnostics: deduplicateDiagnostics(
         newest(this.#diagnostics, this.#addedDiagnostics - this.#deliveredDiagnostics).filter(
-          (entry) => entry.kind !== "network" || entry.level !== "info",
+          (entry) =>
+            (entry.kind !== "network" || entry.level !== "info") &&
+            !(entry.kind === "console" && (entry.level === "info" || entry.level === "debug")),
         ),
       ).slice(-SNAPSHOT_DIAGNOSTICS),
       actions: newest(this.#actions, this.#addedActions - this.#deliveredActions)

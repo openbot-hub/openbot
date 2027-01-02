@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { isIP } from "node:net";
 import { basename, extname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentBrowserProfile,
@@ -27,7 +28,7 @@ import type {
   BrowserVisibilityInput,
 } from "@openbot/contracts/ipc";
 import { isHttpSignInOrigin } from "@openbot/contracts/local-network-host";
-import { decodeURIComponentSafely, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import { decodeURIComponentSafely, isNumber, isString } from "@openbot/contracts/runtime-values";
 import type { BrowserSignInStorage } from "@openbot/contracts/team-protocol/browser-sign-in-storage-v1";
 import {
   type BrowserSignInCookie,
@@ -179,7 +180,12 @@ import {
   isGlobalSearchShortcut,
   isToggleDevToolsShortcut,
 } from "./browser-shortcuts";
-import { type DeliveredSnapshotPayload, deliverSnapshot, fullSnapshotPayload } from "./browser-snapshot-delivery";
+import {
+  type DeliveredSnapshotPayload,
+  deliverSnapshot,
+  fullSnapshotPayload,
+  MAX_DELIVERED_SNAPSHOT_BYTES,
+} from "./browser-snapshot-delivery";
 import {
   agentBrowserSessionKey,
   type BrowserTabEnvironment,
@@ -4924,23 +4930,22 @@ export class BrowserHost {
           run.status !== "dialog";
         const heldByUser = wantsFinalSnapshot && this.#userControlTabIds.has(tabId);
         if (heldByUser) result = { ...run, status: "user_control", error: BROWSER_SCRIPT_USER_CONTROL_ERROR };
-        const boundedValue = boundedScriptValue(result.value);
         const returnedSnapshot =
-          latestSnapshot !== undefined &&
-          run.status === "completed" &&
-          boundedValue.valueCut === undefined &&
-          isDynamicRecord(run.value) &&
-          run.value.tabId === tabId &&
-          run.value.revision === latestSnapshot.revision &&
-          Array.isArray(run.value.elements);
+          latestSnapshot !== undefined && result.status === "completed" && isDeepStrictEqual(run.value, latestSnapshot);
+        const boundedValue = returnedSnapshot ? {} : boundedScriptValue(result.value);
         const skipDefaultFinalSnapshot =
           args.finalSnapshot === undefined &&
           run.status === "completed" &&
           boundedValue.valueCut === undefined &&
-          (returnedSnapshot || (run.steps > 0 && !didMutate && run.value !== undefined));
+          !returnedSnapshot &&
+          run.steps > 0 &&
+          !didMutate &&
+          run.value !== undefined;
         let snapshot: BrowserSnapshot | undefined;
         let snapshotError: string | undefined;
-        if (wantsFinalSnapshot && !heldByUser && !skipDefaultFinalSnapshot) {
+        if (returnedSnapshot) {
+          snapshot = latestSnapshot;
+        } else if (wantsFinalSnapshot && !heldByUser && !skipDefaultFinalSnapshot) {
           if (args.finalSnapshot === undefined && run.status === "completed" && latestSnapshot !== undefined) {
             snapshot = latestSnapshot;
           } else {
@@ -4954,19 +4959,50 @@ export class BrowserHost {
             }
           }
         }
+        const valueReturningDefaultSnapshot =
+          args.finalSnapshot === undefined && run.value !== undefined && !returnedSnapshot;
+        const snapshotMaxBytes = valueReturningDefaultSnapshot ? 16 * 1024 : MAX_DELIVERED_SNAPSHOT_BYTES;
+        const elideZeroChangeDiff =
+          valueReturningDefaultSnapshot && result.status === "completed" && boundedValue.valueCut === undefined;
+        let deliveredFinalSnapshot: DeliveredSnapshotPayload | undefined;
+        if (snapshot) {
+          const reader = { threadId: params.threadId, turnId: params.turnId, full: false };
+          const snapshotTab = this.#tabs.get(snapshot.tabId);
+          if (!snapshotTab) {
+            deliveredFinalSnapshot = fullSnapshotPayload(snapshot, snapshotMaxBytes);
+          } else {
+            const { payload, delivered } = deliverSnapshot(
+              snapshot,
+              snapshotTab.delivered,
+              reader,
+              snapshotTab.engine.referenceFloor,
+              (ref) => snapshotTab.engine.isCurrentReference(ref),
+              snapshotMaxBytes,
+            );
+            if (!elideZeroChangeDiff || !isZeroChangeDiff(payload)) {
+              snapshotTab.delivered = delivered;
+              deliveredFinalSnapshot = payload;
+            }
+          }
+        }
         const tab = snapshot || (result.status === "completed" && !snapshotError) ? undefined : this.#tabs.get(tabId);
+        const { value: _omittedValue, ...resultWithoutValue } = result;
+        const scriptPayload = {
+          tabId,
+          ...(returnedSnapshot ? resultWithoutValue : { ...result, ...boundedValue }),
+          ...(result.error === undefined ? {} : { error: redactText(result.error) }),
+          ...(snapshotError === undefined ? {} : { snapshotError }),
+          ...(tab && !tab.contents.isDestroyed() ? { url: tab.engine.scrubText(currentTabUrl(tab)) } : {}),
+          ...(deliveredFinalSnapshot
+            ? { snapshot: deliveredFinalSnapshot }
+            : snapshot
+              ? { revision: snapshot.revision }
+              : {}),
+        };
         const noted = withEvaluationLoadingNote(
           {
-            ...snapshotTextResult(this.#snapshotReader(params), {
-              tabId,
-              ...result,
-              ...boundedValue,
-              ...(result.error === undefined ? {} : { error: redactText(result.error) }),
-              ...(snapshotError === undefined ? {} : { snapshotError }),
-              ...(tab && !tab.contents.isDestroyed() ? { url: tab.engine.scrubText(currentTabUrl(tab)) } : {}),
-              ...(snapshot ? { snapshot } : {}),
-            }),
             success: result.status === "completed",
+            contentItems: [{ type: "inputText", text: JSON.stringify(scriptPayload) }],
           },
           evaluatedWhileLoading,
         );
@@ -8378,6 +8414,31 @@ function snapshotJson(deliver: SnapshotDeliver, value: SnapshotToolPayload): str
   if ("elements" in value) return JSON.stringify(deliver(value));
   if ("snapshot" in value) return JSON.stringify({ ...value, snapshot: deliveredSnapshot(deliver, value.snapshot) });
   return JSON.stringify(value);
+}
+
+function isZeroChangeDiff(payload: DeliveredSnapshotPayload): boolean {
+  if (!("diff" in payload)) return false;
+  const { diff } = payload;
+  return (
+    diff.added === undefined &&
+    diff.changed === undefined &&
+    diff.removed === undefined &&
+    diff.textChanges === undefined &&
+    payload.loading !== true &&
+    payload.text === undefined &&
+    payload.frames === undefined &&
+    payload.title === undefined &&
+    payload.viewport === undefined &&
+    !("focus" in payload) &&
+    payload.diagnostics === undefined &&
+    payload.actions === undefined &&
+    payload.challenge === undefined &&
+    payload.siteMemories === undefined &&
+    payload.elementsNote === undefined &&
+    payload.emptyPageNote === undefined &&
+    payload.truncated !== true &&
+    payload.image === undefined
+  );
 }
 
 function deliveredSnapshot(

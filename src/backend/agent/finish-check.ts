@@ -221,7 +221,7 @@ const ACTIVE_ROUTINE = "active routine:";
 const BROWSER_TOOL = /(?:^|[._])openbot_browser(?:[._]|__)/;
 
 const BrowserPageResult = Schema.Struct({
-  title: Schema.String,
+  title: Schema.optional(Schema.String),
   url: Schema.String,
   loading: Schema.optional(Schema.Boolean),
   text: Schema.optional(Schema.String),
@@ -263,7 +263,9 @@ export function browserPageSummary(tool: string | null, result: string): string 
   if (Option.isNone(decoded)) return null;
   const page = decoded.value;
   const text = pageText(page);
-  return text === null ? null : `page "${oneLine(page.title)}" ${page.url}${pageMarks(page)}: ${oneLine(text)}`;
+  if (text === null) return null;
+  const heading = page.title !== undefined ? `page "${oneLine(page.title)}" ${page.url}` : `page ${page.url}`;
+  return `${heading}${pageMarks(page)}: ${oneLine(text)}`;
 }
 
 export function routineResultSummary(tool: string | null, result: string): string | null {
