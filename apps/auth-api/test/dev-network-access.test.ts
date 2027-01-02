@@ -11,6 +11,8 @@ describe("development Auth API LAN access", () => {
   it("exposes mobile connections and account settings to the local network", () => {
     for (const path of [
       "/mcp-sign-in/app?code=code-1&state=state-1",
+      "/v1/live",
+      "/v1/auth/access-token",
       "/v1/mobile-auth/redeem",
       "/v1/mobile-auth/session",
       "/v1/me",
@@ -61,6 +63,9 @@ describe("development Auth API LAN access", () => {
       expect(developmentNetworkRequestAllowed("192.168.1.20", path)).toBe(true);
     }
     expect(developmentNetworkRequestAllowed("192.168.1.20", "/v1/auth/logout")).toBe(false);
+    expect(developmentNetworkRequestAllowed("192.168.1.20", "/v1/auth/access-token/other")).toBe(false);
+    expect(developmentNetworkRequestAllowed("192.168.1.20", "/v1/live/other")).toBe(false);
+    expect(developmentNetworkRequestAllowed("192.168.1.20", "/v1/live/browser")).toBe(false);
     expect(developmentNetworkRequestAllowed("192.168.1.20", "/v1/auth/email/start")).toBe(false);
     expect(developmentNetworkRequestAllowed("192.168.1.20", "/v1/mobile-auth/email/verify")).toBe(false);
     expect(developmentNetworkRequestAllowed("192.168.1.20", "/mcp-sign-in/web?code=code-1&state=state-1")).toBe(false);
