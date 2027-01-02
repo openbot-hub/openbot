@@ -18,7 +18,6 @@ import {
   type RequestId,
 } from "@modelcontextprotocol/sdk/types.js";
 import { sourceText } from "@openbot/i18n/source";
-import { registerSecretValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { ChunkedServerResponse } from "./chunked-server-response";
 import { cliSpawnTarget } from "./cli";
@@ -29,6 +28,7 @@ import {
   type McpToolArguments,
   type McpToolCallResult,
 } from "./mcp-probe";
+import { maskRelayToken } from "./mcp-redaction";
 import { McpResultPages, pageReadMessage, withBoundedInitialize, withBoundedTools } from "./mcp-result-pages";
 import { withResultAsText } from "./mcp-result-text";
 import { asksForForm, StdioMcpCalls, type StdioMcpForms, withFormNote } from "./mcp-stdio-forms";
@@ -753,7 +753,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
 
 export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (launch: StdioMcpLaunch) {
   const token = randomBytes(32).toString("base64url");
-  registerSecretValue(token);
+  const releaseToken = maskRelayToken(token);
   const { handle, callTool, connected, stop } = stdioMcpRelay(launch, token, false);
   const server = createServer({ ServerResponse: ChunkedServerResponse }, handle);
   yield* providerCall(
@@ -765,9 +765,10 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
           resolve();
         });
       }),
-  );
+  ).pipe(Effect.onError(() => Effect.sync(releaseToken)));
   const address = server.address();
   if (!address || typeof address === "string") {
+    releaseToken();
     server.close();
     return yield* Effect.fail(providerFailure(new Error("The MCP server relay has no port.")));
   }
@@ -781,7 +782,7 @@ export const startStdioMcpRelay = Effect.fn("StdioMcpRelay.start")(function* (la
         server.closeAllConnections();
         await stopped;
         await closed;
-      }),
+      }).pipe(Effect.ensuring(Effect.sync(releaseToken))),
     connected,
     callTool,
   };

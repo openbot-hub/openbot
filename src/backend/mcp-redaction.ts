@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { McpKeyValue, McpServerConfig } from "@openbot/contracts/ipc";
 import { MASKED_VALUE } from "@openbot/contracts/masked-text";
 import {
@@ -7,6 +8,7 @@ import {
   redactPostText,
   redactText,
   registerSecretValue,
+  replaceSecretValueGroup,
   secretHoldBackLength,
   toSecretSafeValue,
   wholeTokenMask,
@@ -143,6 +145,12 @@ export function registerMcpSecretValues(config: McpServerConfig): void {
   for (const pair of config.headers) {
     if (isSecretName(pair.key)) registerSecretValue(pair.value);
   }
+}
+
+export function maskRelayToken(token: string): () => void {
+  const group = `mcp-relay:${randomUUID()}`;
+  replaceSecretValueGroup(group, [{ values: [token] }]);
+  return () => replaceSecretValueGroup(group, []);
 }
 
 export function withJsonForms(values: readonly string[]): string[] {
