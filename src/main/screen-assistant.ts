@@ -2198,11 +2198,15 @@ export class ScreenAssistant {
         else {
           if (shown) yield* this.#front(false);
           checkWindow = false;
+          const menuHint =
+            process.platform !== "darwin" || outside.kind !== "click" || !target || desktop.isProtected?.(target)
+              ? ""
+              : ` If you wanted a menu bar command of ${target.appName}, do not click it: ${shown ? "focus that app in one step, then " : ""}use the menu action with its exact names.`;
           this.#result = `${
             shown
               ? `Your last step pointed at ${shown.window.appName}, which was not in front. Glide brought it to the front and sent no other input. Inspect this fresh picture and plan the step again in that window.`
               : "Your last step pointed outside the front window, so Glide sent no input. Act only inside the front window. To use another app, focus it in a separate step first."
-          }${this.#undrawn}`;
+          }${menuHint}${this.#undrawn}`;
           continue;
         }
       }

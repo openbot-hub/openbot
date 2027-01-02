@@ -694,7 +694,8 @@ export function needsAssistantConfirmation(
   return plan.actions.some((action) => {
     if (sendsMail(action) || carriesData(action, request)) return true;
     if (leavesApp(action)) return !quitRequest.test(request);
-    if (action.kind === "menu") return consequentialMenu(action.path);
+    if (action.kind === "menu")
+      return action.path[0]?.trim().toLowerCase() === "apple" || consequentialMenu(action.path);
     if (action.kind === "key" && (action.name === "return" || action.name === "delete") && action.modifiers?.length)
       return true;
     const final = (action.kind === "click" && plan.mode !== "continue") || pressesFocused(action);
@@ -843,6 +844,9 @@ const actions = [
   'Return 1..12 safe actions when control is true. Launch or focus another app in its own step first (except open). Write summary before actions. Action arrays: ["click",100,200] or {"kind":"click","x":100,"y":200} (optional count 1..3, button left/right, modifier), ["type","text"] (<=1200 chars), ["key","return"] or ["key","s",["cmd"]] (names: return, tab, escape, space, delete, up, down, left, right or single char; modifiers: cmd, ctrl, shift, option, alt, win), ["scroll",500,400,"down",8] (up/down/left/right, 1..50), ["drag",100,200,400,200] (optional ms 40..2000), ["launch","App"], ["focus","App"], ["open","https://..."], ["menu",["File","Save"]], ["frame",100,200,400,300], ["tab",1] (1..12), ["readPage"], ["wait",500]. For tiny/dense UI, return mode "continue" with ["inspect",100,200,400,300] to get a 1:1 native zoom crop. Work on one visible app per step.',
 ].join("\n");
 
+const MAC_MENU_RULE =
+  'For a command in the menu bar at the top of the screen, always use ["menu",["File","Save"]] with the exact visible names and the full path, also when that menu is open. It needs no open menu. A click on the menu bar does not work. If the command is not found, use its keyboard shortcut. Click the items of right-click menus and other pop-up menus as usual.';
+
 export interface AssistantRequest {
   text: string;
   source: "voice" | "typed";
@@ -927,7 +931,7 @@ export function assistantPrompt({ view, canvas = virtualSize, cropRegion, ...con
     date: new Date().toISOString().slice(0, 16),
   };
   const access = context.control
-    ? actions
+    ? `${actions}${process.platform === "darwin" ? `\n${MAC_MENU_RULE}` : ""}`
     : "App input is off. You can answer, draw and edit any overlay directly. No permission is needed for overlays. Use done or ask for direct requests. Never return app actions or edits. If the request needs app input, such as opening a website or an app, use mode ask and reply that Glide needs screen sharing: the user can turn it on with the screen button." +
       (context.screen ? "" : " No screen access.");
   const pointerRule = context.userPointer ? `${USER_POINTER_RULE}\n` : "";

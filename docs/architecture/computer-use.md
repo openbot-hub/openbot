@@ -283,6 +283,11 @@ independent actions. If the next action depends on a change, Glide needs a new p
   client can discard the plan and ask for a new decision. It limits retries and stops after
   repeated inputs with no visible effect. A step that works gives the retries back, up to 6 for
   each request.
+- On Mac, the window list of the driver does not contain the menu bar or open menus, so a click there is
+  outside the front window and sends no input (#47052). The prompt tells the model to run a menu bar
+  command with the `menu` action, and the text after such a click says it again. A right-click menu
+  that is not above the front window still gets no click. A `menu` action in the Apple
+  menu needs approval, because it can restart or turn off the Mac.
 - When the driver refuses an action, `driverRefusal` decides if the input was sent, was possibly sent
   or was not sent. The model gets this and a fixed advice text, and never the text of the driver.
 - After input, `#settle` compares small areas of the screen. Glide continues before the end of the
