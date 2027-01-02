@@ -278,6 +278,10 @@ class LoopbackBridge extends TeamWebRtcBridge {
   readonly sent: { peerId: string; channel: TeamWebRtcChannel; data: string }[] = [];
   readonly files = new Map<string, Uint8Array[]>();
   readonly #waiters = new Set<() => void>();
+  disconnects = 0;
+  beforeConfirm: (() => void) | null = null;
+
+  override readonly confirmSignIn = () => Effect.sync(() => this.beforeConfirm?.());
 
   override readonly send = (peerId: string, channel: TeamWebRtcChannel, data: string | ArrayBuffer) =>
     Effect.sync(() => {
@@ -288,6 +292,7 @@ class LoopbackBridge extends TeamWebRtcBridge {
 
   override readonly disconnectPeer = (peerId: string) =>
     Effect.sync(() => {
+      this.disconnects += 1;
       queueMicrotask(() => this.emit("disconnected", peerId));
       for (const wake of this.#waiters) wake();
     });
@@ -696,7 +701,7 @@ try {
   });
   const fingerprints = { localFingerprint: "host-fingerprint", remoteFingerprint: "client-fingerprint" };
 
-  async function connectWebRtc(peerId: string) {
+  async function connectWebRtc(peerId: string, unfinished?: "ticket check" | "answer" | "confirmation") {
     const bridge = new LoopbackBridge();
     const ticket = `ticket-${randomUUID()}`;
     const sessionId = randomUUID();
@@ -711,6 +716,7 @@ try {
       role: "member" as const,
       clientPublicKey: clientKeys.publicKey,
     };
+    let ticketCheck = Promise.resolve();
     const peer = new TeamWebRtcHostPeer(
       {
         bridge,
@@ -720,7 +726,7 @@ try {
         pathChanged: () => {},
         verifyClientTicket: (presented) =>
           presented === ticket
-            ? Effect.succeed(claims)
+            ? Effect.promise(() => ticketCheck).pipe(Effect.as(claims))
             : Effect.fail(new RemoteWorkflowError({ cause: new Error("Unknown ticket.") })),
       },
       { peerId, hostId: identity.serverId, localApiPort: port },
@@ -737,44 +743,77 @@ try {
         sessionExpiresAt,
       }),
     );
-    bridge.emit("connected", peerId, fingerprints);
-    const clientNonce = randomBytes(32).toString("base64url");
-    const transcript = teamProtocolV2AuthenticationTranscript({
-      hostId: identity.serverId,
-      sessionId,
-      ticket,
-      clientPublicKey: clientKeys.publicKey,
-      clientNonce,
-      clientFingerprint: fingerprints.remoteFingerprint,
-      hostFingerprint: fingerprints.localFingerprint,
-    });
-    bridge.emit(
-      "data",
-      peerId,
-      "rpc",
-      encodeTeamProtocolV2Frame({
-        version: 2,
-        type: "auth-init",
+    const startSignIn = (link: typeof fingerprints) => {
+      const clientNonce = randomBytes(32).toString("base64url");
+      const transcript = teamProtocolV2AuthenticationTranscript({
+        hostId: identity.serverId,
+        sessionId,
         ticket,
         clientPublicKey: clientKeys.publicKey,
         clientNonce,
-        signature: sign(null, Buffer.from(transcript), clientKeys.privateKey).toString("base64url"),
-      }),
+        clientFingerprint: link.remoteFingerprint,
+        hostFingerprint: link.localFingerprint,
+      });
+      bridge.emit(
+        "data",
+        peerId,
+        "rpc",
+        encodeTeamProtocolV2Frame({
+          version: 2,
+          type: "auth-init",
+          ticket,
+          clientPublicKey: clientKeys.publicKey,
+          clientNonce,
+          signature: sign(null, Buffer.from(transcript), clientKeys.privateKey).toString("base64url"),
+        }),
+      );
+      return clientNonce;
+    };
+    const completeSignIn = async (clientNonce: string) => {
+      const { hostNonce } = await bridge.rpcFrom(0, (data) => {
+        const frame = authFrame(data);
+        return frame?.type === "auth-ready" && frame.clientNonce === clientNonce ? frame : null;
+      });
+      bridge.emit(
+        "data",
+        peerId,
+        "rpc",
+        encodeTeamProtocolV2Frame({ version: 2, type: "auth-complete", clientNonce, hostNonce }),
+      );
+    };
+    if (unfinished) {
+      const direct = { localFingerprint: "direct-host-fingerprint", remoteFingerprint: "direct-client-fingerprint" };
+      const { promise, resolve: endTicketCheck } = Promise.withResolvers<void>();
+      if (unfinished === "ticket check") ticketCheck = promise;
+      bridge.emit("connected", peerId, direct);
+      const clientNonce = startSignIn(direct);
+      if (unfinished === "answer")
+        await bridge.rpcFrom(0, (data) => (authFrame(data)?.type === "auth-ready" ? true : null));
+      if (unfinished === "confirmation") {
+        const replaced = new Promise<void>((done) => {
+          bridge.beforeConfirm = () => {
+            bridge.beforeConfirm = null;
+            bridge.emit("connected", peerId, fingerprints);
+            done();
+          };
+        });
+        await completeSignIn(clientNonce);
+        await replaced;
+      } else bridge.emit("connected", peerId, fingerprints);
+      endTicketCheck();
+    } else bridge.emit("connected", peerId, fingerprints);
+    const clientNonce = startSignIn(fingerprints);
+    await completeSignIn(clientNonce);
+    await bridge.rpcFrom(0, (data) => (authFrame(data)?.type === "auth-confirmed" ? true : null));
+    const confirmed = bridge.sent
+      .map(({ data }) => authFrame(data))
+      .filter((frame) => frame?.type === "auth-confirmed");
+    assert.deepEqual(
+      confirmed.map((frame) => frame?.clientNonce),
+      [clientNonce],
+      "The host confirmed a sign-in of the old path.",
     );
-    const ready = await bridge.rpcFrom(0, (data) => {
-      const frame = authFrame(data);
-      return frame?.type === "auth-ready" ? frame : null;
-    });
-    bridge.emit(
-      "data",
-      peerId,
-      "rpc",
-      encodeTeamProtocolV2Frame({ version: 2, type: "auth-complete", clientNonce, hostNonce: ready.hostNonce }),
-    );
-    await bridge.rpcFrom(0, (data) => {
-      const frame = authFrame(data);
-      return frame?.type === "auth-confirmed" ? frame : null;
-    });
+    assert.equal(bridge.disconnects, 0, "The host closed the connection.");
 
     async function call(
       path: string,
@@ -975,6 +1014,19 @@ try {
     assert.ok(connected.ok, `The phone did not connect: ${JSON.stringify(connected)}`);
     return remote;
   }
+
+  for (const unfinished of ["ticket check", "answer", "confirmation"] as const)
+    await step(
+      `WebRTC: a sign-in on the relay replaces a direct sign-in that waits for its ${unfinished}`,
+      async () => {
+        const client = await connectWebRtc(`peer-${unfinished}`, unfinished);
+        const frame = await client.call("/v1/compatibility", {
+          capabilities: [...teamCapabilitiesForProtocol(TEAM_PROTOCOL_V9)],
+        });
+        assert.ok("result" in frame, JSON.stringify(frame));
+        return { signedIn: true };
+      },
+    );
 
   const web = await connectWebRtc("peer-web");
   await step("WebRTC web client: protocol 10 with this host, and the full set after a second read", async () => {

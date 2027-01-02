@@ -347,8 +347,39 @@ async function authStallRelayFallback() {
     onmessage: ((event: MessageEvent<unknown>) => void) | null = null;
     onerror: (() => void) | null = null;
     onclose: (() => void) | null = null;
+    readonly hostNonce = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
     constructor(readonly label: string) {}
-    send(_data: string | ArrayBuffer) {}
+    send(data: string | ArrayBuffer) {
+      if (closesRelayOnDirectFrame) {
+        for (const relay of hostRelays) relay.close();
+        hostRelays.clear();
+      }
+      if (!directAnswers || typeof data !== "string") return;
+      const { hostNonce } = this;
+      const reply = (frame: Parameters<typeof encodeTeamProtocolV2Frame>[0]) =>
+        this.onmessage?.(new MessageEvent("message", { data: encodeTeamProtocolV2Frame(frame) }));
+      if (data.includes('"auth-complete"')) {
+        const { clientNonce } = decodeTeamProtocolV2AuthFrame(data);
+        queueMicrotask(() => reply({ version: 2, type: "auth-confirmed", clientNonce, hostNonce }));
+      }
+      if (!data.includes('"auth-init"')) return;
+      const frame = decodeTeamProtocolV2AuthFrame(data);
+      if (frame.type !== "auth-init") return;
+      const { clientPublicKey, clientNonce } = frame;
+      const transcript = teamProtocolV2AuthenticationTranscript({
+        hostId: HOST_ID,
+        sessionId,
+        ticket: frame.ticket,
+        clientPublicKey,
+        clientNonce,
+        hostNonce,
+        clientFingerprint,
+        hostFingerprint,
+      });
+      void Effect.runPromise(signEd25519(encoder.encode(transcript), hostIdentity.secretKey)).then((signature) =>
+        reply({ version: 2, type: "auth-ready", clientNonce, hostNonce, signature: bytesToBase64Url(signature) }),
+      );
+    }
     close() {
       this.readyState = "closed";
     }
@@ -360,7 +391,11 @@ async function authStallRelayFallback() {
   let errorAfterOpenMs: number | null = null;
   let grantDelayMs = 0;
   let resendReadyAfterAnswerMs: number | null = null;
-  let grantMode: "grant" | "unavailable" = "grant";
+  let grantMode: "grant" | "unavailable" | "silent" = "grant";
+  let directAnswers = false;
+  let closesRelayOnDirectFrame = false;
+  let relayReadyDelayMs = 0;
+  let refusesRelaySignIn = false;
   let relayRequestsForConnection = 0;
   const grantedConnections = new Set<string>();
 
@@ -437,6 +472,7 @@ async function authStallRelayFallback() {
     peer?: ServerWebSocket<RelaySocketData>;
   }
 
+  let signalSocket: ServerWebSocket<RelaySocketData> | null = null;
   const waitingRelays = new Map<string, ServerWebSocket<RelaySocketData>>();
   const hostRelays = new Set<TeamRelay>();
 
@@ -456,6 +492,12 @@ async function authStallRelayFallback() {
         if (channel !== "rpc" || typeof data !== "string" || !binding) return;
         const authFrame = decodeTeamProtocolV2AuthFrame(data);
         if (authFrame.type === "auth-init") {
+          if (refusesRelaySignIn) {
+            signalSocket?.send(
+              JSON.stringify({ type: "disconnect", version: SIGNAL_PROTOCOL_VERSION, connectionId: relayConnectionId }),
+            );
+            return;
+          }
           const transcript = teamProtocolV2AuthenticationTranscript({
             hostId: HOST_ID,
             sessionId,
@@ -515,8 +557,9 @@ async function authStallRelayFallback() {
               waitingRelays.delete(message);
               socket.data.peer = other;
               other.data.peer = socket;
-              other.send(SIGNAL_TEAM_RELAY_READY);
-              socket.send(SIGNAL_TEAM_RELAY_READY);
+              setTimeout(() => {
+                for (const end of [other, socket]) if (end.readyState === 1) end.send(SIGNAL_TEAM_RELAY_READY);
+              }, relayReadyDelayMs);
             } else {
               waitingRelays.set(message, socket);
             }
@@ -528,6 +571,7 @@ async function authStallRelayFallback() {
         }
         const frame = JSON.parse(String(message));
         if (frame.type === "hello") {
+          signalSocket = socket;
           connectionId = `stall-${Date.now()}-${grantSeq++}`;
           socket.send(
             JSON.stringify({
@@ -572,6 +616,7 @@ async function authStallRelayFallback() {
           if (grantedConnections.has(frame.connectionId)) return;
           grantedConnections.add(frame.connectionId);
           const reply = () => {
+            if (grantMode === "silent") return;
             if (grantMode === "unavailable") {
               socket.send(
                 JSON.stringify({
@@ -644,6 +689,81 @@ async function authStallRelayFallback() {
     );
     await peer.execute({ id: "auth-stall-disconnect", type: "disconnect" });
 
+    directAnswers = true;
+    const connectAgain = async (id: string) => {
+      diagnostics.length = 0;
+      const start = performance.now();
+      const again = await within(
+        peer.execute({ id, type: "connect", hostId: HOST_ID, hostPublicKey: hostIdentity.publicKeyPem }),
+      );
+      const ms = Math.round(performance.now() - start);
+      const relay = diagnostics.some((entry) => entry.step === "route" && entry.detail === "websocket");
+      await peer.execute({ id: `${id}-disconnect`, type: "disconnect" });
+      return { ok: again?.ok, relay, ms };
+    };
+    const now = Date.now;
+    const startsWithRelay = await connectAgain("after-same-try-relay");
+    Date.now = () => now() + 50 * 60_000;
+    const laterWithRelay = await connectAgain("after-50-minutes");
+    Date.now = () => now() + 61 * 60_000;
+    const directAgain = await connectAgain("after-61-minutes");
+    Date.now = now;
+    check(
+      "a change to TeamRelay in the same try makes the next hour of connections start with it",
+      [startsWithRelay, laterWithRelay].every(({ ok, relay, ms }) => ok && relay && ms < 2_000) &&
+        directAgain.ok === true &&
+        !directAgain.relay,
+      { startsWithRelay, laterWithRelay, directAgain },
+    );
+    directAnswers = false;
+    await connectAgain("stall-again");
+    directAnswers = true;
+    grantMode = "silent";
+    const withoutRelay = await connectAgain("relay-does-not-open");
+    grantMode = "grant";
+    const afterSilentRelay = await connectAgain("after-relay-does-not-open");
+    check(
+      "a TeamRelay that does not open in 5 seconds gives way to the open direct link and is forgotten",
+      withoutRelay.ok === true &&
+        !withoutRelay.relay &&
+        withoutRelay.ms < 6_500 &&
+        afterSilentRelay.ok === true &&
+        !afterSilentRelay.relay,
+      { withoutRelay, afterSilentRelay },
+    );
+    directAnswers = false;
+    peer.networkChanged();
+
+    closesRelayOnDirectFrame = true;
+    openDelayMs = 2_100;
+    relayReadyDelayMs = 400;
+    const olderHost = await connectAgain("older-host");
+    const olderHostAgain = await connectAgain("older-host-again");
+    closesRelayOnDirectFrame = false;
+    relayReadyDelayMs = 0;
+    check(
+      "a host that closes its TeamRelay at the first direct frame signs in through TeamRelay on the next try",
+      olderHost.ok === false &&
+        olderHost.ms < 8_500 &&
+        olderHostAgain.ok === true &&
+        olderHostAgain.relay &&
+        olderHostAgain.ms < 2_000,
+      { olderHost, olderHostAgain },
+    );
+    refusesRelaySignIn = true;
+    const refused = await connectAgain("relay-refuses-sign-in");
+    refusesRelaySignIn = false;
+    openDelayMs = 0;
+    directAnswers = true;
+    const afterRefusal = await connectAgain("after-relay-refuses-sign-in");
+    directAnswers = false;
+    check(
+      "a TeamRelay sign-in that the host refuses makes the next try start with the direct link",
+      refused.ok === false && refused.relay && afterRefusal.ok === true && !afterRefusal.relay,
+      { refused, afterRefusal },
+    );
+    peer.networkChanged();
+
     diagnostics.length = 0;
     relayRequestsForConnection = 0;
     openDelayMs = 2_100;
@@ -669,6 +789,7 @@ async function authStallRelayFallback() {
       { ok: standbyResult?.ok, relayRequestsForConnection, standbyMs },
     );
     await peer.execute({ id: "standby-disconnect", type: "disconnect" });
+    peer.networkChanged();
 
     diagnostics.length = 0;
     relayRequestsForConnection = 0;
@@ -692,6 +813,7 @@ async function authStallRelayFallback() {
       { ok: failFastResult?.ok, relayRequestsForConnection, failFastMs, reference: failFastResult?.reference },
     );
 
+    peer.networkChanged();
     diagnostics.length = 0;
     relayRequestsForConnection = 0;
     openDelayMs = 0;

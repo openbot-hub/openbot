@@ -624,7 +624,8 @@ const HOST_WAIT_TICKET_MAX_MS = 5 * 60_000;
 const HOST_WAIT_HOME_WATCH_TICKET_MS = 60 * 60_000;
 const AUTH_TICKET_MARGIN_MS = 60_000;
 const AUTH_STALL_RELAY_DELAY_MS = 5_000;
-const AUTH_TIMEOUT_RELAY_MEMORY_MS = 5 * 60_000;
+const AUTH_TIMEOUT_RELAY_MEMORY_MS = 60 * 60_000;
+const RELAY_FIRST_OPEN_LIMIT_MS = 5_000;
 const REQUEST_TIMEOUT_MS = 10 * 60_000 + 30_000;
 function signalRetryDelay(attempt: number): number {
   if (attempt === 0) return 500 + Math.random() * 3_500;
@@ -1969,7 +1970,8 @@ export function createRemoteTeamPeer(
           : undefined;
         if (state.preparedOffer && !preparedSdp) {
           const socket = state.socket;
-          const waitMs = state.relayTimer === null ? TEAM_RELAY_DELAY_MS : 2 * TEAM_RELAY_DELAY_MS;
+          const waitMs =
+            state.relayTimer === null || state.relayRequested ? TEAM_RELAY_DELAY_MS : 2 * TEAM_RELAY_DELAY_MS;
           yield* Deferred.await(state.preparedOffer).pipe(Effect.timeoutOption(waitMs));
           if (
             state.closed ||
@@ -2142,6 +2144,7 @@ export function createRemoteTeamPeer(
       state.authStallTimer = null;
       if (peer !== state || state.closed || state.connectionId !== connectionId || state.authenticated) return;
       state.rtcAuthFallback = true;
+      recentAuthTimeoutHosts.set(state.hostId, Date.now());
       if (state.relay) {
         state.relay.promote();
         return;
@@ -2170,6 +2173,13 @@ export function createRemoteTeamPeer(
     cancelRelay(state);
     if (prefersImmediateRelay(state.hostId)) {
       requestRelay(state);
+      if (!state.relayRequested) return;
+      state.relayTimer = clientRuntime.setTimeout(() => {
+        state.relayTimer = null;
+        if (peer !== state || state.closed || state.connectionId !== connectionId || state.relay?.open) return;
+        recentAuthTimeoutHosts.delete(state.hostId);
+        startRtcAuth(state);
+      }, RELAY_FIRST_OPEN_LIMIT_MS);
       return;
     }
     state.relayTimer = clientRuntime.setTimeout(() => {
@@ -2226,6 +2236,7 @@ export function createRemoteTeamPeer(
   function relayLost(state: PeerState, selected: boolean) {
     state.relayRequested = false;
     state.relay = null;
+    if (!state.authenticated && (selected || !state.binding)) recentAuthTimeoutHosts.delete(state.hostId);
     if (selected || state.rtcSetupFailed) {
       failPeer(state, referenced(sourceText("error.remote.connectionDropped"), "websocket/closed"));
       return;
@@ -3702,8 +3713,9 @@ export function createRemoteTeamPeer(
   }
 
   function noteAuthTimeoutFailure(state: PeerState, failure: RemotePeerError): void {
-    if (failure.reference === "timeout/connect/auth" && !state.relay?.open)
-      recentAuthTimeoutHosts.set(state.hostId, Date.now());
+    if (state.relay?.open) {
+      if (active && !state.authenticated) recentAuthTimeoutHosts.delete(state.hostId);
+    } else if (failure.reference === "timeout/connect/auth") recentAuthTimeoutHosts.set(state.hostId, Date.now());
   }
 
   function failPeer(state: PeerState, error: unknown, code?: RemoteTeamConnectionUpdate["code"]): void {

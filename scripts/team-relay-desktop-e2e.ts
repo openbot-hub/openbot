@@ -12,6 +12,7 @@ const scenarios = [
   "both-failed",
   "replaced-client",
   "silent-sign-in",
+  "unanswered-sign-in",
   "confirmed-sign-in",
 ] as const;
 
@@ -56,7 +57,7 @@ async function connectDesktop({ scenario, signalUrl, host, client }: DesktopConn
   await next("bridge-ready");
   let clientResumeToken: string | undefined;
   const NativeWebSocket = window.WebSocket;
-  if (scenario === "replaced-client" || scenario === "silent-sign-in" || scenario === "confirmed-sign-in") {
+  if (scenario === "replaced-client" || scenario.endsWith("-sign-in")) {
     window.WebSocket = class extends NativeWebSocket {
       constructor(url: string | URL, protocols?: string | string[]) {
         super(url, protocols);
@@ -90,7 +91,7 @@ async function connectDesktop({ scenario, signalUrl, host, client }: DesktopConn
   await next("signal-ready", "host");
   if (hellos.join() !== "host 0.96.7") throw new Error(`The host sent another hello: ${hellos.join()}.`);
   const reorder = scenario === "early-candidate" || scenario === "candidate-before-answer";
-  const signsIn = scenario === "silent-sign-in" || scenario === "confirmed-sign-in";
+  const signsIn = scenario.endsWith("-sign-in");
   const direct = scenario === "direct" || scenario === "replaced-client" || signsIn || reorder;
   const sendCandidateFirst = (delay: "offer" | "answer") => {
     const sendFrame = WebSocket.prototype.send;
@@ -162,18 +163,30 @@ async function connectDesktop({ scenario, signalUrl, host, client }: DesktopConn
     const sendDirect = RTCDataChannel.prototype.send;
     const usesRelay = (event: BridgeMessage) => event.localFingerprint?.startsWith("team-relay-v1:") === true;
     if (scenario === "silent-sign-in") RTCDataChannel.prototype.send = () => {};
-    else send({ type: "confirm-sign-in", peerId: "client" });
+    else if (scenario === "confirmed-sign-in") send({ type: "confirm-sign-in", peerId: "client" });
     messages.length = 0;
     send({ type: "send", peerId: "client", channel: "rpc", data: "sign-in" });
-    if (scenario === "silent-sign-in") {
+    if (scenario !== "confirmed-sign-in") {
+      if (scenario === "unanswered-sign-in" && (await next("data", incoming.peerId)).data !== "sign-in")
+        throw new Error("The host did not get the direct sign-in.");
       const relayed = await next("peer-connected", "client");
       if (!usesRelay(relayed)) throw new Error("A silent direct link did not change to the relay.");
       send({ type: "send", peerId: "client", channel: "rpc", data: "sign-in again" });
       const host = await next("peer-connected", incoming.peerId);
       if (host.remoteFingerprint !== relayed.localFingerprint) throw new Error("The host kept the old keys.");
-      if ((await next("data", incoming.peerId)).data !== "sign-in again") throw new Error("The sign-in is lost.");
+      const signIns = () => messages.filter(({ type, peerId }) => type === "data" && peerId === incoming.peerId);
+      const signInLimit = Date.now() + 5_000;
+      while (!signIns().some(({ data }) => data === "sign-in again")) {
+        if (Date.now() > signInLimit) throw new Error("The sign-in is lost.");
+        await new Promise((resolveWait) => setTimeout(resolveWait, 50));
+      }
+      send({ type: "confirm-sign-in", peerId: incoming.peerId });
+      send({ type: "confirm-sign-in", peerId: "client" });
+      send({ type: "send", peerId: incoming.peerId, channel: "rpc", data: "signed in" });
+      if ((await next("data", "client")).data !== "signed in") throw new Error("The relay closed after the sign-in.");
     } else {
       await next("data", incoming.peerId);
+      send({ type: "confirm-sign-in", peerId: incoming.peerId });
       await new Promise((resolveWait) => setTimeout(resolveWait, 5_500));
       if (messages.some((event) => event.type === "peer-connected" || event.type === "peer-disconnected"))
         throw new Error("A confirmed sign-in changed its link.");
@@ -184,7 +197,7 @@ async function connectDesktop({ scenario, signalUrl, host, client }: DesktopConn
     messages.length = 0;
     connect("client", clientResumeToken);
     const renewed = await next("peer-connected", "client");
-    if (usesRelay(renewed) !== (scenario === "silent-sign-in"))
+    if (usesRelay(renewed) !== (scenario !== "confirmed-sign-in"))
       throw new Error("The next connection started with the wrong link.");
     send({ type: "disconnect", peerId: "client" });
     send({ type: "disconnect", peerId: "host" });
@@ -199,6 +212,7 @@ async function connectDesktop({ scenario, signalUrl, host, client }: DesktopConn
   )
     throw new Error("The peers used different keys.");
   if ((await next("data", incoming.peerId)).data !== "first") throw new Error("The RPC changed.");
+  for (const peerId of [incoming.peerId, "client"]) send({ type: "confirm-sign-in", peerId });
   send({ type: "send", peerId: incoming.peerId, channel: "events", data: "response" });
   if ((await next("data", "client")).data !== "response") throw new Error("The event changed.");
   const readLink = async () => {
