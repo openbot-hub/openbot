@@ -5,7 +5,9 @@ import {
   joinTinyAsrWords,
   normalizeTinyAsrLanguage,
   TINYASR_LID_FILE,
+  TINYASR_PACKS,
   TINYASR_PARA_FILE,
+  TINYASR_PREVIOUS_DEFAULT_PACK,
   TINYASR_VAD_FILE,
   TINYASR_WASM_FILES,
   type TinyAsrGzFile,
@@ -108,6 +110,20 @@ async function openCache(): Promise<Cache | null> {
   } catch {
     return null;
   }
+}
+
+async function deleteReplacedFiles(packs: readonly TinyAsrPack[]): Promise<void> {
+  const cache = await openCache();
+  if (!cache) return;
+  const current = new Set(
+    [...Object.values(TINYASR_WASM_FILES), TINYASR_VAD_FILE, TINYASR_PARA_FILE, TINYASR_LID_FILE, ...TINYASR_PACKS].map(
+      (file) => file.url,
+    ),
+  );
+  const replaced = (await cache.keys()).map((request) => request.url).filter((url) => !current.has(url));
+  if (replaced.length === 0) return;
+  if (!packs.includes(TINYASR_PREVIOUS_DEFAULT_PACK)) replaced.push(TINYASR_PREVIOUS_DEFAULT_PACK.url);
+  await Promise.all(replaced.map((url) => cache.delete(url)));
 }
 
 async function fetchVerifiedBytes(file: SpeechModelFile, onBytes?: (received: number) => void): Promise<Uint8Array> {
@@ -293,6 +309,7 @@ async function prepareForLanguages(
     loadPackIntoWasm(ex, pack.id, asr, vadBytes);
     completed += pack.bytes;
   }
+  await deleteReplacedFiles(packs).catch(() => undefined);
   report(100);
   return packs;
 }

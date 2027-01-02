@@ -1,3 +1,4 @@
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { logEntry, promptText, serveFakeAcpAgent } from "../acp-agent";
 import { outcomeOf, waitForFlag } from "../permission-replies";
 
@@ -86,7 +87,7 @@ function toolPermission(sessionId: string, toolCallId: string) {
   };
 }
 
-const FORMS = {
+const FORMS: Record<string, { message: string; properties: DynamicRecord }> = {
   "form with two questions": {
     message: "The server check found two problems.",
     properties: {
@@ -106,6 +107,13 @@ const FORMS = {
       database__other: { type: "string", title: "Other" },
     },
   },
+  "form without a text field": {
+    message: "Delete Team sync?",
+    properties: {
+      approval_choice: { type: "string", title: "Delete Team sync?", enum: ["Allow once", "Don't allow"] },
+    },
+  },
+  "form without fields": { message: "Delete Team sync?", properties: {} },
 };
 
 serveFakeAcpAgent({
@@ -123,8 +131,9 @@ serveFakeAcpAgent({
   "session/prompt": async (request, peer) => {
     const sessionId = request.params.sessionId ?? "";
     const mode = promptText(request).split("\n").at(-1)?.trim() ?? "";
-    if (mode === "form with two questions" || mode === "form with one question") {
-      const { message, properties } = FORMS[mode];
+    const form = FORMS[mode];
+    if (form) {
+      const { message, properties } = form;
       const requestedSchema = { type: "object", properties };
       const reply = await peer.ask("elicitation/create", { sessionId, mode: "form", message, requestedSchema });
       logEntry({ event: "outcome", text: mode, outcome: JSON.stringify(reply) });

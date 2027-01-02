@@ -5,6 +5,7 @@ import {
   type AgentRuntimeChannelTurn,
   type BrowserTakeoverRequest,
   type CreditsHoldAction,
+  cancelEndsOtherChannelWork,
   channelBrowserAgent,
   ownChannelTurns,
 } from "@openbot/contracts/ipc";
@@ -12,12 +13,12 @@ import { channelLimitWaits } from "@openbot/team-client/channel-limit-waits";
 import { sideThreadSummary } from "@openbot/team-client/channel-notifications";
 import { type HeldModels, modelAfterOtherWork } from "@openbot/team-client/model-after-other-work";
 import type { AgentMessage } from "@openbot/ui/data";
+import { createChannelTaskCards } from "@openbot/ui/features/channels/ChannelTaskCard";
 import { unloadedHistory } from "@openbot/ui/features/conversation/ChatScrollRail";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, mapArray, untrack } from "solid-js";
 import { agentMessagesEqual } from "../../app-message-projection";
-import { channelAwaitingReplies } from "../../awaiting-replies";
 import { isConnectionDrop } from "../../ui-errors";
 import type {
   AgentSettingsRequest,
@@ -34,14 +35,18 @@ import {
   ChannelMessageWaits,
   type ChannelRoutineHost,
   ChannelSettingsPane,
+  useLimitWaitText,
+  useWaitText,
 } from "./ChannelConversationParts";
 import {
   activeChannelRuns,
   channelApproval,
+  channelAskingAgents,
   channelBrowserTakeover,
   channelConversationRows,
   channelEntryMessage,
   channelMessageHasContent,
+  channelMessageHasRow,
   channelWorkers,
   channelWorkingTurns,
   firstUnreadChannelMessageId,
@@ -279,6 +284,59 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
   }
 
   let rowStopping = false;
+  function stopTask(taskId: string) {
+    if (rowStopping || !env.connectionReady() || readOnly()) return;
+    rowStopping = true;
+    void channels
+      .command({ type: "stop", operationId: crypto.randomUUID(), channelId, taskId, recipientAgentId: null })
+      .finally(() => {
+        rowStopping = false;
+      });
+  }
+  const taskName = (id: string | null) => (id ? agentName(id) : t("sidebar.section.unassigned"));
+  const taskCommand = (type: "resume" | "reassign" | "cancel", taskId: string, recipientAgentId: string | null) =>
+    channels.command({ type, operationId: crypto.randomUUID(), channelId, taskId, recipientAgentId });
+  const askingAgentIds = createMemo(() => {
+    const current = page();
+    return new Set(
+      current ? channelAskingAgents(current, threads(), [env.prompts(), env.approvals(), env.takeovers()]) : [],
+    );
+  });
+  const waitText = useWaitText(channels, channelId);
+  const limitWaitText = useLimitWaitText(channels);
+  const taskWaits = createMemo(() => new Map(page()?.waits?.map((wait) => [wait.taskId, wait])));
+  const taskLimitWaits = createMemo(() => new Map(limitWaits().map((wait) => [wait.taskId, wait])));
+  const tasks = createChannelTaskCards({
+    tasks: () => page()?.tasks ?? [],
+    messages: () => page()?.messages ?? [],
+    drawn: channelMessageHasRow,
+    archived: readOnly,
+    askingAgentIds,
+    agents: channels.agents,
+    members: () => page()?.channel.members ?? [],
+    name: taskName,
+    channelName: () => page()?.channel.name ?? "",
+    waitReason: (taskId) => {
+      const wait = taskWaits().get(taskId);
+      if (wait) return waitText(wait)?.reason;
+      const limit = taskLimitWaits().get(taskId);
+      return limit && limitWaitText(limit)?.reason;
+    },
+    canMove: (taskId) => !readOnly() && taskWaits().get(taskId)?.reason === "agent-busy",
+    retrySupported: channels.taskRetrySupported,
+    pending: () => channels.state.pending,
+    onResume: (taskId, recipientAgentId) =>
+      taskCommand(recipientAgentId ? "reassign" : "resume", taskId, recipientAgentId),
+    onStop: () => (readOnly() ? undefined : stopTask),
+    onCancel: () => (channels.taskCancelSupported() ? (taskId) => taskCommand("cancel", taskId, null) : undefined),
+    cancelEndsOtherWork: (taskId) => cancelEndsOtherChannelWork(page()?.tasks ?? [], taskId),
+    onRetry: (taskId, revision, type) =>
+      channels.command({ type, operationId: crypto.randomUUID(), channelId, taskId, revision }),
+    assignmentLimit: () => {
+      const channel = page()?.channel;
+      return channel && channels.assignmentLimitSettings(channel);
+    },
+  });
   async function stopWork() {
     if (!env.connectionReady()) return;
     const turns = stoppableTurns();
@@ -336,25 +394,6 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
       const agentId = approval()?.agentId ?? browserTakeover()?.agentId ?? prompt()?.agentId;
       return agentId ? agentName(agentId) : undefined;
     },
-    awaitingReplies: () => {
-      const current = page();
-      if (!current || current.channel.archived) return [];
-      return channelAwaitingReplies({
-        tasks: current.tasks,
-        agents: channels.agents(),
-        name: (id) => (id ? agentName(id) : t("sidebar.section.unassigned")),
-        limitWaits: heldByLimit(),
-      });
-    },
-    stopAwaitingReply: (taskId) => {
-      if (rowStopping || !env.connectionReady() || readOnly()) return;
-      rowStopping = true;
-      void channels
-        .command({ type: "stop", operationId: crypto.randomUUID(), channelId, taskId, recipientAgentId: null })
-        .finally(() => {
-          rowStopping = false;
-        });
-    },
     replyView,
     voiceAgent,
     HeaderTitle: (props) => (
@@ -375,15 +414,33 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
         onClose={props.onClose}
       />
     ),
-    AboveComposer: () => <ChannelAboveComposer channelId={channelId} limitWaits={limitWaits} />,
-    MessageStatus: (props) => (
-      <ChannelMessageWaits
-        channelId={channelId}
-        messageId={props.messageId}
-        readOnly={readOnly}
-        limitWaits={limitWaits}
-      />
+    AboveComposer: (props) => (
+      <>
+        <ChannelAboveComposer channelId={channelId} limitWaits={limitWaits} />
+        <tasks.OtherTasks selectedTaskId={props.selectedTaskId} onOpenTask={props.onOpenTask} />
+      </>
     ),
+    MessageStatus: (props) => (
+      <>
+        <ChannelMessageWaits
+          channelId={channelId}
+          messageId={props.messageId}
+          readOnly={readOnly}
+          limitWaits={limitWaits}
+          shownTaskIds={tasks.shownTaskIds}
+        />
+        <tasks.MessageTasks
+          messageId={props.messageId}
+          selectedTaskId={props.selectedTaskId}
+          onOpenTask={props.onOpenTask}
+        />
+      </>
+    ),
+    hasTask: (taskId) => page()?.tasks.some((task) => task.id === taskId) ?? false,
+    TaskPanel: tasks.TaskPanel,
+    TaskBar: tasks.TaskBar,
+    taskCardIds: tasks.cardIds,
+    barCardIds: tasks.barCardIds,
     EmptyState: () => <ChannelEmptyState channelId={channelId} />,
   };
 

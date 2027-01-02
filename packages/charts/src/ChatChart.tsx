@@ -13,7 +13,7 @@ import { createMemo, createSignal, Match, Switch } from "solid-js";
 import { BarChart } from "./BarChart";
 import { CandlestickChart } from "./CandlestickChart";
 import { ComposedChart, type ComposedSeries } from "./ComposedChart";
-import { useChartFormat } from "./chart-format";
+import { COMPACT_FROM, useChartFormat } from "./chart-format";
 import { ExternalChartTable, hasNamedSeries, paletteIndex, seriesColor } from "./chart-parts";
 import type {
   ChartCell,
@@ -38,7 +38,12 @@ import { RadialBarChart } from "./RadialBarChart";
 import { RingChart } from "./RingChart";
 import { SankeyChart, type SankeyData } from "./SankeyChart";
 import { ScatterChart } from "./ScatterChart";
+import { SunburstChart } from "./SunburstChart";
+import { TreemapChart } from "./TreemapChart";
 import { TrendChart } from "./TrendChart";
+import { ViolinChart } from "./ViolinChart";
+import { WorldChart } from "./WorldChart";
+import { countryValues } from "./world-countries";
 
 export type ChatChartFit = Readonly<{
   height: number;
@@ -82,12 +87,22 @@ function suffixUnit(unit: string): string | undefined {
   return unit;
 }
 
-function unitFormat(unit: string, formatValue: ChartValueFormat, format: AppFormat): ChartValueFormat {
+function unitFormat(unit: string, formatValue: ChartValueFormat, format: AppFormat, short = false): ChartValueFormat {
   if (unit === "") return formatValue;
   if (CURRENCY_CODES.has(unit)) {
     const whole = { style: "currency", currency: unit, minimumFractionDigits: 0, maximumFractionDigits: 0 } as const;
     const cents = { style: "currency", currency: unit, maximumFractionDigits: 2 } as const;
-    return (value) => format.number(value, Number.isInteger(value) ? whole : cents);
+    const compact = {
+      style: "currency",
+      currency: unit,
+      notation: "compact",
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 1,
+    } as const;
+    return (value) => {
+      if (short && Math.abs(value) >= COMPACT_FROM) return format.number(value, compact);
+      return format.number(value, Number.isInteger(value) ? whole : cents);
+    };
   }
   if (PERCENT_UNIT.test(unit)) return (value) => `${formatValue(value)}%`;
   if (PREFIX_SYMBOL.test(unit)) return (value) => `${unit}${formatValue(value)}`;
@@ -306,8 +321,9 @@ export function ChatChart(props: ChatChartProps) {
 
 function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | undefined }>) {
   const text = useText();
-  const { formatValue } = useChartFormat();
+  const { formatShortValue, formatValue } = useChartFormat();
   const format = createMemo(() => unitFormat(props.spec.unit, formatValue, text.format));
+  const shortFormat = createMemo(() => unitFormat(props.spec.unit, formatShortValue, text.format, true));
   const effectiveSyncId = () => props.spec.sync ?? props.syncId;
   const animate = () => (props.streaming ? false : undefined);
   const selectRow = () => {
@@ -365,12 +381,56 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
     if (plot?.kind !== "composed") return [];
     return series().map((entry, index) => ({ ...entry, kind: plot.marks[index] ?? "bar" }));
   });
+  const gap = createMemo(() => {
+    const plot = props.spec.plot;
+    return plot?.kind === "gap"
+      ? { value: columnKey(1), reference: columnKey(2), lowerIsBetter: plot.lowerIsBetter }
+      : undefined;
+  });
+  const goal = createMemo(() => (props.spec.plot?.kind === "target" ? series()[1] : undefined));
+  const trendSeries = createMemo(() =>
+    gap()
+      ? series().map((entry, index) => (index === 1 ? { ...entry, color: "var(--chart-label)" } : entry))
+      : series(),
+  );
+  const barSeries = createMemo(() => (goal() ? series().slice(0, 1) : series()));
   const trendVariant = () => (props.spec.type === "area" ? "area" : "line");
-  const endMarker = () => (props.spec.labels ? "value" : undefined);
+  const endMarker = () => (props.spec.plot?.kind === "live" ? "live" : props.spec.labels ? "value" : undefined);
+  const countries = createMemo(() =>
+    props.spec.plot?.kind === "map" || props.spec.plot?.kind === "globe" ? countryValues(props.spec.rows) : undefined,
+  );
   const barVariant = () => (props.spec.plot?.kind === "lollipop" ? "lollipop" : "bar");
   const barSize = () => (intervals() ? { ...fullSize(props.fit), legend: false } : seriesSize());
   return (
     <Switch>
+      <Match when={props.spec.plot?.kind === "violin"}>
+        <ViolinChart
+          title={props.title}
+          palette={props.fit?.palette}
+          columns={props.spec.columns}
+          rows={props.spec.rows}
+          {...fullSize(props.fit)}
+          formatValue={format()}
+          animate={animate()}
+        />
+      </Match>
+      <Match when={countries()}>
+        {(values) => (
+          <WorldChart
+            title={props.title}
+            values={values()}
+            rows={props.spec.rows}
+            globe={props.spec.plot?.kind === "globe"}
+            color={series()[0]?.color}
+            labelHeader={xLabel()}
+            valueLabel={column(1)}
+            {...fullSize(props.fit)}
+            formatValue={format()}
+            formatShortValue={shortFormat()}
+            animate={animate()}
+          />
+        )}
+      </Match>
       <Match when={props.spec.type === "line" || props.spec.type === "area"}>
         <TrendChart
           variant={trendVariant()}
@@ -378,7 +438,7 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
           data={datedRows()}
           x={columnKey(0)}
           xLabel={xLabel()}
-          series={series()}
+          series={trendSeries()}
           {...trendSize()}
           formatValue={format()}
           curve={props.spec.curve}
@@ -389,6 +449,7 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
           markers={markers()}
           forecast={forecast()}
           band={band()}
+          gap={gap()}
           profitLoss={profitLoss()}
           trendLine={props.spec.trend}
           brush={brush()}
@@ -429,6 +490,7 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
           maxLabel={column(2)}
           {...sideLegendSize(props.fit)}
           formatValue={format()}
+          formatShortValue={shortFormat()}
         />
       </Match>
       <Match when={props.spec.plot?.kind === "radial"}>
@@ -440,6 +502,7 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
           series={series()}
           {...fullSize(props.fit)}
           formatValue={format()}
+          formatShortValue={shortFormat()}
         />
       </Match>
       <Match when={props.spec.type === "bar"}>
@@ -448,7 +511,9 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
           data={rows()}
           x={columnKey(0)}
           xLabel={xLabel()}
-          series={series()}
+          series={barSeries()}
+          target={goal()}
+          signColors={profitLoss()}
           stacked={props.spec.stacked}
           orientation={props.spec.horizontal ? "horizontal" : "vertical"}
           {...barSize()}
@@ -478,6 +543,31 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
           formatValue={format()}
         />
       </Match>
+      <Match when={props.spec.plot?.kind === "treemap"}>
+        <TreemapChart
+          title={props.title}
+          palette={props.fit?.palette}
+          rows={props.spec.rows}
+          labelHeader={xLabel()}
+          valueLabel={column(1)}
+          {...fullSize(props.fit)}
+          formatValue={format()}
+          formatShortValue={shortFormat()}
+        />
+      </Match>
+      <Match when={props.spec.plot?.kind === "sunburst"}>
+        <SunburstChart
+          title={props.title}
+          palette={props.fit?.palette}
+          rows={props.spec.rows}
+          labelHeader={xLabel()}
+          valueLabel={column(1)}
+          {...sideLegendSize(props.fit)}
+          centerUnit={suffixUnit(props.spec.unit)}
+          formatValue={format()}
+          formatShortValue={shortFormat()}
+        />
+      </Match>
       <Match when={props.spec.type === "pie"}>
         <PieChart
           title={props.title}
@@ -490,6 +580,7 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
           innerRadius={0.7}
           {...sideLegendSize(props.fit)}
           formatValue={format()}
+          formatShortValue={shortFormat()}
           centerUnit={suffixUnit(props.spec.unit)}
         />
       </Match>
@@ -546,6 +637,7 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
           max={gaugeMax(props.spec)}
           {...fullSize(props.fit)}
           formatValue={format()}
+          formatShortValue={shortFormat()}
         />
       </Match>
       <Match when={props.spec.type === "candlestick"}>

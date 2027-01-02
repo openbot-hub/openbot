@@ -39,7 +39,6 @@ import { spentUsageWindow } from "@openbot/team-client/plan-limits";
 import { Button, buttonVariants, CopyButton, DropdownMenu, Input, toast } from "@openbot/ui";
 import { findModelOption } from "@openbot/ui/components/provider-accounts";
 import { splitServiceName } from "@openbot/ui/components/provider-model-options";
-import { AwaitingReplies } from "@openbot/ui/features/conversation/AwaitingReplies";
 import { ComposerAddMenu } from "@openbot/ui/features/conversation/ComposerAddMenu";
 import { ComposerAttachmentRow } from "@openbot/ui/features/conversation/ComposerAttachmentRow";
 import { ComposerEditor } from "@openbot/ui/features/conversation/ComposerEditor";
@@ -115,12 +114,8 @@ export function ConversationComposer() {
     currentUploads,
     removeUpload,
     retryUpload,
-    awaitingReplies,
-    dismissAwaitingReplies,
-    shownTeammateThread,
-    toggleTeammateThread,
-    stopAwaitingReply,
-    openWaitingAgent,
+    shownSubagentId,
+    toggleSubagentPanel,
     composerFocusRequest,
     composerHasContent,
     currentChatConversationKey,
@@ -324,7 +319,6 @@ export function ConversationComposer() {
     if (!key) return;
     return () => controller.clearPromptSuggestion(key);
   });
-  const awaitingVisible = () => awaitingReplies().length > 0;
   const waitItems = createMemo(() => openWaitItems(props.waits ?? [], props.queue));
   const waitsVisible = () => waitItems().length > 0 && Boolean(props.onCancelWait);
   const queueRows = () => (queueOpen() ? presentedQueueDeliveries() : renderedQueueDeliveries());
@@ -803,7 +797,7 @@ export function ConversationComposer() {
   function ComposerBody() {
     return (
       <div class={["composer-wrap", { "conversation-covered": sideThreadOpen() }]} inert={sideThreadOpen()}>
-        {channel ? <channel.AboveComposer /> : null}
+        {channel ? <channel.AboveComposer selectedTaskId={shownSubagentId()} onOpenTask={toggleSubagentPanel} /> : null}
         <Show when={speaking() && speakingAgent()}>
           {(agent) => (
             <SpeakingBar
@@ -816,26 +810,6 @@ export function ConversationComposer() {
           )}
         </Show>
         <div class="composer-stack">
-          <ComposerStackCard when={awaitingVisible() && awaitingReplies()}>
-            {(items) => (
-              <AwaitingReplies
-                items={items()}
-                title={channel ? t("chat.awaiting.subtasks") : undefined}
-                onDismiss={dismissAwaitingReplies}
-                canOpenAgent={props.canOpenAgent}
-                onOpenAgent={openWaitingAgent}
-                onOpenChannel={channel ? undefined : props.onOpenChannel}
-                onOpenThread={channel ? undefined : props.onSelectAgent}
-                onShowThread={channel || !props.teammateThreads ? undefined : toggleTeammateThread}
-                shownThreadId={shownTeammateThread()?.taskId}
-                onSteer={
-                  props.activeTurnId && !channel && steers() && !steerRefused() ? props.onSteerQueuedMessage : undefined
-                }
-                onStop={channel ? (channel.readOnly() ? undefined : channel.stopAwaitingReply) : stopAwaitingReply}
-                stopDisplay={channel ? undefined : "icon"}
-              />
-            )}
-          </ComposerStackCard>
           <ComposerStackCard when={waitsVisible() && props.onCancelWait && waitItems()}>
             {(items) => (
               <OpenWaits

@@ -180,6 +180,7 @@ interface RunningChild {
   readonly siteUploads: Set<string>;
   stopping: boolean;
   attach?: LocalServerAttachInput;
+  registeredName?: string;
 }
 
 interface LocalServerAccount {
@@ -516,7 +517,7 @@ export class LocalServers {
       yield* this.#removeDeletedHosts();
       for (const entry of this.#registry.servers) {
         const running = this.#running.get(entry.id);
-        if (running && !this.#published.has(entry.id)) yield* this.#publishUnlocked(entry, running);
+        if (running && !this.#registered(entry.id, running)) yield* this.#publishUnlocked(entry, running);
       }
     },
     (operation) => this.#accountSteps.withPermit(operation),
@@ -762,6 +763,11 @@ export class LocalServers {
       current.serverId !== ready.serverId
     )
       return "unavailable";
+    if ("serverName" in request) {
+      ready.serverName = request.serverName;
+      if (this.#published.has(id)) yield* this.#publishUnlocked(entry, running);
+      return "accepted";
+    }
     const pending = current.pendingKey;
     if ("handover" in request) return yield* this.#submitKey(running, ready, current, request.handover);
     const { publicKey } = request;
@@ -777,7 +783,7 @@ export class LocalServers {
       account.onKeyRotated?.();
     }
     ready.keyPending = false;
-    if (!this.#published.has(id)) yield* this.#publishUnlocked(entry, running);
+    if (!this.#registered(id, running)) yield* this.#publishUnlocked(entry, running);
     return "accepted";
   });
 
@@ -959,6 +965,10 @@ export class LocalServers {
     control.write(formatLocalServerCommand(command));
   }
 
+  #registered(id: string, running: RunningChild): boolean {
+    return this.#published.has(id) && running.registeredName === this.#ready.get(id)?.serverName;
+  }
+
   readonly #publishUnlocked = Effect.fn("LocalServers.publish")(function* (
     this: LocalServers,
     entry: StoredLocalServer,
@@ -983,11 +993,15 @@ export class LocalServers {
       this.#retryPublish(entry, running, attempt, 0);
       return;
     }
-    if (this.#published.has(entry.id) || pending) return;
+    if (this.#registered(entry.id, running) || pending) return;
+    const published = this.#published.has(entry.id);
+    if (published && this.#publishedAccountId !== accountId) return;
+    const previousToken = this.#options.account.credential(ready.serverId);
+    const { serverName } = ready;
     yield* this.#options.account
       .register({
         hostId: ready.serverId,
-        name: ready.serverName,
+        name: serverName,
         ownerMembershipId: ready.ownerMemberId,
         devicePublicKey: ready.publicKey,
       })
@@ -1002,6 +1016,8 @@ export class LocalServers {
               running.stopping
             )
               return;
+            running.registeredName = serverName;
+            if (published && machineToken === previousToken) return;
             registerSecretValue(machineToken);
             this.#send(entry.id, { type: "publish", machineToken });
             this.#published.add(entry.id);
@@ -1031,7 +1047,7 @@ export class LocalServers {
             if (
               this.#running.get(entry.id) !== running ||
               running.stopping ||
-              (this.#published.has(entry.id) && !this.#ready.get(entry.id)?.keyPending)
+              (this.#registered(entry.id, running) && !this.#ready.get(entry.id)?.keyPending)
             )
               return Effect.void;
             return this.#accountSteps.withPermit(this.#publishUnlocked(entry, running, attempt + 1));

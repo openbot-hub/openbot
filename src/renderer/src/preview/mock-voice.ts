@@ -27,9 +27,9 @@ import {
   type VoiceStreamTranscript,
 } from "@openbot/contracts/ipc";
 import {
-  TINYASR_DEFAULT_PACK_ID,
   TINYASR_DETECTOR_ID,
   tinyAsrNeedsLid,
+  tinyAsrPackRemovable,
   tinyAsrPacksForLanguages,
 } from "@openbot/contracts/tinyasr-models";
 import { sourceText } from "@openbot/i18n/source";
@@ -239,7 +239,7 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
     },
     getTinyAsrPacks: async () => [...tinyAsrPacks],
     removeTinyAsrPack: async ({ packId }) => {
-      if (packId !== TINYASR_DEFAULT_PACK_ID) tinyAsrPacks.delete(packId);
+      if (tinyAsrPackRemovable(packId, [...tinyAsrPacks])) tinyAsrPacks.delete(packId);
       return [...tinyAsrPacks];
     },
     getSettings: async () => ({ ...clone(settings), saved }),

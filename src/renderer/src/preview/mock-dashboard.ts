@@ -530,6 +530,101 @@ const BY_HOUR = chart(
   ),
 );
 
+const AGAINST_PLAN = chart(
+  ["type: line", "variant: gap", "title: Revenue against plan", "unit: USD"],
+  "Month,Revenue,Plan",
+  [
+    "2026-05-01,42000,45000",
+    "2026-06-01,47800,48000",
+    "2026-07-01,55200,51000",
+    "2026-08-01,61400,54500",
+    "2026-09-01,57900,61500",
+    "2026-10-01,68700,68000",
+    "2026-11-01,78400,71500",
+  ],
+);
+const CLOSED_DEALS = chart(["type: bar", "variant: target", "title: Closed deals by team"], "Team,Closed,Goal", [
+  "North,128,110",
+  "South,94,120",
+  "East,156,140",
+  "West,71,90",
+]);
+const CASH_FLOW = chart(["type: bar", "variant: profit-loss", "title: Cash flow", "unit: USD"], "Month,Cash flow", [
+  "Jun,12400",
+  "Jul,8100",
+  "Aug,-6200",
+  "Sep,-11800",
+  "Oct,3900",
+  "Nov,15200",
+]);
+const COSTS = chart(["type: pie", "variant: treemap", "title: Costs by team", "unit: USD"], "Where,Cost", [
+  "Engineering / Salaries,182000",
+  "Engineering / Cloud,64000",
+  "Engineering / Contractors,38000",
+  "Engineering / Tools,21000",
+  "Marketing / Ads,92000",
+  "Marketing / Events,31000",
+  "Marketing / Agency,24000",
+  "Sales / Salaries,74000",
+  "Sales / Travel,16000",
+  "Office / Rent,38000",
+  "Office / Food,6100",
+]);
+const COSTS_BY_PART = chart(
+  ["type: pie", "variant: sunburst", "title: Where the money goes", "unit: USD"],
+  "Part,Cost",
+  [
+    "Engineering / Salaries / Backend,42000",
+    "Engineering / Salaries / Frontend,31000",
+    "Engineering / Salaries / Mobile,18000",
+    "Engineering / Cloud / Servers,16000",
+    "Engineering / Cloud / Storage,7000",
+    "Engineering / Tools,6000",
+    "Marketing / Ads / Search,21000",
+    "Marketing / Ads / Social,15000",
+    "Marketing / Events,12000",
+    "Operations / Support,17000",
+    "Operations / Office,11000",
+  ],
+);
+const REGION_LATENCY = chart(
+  ["type: line", "variant: violin", "title: Response time by region", "unit: ms"],
+  "Request,Frankfurt,Virginia,Singapore",
+  Array.from({ length: 60 }, (_, index) => {
+    const wave = Math.sin(index * 2.4) * Math.cos(index * 1.1);
+    const far = index % 5 < 2 ? 520 : 210;
+    return [index + 1, Math.round(240 + 60 * wave), Math.round(330 + 90 * wave), Math.round(far + 40 * wave)].join(",");
+  }),
+);
+const VISITORS = chart(
+  ["type: line", "variant: live", "title: Visitors now"],
+  "Time,Visitors",
+  Array.from(
+    { length: 30 },
+    (_, index) => `10:${String(index).padStart(2, "0")},${Math.round(420 + 70 * Math.sin(index / 4) + index * 3)}`,
+  ),
+);
+const COUNTRY_USERS = [
+  "United States,48200",
+  "Germany,21400",
+  "United Kingdom,18900",
+  "India,17600",
+  "Poland,15200",
+  "Brazil,12800",
+  "France,11900",
+  "Japan,9800",
+  "Canada,9100",
+  "Australia,6900",
+  "South Africa,2700",
+  "Singapore,1900",
+];
+const USERS_ON_MAP = chart(["type: bar", "variant: map", "title: Users by country"], "Country,Users", COUNTRY_USERS);
+const USERS_ON_GLOBE = chart(
+  ["type: bar", "variant: globe", "title: Users around the world"],
+  "Country,Users",
+  COUNTRY_USERS,
+);
+
 const ALL_CHARTS: readonly [string, string, DashboardCardBody][] = [
   ["line", "chief", RUNS],
   ["area", "chief", SPEND],
@@ -554,6 +649,15 @@ const ALL_CHARTS: readonly [string, string, DashboardCardBody][] = [
   ["lollipop", "research", REQUESTS],
   ["rings", "chief", GOALS],
   ["radial", "chief", BY_HOUR],
+  ["gap", "chief", AGAINST_PLAN],
+  ["target", "sales", CLOSED_DEALS],
+  ["bar-profit-loss", "chief", CASH_FLOW],
+  ["treemap", "chief", COSTS],
+  ["sunburst", "chief", COSTS_BY_PART],
+  ["violin", "research", REGION_LATENCY],
+  ["live", "research", VISITORS],
+  ["map", "sales", USERS_ON_MAP],
+  ["globe", "sales", USERS_ON_GLOBE],
 ];
 
 function chartTitle(body: DashboardCardBody): string {

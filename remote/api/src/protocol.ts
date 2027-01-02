@@ -40,11 +40,17 @@ export {
   SLACK_LEGACY_DELIVERY_BODY_BYTES_LIMIT,
   WEBHOOK_LEGACY_DELIVERY_BODY_BYTES_LIMIT,
 } from "@openbot/contracts/signal-protocol/messages";
-export type { RemoteTicketClaims } from "@openbot/contracts/signal-protocol/ticket";
+
+import type { RemoteTicketClaims as ContractRemoteTicketClaims } from "@openbot/contracts/signal-protocol/ticket";
+
 export {
   REMOTE_TICKET_AUDIENCE,
   REMOTE_TICKET_PROTOCOL_VERSION,
 } from "@openbot/contracts/signal-protocol/ticket";
+
+export interface RemoteTicketClaims extends ContractRemoteTicketClaims {
+  ticketIat?: number;
+}
 
 const identifierSchema = z
   .string()

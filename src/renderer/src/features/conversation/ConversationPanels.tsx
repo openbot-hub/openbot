@@ -811,7 +811,13 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     const target = panelTeammateThread();
     return target ? props.teammateThreads?.task(target.agentId, target.taskId)?.title : undefined;
   };
+  const ChannelTaskPanel = channel?.TaskPanel;
+  const openChannelTaskId = createMemo(() => {
+    const taskId = panelSubagentId();
+    return taskId && !openSubagent() && channel?.hasTask?.(taskId) ? taskId : undefined;
+  });
   const paneLabels = (): SidePanelPaneLabels => ({
+    subagent: openChannelTaskId() ? t("workflow.agent.task") : undefined,
     settings: channel ? t("channel.settings.title") : undefined,
     teammate: teammateThreadTitle(),
   });
@@ -1258,13 +1264,28 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     />
   );
   const subagentPane = (split: boolean) => (
-    <SubagentPanel
-      subagent={openSubagent()?.subagent}
-      left={openSubagent()?.left}
-      agentName={props.agent?.name ?? ""}
-      onClosePanel={() => closeSidePanelPane("subagent")}
-      resizer={paneResizer(split, "subagent-panel")}
-    />
+    <Show
+      when={openChannelTaskId()}
+      fallback={
+        <SubagentPanel
+          subagent={openSubagent()?.subagent}
+          left={openSubagent()?.left}
+          agentName={props.agent?.name ?? ""}
+          onClosePanel={() => closeSidePanelPane("subagent")}
+          resizer={paneResizer(split, "subagent-panel")}
+        />
+      }
+    >
+      {(taskId) =>
+        ChannelTaskPanel && (
+          <ChannelTaskPanel
+            taskId={taskId()}
+            onClosePanel={() => closeSidePanelPane("subagent")}
+            resizer={paneResizer(split, "subagent-panel")}
+          />
+        )
+      }
+    </Show>
   );
   const teammatePane = (split: boolean) => (
     <Show when={panelTeammateThread()} keyed>

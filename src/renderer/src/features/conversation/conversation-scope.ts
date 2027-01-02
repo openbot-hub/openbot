@@ -37,7 +37,6 @@ import {
   sidePanelWidthIsFixed,
 } from "@openbot/ui/components/SettingsPanel";
 import type { AgentMessage } from "@openbot/ui/data";
-import { awaitingReplyEnded } from "@openbot/ui/features/conversation/AwaitingReplies";
 import type { ChatMessageAuthor } from "@openbot/ui/features/conversation/ChatMessageRow";
 import type { QuoteRequest } from "@openbot/ui/features/conversation/ComposerEditor";
 import {
@@ -91,7 +90,6 @@ import {
 import { updateSpeechSettings } from "../speech/speech-speed";
 import { createAnsweredPrompt } from "./answered-prompt";
 import { createAttachmentImportSounds } from "./attachment-import-sounds";
-import { dismissAwaitingReplyRows, dismissedAwaitingReplyIds } from "./awaiting-reply-dismissals";
 import { createChangeMarkerActions } from "./change-marker-actions";
 import { createChatRunner, mayChooseRunner } from "./chat-runner";
 import type { ChatSearchMatch } from "./chat-search";
@@ -733,9 +731,7 @@ export function createConversationViewScope(props: ConversationProps) {
     }
     return ids;
   });
-  const awaitingReplyServerId = () => props.server?.id ?? "local";
-  const hiddenAwaitingReplyIds = createMemo(() => dismissedAwaitingReplyIds(awaitingReplyServerId()));
-  const queue = createQueueStore({ props, hiddenAwaitingReplyIds, startingDeliveryIds });
+  const queue = createQueueStore({ props, startingDeliveryIds });
   const {
     activeDeliveries,
     orderedQueuedDeliveries,
@@ -745,25 +741,6 @@ export function createConversationViewScope(props: ConversationProps) {
     queueWait,
     renderedQueueDeliveries,
   } = queue;
-  const awaitingReplies = channel
-    ? createMemo(() => {
-        const hidden = hiddenAwaitingReplyIds();
-        return channel.awaitingReplies().filter((row) => !(hidden.has(row.id) && awaitingReplyEnded(row.state)));
-      })
-    : queue.awaitingReplies;
-  const dismissAwaitingReplies = () => {
-    dismissAwaitingReplyRows(
-      awaitingReplyServerId(),
-      awaitingReplies().map((row) => row.id),
-    );
-    setComposerFocusRequest((value) => value + 1);
-  };
-  const stopAwaitingReply = (rowId: string) => {
-    const row = awaitingReplies().find((item) => item.id === rowId);
-    if (row?.agent && row.thread && row.state === "working")
-      props.teammateThreads?.stop(row.agent.id, row.thread.taskId);
-    else if (row?.agent && row.deliveryId) props.onCancelQueuedMessage(row.deliveryId, row.agent.id);
-  };
   const activity = createActivityStore({
     props,
     activeDeliveries,
@@ -4195,8 +4172,6 @@ export function createConversationViewScope(props: ConversationProps) {
     retryKeptRecording: voice.retryKeptRecording,
     chooseOtherLanguage,
     dismissCurrentChatErrors,
-    dismissAwaitingReplies,
-    stopAwaitingReply,
     composerFocusRequest,
     composerHasContent,
     copiedMessageId,
@@ -4297,7 +4272,6 @@ export function createConversationViewScope(props: ConversationProps) {
     previewWorkspaceAgentId,
     sidebarFileBack,
     openSidebarFileBack,
-    awaitingReplies,
     channel,
     pendingSendFor,
     pendingSendsHeldByFailed,

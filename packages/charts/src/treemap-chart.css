@@ -1,0 +1,154 @@
+.openbot-chart.openbot-chart-treemap {
+  gap: 0;
+  --chart-treemap-base: var(--chart-surface, var(--openbot-bg-canvas));
+}
+
+.openbot-chart-treemap-plot {
+  direction: ltr;
+  user-select: none;
+}
+
+.openbot-chart-treemap-svg,
+.openbot-chart-treemap-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.openbot-chart-treemap-cell {
+  stroke: transparent;
+  stroke-width: 1.5;
+}
+
+.openbot-chart-treemap-cell.is-active {
+  stroke: var(--chart-foreground);
+}
+
+.openbot-chart-treemap-label {
+  box-sizing: border-box;
+  display: flex;
+  position: absolute;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+  padding: 5px 7px;
+  color: var(--chart-foreground);
+  font-size: 11px;
+  line-height: 1.3;
+  cursor: default;
+}
+
+.openbot-chart-treemap-label.can-open {
+  cursor: zoom-in;
+}
+
+.openbot-chart-treemap-name {
+  flex: none;
+  overflow: hidden;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.openbot-chart-treemap-value {
+  flex: none;
+  opacity: 0.78;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.openbot-chart-treemap-label.is-large {
+  padding: 9px 11px;
+  font-size: 12px;
+}
+
+.openbot-chart-treemap-label.is-large .openbot-chart-treemap-value {
+  opacity: 1;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.openbot-chart-treemap-heading {
+  box-sizing: border-box;
+  display: flex;
+  position: absolute;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  padding: 0 2px;
+  background: none;
+  color: var(--chart-foreground);
+  font: inherit;
+  font-size: 11.5px;
+  text-align: start;
+  white-space: nowrap;
+  cursor: zoom-in;
+}
+
+.openbot-chart-treemap-heading:disabled {
+  cursor: default;
+}
+
+.openbot-chart-treemap-heading:focus-visible {
+  outline: none;
+  box-shadow: inset var(--openbot-focus-ring);
+}
+
+.openbot-chart-treemap-heading-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.openbot-chart-treemap-heading-value {
+  margin-inline-start: auto;
+  color: var(--chart-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.openbot-chart-treemap :is(.openbot-chart-treemap-cell, .openbot-chart-treemap-label, .openbot-chart-treemap-heading) {
+  transition: opacity 180ms var(--openbot-ease-out);
+}
+
+.openbot-chart-treemap.is-moving .openbot-chart-treemap-cell {
+  transition:
+    opacity 260ms var(--openbot-ease-out),
+    x 440ms var(--openbot-ease-out),
+    y 440ms var(--openbot-ease-out),
+    width 440ms var(--openbot-ease-out),
+    height 440ms var(--openbot-ease-out);
+}
+
+.openbot-chart-treemap.is-moving :is(.openbot-chart-treemap-label, .openbot-chart-treemap-heading) {
+  transition:
+    opacity 260ms var(--openbot-ease-out),
+    left 440ms var(--openbot-ease-out),
+    top 440ms var(--openbot-ease-out),
+    width 440ms var(--openbot-ease-out),
+    height 440ms var(--openbot-ease-out);
+}
+
+.openbot-chart-treemap :is(.openbot-chart-treemap-cell, .openbot-chart-treemap-label).is-dimmed {
+  opacity: 0.4;
+}
+
+.openbot-chart-treemap
+  :is(.openbot-chart-treemap-cell, .openbot-chart-treemap-label, .openbot-chart-treemap-heading).is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.openbot-chart-treemap :is(.openbot-chart-treemap-cell, .openbot-chart-treemap-label).is-intro {
+  animation: openbot-chart-fade-in 380ms var(--openbot-ease-out) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .openbot-chart.openbot-chart-treemap
+    :is(.openbot-chart-treemap-cell, .openbot-chart-treemap-label, .openbot-chart-treemap-heading) {
+    animation: none;
+    transition: none;
+  }
+}

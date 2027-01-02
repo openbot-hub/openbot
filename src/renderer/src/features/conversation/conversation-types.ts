@@ -49,7 +49,7 @@ import type {
 } from "@openbot/ui/data";
 import type { BrowserViewRuntime } from "@openbot/ui/features/browser/BrowserLiveView";
 import type { ChannelWorker } from "@openbot/ui/features/channels/ChannelActivityIndicator";
-import type { AwaitingReplyItem } from "@openbot/ui/features/conversation/AwaitingReplies";
+import type { ChannelTaskPanelProps } from "@openbot/ui/features/channels/ChannelTaskCard";
 import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/BackupModels";
 import type { ChatMessageAuthor } from "@openbot/ui/features/conversation/ChatMessageRow";
 import type { UnloadedHistory } from "@openbot/ui/features/conversation/ChatScrollRail";
@@ -57,12 +57,13 @@ import type { MediaApprovalControls } from "@openbot/ui/features/conversation/Me
 import type { QueueUsageLimitWait } from "@openbot/ui/features/conversation/QueuePanel";
 import type { RoutineScheduleDraft } from "@openbot/ui/features/conversation/routine-schedule-draft";
 import type { SidePanelPane } from "@openbot/ui/features/conversation/SidePanel";
+import type { TaskBarProps } from "@openbot/ui/features/conversation/TaskCard";
 import type { AgentThreadOlderMessages } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import type { ThreadHeaderProps, ThreadItem } from "@openbot/ui/features/conversation/threads/thread-types";
 import type { SidebarAgentWait } from "@openbot/ui/features/sidebar/sidebar-agent-states";
 import type { SidebarWaitReason } from "@openbot/ui/features/sidebar/sidebar-types";
 import type { JSX } from "@solidjs/web";
-import type { TeammateThreads } from "../../awaiting-replies";
+import type { TeammateThreads } from "../../teammate-thread-results";
 import type { ConnectorRegistry } from "../connectors/connector-registry";
 import type { FirstTask } from "../onboarding/first-run-specialist-tasks";
 import type { HostGoogleAppsUsageCalls } from "../servers/google-apps-usage-store";
@@ -140,8 +141,6 @@ export interface ConversationChannelSource {
   browserOwner: () => { agentId: string; threadId: string } | null;
   workingTurns: () => readonly string[];
   interactionAgentName: () => string | undefined;
-  awaitingReplies: () => readonly AwaitingReplyItem[];
-  stopAwaitingReply?: ((taskId: string) => void) | undefined;
   replyView: () => ChannelReplyView;
   voiceAgent: () => AgentProfile | undefined;
   HeaderTitle: (props: {
@@ -151,9 +150,19 @@ export interface ConversationChannelSource {
     waitsFor?: SidebarWaitReason | undefined;
   }) => JSX.Element;
   SettingsPane: (props: ConversationChannelSettingsPaneProps) => JSX.Element;
-  AboveComposer: () => JSX.Element;
-  MessageStatus?: ((props: { messageId: string }) => JSX.Element) | undefined;
+  AboveComposer: (props: ConversationChannelTaskSelection) => JSX.Element;
+  MessageStatus?: ((props: { messageId: string } & ConversationChannelTaskSelection) => JSX.Element) | undefined;
+  hasTask?: ((taskId: string) => boolean) | undefined;
+  TaskPanel?: ((props: ChannelTaskPanelProps) => JSX.Element) | undefined;
+  TaskBar?: ((props: TaskBarProps) => JSX.Element) | undefined;
+  taskCardIds?: (() => ReadonlySet<string>) | undefined;
+  barCardIds?: (() => readonly string[]) | undefined;
   EmptyState: () => JSX.Element;
+}
+
+interface ConversationChannelTaskSelection {
+  selectedTaskId: string | null;
+  onOpenTask: (taskId: string) => void;
 }
 
 export interface ConversationChannelSettingsPaneProps {
@@ -282,6 +291,7 @@ export interface ConversationProps {
   browserTakeover: BrowserTakeoverRequest | undefined;
   onSelectAgent: (agentId: string, tabId?: string) => void;
   agentWaits?: Record<string, SidebarAgentWait> | undefined;
+  queueOf?: ((agentId: string) => QueueSnapshot | undefined) | undefined;
   teammateThreads?: TeammateThreads | undefined;
   agentTakeoverTabIds?: Record<string, string> | undefined;
   takeoverTabIds?: readonly string[] | undefined;

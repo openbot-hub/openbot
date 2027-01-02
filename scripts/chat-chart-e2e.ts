@@ -298,6 +298,9 @@ function checkSamples(check: (name: string, passed: boolean, detail: unknown) =>
     double: parseChatChart("type: bar\nvariant: waterfall\nItem,Change,Balance\nA,1,2"),
     duplicate: parseChatChart("type: line\nforecastAfter: A\nmarker: A | Launch\nKey,N\nA,1\nA,2\nB,3"),
     crossed: parseChatChart("type: line\nvariant: band\nDay,Low,High\nFri,2,1"),
+    gap: parseChatChart("type: line\nvariant: gap\nDay,Actual\nFri,2"),
+    goals: parseChatChart("type: bar\nvariant: target\nTeam,Closed\nNorth,2"),
+    boxes: parseChatChart("type: pie\nvariant: target\nTeam,Closed\nNorth,2"),
     header: parseChatChart("type: bar\ntarget: audience,Count\nmarker: audience,7"),
     invalid: parseChatChart("type: bar\ntarget: Infinity\nrange: 90..70\nmarks: bar line\nItem,Count\nA,1"),
   };

@@ -48,6 +48,10 @@ export function startTestScheduler(
   const waitOptions = {
     hasRoutine: () => true,
     ownsRoutine: () => true,
+    hasCheckScript: (agentId: string, routineId: string | null) =>
+      scheduler
+        .listRecordsFor(agentId)
+        .some((routine) => Boolean(routine.checkScript) && (routineId === null || routine.id === routineId)),
     isSideThread: idle,
     wokenWaitClosed: () => null,
     requireKnownAgent: ignore,
@@ -98,7 +102,7 @@ export function startTestScheduler(
     timezone: () => "UTC",
     folderRetryDelaysMs,
   });
-  return { scheduler, timer };
+  return { scheduler, timer, waits };
 }
 
 export function startTestMailboxSync(services: Services) {

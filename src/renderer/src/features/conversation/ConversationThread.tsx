@@ -12,7 +12,6 @@ import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js"
 import { useShowAcpNotes } from "../../acp-notes-preference";
 import { actionToast } from "../../action-toast";
 import { useShowAgentSteps } from "../../agent-steps-preference";
-import { threadAwaitingReplies } from "../../awaiting-replies";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { usePlatform } from "../../platform";
@@ -27,6 +26,7 @@ import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
 import { answerShownApproval, useCardPaymentApproval } from "./card-payment-approval";
 import { chatSearchOpensMessage } from "./chat-search";
 import { shownVisualReply } from "./chat-visual-url";
+import { createConversationAgentTasks } from "./conversation-agent-tasks";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
@@ -126,6 +126,9 @@ export function ConversationThread() {
     canTeachBrowserTask,
     openBrowserTeach,
     typedPromptAnswersOf,
+    openWaitingAgent,
+    toggleTeammateThread,
+    shownTeammateThread,
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
   const backdropAction = useMessageBackdropAction(conversationRuntime(props));
@@ -275,9 +278,15 @@ export function ConversationThread() {
       };
     },
   );
-  const awaiting = createMemo(() =>
-    threadAwaitingReplies(props.threads?.open, props.namedAgents ?? props.agents, props.agentWaits, props.queue),
-  );
+  const agentTasks = createConversationAgentTasks({
+    props,
+    messages: shownMessages,
+    rows: shownMessages,
+    thread: () => props.threads?.open ?? undefined,
+    openWaitingAgent,
+    toggleTeammateThread,
+    shownTeammateThread,
+  });
   const view = () => {
     const agent = props.agent;
     const threads = props.threads;
@@ -567,8 +576,7 @@ export function ConversationThread() {
             replyTo={replyTo()}
             onCancelReply={() => threadComposer.setReply(threadComposer.openDraftKey(), null)}
             queue={threadQueue.view(current().threads.open, threadComposer.openDraftKey())}
-            awaiting={awaiting()}
-            onOpenWaitingChannel={props.onOpenChannel}
+            agentTasks={agentTasks}
             selectionActions={selectionActions(current().threads)}
             subagents={{ selectedId: shownSubagentId(), onOpen: toggleSubagentPanel }}
           />

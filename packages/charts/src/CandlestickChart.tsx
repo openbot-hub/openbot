@@ -10,6 +10,7 @@ import {
   ChartTooltip,
   createRowTitle,
   FadeMask,
+  GRID_FADE,
   plotStyle,
   sidePlacement,
   type TooltipPlacement,
@@ -30,10 +31,9 @@ const BARE_MARGIN = 8;
 const LABEL_GAP = 12;
 const X_LABEL_OFFSET = 10;
 const LABEL_CLEAR_GAP = 16;
-const GRID_FADE = 0.04;
 const DOMAIN_PADDING = 0.05;
-const CANDLE_GAP = 0.2;
-const WICK_WIDTH = 1.5;
+const CANDLE_GAP = 0.28;
+const WICK_WIDTH = 1;
 const VOLUME_SHARE = 0.18;
 const VOLUME_GAP = 0.04;
 const REVEAL_MS = 1100;
@@ -80,6 +80,7 @@ type ActiveCandle = Readonly<{
   y: number;
   placement: TooltipPlacement;
   title: string;
+  color: string;
   rows: readonly TooltipRow[];
 }>;
 
@@ -220,6 +221,7 @@ export function CandlestickChart(props: CandlestickChartProps) {
       y: Math.min(Math.max(anchor, MARGIN_TOP), frame.bottom),
       placement: sidePlacement(x, frame.width),
       title: formatRowX(row),
+      color: colorOf(price.close >= price.open),
       rows,
     };
   });
@@ -311,7 +313,10 @@ export function CandlestickChart(props: CandlestickChartProps) {
                   )}
                 </For>
               </g>
-              <g class={["openbot-chart-hover", { "is-visible": isActive() }]}>
+              <g
+                class={["openbot-chart-hover", { "is-visible": isActive() }]}
+                style={{ "--chart-crosshair": shown()?.color ?? UP_COLOR }}
+              >
                 <line
                   class="openbot-chart-crosshair"
                   x1={hoverX()}

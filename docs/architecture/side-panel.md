@@ -66,7 +66,7 @@ the host answers from that thread. A draft thread has no messages yet, so it sho
 question. Close tab deletes all side questions of the agent.
 
 The teammate pane shows one thread of another agent beside the chat of the agent that started it. A
-row in the list above the message field opens it, and the tab has the title of the thread. It shows the
+row in the task card opens it, and the tab has the title of the thread. It shows the
 side thread view (`ConversationSideThread.tsx`) with the threads of the teammate
 (`TeammateThreads.threads`). The parts that belong to the agent of the chat stay off there: pins,
 branches, subagents, tags, settings links and queue edits. When the thread is deleted, the pane closes.

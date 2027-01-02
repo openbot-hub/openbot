@@ -527,7 +527,6 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
             prompts: Object.values(pendingPrompts()).filter((event) => event?.type === "prompt"),
             takeovers: pendingTakeovers(),
           },
-          canChat: canChatWithAgent,
           threads: (agentId) => threadsOf(agentList().find((agent) => agent.id === agentId)),
         })
       : undefined,
@@ -725,6 +724,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         messageFocusRequest={messageFocusRequest()}
         onSelectAgent={selectAgent}
         agentWaits={agentWaits()}
+        queueOf={(agentId) => queues()[agentId]}
         teammateThreads={shownTeammateThreads()}
         agentTakeoverTabIds={agentTakeoverTabs()}
         takeoverTabIds={pendingTakeovers().map((request) => request.tabId)}

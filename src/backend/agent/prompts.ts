@@ -128,6 +128,10 @@ export function isElicitationChoiceAnswer(property: DynamicRecord, answer: strin
   return elicitationChoices(property)?.some(({ text }) => isElicitationOptionAnswer(text, answer)) ?? false;
 }
 
+function isTextProperty(property: DynamicRecord): boolean {
+  return property.type === "string" && elicitationChoices(property) === null;
+}
+
 function elicitationOptions(property: DynamicRecord): Array<{ label: string; description: string }> | null {
   const choices = elicitationChoices(property);
   if (choices) {
@@ -330,7 +334,7 @@ function inQuestionNumberOrder(questions: AgentPromptQuestion[]): AgentPromptQue
 export function acpElicitationQuestions(
   params: unknown,
   questionInTitle: boolean,
-): { questions: AgentPromptQuestion[]; typedTextFields: Map<string, string> } {
+): { questions: AgentPromptQuestion[]; typedTextFields: Map<string, string>; takesText: boolean } {
   const schema = getRecord(params, "requestedSchema");
   const properties = getRecord(schema, "properties") ?? {};
   const required = new Set(getArray(schema, "required").filter(isString));
@@ -347,7 +351,13 @@ export function acpElicitationQuestions(
   );
   for (const question of questions)
     if (question.maxChoices !== undefined && typedTextFields.has(question.id)) question.typedTextApart = true;
-  return { questions, typedTextFields };
+  const takesText =
+    questions.length > 0 &&
+    questions.every(
+      ({ id }) =>
+        typedTextFields.has(id) || freeText.has(`${id}_custom`) || isTextProperty(getRecord(properties, id) ?? {}),
+    );
+  return { questions, typedTextFields, takesText };
 }
 
 function mcpSignInPage(params: unknown): { url: string; address: string } | null {

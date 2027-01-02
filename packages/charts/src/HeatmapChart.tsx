@@ -19,9 +19,12 @@ const MARGIN_BOTTOM = 4;
 const WEEKDAY_ROOM = 40;
 const LABEL_GAP = 8;
 const MONTH_SPACING = 8;
-const GAP = 2;
-const CELL_RADIUS = 2;
-const MAX_STEP = 40;
+const GAP = 3;
+const CELL_RADIUS = 3;
+const MAX_STEP = 76;
+const MAX_ROW_STEP = 30;
+const DENSE_STEP = 14;
+const DENSE_GAP = 2;
 const DAYS = 7;
 const DAY_MS = 86_400_000;
 const LEVELS = [0, 1, 2, 3, 4];
@@ -83,13 +86,17 @@ export function HeatmapChart(props: HeatmapChartProps) {
     const left = Math.max(WEEKDAY_ROOM, Math.ceil(estimateLabelWidth(names)) + LABEL_GAP * 2);
     const available = Math.max(0, width - left - MARGIN_RIGHT);
     const step = Math.min(MAX_STEP, available / columns);
+    const rowStep = Math.min(MAX_ROW_STEP, step);
+    const gap = step < DENSE_STEP ? DENSE_GAP : GAP;
     return {
       width,
       left,
       step,
-      cell: Math.max(1, step - GAP),
+      rowStep,
+      cellWidth: Math.max(1, step - gap),
+      cellHeight: Math.max(1, rowStep - gap),
       columns,
-      height: Math.max(MARGIN_TOP, MARGIN_TOP + step * DAYS - GAP + MARGIN_BOTTOM),
+      height: Math.max(MARGIN_TOP, MARGIN_TOP + rowStep * DAYS - gap + MARGIN_BOTTOM),
     };
   });
 
@@ -99,7 +106,7 @@ export function HeatmapChart(props: HeatmapChartProps) {
     return model().days.map((day) => ({
       day,
       x: frame.left + day.column * frame.step,
-      y: MARGIN_TOP + day.row * frame.step,
+      y: MARGIN_TOP + day.row * frame.rowStep,
       delay: SWEEP_EASE(day.column / last) * SWEEP_MS + day.row * ROW_STAGGER,
     }));
   });
@@ -129,7 +136,7 @@ export function HeatmapChart(props: HeatmapChartProps) {
       text: weekdayLabel(format, row),
       style: {
         left: `${frame.left - LABEL_GAP}px`,
-        top: `${MARGIN_TOP + row * frame.step + frame.cell / 2}px`,
+        top: `${MARGIN_TOP + row * frame.rowStep + frame.cellHeight / 2}px`,
       },
     }));
   });
@@ -147,8 +154,8 @@ export function HeatmapChart(props: HeatmapChartProps) {
     const frame = layout();
     if (!day) return { x: 0, y: 0 };
     return {
-      x: frame.left + day.column * frame.step + frame.cell / 2,
-      y: MARGIN_TOP + day.row * frame.step + frame.cell / 2,
+      x: frame.left + day.column * frame.step + frame.cellWidth / 2,
+      y: MARGIN_TOP + day.row * frame.rowStep + frame.cellHeight / 2,
     };
   });
   const tooltipX = createSpring(() => anchor().x, isActive);
@@ -211,7 +218,7 @@ export function HeatmapChart(props: HeatmapChartProps) {
           const frame = layout();
           if (frame.step <= 0) return;
           const column = Math.floor((event.clientX - bounds.left - frame.left) / frame.step);
-          const row = Math.floor((event.clientY - bounds.top - MARGIN_TOP) / frame.step);
+          const row = Math.floor((event.clientY - bounds.top - MARGIN_TOP) / frame.rowStep);
           hover.select(cellIndex().get(`${column}:${row}`) ?? null, null);
         }}
         onPointerLeave={() => hover.clear()}
@@ -229,8 +236,8 @@ export function HeatmapChart(props: HeatmapChartProps) {
                   ]}
                   x={cell().x}
                   y={cell().y}
-                  width={layout().cell}
-                  height={layout().cell}
+                  width={layout().cellWidth}
+                  height={layout().cellHeight}
                   rx={CELL_RADIUS}
                   style={{
                     fill: `var(--chart-heatmap-${cell().day.level})`,

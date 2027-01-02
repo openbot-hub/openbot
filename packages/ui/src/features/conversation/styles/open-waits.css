@@ -1,3 +1,28 @@
+.open-waits {
+  --open-waits-overlap: 14px;
+
+  position: relative;
+  z-index: 9;
+  width: auto;
+  margin: 0 12px calc(-1 * var(--open-waits-overlap));
+  border: 1px solid var(--openbot-queue-border);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-queue-surface);
+  padding-bottom: var(--open-waits-overlap);
+  animation: queue-panel-in var(--openbot-duration-normal) cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.open-waits.task-list .task-list-header {
+  min-width: 0;
+  flex: 1;
+  border-radius: var(--openbot-radius-lg);
+}
+
+.open-waits-bar {
+  display: flex;
+  align-items: center;
+}
+
 .open-waits .task-list-title-name {
   font-weight: var(--openbot-weight-medium);
 }
@@ -65,6 +90,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .open-waits {
+    animation: none;
+  }
+
   [data-wait-state="resuming"] .open-waits-row-state {
     animation: none;
   }

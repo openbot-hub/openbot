@@ -700,6 +700,7 @@ function BuilderPanel(props: {
 export function WorkflowBuilder(props: {
   host: WorkflowHost;
   onOwnSave: (listener: OwnSaveListener) => () => void;
+  serverId: string;
   workflowId: string;
   name: string;
   graph: WorkflowGraph | undefined;
@@ -711,13 +712,14 @@ export function WorkflowBuilder(props: {
   const session = createWorkflowBuilderSession({
     host: untrack(() => props.host),
     onOwnSave: untrack(() => props.onOwnSave),
+    serverId: untrack(() => props.serverId),
     workflowId: untrack(() => props.workflowId),
     name: () => props.name,
     graph: () => props.graph,
     models: () => props.models,
     status: () => props.status,
   });
-  const [minimized, setMinimized] = createSignal(true);
+  const [minimized, setMinimized] = createSignal(untrack(() => !session.hasDraft()));
   createEffect(
     () => props.runsOpen === true,
     (open) => {

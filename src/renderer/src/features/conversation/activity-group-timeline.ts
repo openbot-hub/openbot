@@ -1,6 +1,7 @@
 import type { AgentMessage, ChatActionMarkerModel, RoutineRunMarkerModel } from "@openbot/ui/data";
 import { startsDay } from "./agent-message-timeline";
 
+export const ACTIVITY_GROUP_ENTRY_SUFFIX = ":activity-group-entry";
 const ACTIVITY_GROUP_MIN_ROWS = 3;
 const FINISHED_RUN_STATUSES: ReadonlySet<RoutineRunMarkerModel["status"]> = new Set([
   "succeeded",
@@ -117,5 +118,5 @@ function activityStart(marker: ChatActionMarkerModel): string {
 }
 
 function activityGroupEntryId(messageId: string): string {
-  return `${messageId}:activity-group-entry`;
+  return `${messageId}${ACTIVITY_GROUP_ENTRY_SUFFIX}`;
 }

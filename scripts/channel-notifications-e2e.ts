@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   type AgentEvent,
+  CHANNEL_REPLY_ID_PREFIX,
   type ChannelBrowser,
   type ChannelMessage,
   type ChannelTask,
@@ -55,7 +56,6 @@ import { openPushNotification, pushNotificationKeys } from "@openbot/team-client
 import { Effect } from "effect";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
-import { CHANNEL_REPLY_ID_PREFIX } from "../src/backend/channel-replies";
 import type { ChannelAssignment } from "../src/backend/channel-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";

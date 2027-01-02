@@ -1,3 +1,4 @@
+import { RollingNumber } from "@openbot/ui/rolling-number";
 import { For, Show } from "solid-js";
 import { clamp01 } from "./radial-geometry";
 import "./radial-charts.css";
@@ -40,9 +41,13 @@ export function ChartLegendList(props: {
             <span class="openbot-chart-swatch" style={{ background: item().color }} />
             <span class="openbot-chart-radial-legend-label">{item().label}</span>
             <span class="openbot-chart-radial-legend-value">
-              {item().value}
+              <RollingNumber value={item().value} />
               <Show when={item().share}>
-                {(share) => <span class="openbot-chart-radial-legend-share">{share()}</span>}
+                {(share) => (
+                  <span class="openbot-chart-radial-legend-share">
+                    <RollingNumber value={share()} />
+                  </span>
+                )}
               </Show>
             </span>
             <Show when={!compact() && item().progress !== undefined}>

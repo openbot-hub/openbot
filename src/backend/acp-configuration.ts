@@ -42,6 +42,10 @@ const CONFIG_CONFLICT_RETRIES = 2;
 
 const CONFIG_CONFLICT_RETRY_MS = 250;
 
+const EDIT_APPROVAL_BUSY_RETRIES = 10;
+
+const EDIT_APPROVAL_BUSY_RETRY_MS = 1_000;
+
 const MODEL_LOAD_WAIT_MS = 45_000;
 
 export interface AcpModel {
@@ -66,6 +70,13 @@ export interface AcpConfigurationState {
   unlistedOverrides?: Map<string, string>;
   transport?: AcpConnection | null;
 }
+export interface AcpEditApproval {
+  readonly configId: string;
+  readonly asks: string;
+  readonly unasked: string;
+  readonly busy: RegExp;
+  readonly notice: RegExp;
+}
 export interface AcpConfigurationOptions {
   connection(): ClientSideConnection;
   scope(): Scope.Scope;
@@ -85,6 +96,7 @@ export interface AcpConfigurationOptions {
   modelConfigId?: string | undefined;
   configSetUnsaved?: ((error: RequestError) => boolean) | undefined;
   configConflict?: ((error: unknown) => boolean) | undefined;
+  editApproval?: AcpEditApproval | undefined;
   keepProbeSession?: () => boolean;
   probeCloseDelayMs?: number | undefined;
   effortCategories?: readonly string[] | undefined;
@@ -620,6 +632,59 @@ export class AcpConfiguration {
     return this.sessionSettings(thread.configOptions);
   });
 
+  #editApprovalOption(thread: AcpConfigurationState) {
+    const option = thread.configOptions.find((entry) => entry.id === this.options.editApproval?.configId);
+    return option?.type === "select" ? option : undefined;
+  }
+
+  editsUnasked(thread: AcpConfigurationState): boolean {
+    const { editApproval } = this.options;
+    return !!editApproval && this.#editApprovalOption(thread)?.currentValue === editApproval.unasked;
+  }
+
+  readonly setEditApproval = Effect.fn("AcpConfiguration.setEditApproval")(function* (
+    this: AcpConfiguration,
+    thread: AcpConfigurationState,
+    unasked: boolean,
+  ): Effect.fn.Return<void, ProviderClientOperationError> {
+    const { editApproval, provider } = this.options;
+    const option = this.#editApprovalOption(thread);
+    if (!editApproval || !option) return;
+    const value = unasked ? editApproval.unasked : editApproval.asks;
+    const unconfirmed = this.#unconfirmedSets.get(thread)?.has(option.id) === true;
+    if (!unconfirmed && this.editsUnasked(thread) === unasked) return;
+    if (!selectValues(option).some((entry) => entry.value === value)) return;
+    const set = this.#confirmingSet(
+      thread,
+      option.id,
+      this.#setConfigOption(thread, option.id, value, () =>
+        this.#connection(thread).setSessionConfigOption({ sessionId: thread.id, configId: option.id, value }),
+      ),
+    ).pipe(
+      Effect.tap((response) =>
+        Effect.sync(() => {
+          thread.configOptions = response.configOptions;
+        }),
+      ),
+      Effect.asVoid,
+    );
+    yield* unasked
+      ? set.pipe(
+          Effect.catch(() =>
+            Effect.sync(() =>
+              logger.warn("An agent did not turn off its edit approvals. It asks for each edit.", { provider }),
+            ),
+          ),
+        )
+      : set.pipe(
+          Effect.retry({
+            times: EDIT_APPROVAL_BUSY_RETRIES,
+            while: ({ cause }) => cause instanceof RequestError && editApproval.busy.test(cause.message),
+            schedule: Schedule.spaced(EDIT_APPROVAL_BUSY_RETRY_MS),
+          }),
+        );
+  });
+
   #repeatWhileLoading<T>(
     model: string,
     request: Effect.Effect<T, ProviderClientOperationError>,
@@ -690,7 +755,6 @@ export class AcpConfiguration {
   }
 
   #confirmingSet<A, E>(thread: AcpConfigurationState, configId: string, set: Effect.Effect<A, E>): Effect.Effect<A, E> {
-    if (!this.options.setsConfigOnlyOnChange) return set;
     return set.pipe(
       Effect.onExit((exit) =>
         Effect.sync(() => {
