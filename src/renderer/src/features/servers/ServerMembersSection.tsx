@@ -260,7 +260,7 @@ export function createServerMembersSection(
     return limit === null ? t("server.members.count", { count }) : t("server.members.limitCount", { count, limit });
   };
   const inactiveLegacyMembers = createMemo(() =>
-    props.server.kind === "remote" && /^https?:\/\//u.test(props.server.apiUrl ?? "")
+    props.server.kind === "remote" && !thisComputer() && /^https?:\/\//u.test(props.server.apiUrl ?? "")
       ? props.members.filter((member) => member.disabled && member.role !== "owner")
       : [],
   );

@@ -247,7 +247,9 @@ and `DELETE` write to D1 through `HostService`, so the next directory sync does 
 sync closes the host sessions of a member that D1 removed, disabled or gave another role. D1 retains revoked membership records and invalidates affected
 sessions; both clients exclude inactive members from the active list and count. On legacy HTTP(S)
 hosts, desktop exposes inactive records separately for removal before a new invitation; it does not
-restore the pause/restore controls or change the released invitation rules. Mobile separates shareable
+restore the pause/restore controls or change the released invitation rules. A server on this computer
+also has an HTTP address, but its members come from D1, so desktop does not show its inactive records:
+a removal cannot clear them, and a new invitation makes them active again. Mobile separates shareable
 links from email invitations. Email mode creates an address-bound invitation and sends it through
 the same delivery endpoint as desktop; failed delivery attempts revoke the new invitation. Released restore endpoints
 remain compatible with older clients. Member and invitation lists refresh after changes or on explicit request.
