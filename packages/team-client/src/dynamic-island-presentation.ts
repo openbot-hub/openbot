@@ -69,6 +69,7 @@ export interface DynamicIslandMessageSource {
   body: string;
   time: string;
   createdAt?: string;
+  sentAt?: string | undefined;
 }
 
 export function selectDynamicIslandPresentation(
@@ -163,10 +164,11 @@ function latestUnreadMessage(input: DynamicIslandPresentationInput, agents: read
       const messageId = message?.id ?? input.unreadMessageIds?.[agent.id];
       const text = message?.body.trim() || agent.preview?.trim();
       if (!messageId || !text) return [];
-      const createdAt = message?.createdAt || agent.updatedAt || message?.time || new Date(0).toISOString();
-      return [{ agent: agentIdentity(agent), messageId, text: truncate(text, 600), createdAt }];
+      const createdAt = message?.sentAt || message?.createdAt || new Date(0).toISOString();
+      const latestAt = message?.createdAt || agent.updatedAt || message?.time || createdAt;
+      return [{ latestAt, item: { agent: agentIdentity(agent), messageId, text: truncate(text, 600), createdAt } }];
     })
-    .sort((left, right) => messageTimestamp(right.createdAt) - messageTimestamp(left.createdAt))[0];
+    .sort((left, right) => messageTimestamp(right.latestAt) - messageTimestamp(left.latestAt))[0]?.item;
 }
 
 function messageTimestamp(value: string): number {
