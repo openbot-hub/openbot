@@ -365,7 +365,7 @@ export const messages = {
   "error.provider.opencodeInvalidUpload":
     "Penyedia model OpenCode melaporkan permintaan unggahan yang tidak valid. Pilih model lain dan lanjutkan. Periksa rutinitas yang tersimpan sebelum membuatnya kembali.\n{detail}",
   "error.provider.opencodeUnreadableContent":
-    "Model ini tidak dapat membaca file atau gambar di obrolan ini. OpenBot memulai sesi OpenCode baru dengan riwayat obrolan. Kirim ulang pesan tanpa file atau pilih model yang dapat membaca file. Jika Anda menambahkan model ini ke penyedia khusus, hapus centang Gambar di bagian Input pada pengaturannya.",
+    "Model ini tidak dapat membaca file atau gambar di obrolan ini. OpenBot memulai sesi OpenCode baru dengan riwayat obrolan. Kirim ulang pesan tanpa file atau pilih model yang dapat membaca file. Jika Anda menambahkan model ini ke penyedia khusus, hapus centang Gambar atau PDF di bagian Input pada pengaturannya.",
   "error.provider.opencodeOutOfMemory":
     "Server model kehabisan memori untuk obrolan ini. Mulai obrolan baru atau muat model dengan konteks lebih pendek dan masukkan ukuran jendela yang sama di pengaturan penyedianya di OpenBot.",
   "error.provider.modelServerContextFull":

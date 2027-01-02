@@ -542,7 +542,7 @@ export function isCodexAccountSettingsFailure(message: string): boolean {
 }
 
 const UNREADABLE_CONTENT =
-  /\[unsupported_content_type\]|\bis not a multimodal model\b|\bmultimodal processing is not enabled\b|\bcontent part type "[^"]*" is not supported\b|\binvalid part type\b|\b(?:supports?|accepts?) (?:text[- ]only|only text)\b|\bdoes not support media type\b|\bimage_url is only supported by certain models\b|\b(?:does not|doesn['’]t|that) support image input\b|\bcontent\.type is invalid, allowed values: \[\\?['"]?text\\?['"]?\]|\bInvalid image or video input\b|\bcontent\[\d+\]\.type has unsupported value ['"]?image_url\b|\bImage content is not supported\b/iu;
+  /\[unsupported_content_type\]|\bis not a multimodal model\b|\bmultimodal processing is not enabled\b|\bcontent part type "[^"]*" is not supported\b|\bunsupported content part type\b|\binvalid part type\b|\b(?:supports?|accepts?) (?:text[- ]only|only text)\b|\bdoes not support media type\b|\bimage_url is only supported by certain models\b|\b(?:does not|doesn['’]t|that) support image input\b|\bcontent\.type is invalid, allowed values: \[\\?['"]?text\\?['"]?\]|\bInvalid image or video input\b|\bcontent\[\d+\]\.type has unsupported value ['"]?image_url\b|\bImage content is not supported\b/iu;
 
 export function isUnreadableContentDiagnostic(message: string): boolean {
   return UNREADABLE_CONTENT.test(message);

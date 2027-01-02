@@ -321,7 +321,7 @@ export const messages = {
   "error.provider.opencodeInvalidUpload":
     "OpenCode 的模型供應商報告了無效的上傳請求。請選擇其他模型後繼續。再次建立之前，請先檢查已儲存的自動化任務。\n{detail}",
   "error.provider.opencodeUnreadableContent":
-    "此模型無法讀取該對話中的檔案或圖片。OpenBot 已帶著對話歷史開啟了新的 OpenCode 會話。請不帶檔案重新發送訊息，或選擇能讀取檔案的模型。如果你把此模型新增到了自定義供應商，請在其設定的「接受」中取消勾選「圖片」。",
+    "此模型無法讀取該對話中的檔案或圖片。OpenBot 已帶著對話歷史開啟了新的 OpenCode 會話。請不帶檔案重新發送訊息，或選擇能讀取檔案的模型。如果你把此模型新增到了自定義供應商，請在其設定的「接受」中取消勾選「圖片」或「PDF」。",
   "error.provider.opencodeOutOfMemory":
     "模型伺服器的記憶體不足以處理此聊天。請開始新的聊天，或以更小的上下文長度載入模型，並在 OpenBot 中該模型提供方的設定裡填寫相同的視窗。",
   "error.provider.modelServerContextFull":
