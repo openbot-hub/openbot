@@ -564,13 +564,13 @@ export function createChannelTaskCards(input: ChannelTaskCardsInput): ChannelTas
     const card = createMemo(
       (previous: ChannelTaskCardData | undefined) => cards().byAnchor.get(props.messageId) ?? previous,
     );
-    const line = createMemo(() => {
+    const current = createMemo(() => {
       const row = currentTaskRow(card()?.rows ?? [], ({ state }) => state);
-      return row && rowLine(row);
+      return row && describe(row);
     });
     return (
       <Show when={card()}>
-        {(shown) => <TaskCardBar {...summary(shown())} line={line()} onReveal={() => props.onReveal()} />}
+        {(shown) => <TaskCardBar {...summary(shown())} current={current()} onReveal={() => props.onReveal()} />}
       </Show>
     );
   }

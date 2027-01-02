@@ -96,7 +96,9 @@ export function createChatRunDock(deps: ChatRunDockDeps) {
     return (
       deps
         .scrollElement()
-        ?.querySelector<HTMLElement>(`[data-task-card="${CSS.escape(id)}"] .subagents-group-header`) ?? undefined
+        ?.querySelector<HTMLElement>(
+          `[data-task-card="${CSS.escape(id)}"] :is(.subagents-group-header, .subagents-row)`,
+        ) ?? undefined
     );
   }
 

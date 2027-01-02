@@ -215,13 +215,13 @@ export function createAgentTaskCards(input: AgentTaskCardsInput): AgentTaskCards
 
   function TaskBar(props: TaskBarProps) {
     const card = createMemo((previous: AgentTaskCardData | undefined) => byAnchor().get(props.messageId) ?? previous);
-    const line = createMemo(() => {
+    const current = createMemo(() => {
       const row = currentTaskRow(card()?.rows ?? [], rowState);
-      return row && rowLine(row);
+      return row && describe(row);
     });
     return (
       <Show when={card()}>
-        {(shown) => <TaskCardBar {...summary(shown())} line={line()} onReveal={() => props.onReveal()} />}
+        {(shown) => <TaskCardBar {...summary(shown())} current={current()} onReveal={() => props.onReveal()} />}
       </Show>
     );
   }

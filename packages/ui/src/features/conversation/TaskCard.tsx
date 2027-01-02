@@ -171,6 +171,20 @@ export function TaskStateIcon(props: Pick<TaskRowView, "state" | "label" | "atte
   );
 }
 
+function TaskRowLead(props: { view: TaskRowView; agent: FindAgent }) {
+  return (
+    <>
+      <TaskStateIcon state={props.view.state} label={props.view.label} attention={props.view.attention} />
+      <Show
+        when={props.view.channel && props.view.agentId === null}
+        fallback={<TaskFace agentId={props.view.agentId} agent={props.agent} />}
+      >
+        <UsersRound class="task-face" aria-hidden="true" />
+      </Show>
+    </>
+  );
+}
+
 function TaskRow(props: { view: TaskRowView; agent: FindAgent; selected: boolean; onOpen: (() => void) | undefined }) {
   const { t } = useText();
   return (
@@ -184,13 +198,7 @@ function TaskRow(props: { view: TaskRowView; agent: FindAgent; selected: boolean
         aria-description={t("chat.subagents.open", { title: props.view.title, state: props.view.owner })}
         onClick={() => props.onOpen?.()}
       >
-        <TaskStateIcon state={props.view.state} label={props.view.label} attention={props.view.attention} />
-        <Show
-          when={props.view.channel && props.view.agentId === null}
-          fallback={<TaskFace agentId={props.view.agentId} agent={props.agent} />}
-        >
-          <UsersRound class="task-face" aria-hidden="true" />
-        </Show>
+        <TaskRowLead view={props.view} agent={props.agent} />
         <span class="subagents-row-copy">
           <span class="subagents-row-title" dir="auto" title={props.view.title}>
             {props.view.title}
@@ -222,32 +230,41 @@ export function TaskCard<Row extends { id: string }>(
 ) {
   const { t, format } = useText();
   const listId = createUniqueId();
-  const isOpen = () => props.views.isOpen(props.id, props.startsOpen);
+  const single = () => props.rows.length === 1;
+  const isOpen = () => single() || props.views.isOpen(props.id, props.startsOpen);
   const limit = () => props.views.limit(props.id);
   const rows = createMemo(() => (props.rows.length <= limit() + 1 ? props.rows : props.rows.slice(0, limit())));
   const hidden = () => props.rows.length - rows().length;
   return (
     <div class="task-card" data-task-card={props.anchorId ?? undefined}>
-      <section class="subagents-group" data-kind="subagents" data-layout="card" aria-label={props.title}>
-        <Button
-          type="button"
-          variant="ghost"
-          class="subagents-group-header"
-          aria-expanded={isOpen() ? "true" : "false"}
-          aria-controls={isOpen() ? listId : undefined}
-          onClick={() => props.views.change(props.id, { open: !isOpen() })}
-        >
-          <TaskSummaryParts
-            title={props.title}
-            agentIds={props.agentIds}
-            agent={props.agent}
-            finished={props.finished}
-            total={props.total}
-          />
-          <span class="subagents-group-trailing">
-            <ChevronRight class="subagents-group-chevron" aria-hidden="true" />
-          </span>
-        </Button>
+      <section
+        class="subagents-group"
+        data-kind="subagents"
+        data-layout="card"
+        data-single-subagent={single() ? "" : undefined}
+        aria-label={props.title}
+      >
+        <Show when={!single()}>
+          <Button
+            type="button"
+            variant="ghost"
+            class="subagents-group-header"
+            aria-expanded={isOpen() ? "true" : "false"}
+            aria-controls={isOpen() ? listId : undefined}
+            onClick={() => props.views.change(props.id, { open: !isOpen() })}
+          >
+            <TaskSummaryParts
+              title={props.title}
+              agentIds={props.agentIds}
+              agent={props.agent}
+              finished={props.finished}
+              total={props.total}
+            />
+            <span class="subagents-group-trailing">
+              <ChevronRight class="subagents-group-chevron" aria-hidden="true" />
+            </span>
+          </Button>
+        </Show>
         <Show when={isOpen()}>
           <ul id={listId} class="subagents-list">
             <For each={rows()} keyed={(row) => row.id}>
@@ -287,17 +304,38 @@ export function TaskCard<Row extends { id: string }>(
   );
 }
 
-export function TaskCardBar(props: TaskSummary & { line: string | undefined; onReveal: () => void }) {
+export function TaskCardBar(props: TaskSummary & { current: TaskRowView | undefined; onReveal: () => void }) {
+  const single = () => (props.total === 1 ? props.current : undefined);
   return (
-    <Button type="button" variant="ghost" class="subagents-dock-bar task-bar no-drag" onClick={() => props.onReveal()}>
-      <TaskSummaryParts
-        title={props.title}
-        agentIds={props.agentIds}
-        agent={props.agent}
-        finished={props.finished}
-        total={props.total}
-      />
-      <Show when={props.line}>
+    <Button
+      type="button"
+      variant="ghost"
+      class="subagents-dock-bar task-bar no-drag"
+      data-single-subagent={single() ? "" : undefined}
+      onClick={() => props.onReveal()}
+    >
+      <Show
+        when={single()}
+        fallback={
+          <TaskSummaryParts
+            title={props.title}
+            agentIds={props.agentIds}
+            agent={props.agent}
+            finished={props.finished}
+            total={props.total}
+          />
+        }
+      >
+        {(view) => (
+          <>
+            <TaskRowLead view={view()} agent={props.agent} />
+            <span class="subagents-row-title" dir="auto" title={view().title}>
+              {view().title}
+            </span>
+          </>
+        )}
+      </Show>
+      <Show when={props.current?.line}>
         {(line) => (
           <span class="subagents-dock-live">
             <span class="subagents-live">
