@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
+import { OPEN_STATUSES_SQL } from "../src/server/billing-errors";
 
 const AUTH_API_DIR = resolve(import.meta.dirname, "..");
 const databases: DatabaseSync[] = [];
@@ -60,10 +61,8 @@ describe("audit query index migrations", () => {
     insertLicense.run("lic_lapsed_older", "past_due", now - 2_000, now - 20_000);
     insertLicense.run("lic_canceled", "canceled", now - 10_000, now - 10_000);
 
-    const subsSql =
-      "SELECT stripe_subscription_id FROM billing_subscriptions WHERE status IN ('active', 'trialing', 'past_due', 'unpaid', 'paused') AND current_period_end < ? AND updated_at < ? ORDER BY updated_at LIMIT 20";
-    const licensesSql =
-      "SELECT stripe_subscription_id FROM licenses WHERE status IN ('active', 'trialing', 'past_due', 'unpaid', 'paused') AND current_period_end < ? AND updated_at < ? ORDER BY updated_at LIMIT 20";
+    const subsSql = `SELECT stripe_subscription_id FROM billing_subscriptions WHERE status IN ${OPEN_STATUSES_SQL} AND current_period_end < ? AND updated_at < ? ORDER BY updated_at LIMIT 20`;
+    const licensesSql = `SELECT stripe_subscription_id FROM licenses WHERE status IN ${OPEN_STATUSES_SQL} AND current_period_end < ? AND updated_at < ? ORDER BY updated_at LIMIT 20`;
 
     const subsBefore = database.prepare(subsSql).all(now, now);
     const licensesBefore = database.prepare(licensesSql).all(now, now);
