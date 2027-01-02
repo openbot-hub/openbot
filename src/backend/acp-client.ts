@@ -852,6 +852,7 @@ interface AcpThread {
   reportedWindow: { readonly model: string | null; readonly size: number } | null;
   promptsSinceInstructions: number;
   configOptions: SessionConfigOption[];
+  askBeforeEditsDue?: boolean;
   currentModelId: string | null;
   requestedEffort?: string | null;
   mcp: LocalMcpSession;
@@ -1456,6 +1457,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       modelConfigId: options.flavor.modelConfigId,
       configSetUnsaved: options.flavor.configSetUnsaved,
       configConflict: options.flavor.configConflict,
+      editApproval: options.flavor.editApproval,
       keepProbeSession: () => options.flavor.closeKeepsSession === true && this.#supportsSessionResume,
       probeCloseDelayMs: options.flavor.probeCloseDelayMs,
       deletesSessions: () => this.#deletesSessions,
@@ -1888,6 +1890,33 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#publishSessionSettings(thread);
     return snapshot;
   });
+
+  askBeforeEdits(asks: (threadId: string) => boolean): void {
+    for (const id of this.#threads.ids()) {
+      const thread = this.#threads.get(id);
+      if (!thread || !this.#configuration.editsUnasked(thread) || !asks(id)) continue;
+      thread.askBeforeEditsDue = true;
+      this.#askBeforeDueEdits(thread);
+    }
+  }
+
+  #askBeforeDueEdits(thread: AcpThread): void {
+    if (!thread.askBeforeEditsDue || thread.activeTurn || this.#openingTurns.has(thread.id)) return;
+    thread.askBeforeEditsDue = false;
+    Effect.runFork(
+      this.#configuration.setEditApproval(thread, false).pipe(
+        Effect.catch(() =>
+          Effect.sync(() => {
+            thread.askBeforeEditsDue = true;
+            logger.warn("An agent did not turn on its edit approvals. OpenBot tries again after the next turn.", {
+              provider: this.provider,
+            });
+          }),
+        ),
+        Effect.forkIn(this.#scope),
+      ),
+    );
+  }
 
   #publishSessionSettings(thread: AcpThread): void {
     this.emit("notification", {
@@ -4864,6 +4893,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           const count = (this.#openingTurns.get(threadId) ?? 1) - 1;
           if (count > 0) this.#openingTurns.set(threadId, count);
           else this.#openingTurns.delete(threadId);
+          const opened = this.#threads.get(threadId);
+          if (opened) this.#askBeforeDueEdits(opened);
         }),
       ),
     );
@@ -4916,6 +4947,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     this.#publishSessionSettings(thread);
     const turnId = decodeRequestedTurnId(params) ?? randomUUID();
     const blocks = yield* promptBlocksEffect(params, this.#promptMedia(thread.currentModelId));
+    yield* this.#applyEditApproval(thread, params, true);
     if (!this.running) return yield* providerFailure(this.#notRunning());
     yield* providerSync(() => this.#requireServedModel(thread));
     thread.promptsSinceInstructions += 1;
@@ -4959,6 +4991,18 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     return { turn: { id: turn.id, status: "inProgress" } };
   });
 
+  readonly #applyEditApproval = Effect.fn("AcpAgentClient.applyEditApproval")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+    params: unknown,
+    onlyAsk = false,
+  ): Effect.fn.Return<void, ProviderClientOperationError> {
+    const acceptsEdits = isRecord(params) ? params.acceptsEdits : undefined;
+    if (typeof acceptsEdits !== "function") return;
+    if (!onlyAsk) yield* this.#configuration.setEditApproval(thread, acceptsEdits() === true);
+    if (acceptsEdits() !== true) yield* this.#configuration.setEditApproval(thread, false);
+  });
+
   readonly #applyTurnSettings = Effect.fn("AcpAgentClient.applyTurnSettings")(function* (
     this: AcpAgentClient,
     thread: AcpThread,
@@ -4972,6 +5016,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       this.#models,
       requireModel,
     );
+    yield* this.#applyEditApproval(thread, params);
     const overrides = getRecord(params, "sessionSettings");
     for (const [configId, value] of Object.entries(overrides ?? {})) {
       if (typeof value !== "boolean" && typeof value !== "string")
@@ -7012,6 +7057,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const thread = this.#threads.get(notification.sessionId);
     if (!thread) return;
     const update = identifiedUpdate(thread, notification.update);
+    if (
+      update.sessionUpdate === "agent_message_chunk" &&
+      update.content.type === "text" &&
+      this.#flavor.editApproval?.notice.test(update.content.text)
+    )
+      return;
     const active = thread.activeTurn;
     const endedCommand =
       update.sessionUpdate === "tool_call_update" && (update.status === "completed" || update.status === "failed")
@@ -7683,6 +7734,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           filePaths: (update.locations?.length ? update.locations : turn.toolLocations.get(update.toolCallId))?.map(
             (location) => location.path,
           ),
+          ...(this.#configuration.editsUnasked(thread) ? { writesUnasked: true } : {}),
           item: shown,
         },
       });
@@ -9618,6 +9670,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     });
     thread.activeTurn = null;
     if (this.#threads.get(thread.id) !== thread) return;
+    this.#askBeforeDueEdits(thread);
     const subagentsEnded =
       status === "completed" &&
       turn.lastPrompt !== null &&

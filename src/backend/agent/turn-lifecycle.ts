@@ -4746,6 +4746,18 @@ export class TurnLifecycle {
         const keyAnswer = notification.method === "item/completed" ? mcpSavedKeyAnswer(source.provider, item) : null;
         if (keyAnswer) this.#hooks.noteMcpKeyAnswer(source.provider, threadId, keyAnswer.toolName, keyAnswer.refused);
         const workspace = this.#store.get(agentId)?.workspacePath;
+        if (
+          notification.method === "item/started" &&
+          isRecord(params) &&
+          params.writesUnasked === true &&
+          writesFiles(item) &&
+          workspace
+        )
+          yield* this.#instructions.beforeUnaskedWrite(
+            agentId,
+            workspace,
+            getArray(params, "filePaths").filter(isString),
+          );
         if (notification.method === "item/completed" && item.status === "completed" && workspace) {
           const written = writesFiles(item) ? getArray(params, "filePaths").filter(isString) : [];
           if (written.length > 0) yield* this.#instructions.agentWrote(agentId, workspace, written);

@@ -491,20 +491,29 @@ export function createRemoteApiApp(
     routeId: string,
     remoteAddress: string | undefined,
   ): Promise<Response> => {
-    if (!WEBHOOK_ROUTE_ID_PATTERN.test(routeId)) return mcpResponse(404);
-    if (request.headers.has("origin")) return mcpResponse(403);
-    const declaredLength = Number(request.headers.get("content-length") ?? "0");
-    if (!Number.isFinite(declaredLength) || declaredLength > MCP_RELAY_REQUEST_BYTES_LIMIT) return mcpResponse(413);
-    const mediaType = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
-    if (mediaType !== "application/json") return mcpResponse(415);
-    const token = BEARER_PATTERN.exec(request.headers.get("authorization") ?? "")?.[1];
-    if (!token || !MCP_RELAY_TOKEN_PATTERN.test(token)) return mcpResponse(401);
-    const waitStartedAt = performance.now();
-    if (!handoff.isOld()) {
-      const wait = await runtime.runPromise(signal.awaitMcpRoute(routeId), { signal: request.signal });
-      if (wait === "too_many") return mcpResponse(429);
+    if (request.headers.has("origin")) {
+      await request.body?.cancel();
+      return mcpResponse(403);
     }
-    const replyTimeout = MCP_RELAY_HOST_TIMEOUT_MS - (performance.now() - waitStartedAt);
+    if (!WEBHOOK_ROUTE_ID_PATTERN.test(routeId)) {
+      await request.body?.cancel();
+      return mcpResponse(404);
+    }
+    const declaredLength = Number(request.headers.get("content-length") ?? "0");
+    if (!Number.isFinite(declaredLength) || declaredLength > MCP_RELAY_REQUEST_BYTES_LIMIT) {
+      await request.body?.cancel();
+      return mcpResponse(413);
+    }
+    const mediaType = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+    if (mediaType !== "application/json") {
+      await request.body?.cancel();
+      return mcpResponse(415);
+    }
+    const token = BEARER_PATTERN.exec(request.headers.get("authorization") ?? "")?.[1];
+    if (!token || !MCP_RELAY_TOKEN_PATTERN.test(token)) {
+      await request.body?.cancel();
+      return mcpResponse(401);
+    }
     let address = clientAddress(request, remoteAddress);
     const body = await readBoundedStream(request.body, MCP_RELAY_REQUEST_BYTES_LIMIT);
     if (!body) return mcpResponse(413);
@@ -512,6 +521,12 @@ export function createRemoteApiApp(
     if (forward.kind === "refused") return forwardRefusedResponse();
     if (forward.kind === "forwarded") address = forward.address;
     if (!signal.acceptMcpRequest(`${routeId}:${address}`)) return mcpResponse(429);
+    const waitStartedAt = performance.now();
+    if (!handoff.isOld()) {
+      const wait = await runtime.runPromise(signal.awaitMcpRoute(routeId), { signal: request.signal });
+      if (wait === "too_many") return mcpResponse(429);
+    }
+    const replyTimeout = Math.max(1, MCP_RELAY_HOST_TIMEOUT_MS - (performance.now() - waitStartedAt));
     if (!signal.holdsWebhookRoute(routeId)) {
       const moved = await handOff(request, body, remoteAddress, MCP_FORWARD_LIMITS.deadlineMilliseconds);
       if (moved) return moved;
@@ -866,7 +881,7 @@ export function createRemoteApiApp(
     if (uploadToken !== null) {
       const telegram = signal.telegram;
       const grant = telegram?.files.consumeUpload(uploadToken);
-      if (!telegram || !grant) {
+      if (!telegram || !grant || !signal.telegramGrantAllowed(grant)) {
         await request.body?.cancel();
         return emptyResponse(404);
       }
@@ -892,7 +907,7 @@ export function createRemoteApiApp(
     if (fileToken !== null) {
       const telegram = signal.telegram;
       const grant = telegram?.files.verifyFile(fileToken);
-      if (!telegram || !grant) return emptyResponse(404);
+      if (!telegram || !grant || !signal.telegramGrantAllowed(grant)) return emptyResponse(404);
       const response = await runtime.runPromise(telegram.bot.download(grant.botId, grant.filePath)).catch(() => null);
       const declaredLength = Number(response?.headers.get("content-length") ?? "0");
       if (
@@ -919,6 +934,10 @@ export function createRemoteApiApp(
     server: Server<RemoteWsData> | undefined,
   ): Response | undefined | Promise<Response | undefined> => {
     const pathname = requestPathname(request.url);
+    if (pathname.startsWith(mcpPrefix) && request.headers.has("origin")) {
+      void request.body?.cancel();
+      return mcpResponse(403);
+    }
     const method = request.method;
     if (method === "GET") {
       if (pathname === "/v1/signal" && server) {

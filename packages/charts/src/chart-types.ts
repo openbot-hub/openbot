@@ -35,7 +35,7 @@ export type ChartFrameProps = Readonly<{
   focusRow?: number | undefined;
 }>;
 
-export type ChartEndMarker = "dot" | "value";
+export type ChartEndMarker = "dot" | "value" | "live";
 
 export type RowWindow = Readonly<{ start: number; end: number }>;
 

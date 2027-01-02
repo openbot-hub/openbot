@@ -2491,7 +2491,7 @@ export class AttentionRegistry {
     appTool: string | undefined,
   ): boolean {
     if (
-      !this.#answersForAgent(approval.agentId) &&
+      !this.answersForAgent(approval.agentId) &&
       !this.#confinedWrite(request, approval) &&
       !this.#confinedRead(request, approval) &&
       !this.#allowedForRequest(approval, appTool)
@@ -2530,7 +2530,7 @@ export class AttentionRegistry {
     return this.#confinedReadsAllowed(approval.agentId, getString(request.params, "threadId"), paths);
   }
 
-  #answersForAgent(agentId: string): boolean {
+  answersForAgent(agentId: string): boolean {
     return !this.#workspaceSandboxed(agentId) && this.#approvalAutomation.autoApproves(agentId);
   }
 
@@ -2539,7 +2539,7 @@ export class AttentionRegistry {
       Effect.sync(() => this.#emitError("auto_approval_failed", error, agentId));
     for (const pending of [...this.#approvals.values()]) {
       const agentId = pending.approval.agentId;
-      if (pending.alwaysAsk || !this.#answersForAgent(agentId)) continue;
+      if (pending.alwaysAsk || !this.answersForAgent(agentId)) continue;
       forkReported(this.respondToApproval({ requestId: pending.id, decision: "accept" }), report(agentId));
     }
     for (const pending of [...this.#prompts.values()]) {
@@ -2726,7 +2726,7 @@ export class AttentionRegistry {
         return held.answer;
       }
     }
-    if (!alwaysAsk && this.#answersForAgent(approval.agentId)) return { decision: "accept" } as const;
+    if (!alwaysAsk && this.answersForAgent(approval.agentId)) return { decision: "accept" } as const;
     if (!alwaysAsk && !options.needsPhone && !options.media && this.#allowedForRequest(approval, options.appTool))
       return { decision: "accept" } as const;
     const answer = Deferred.makeUnsafe<ToolAnswer>();
@@ -2832,7 +2832,7 @@ export class AttentionRegistry {
       .prepareApproval(client, request, params, tool)
       .pipe(toAttentionOperationFailed);
     if (!prepared || request.signal?.aborted) return;
-    if (this.#answersForAgent(prepared.approval.agentId)) {
+    if (this.answersForAgent(prepared.approval.agentId)) {
       yield* this.#hostedSites
         .resolveApproval(prepared.mutation, { client, id: request.id, agentId: prepared.approval.agentId }, "accept")
         .pipe(toAttentionOperationFailed);
@@ -4160,7 +4160,7 @@ export class AttentionRegistry {
   }
 
   #answersMcpToolConsent(params: unknown, agentId: string): boolean {
-    return mcpToolCallConsent(params) && this.#answersForAgent(agentId);
+    return mcpToolCallConsent(params) && this.answersForAgent(agentId);
   }
 
   #requestOwner(

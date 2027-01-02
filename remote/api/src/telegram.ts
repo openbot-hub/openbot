@@ -185,7 +185,17 @@ export interface SignalTelegram {
   files: TelegramFileTokens;
 }
 
-export const runTelegramCall = Effect.fn("Telegram.runCall")(function* (telegram: SignalTelegram, call: TelegramCall) {
+export interface TelegramCallGrantContext {
+  hostId: string;
+  authEpoch: number;
+  linkedAt?: number | undefined;
+}
+
+export const runTelegramCall = Effect.fn("Telegram.runCall")(function* (
+  telegram: SignalTelegram,
+  call: TelegramCall,
+  context?: TelegramCallGrantContext,
+) {
   const { botId } = call;
   switch (call.method) {
     case "getMe":
@@ -207,7 +217,13 @@ export const runTelegramCall = Effect.fn("Telegram.runCall")(function* (telegram
         return telegramFailure(400, "Bad Request: file is too big");
       if (!filePath) return telegramFailure(400, "Bad Request: file is not available");
       const result: TelegramCallResult = {
-        fileToken: telegram.files.issueFile({ botId, filePath }),
+        fileToken: telegram.files.issueFile({
+          botId,
+          filePath,
+          chatId: call.params.chat_id,
+          ...(context ? { hostId: context.hostId, authEpoch: context.authEpoch } : {}),
+          ...(context?.linkedAt !== undefined ? { linkedAt: context.linkedAt } : {}),
+        }),
         ...(fileSize === undefined ? {} : { fileSize }),
       };
       return { ok: true as const, result };
@@ -219,6 +235,8 @@ export const runTelegramCall = Effect.fn("Telegram.runCall")(function* (telegram
           botId,
           chatId: chat_id,
           fileName: file_name,
+          ...(context ? { hostId: context.hostId, authEpoch: context.authEpoch } : {}),
+          ...(context?.linkedAt !== undefined ? { linkedAt: context.linkedAt } : {}),
           ...(message_thread_id === undefined ? {} : { messageThreadId: message_thread_id }),
           ...(reply_parameters === undefined ? {} : { replyParameters: reply_parameters }),
         }),

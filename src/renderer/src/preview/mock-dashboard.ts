@@ -570,6 +570,60 @@ const COSTS = chart(["type: pie", "variant: treemap", "title: Costs by team", "u
   "Office / Rent,38000",
   "Office / Food,6100",
 ]);
+const COSTS_BY_PART = chart(
+  ["type: pie", "variant: sunburst", "title: Where the money goes", "unit: USD"],
+  "Part,Cost",
+  [
+    "Engineering / Salaries / Backend,42000",
+    "Engineering / Salaries / Frontend,31000",
+    "Engineering / Salaries / Mobile,18000",
+    "Engineering / Cloud / Servers,16000",
+    "Engineering / Cloud / Storage,7000",
+    "Engineering / Tools,6000",
+    "Marketing / Ads / Search,21000",
+    "Marketing / Ads / Social,15000",
+    "Marketing / Events,12000",
+    "Operations / Support,17000",
+    "Operations / Office,11000",
+  ],
+);
+const REGION_LATENCY = chart(
+  ["type: line", "variant: violin", "title: Response time by region", "unit: ms"],
+  "Request,Frankfurt,Virginia,Singapore",
+  Array.from({ length: 60 }, (_, index) => {
+    const wave = Math.sin(index * 2.4) * Math.cos(index * 1.1);
+    const far = index % 5 < 2 ? 520 : 210;
+    return [index + 1, Math.round(240 + 60 * wave), Math.round(330 + 90 * wave), Math.round(far + 40 * wave)].join(",");
+  }),
+);
+const VISITORS = chart(
+  ["type: line", "variant: live", "title: Visitors now"],
+  "Time,Visitors",
+  Array.from(
+    { length: 30 },
+    (_, index) => `10:${String(index).padStart(2, "0")},${Math.round(420 + 70 * Math.sin(index / 4) + index * 3)}`,
+  ),
+);
+const COUNTRY_USERS = [
+  "United States,48200",
+  "Germany,21400",
+  "United Kingdom,18900",
+  "India,17600",
+  "Poland,15200",
+  "Brazil,12800",
+  "France,11900",
+  "Japan,9800",
+  "Canada,9100",
+  "Australia,6900",
+  "South Africa,2700",
+  "Singapore,1900",
+];
+const USERS_ON_MAP = chart(["type: bar", "variant: map", "title: Users by country"], "Country,Users", COUNTRY_USERS);
+const USERS_ON_GLOBE = chart(
+  ["type: bar", "variant: globe", "title: Users around the world"],
+  "Country,Users",
+  COUNTRY_USERS,
+);
 
 const ALL_CHARTS: readonly [string, string, DashboardCardBody][] = [
   ["line", "chief", RUNS],
@@ -599,6 +653,11 @@ const ALL_CHARTS: readonly [string, string, DashboardCardBody][] = [
   ["target", "sales", CLOSED_DEALS],
   ["bar-profit-loss", "chief", CASH_FLOW],
   ["treemap", "chief", COSTS],
+  ["sunburst", "chief", COSTS_BY_PART],
+  ["violin", "research", REGION_LATENCY],
+  ["live", "research", VISITORS],
+  ["map", "sales", USERS_ON_MAP],
+  ["globe", "sales", USERS_ON_GLOBE],
 ];
 
 function chartTitle(body: DashboardCardBody): string {

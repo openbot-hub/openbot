@@ -81,8 +81,10 @@ const LABEL_CLEAR_GAP = 16;
 const LINE_FADE = 0.12;
 const DOT_RADIUS = 4;
 const HALO_RADIUS = DOT_RADIUS * 2.6;
+const LIVE_LABEL_PADDING = 7;
 const END_LABEL_GAP = 8;
 const END_LABEL_SPACING = 18;
+const LIVE_LABEL_SPACING = 24;
 const CLIP_BLEED = 6;
 const HIGHLIGHT_REACH = 1;
 const BRUSH_HEIGHT = 40;
@@ -210,9 +212,13 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
   const endValues = createMemo(() =>
     endMarkerKind() === undefined ? [] : lastValues(props.data, series.visible(), range()),
   );
+  const isLive = () => endMarkerKind() === "live";
   const endLabelRoom = () =>
-    endMarkerKind() === "value"
-      ? estimateLabelWidth(endValues().map((end) => formatValue(end.value))) + END_LABEL_GAP + DOT_RADIUS
+    endMarkerKind() === "value" || isLive()
+      ? estimateLabelWidth(endValues().map((end) => formatValue(end.value))) +
+        END_LABEL_GAP +
+        DOT_RADIUS +
+        (isLive() ? LIVE_LABEL_PADDING * 2 : 0)
       : 0;
 
   const layout = createMemo(() => {
@@ -349,7 +355,7 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
         },
       ];
     });
-    return spreadLabels(markers, layout().top, layout().bottom);
+    return spreadLabels(markers, layout().top, layout().bottom, isLive() ? LIVE_LABEL_SPACING : END_LABEL_SPACING);
   });
 
   const rowValues = createMemo(() => props.data.map((row) => xCell(row, props.x)));
@@ -978,6 +984,22 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
                 <MarkerMarks glyphs={glyphs()} y={markerY()} bottom={layout().bottom} activeRow={activeIndex()} />
               </Show>
               <g class={["openbot-chart-ends", { "openbot-chart-end-intro": animated() && intro() }]}>
+                <Show when={isLive()}>
+                  <For each={endMarkers()} keyed={false}>
+                    {(marker) => (
+                      <g class={["openbot-chart-live", { "is-dimmed": series.isDimmed(marker().key) }]}>
+                        <line
+                          class="openbot-chart-live-guide"
+                          x1={layout().left}
+                          x2={marker().x}
+                          y1={marker().y}
+                          y2={marker().y}
+                          stroke={marker().color}
+                        />
+                      </g>
+                    )}
+                  </For>
+                </Show>
                 <For each={endMarkers()} keyed={false}>
                   {(marker) => (
                     <circle
@@ -1064,7 +1086,23 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
               <Show when={hasMarkers()}>
                 <MarkerLabels glyphs={glyphs()} y={markerY()} activeRow={activeIndex()} />
               </Show>
-              <Show when={endMarkerKind() === "value"}>
+              <Show when={isLive()}>
+                <For each={endMarkers()} keyed={false}>
+                  {(marker) => (
+                    <span
+                      class={["openbot-chart-live-pulse", { "is-dimmed": series.isDimmed(marker().key) }]}
+                      style={{
+                        "--chart-live": marker().color,
+                        left: `${marker().x - DOT_RADIUS}px`,
+                        top: `${marker().y - DOT_RADIUS}px`,
+                        width: `${DOT_RADIUS * 2}px`,
+                        height: `${DOT_RADIUS * 2}px`,
+                      }}
+                    />
+                  )}
+                </For>
+              </Show>
+              <Show when={endMarkerKind() === "value" || isLive()}>
                 <For each={endMarkers()} keyed={false}>
                   {(marker) => (
                     <span
@@ -1073,9 +1111,11 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
                         {
                           "openbot-chart-end-intro": animated() && intro(),
                           "is-dimmed": series.isDimmed(marker().key),
+                          "is-live": isLive(),
                         },
                       ]}
                       style={{
+                        "--chart-live": marker().color,
                         left: `${marker().x + DOT_RADIUS + END_LABEL_GAP}px`,
                         top: `${marker().labelY}px`,
                       }}
@@ -1154,12 +1194,17 @@ function lastValues(rows: readonly ChartRow[], visible: readonly ShownSeries[], 
   });
 }
 
-function spreadLabels(markers: readonly Omit<EndMarker, "labelY">[], top: number, bottom: number): EndMarker[] {
+function spreadLabels(
+  markers: readonly Omit<EndMarker, "labelY">[],
+  top: number,
+  bottom: number,
+  spacing: number,
+): EndMarker[] {
   const sorted = [...markers].sort((left, right) => left.y - right.y);
   const placed: EndMarker[] = [];
   for (const marker of sorted) {
     const previous = placed.at(-1);
-    const labelY = previous ? Math.max(marker.y, previous.labelY + END_LABEL_SPACING) : marker.y;
+    const labelY = previous ? Math.max(marker.y, previous.labelY + spacing) : marker.y;
     placed.push({ ...marker, labelY });
   }
   const overflow = (placed.at(-1)?.labelY ?? bottom) - bottom;

@@ -1,6 +1,6 @@
 ---
 name: openbot-charts
-description: Create or revise charts in OpenBot chat, Dashboard cards and reports. Use for chart selection, data columns, sparklines, goals, overlays, comparisons and Dashboard filters.
+description: Create or revise charts in OpenBot chat, Dashboard cards and reports. Use for chart selection, data columns, sparklines, goals, overlays, comparisons, maps, live lines and Dashboard filters.
 ---
 
 # Charts in OpenBot
@@ -32,17 +32,19 @@ Use `type: ...`, a short `title: ...`, optional `unit: ...` and any options befo
 | How close to a limit? | `gauge` | One row with value and maximum |
 | How did prices move? | `candlestick` | Date, open, high, low, close, optional volume |
 | When do tasks overlap? | `gantt` | Task, start date, end date, optional group |
+| Which countries are higher? | `bar` with `variant: map` | Country, value |
 
 Sort time rows from oldest to newest. Use YYYY-MM-DD for dates. Leave a missing series cell empty. Zero means a measured zero. Use separate charts for different units. Keep names short and put the unit in the title or header when it matters in a copied table.
 
 ## Match the request
 
 - “Actuals against plan” can mean one fixed goal or a plan that changes each month. Use `target: 90 | Goal` for one goal. For a plan that changes with time, use a line with `variant: gap`. For a different goal on each row, use bars with `variant: target`.
-- “Show the usual range” needs two limits. Use `range` for fixed limits or a `band` for limits that change with time. State how the source defines the limits. Use a box plot to compare distributions across groups.
+- “Show the usual range” needs two limits. Use `range` for fixed limits or a `band` for limits that change with time. State how the source defines the limits. Use a violin or a box plot to compare distributions across groups.
 - “Show the change” can mean a difference, a rate or a balance. Use a number with `change` for two readings, a line for a series, or a waterfall for contributions to a balance. Do not give a percentage change from zero.
-- “Live” needs a current data source and an update method. A chart block shows one set of readings. Give its time. For a Dashboard card, set the requested interval, or one that fits how often the source changes, and verify that the command can read the source again.
-- “Where does the total go?” with groups and parts needs a treemap. The reader clicks a group to open it.
-- For a map or a custom control, use a custom view if the interaction matters. Use a ranked bar chart or table when the user only needs a comparison. Never invent a chart type or option.
+- “Live” needs a current data source and an update method. A chart block shows one set of readings. Give its time. For a Dashboard card, set the requested interval, or one that fits how often the source changes, and verify that the command can read the source again. For a value that changes each minute or faster, use `variant: live` on a line.
+- “Where does the total go?” with groups and parts needs a treemap or a sunburst. The reader clicks a group to open it. Use a treemap to compare sizes across two levels. Use a sunburst for two to four levels.
+- “Where are they?” with countries needs `variant: map` or `variant: globe`. For cities, routes, or regions in one country, use a custom view.
+- For a custom control, use a custom view if the interaction matters. Use a ranked bar chart or table when the user only needs a comparison. Never invent a chart type or option.
 
 ## Add only what helps
 
@@ -108,6 +110,37 @@ Wed,10,19,15
 Thu,12,22,17
 ```
 
+For a value that changes now, use `variant: live` on a line chart with 1 to 8 series. The line moves to the left and the newest value stays at its end. Use it on a Dashboard card with a short `everySeconds`, such as 10 to 60. Let the command save each reading in a workspace file and print the last 30 to 60 readings, oldest first. Use a clock time in the first column. Do not use it for days or months.
+
+```chart
+type: line
+variant: live
+title: Visitors now
+Time,Visitors
+10:01:00,412
+10:01:30,431
+10:02:00,427
+10:02:30,452
+10:03:00,468
+```
+
+### Maps
+
+To compare countries, use `variant: map` on a bar chart. Write one country on each row, as a name or as an ISO code such as `DE`, then one value. A stronger color shows a higher value. The map opens on a region when all the countries are near each other, and the reader can change to the world or the globe. Use `variant: globe` to open on the globe when the countries are on many continents. Countries with no row stay gray, so do not add rows with 0 for missing data. For values that depend on the population, use a rate such as “per 1,000 people” when the source has it. Names that are not countries show below the map. With too few country names, the chart shows bars.
+
+```chart
+type: bar
+variant: map
+title: Users by country
+Country,Users
+United States,48200
+Germany,21400
+India,17600
+Poland,15200
+Brazil,12800
+Japan,9800
+```
+
 ### Comparisons
 
 For long names, use `horizontal: true`. For additive parts of one total, use `stacked: true` on ordinary bars. Use grouped bars to compare values directly. Add `labels: true` when a few values fit. Use `variant: lollipop` for dots on thin stems.
@@ -168,6 +201,23 @@ Marketing / Events,31000
 Office / Rent,38000
 ```
 
+When a part has its own parts, use `variant: sunburst` on a pie. Each ring shows one level, from the center to the edge. Write the full path as `Group / Part / Detail`, with at most four levels. Rows can have different depths. The rules for the values are the same as for a treemap.
+
+```chart
+type: pie
+variant: sunburst
+title: Where the money goes
+unit: USD
+Part,Cost
+Engineering / Salaries / Backend,42000
+Engineering / Salaries / Frontend,31000
+Engineering / Cloud / Servers,16000
+Engineering / Cloud / Storage,7000
+Marketing / Ads / Search,21000
+Marketing / Ads / Social,15000
+Marketing / Events,12000
+```
+
 ### Running totals and distributions
 
 For a waterfall give one signed change or one absolute total on each row. A total sets the balance. Check each subtotal and closing value against the changes.
@@ -196,6 +246,24 @@ route,Min,Q1,Median,Q3,Max
 Search,82,96,124,165,221
 Cart,49,65,84,108,136
 Pay,95,124,183,217,310
+```
+
+When you have the single measurements, use `variant: violin` on a line chart. It shows where the values are close together, which a box plot hides. Give each group its own column, up to 8. Put the sample number in the first column and one measurement in each cell. Each group needs at least 5 samples. Leave a cell empty when a group has fewer samples. With more than 200 samples in a group, use a random sample of about 200 and say so in the title or text. Do not put averages or quartiles in this chart.
+
+```chart
+type: line
+variant: violin
+title: Response time by region
+unit: ms
+Request,Frankfurt,Virginia
+1,212,301
+2,238,342
+3,224,287
+4,251,398
+5,240,334
+6,229,356
+7,305,412
+8,233,329
 ```
 
 ## Chat KPIs, paired charts, scenarios and table sparklines
@@ -240,7 +308,7 @@ Put `spark: 12, 15, 14, 19, 24` (or `sparkbar: ...`) inside a Markdown table cel
 The desktop grid has four columns. Plan each row before you add the cards. Lead with the main result and its comparison. Follow with the chart that explains it. Use short titles and keep the reporting period clear.
 
 - A number, a goal or a number with `sparkline` uses one cell by default. Allow two columns for a trend without display settings or for a group of numbers. Use one row for these readings.
-- Put two related charts side by side with `cols: 2` and `rows: 2` each. Use `cols: 4` for a long time series or many category names. Give radar and calendar heatmaps three rows and timelines four rows.
+- Put two related charts side by side with `cols: 2` and `rows: 2` each. Use `cols: 4` for a long time series or many category names. Give radar, calendar heatmaps and maps three rows and timelines four rows.
 - Use the default sizes for a single card. Keep the saved size and order when you change its data. Check the returned cards for gaps, duplicates and missing units.
 
 For a compact Dashboard card, use `number` with `trend` for a sparkline of 2 to 60 readings, or `progress` with `value`, `max` and `shape` (`bar` or `ring`) for one goal. Choose one. A `change` can go with either. Set its direction from the data and its tone from the effect on the user. Fewer errors is down and good. Use `numbers` for 2 to 4 related facts.
@@ -301,7 +369,7 @@ For a Markdown report, put up to 8 related readings in a fenced `stats` block af
 - Start with the decision. Put the key value, its unit, the time period and a comparison first. Use one primary chart to explain the change. Put details or exceptions in a table below it.
 - For a request to compare views, keep the same units, series order, periods and color assignments. The axes scale to each chart. Use a single grouped chart if the reader needs to compare heights.
 - For a request to update a view, read the current source. Keep its labels, order and units unless the request changes them. Change the data or presentation options, then check the result. Never drop rows to fit a card. Use a larger view or a stated aggregation.
-- A public Markdown report has no hover or brush. Put the key finding in text. Some plots, including rings and radial bars, become tables there. Keep the table useful on its own.
+- A public Markdown report has no hover or brush. Put the key finding in text. Maps, sunbursts and violins have a fixed drawing there, and a globe becomes a flat map. Some plots, including rings and radial bars, become tables. Keep the table useful on its own.
 
 ## Custom views
 
