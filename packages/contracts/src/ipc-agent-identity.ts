@@ -82,7 +82,7 @@ export function nearestAvatarHue(color: AvatarColor): AvatarHue | null {
 
 export function isAgentModel(value: unknown): value is AgentModelId {
   return (
-    isString(value) && value.length > 0 && value.length <= 160 && /^[A-Za-z0-9][A-Za-z0-9._:/[\],=-]*$/.test(value)
+    isString(value) && value.length > 0 && value.length <= 160 && /^[A-Za-z0-9][A-Za-z0-9._:/[\],=@-]*$/.test(value)
   );
 }
 
