@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="watch_offline_title">无法连接手机</string>
+  <string name="watch_offline_unlock">手机已重新启动。请解锁一次，手表才能连接它。</string>
+  <string name="watch_sign_in">请在手机上打开 OpenBot 并登录。让手机留在手表附近。</string>
+  <string name="watch_retry">重试</string>
+</resources>

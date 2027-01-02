@@ -34,7 +34,9 @@ export const messages = {
   "error.voice.speech.modelRequired": "请在“设置 → 语音”中下载语音朗读模型。",
   "error.voice.speech.timedOut": "朗读回复时超时。",
   "error.voice.speech.failed": "OpenBot 无法朗读这条回复。",
+  "error.voice.speech.providerFailed": "{provider} 没有返回音频。请重试。",
   "error.voice.speech.providerRefused": "{provider} 拒绝生成音频：{reason}",
+  "error.voice.speech.providerUnreachable": "无法连接 {provider}。请检查网络连接。",
   "error.voice.recordingNotKept": "OpenBot 无法保留这段语音录音。",
   "error.voice.live.timedOut": "Codex 实时语音未能及时启动。检查网络连接后重试，或在 设置 中关闭实时语音以用语音对话。",
   "error.voice.live.failed": "实时语音已停止：{reason}",
@@ -72,7 +74,11 @@ export const messages = {
   "error.voice.server.modelUnsupported":
     "{host} 无法使用 {model} 转写。请在 设置 → 语音 中为语音服务器选择其他听写模型。",
   "error.voice.server.speechModelUnsupported":
-    "{host} 无法使用 {model} 朗读回复。请在 设置 → 语音 中为语音服务器选择其他朗读回复模型。",
+    "{host} 无法使用 {model} 朗读回复。请在 设置 → 语音 中为语音服务器选择其他语音回复模型。",
   "error.voice.server.noModels": "{host} 没有可用于听写或朗读回复的模型。请检查地址。",
   "error.voice.server.httpsRequired": "iOS 不允许通过 http:// 连接 {host}。请使用 https:// 地址。",
+  "error.voice.host.preparing": "服务器正在下载语音识别模型。请几分钟后重试。",
+  "error.voice.host.notSetUp": "该服务器尚未设置语音识别。请让其所有者在“设置 → 语音”中设置。",
+  "error.voice.host.invalidRecording": "录音无效。请重新录音。",
+  "error.voice.host.tooLong": "录音太长。请说话不超过 2 分钟。",
 } as const satisfies PartialTranslation<typeof source>;

@@ -3,6 +3,48 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/runner";
 
 export const messages = {
+  "error.runner.off": "那台電腦現在不在你新增的電腦中。請在「伺服器設定 > 共享」中新增它，或選擇另一台電腦。",
+  "error.runner.providerMissing": "該執行器上未安裝或未登入 AI 供應商。",
+  "error.runner.processGone": "執行器停止了助手程序。",
+  "error.runner.launchTooLarge": "助手的指令太長，執行器無法接收。",
+  "error.runner.offline": "{name} 已離線。請將它開機，或為該對話選擇另一台電腦。",
+  "error.runner.unsupported": "{name} 上的 OpenBot 版本太舊，無法為這台電腦執行助手。請更新它。",
+  "error.runner.removed": "該對話的執行器已被移除。請為該對話選擇另一台電腦。",
+  "error.runner.providerUnsupported": "{provider} 還不能在另一台電腦上執行。請使用 Claude 或 ChatGPT。",
+  "error.runner.providerSignIn": "{provider} 在 {name} 上尚未就緒。請在那裡安裝並登入。",
+  "error.runner.repositoriesIncomplete":
+    "有 {count} 個 Git 儲存庫沒有複製到另一台電腦。這些儲存庫中有符號連結、超過 100 MB 的檔案，或一直未解除的 Git 鎖。",
+  "error.runner.signInExpired": "執行該對話的電腦上未登入 {provider}。請在那裡登入，然後重新發送訊息。",
+  "error.runner.throughLink": "{path} 經過符號連結。OpenBot 不會複製它。",
+  "error.runner.tooManyFiles": "{folder} 中的檔案超過 {limit} 個，因此 OpenBot 無法複製它。",
+  "error.runner.tooManyLinks": "該資料夾中的符號連結太多，無法複製。",
+  "error.runner.choicesUnsupported": "該伺服器上的對話不能在另一台電腦上執行。",
+  "error.runner.chatBusy": "助手正在工作。請等它完成或停止它，然後再更換電腦。",
   "error.runner.computerBusy": "有智慧體正在 {name} 上工作。請等它完成或停止它，然後再移除這台電腦。",
+  "error.runner.fileMissing": "助手在 {path} 沒有檔案或資料夾。",
+  "error.runner.fileNotCopied": "{path} 沒有傳到另一台電腦。請重試。",
   "error.runner.fileTooLarge": "{path} 超過 100 MB，因此保留在 {name} 上。OpenBot 沒有將它複製到這台電腦。",
+  "error.runner.filesUnfinished": "有 {count} 個檔案沒有傳到另一台電腦。OpenBot 會在每個對話輪次重試。",
+  "error.runner.installScript": "OpenBot 的安裝指令碼未能下載。請幾分鐘後重試。",
+  "error.runner.linkLost": "現在無法連線到 {name}。助手會在那裡繼續工作，OpenBot 會自動重新連線。",
+  "error.runner.ownerOnly": "只有所有者可以把這台電腦用作執行器。",
+  "error.runner.sshAddress": "請輸入 SSH 地址，例如 root@203.0.113.7，或你的 SSH 設定中的名稱。",
+  "error.runner.sshFailed": "與 {address} 的 SSH 連線失敗。{detail}",
+  "error.runner.sshHostKey":
+    "這台電腦不認識那台電腦的 SSH 金鑰。請在終端中執行「{command}」，核對金鑰並接受它，然後重試。",
+  "error.runner.sshHostKeyChanged":
+    "{address} 的 SSH 金鑰已更改。如果這不在你的預料之中，請不要繼續。如果是你預料之中的更改，請從 known hosts 檔案中刪除舊金鑰，然後重試。",
+  "error.runner.sshInstall": "未能在 {address} 上安裝 OpenBot。{detail}",
+  "error.runner.sshMissing": "這台電腦沒有 SSH 程式。請安裝 OpenSSH，然後重試。",
+  "error.runner.sshNoAnswer": "{address} 上的 OpenBot 沒有透過 SSH 響應。",
+  "error.runner.sshNotOnline": "{address} 上已有 OpenBot，但它沒有及時連線到你的帳戶。請幾分鐘後重試。",
+  "error.runner.sshOtherAccount":
+    "{address} 上的 OpenBot 不是你的線上伺服器，或者版本太舊。請在它上面登入你的帳戶並更新它，然後重試。",
+  "error.runner.sshSignIn":
+    "{address} 沒有接受你的 SSH 金鑰。OpenBot 只使用 SSH 金鑰，不使用密碼。當「{command}」在終端中無需密碼即可連線時，再重試。",
+  "error.runner.sshSudo": "{address} 上的 SSH 使用者必須是 root，或者可以免密碼使用 sudo。",
+  "error.runner.sshSystem":
+    "OpenBot 只能在使用 systemd 的 Linux 上自動安裝。請自行在 {address} 上安裝 OpenBot 並登入，然後在它的伺服器設定中連線 SSH。",
+  "error.runner.sshUnknownHost": "沒有電腦使用地址 {address}。請檢查該地址。",
+  "error.runner.sshUnreachable": "{address} 沒有透過 SSH 響應。請檢查它是否已開機，以及它的 SSH 埠是否開放。",
 } as const satisfies PartialTranslation<typeof source>;

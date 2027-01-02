@@ -173,7 +173,7 @@ export const messages = {
   "error.provider.codexManagedNotStarted": "ChatGPT 下載好了，但啟動不了。請在 OpenBot 裡重新下載。",
   "error.provider.codexMissing": "尚未下載 ChatGPT。請在 OpenBot 中下載後繼續。",
   "error.provider.codexToolHostMissing":
-    "Codex 缺少執行命令所需的元件。請在「伺服器選項 > 供應商 > ChatGPT」中使用 OpenBot 的版本，或重新安裝 Codex，然後重新發送訊息。在伺服器上，由所有者或管理員操作。",
+    "Codex 缺少執行命令所需的元件。請在「伺服器設定 > 供應商 > ChatGPT」中使用 OpenBot 的版本，或重新安裝 Codex，然後重新發送訊息。在伺服器上，由所有者或管理員操作。",
   "error.provider.codexToolHostSilent":
     "Codex 無法啟動執行命令的元件。請在執行此智慧體的電腦上重新啟動 OpenBot，然後重新發送訊息。",
   "error.provider.codexToolHostSilentMac":
@@ -766,6 +766,7 @@ export const messages = {
     "{agent} 未接受 OpenBot 的會話請求。請更新 {agent}，或在「自定義智慧體」中更改它的命令。",
   "error.provider.customAgentRemoveBusy": "請等目前輪次和佇列完成後，再移除此自定義助手。",
   "error.provider.customAgentNone": "沒有已儲存的自定義助手。",
+  "error.provider.customAgentsUnavailable": "該伺服器無法更改其自定義助手。請更新其上的 OpenBot。",
   "error.provider.customAgentMissing": "該自定義助手目前未儲存。請選擇其他模型。",
   "error.provider.customAgentSignIn": "請使用該助手自己的命令登入，然後重試。",
   "error.provider.customAgentsReadOnly":
@@ -820,16 +821,16 @@ export const messages = {
   "error.provider.poolSignedOut": "{provider} 的帳戶 1 已登出。{reason}",
   "error.provider.poolSignedOutNamed": "{provider} 帳戶「{account}」已登出。{reason}",
   "error.provider.poolLeftOut":
-    "其他帳戶都已移出帳號池。請在「伺服器選項 > 供應商」中再次登入，或將一個帳戶放回帳號池。",
+    "其他帳戶都已移出帳號池。請在「伺服器設定 > 供應商」中再次登入，或將一個帳戶放回帳號池。",
   "error.provider.poolLimited":
-    "其他帳戶都已達到使用上限。請在「伺服器選項 > 供應商」中再次登入，或在上限重置後重新發送訊息。",
+    "其他帳戶都已達到使用上限。請在「伺服器設定 > 供應商」中再次登入，或在上限重置後重新發送訊息。",
   "error.provider.poolLimitedUntil":
-    "其他帳戶都已達到使用上限。請在「伺服器選項 > 供應商」中再次登入，或在 {time} 之後重新發送訊息。",
+    "其他帳戶都已達到使用上限。請在「伺服器設定 > 供應商」中再次登入，或在 {time} 之後重新發送訊息。",
   "error.provider.poolLeftOutOrLimited":
-    "其他帳戶已移出帳號池或已達到使用上限。請在「伺服器選項 > 供應商」中再次登入，或將一個帳戶放回帳號池。",
-  "error.provider.poolNoneReady": "帳號池中沒有其他可用的帳戶。請在「伺服器選項 > 供應商」中再次登入，或檢查這些帳戶。",
+    "其他帳戶已移出帳號池或已達到使用上限。請在「伺服器設定 > 供應商」中再次登入，或將一個帳戶放回帳號池。",
+  "error.provider.poolNoneReady": "帳號池中沒有其他可用的帳戶。請在「伺服器設定 > 供應商」中再次登入，或檢查這些帳戶。",
   "error.provider.workflowChatClaudeKey":
-    "你的 Claude 登入已過期。請重新登入，或使用你的 API 金鑰：在「伺服器選項 > 供應商」中，為已登出的 Claude 帳戶選擇「斷開連線」。之後，該帳戶上的所有智慧體都會使用這個金鑰。",
+    "你的 Claude 登入已過期。請重新登入，或使用你的 API 金鑰：在「伺服器設定 > 供應商」中，為已登出的 Claude 帳戶選擇「斷開連線」。之後，該帳戶上的所有智慧體都會使用這個金鑰。",
   "error.provider.sessionSettingUnavailable": "目前供應商會話中無法使用此設定。",
   "error.provider.sessionSettingInvalid": "此設定不能使用這個值。",
   "error.provider.sessionSettingsBusy": "請等目前輪次結束後，再更改會話設定。",
@@ -865,7 +866,7 @@ export const messages = {
   "error.provider.piToolInvalid": "該工具返回了無效的結果。",
   "error.provider.piSignIn": "請在主機電腦上的 Pi 中使用 /login。登入完成後關閉 Pi。",
   "error.provider.piSetup":
-    "Pi 還沒有模型。開啟「供應商」（在伺服器上為「伺服器選項 > 供應商」），開啟「自建供應商」，點選「新增」，並將「執行於」設為 Pi。在伺服器上，由所有者或管理員在桌面應用或網頁應用中完成該操作。你也可以在主機電腦上的 Pi 中使用 /login。登入完成後關閉 Pi。",
+    "Pi 還沒有模型。開啟「供應商」（在伺服器上為「伺服器設定 > 供應商」），開啟「自建供應商」，點選「新增」，並將「執行於」設為 Pi。在伺服器上，由所有者或管理員在桌面應用或網頁應用中完成該操作。你也可以在主機電腦上的 Pi 中使用 /login。登入完成後關閉 Pi。",
   "error.provider.museBusy": "Muse Code 會話正忙，請稍候。",
   "error.provider.museStopped": "Muse Code 用戶端沒有執行。",
   "error.provider.museUnexpectedProvider": "Muse Code 返回了意外的模型供應商。",
