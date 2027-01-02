@@ -467,6 +467,27 @@ async function main(): Promise<void> {
               state: id === "map" ? "visible" : "hidden",
             });
             await germany.waitFor();
+            if (id === "map") {
+              const australia = page.locator('path[data-country="AU"]');
+              assert.equal(await australia.getAttribute("d"), "");
+              const radius = Number(await page.locator("circle.openbot-chart-world-sea").last().getAttribute("r"));
+              const box = await plot.boundingBox();
+              assert.ok(box && radius > 0);
+              const from = box.x + box.width / 2 - (radius * Math.PI) / 2;
+              await page.mouse.move(from, box.y + box.height / 2);
+              await page.mouse.down();
+              await page.mouse.move(from + radius * Math.PI, box.y + box.height / 2, { steps: 8 });
+              await page.mouse.up();
+              assert.notEqual(await australia.getAttribute("d"), "");
+              const svg = plot.locator("svg").first();
+              const width = Number(await svg.getAttribute("width"));
+              await page.setViewportSize({ width: WIDE_CARD_WIDTH - 40, height: PHONE_HEIGHT });
+              await plot.locator(`svg[width="${width - 40}"]`).waitFor();
+              await page.evaluate(
+                () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))),
+              );
+              assert.notEqual(await australia.getAttribute("d"), "", "A new size must not turn the globe back");
+            }
           } else if (id === "gap") {
             await plot.press("Home");
             assert.match(await tooltip.innerText(), /3,000/u);

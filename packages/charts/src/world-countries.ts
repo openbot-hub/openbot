@@ -225,7 +225,7 @@ export function countryCode(label: string): string | undefined {
   }
   const key = plainName(text);
   if (key === "") return undefined;
-  const alias = ALIASES[key];
+  const alias = Object.hasOwn(ALIASES, key) ? ALIASES[key] : undefined;
   if (alias) return alias;
   englishIndex ??= countryNames(["en"]);
   const english = englishIndex.get(key);

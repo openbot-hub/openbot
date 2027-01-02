@@ -101,16 +101,18 @@ export function WorldChart(props: WorldChartProps) {
   const names = createMemo(() => new Intl.DisplayNames([locale()], { type: "region" }));
   const countryName = (code: string) => names().of(code) ?? code;
 
+  const topCode = createMemo(() => codes()[0] ?? "");
   const home = (): LonLat => {
-    const center = countryCenter(codes()[0] ?? "");
+    const center = countryCenter(topCode());
     return center ? [center[0], center[1] * GLOBE_LEAN] : HOME;
   };
   const turn = createGlobeTurn(untrack(home));
   const ready = () => size().width > 0 && size().height > 0;
   const animates = () => plays && props.animate !== false;
+  const showsGlobe = createMemo(() => ready() && view() === "globe");
   let began = false;
   createEffect(
-    () => ({ shown: ready() && view() === "globe", target: home() }),
+    () => ({ shown: showsGlobe(), target: home() }),
     ({ shown, target }) => {
       if (!shown) return;
       if (began || !animates()) turn.turnTo(target, began && animates() ? TURN_MS : 0);
