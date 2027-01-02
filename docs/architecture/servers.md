@@ -3581,7 +3581,10 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
 - **Delete.** The desktop stops the child, removes the entry, and moves both folders to the trash
   with `shell.trashItem`. It never deletes them.
 - **Rename.** The `host-admin` identity route, as on any joined server that the user owns. The child has
-  no account session, so it skips the account owner check and the account steps (`passwordOwner`) (#5092).
+  no account session, so it skips the account owner check (`passwordOwner`) (#5092). It sends the new name to
+  the desktop app (`OPENBOT_LOCAL_SERVER_REQUEST key` with `serverName`), which registers the server again, and
+  answers after that, so the web client then reads the new name from the account (#47563). When the account
+  service does not answer, the rename still succeeds and the registration is tried again, as below.
 - **Account.** While the desktop app is signed in, `LocalServers` registers each running server for
   the account (`centralAuth.registerRemoteHost`), with the child's key, its name, and its owner member
   as the owner membership. The ready line carries that member id. The desktop app keeps the machine
@@ -3597,7 +3600,7 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   again after 1 s, doubled each time up to 60 s with ±20 % jitter, or after the `Retry-After` of a
   429 (at most 1 hour, as for the account session retry). A 4xx answer other than 408 and 429 stops
   the retries. A retry stops if the child has ended or no account is signed in. For a published
-  server, it only resumes a pending key change. The wait does not hold the account step lock.
+  server, it only resumes a pending key change or sends a changed name. The wait does not hold the account step lock.
   The desktop sends `publish` one time, so the child does the later retries: when the first publish
   fails, or when the host phase is `error` (for example, the WebRTC bridge window stopped), the
   `HostedServerStartRetry` of the child calls `publishLocalServer` again, with the same delays as the

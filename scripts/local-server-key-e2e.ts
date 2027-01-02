@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 import type { HostKeyHandover } from "@openbot/contracts/host-key-handover";
 import { verifyEd25519Base64Url } from "@openbot/team-client/ed25519";
 import { followHostKeyHandovers } from "@openbot/team-client/host-key-handover";
-import { rotateHostKey } from "@openbot/team-client/team-admin-requests";
+import { rotateHostKey, updateHostIdentity } from "@openbot/team-client/team-admin-requests";
 import { plugin } from "bun";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -207,6 +207,8 @@ async function check() {
   });
   const registryPath = join(root, LOCAL_SERVERS_FILE);
   const registrations: string[] = [];
+  const registeredNames: string[] = [];
+  let failedRegistrations = 0;
   const handovers: HostKeyHandover[] = [];
   let mode: "accept" | "refuse" | "lose-reply" = "accept";
   let accountId: string | null = "owner";
@@ -238,11 +240,17 @@ async function check() {
     account: {
       accountId: () => accountId,
       accountPending: () => false,
-      register: ({ devicePublicKey }) =>
-        Effect.sync(() => {
+      register: ({ devicePublicKey, name }) =>
+        Effect.suspend(() => {
+          if (failedRegistrations > 0) {
+            failedRegistrations--;
+            return Effect.fail(new RemoteWorkflowError({ cause: new Error("The account service is not available.") }));
+          }
           registrations.push(devicePublicKey);
+          registeredNames.push(name);
+          return Effect.void;
         }),
-      registerRetryAfterMs: () => null,
+      registerRetryAfterMs: () => 0,
       credential: () => "test-machine-token",
       listMembers: () => Effect.succeed([]),
       remove: unused,
@@ -289,8 +297,39 @@ async function check() {
           runCauseEffect(manager.request(server.id, path, decode, { method, body })),
         ),
       );
+    const rename = (serverName: string) =>
+      runCauseEffect(
+        updateHostIdentity(
+          (method, path, decode, body) => runCauseEffect(manager.request(server.id, path, decode, { method, body })),
+          { serverName },
+        ),
+      );
+    async function registeredAs(name: string, publicKey: string) {
+      const deadline = Date.now() + 15000;
+      while (registeredNames.at(-1) !== name || registrations.at(-1) !== publicKey) {
+        assert.ok(Date.now() < deadline, `The account has the name "${registeredNames.at(-1)}", not "${name}".`);
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      assert.equal(locals.list().servers[0]?.name, name);
+    }
     await published();
     const original = await pin();
+    await rename("New name");
+    assert.deepEqual(registeredNames, ["Local key check", "New name"]);
+    await rename("New name");
+    assert.equal(registeredNames.length, 2);
+    failedRegistrations = 1;
+    await rename("Name after a failure");
+    assert.equal(failedRegistrations, 0);
+    await registeredAs("Name after a failure", original);
+    accountId = null;
+    await runCauseEffect(locals.accountChanged());
+    await rename("Signed out name");
+    assert.equal(registeredNames.length, 3);
+    accountId = "owner";
+    await runCauseEffect(locals.accountChanged());
+    await published();
+    await registeredAs("Signed out name", original);
     assert.equal(registrations[0], original);
     writeFileSync(join(root, "fault"), "wrong-signature");
     await assert.rejects(rotate());
@@ -373,6 +412,7 @@ async function check() {
     await assert.rejects(rotate());
     const accepted = handovers.at(-1)?.publicKey;
     assert.ok(accepted && accepted !== previous);
+    await rename("Name during a key change");
     mode = "accept";
     const deadline = Date.now() + 15000;
     while ((await pin()) !== accepted) {
@@ -381,6 +421,7 @@ async function check() {
     }
     assert.equal(handovers.length, count + 1);
     assert.equal(starts, runningStarts);
+    await registeredAs("Name during a key change", accepted);
     await runCauseEffect(manager.refreshIdentity(server.id));
     const report = {
       passed: true,
@@ -396,6 +437,8 @@ async function check() {
         "account switch during recovery",
         "verified handovers",
         "sign out and back in",
+        "rename reaches the account before the answer",
+        "rename after an account failure, while signed out and during a key change",
       ],
       registrations: registrations.length,
     };
