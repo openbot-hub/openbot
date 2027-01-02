@@ -296,7 +296,8 @@
   line-height: 1;
 }
 
-.window-rail-button .window-rail-agent-usage-logo {
+.window-rail-button .window-rail-agent-usage-logo,
+.window-rail-button .window-rail-custom-usage-logo {
   width: var(--openbot-icon-md);
   height: var(--openbot-icon-md);
 }

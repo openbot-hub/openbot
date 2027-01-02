@@ -383,6 +383,7 @@ export const messages = {
   "app.rail.usageUnavailable": "Využití {name} není k dispozici. Otevřít využití",
   "app.rail.usageVerifyAccount": "Google musí ověřit {name}. Otevřít využití",
   "app.rail.customAgentUsage": "Využití {name}. Otevřít využití",
+  "app.rail.customProviderUsage": "Využití vlastních poskytovatelů",
   "app.rail.moreUsage": {
     one: "{count} další účet. Otevřít využití",
     few: "{count} další účty. Otevřít využití",

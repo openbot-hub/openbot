@@ -1,7 +1,13 @@
 import { AGENT_PROVIDERS, type AgentProviderId } from "./agent-providers";
 import { INPUT_LIMITS } from "./input-limits";
 import { type AgentReasoningEffort, firstChatModel, isAgentModel } from "./ipc-agent-identity";
-import { integerInRange, isBoundedString } from "./ipc-bounded-values";
+import { integerInRange, isBoundedString, isNullableBoundedString } from "./ipc-bounded-values";
+import {
+  CUSTOM_PROVIDER_USAGE_LIMITS,
+  type CustomProviderUsagePaths,
+  isCustomProviderUsageDivisor,
+  isCustomProviderUsagePaths,
+} from "./ipc-custom-provider-usage";
 import { ENCODED_MODEL_PREFIX } from "./model-id-encoding";
 import { isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
@@ -138,6 +144,25 @@ export interface DeleteCustomProviderInput {
   id: string;
 }
 
+export interface CustomProviderUsageReadout {
+  url: string;
+  label: string | null;
+  unit: string | null;
+  divideBy: number;
+  usesProviderKey: boolean;
+  headerNames: string[];
+  paths: CustomProviderUsagePaths;
+}
+
+export interface SaveCustomProviderUsageInput extends Omit<CustomProviderUsageReadout, "headerNames"> {
+  id: string;
+  headers: CustomProviderHeaderInput[];
+}
+
+export interface CustomProviderUsageTarget {
+  id: string;
+}
+
 export interface CustomProviderSummary {
   id: string;
   name: string;
@@ -146,6 +171,7 @@ export interface CustomProviderSummary {
   headerNames?: string[];
   models: CustomProviderModel[];
   harness?: CustomProviderHarness;
+  usageReadout?: CustomProviderUsageReadout | null;
 }
 
 export interface UnreadableCustomProvider {
@@ -191,8 +217,25 @@ export function isCustomProviderSummary(value: unknown): value is CustomProvider
     typeof value.hasApiKey === "boolean" &&
     (value.headerNames === undefined || isHeaderNames(value.headerNames)) &&
     (value.harness === undefined || isCustomProviderHarness(value.harness)) &&
+    (value.usageReadout === undefined ||
+      value.usageReadout === null ||
+      isCustomProviderUsageReadout(value.usageReadout)) &&
     Array.isArray(value.models) &&
     value.models.every(isCustomProviderModel)
+  );
+}
+
+function isCustomProviderUsageReadout(value: unknown): value is CustomProviderUsageReadout {
+  return (
+    isDynamicRecord(value) &&
+    !("headers" in value) &&
+    isBoundedString(value.url, CUSTOM_PROVIDER_USAGE_LIMITS.url) &&
+    isNullableBoundedString(value.label, CUSTOM_PROVIDER_USAGE_LIMITS.label) &&
+    isNullableBoundedString(value.unit, CUSTOM_PROVIDER_USAGE_LIMITS.unit) &&
+    isCustomProviderUsageDivisor(value.divideBy) &&
+    typeof value.usesProviderKey === "boolean" &&
+    isHeaderNames(value.headerNames) &&
+    isCustomProviderUsagePaths(value.paths)
   );
 }
 

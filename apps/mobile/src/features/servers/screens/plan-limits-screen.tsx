@@ -5,6 +5,7 @@ import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
+import { CustomProviderUsageSection } from "@/features/servers/components/custom-provider-usage";
 import { LOGO_RATIO, PLAN_LIMIT_TONE_TEXT, PlanLimitRing } from "@/features/servers/components/plan-limit-ring";
 import { PlanLimitSameAccount } from "@/features/servers/components/plan-limit-same-account";
 import { ProviderMark } from "@/features/servers/components/provider-mark";
@@ -20,6 +21,7 @@ import {
   planLimitWindowKey,
   usePlanLimits,
 } from "@/features/servers/model/plan-limits";
+import { useProviderAdmin } from "@/features/servers/model/use-server-providers";
 import { SettingsContent, SettingsNote, SettingsSection } from "@/features/settings/components/settings-content";
 import { useText } from "@/shared/lib/text";
 
@@ -29,11 +31,14 @@ export function PlanLimitsScreen() {
   const text = useText();
   const { t } = text;
   const { serverId } = useLocalSearchParams<{ serverId: string }>();
-  const { rows, notReported, accounts, loading } = usePlanLimits(serverId);
+  const { rows, notReported, customProviders, accounts, loading } = usePlanLimits(serverId);
+  const { admin } = useProviderAdmin(serverId);
   const lowest = lowestPlanLimitsFirst(rows);
   return (
     <SettingsContent>
-      {!loading && lowest.length === 0 ? <SettingsNote>{t("mobile.server.planLimits.empty")}</SettingsNote> : null}
+      {!loading && lowest.length === 0 && customProviders.length === 0 ? (
+        <SettingsNote>{t("mobile.server.planLimits.empty")}</SettingsNote>
+      ) : null}
       {lowest.map((row) => (
         <SettingsSection key={`${row.provider}-${row.accountId ?? ""}`}>
           <View className="min-h-14 flex-row items-center gap-3 px-4 py-3">
@@ -64,6 +69,14 @@ export function PlanLimitsScreen() {
             </View>
           ))}
         </SettingsSection>
+      ))}
+      {customProviders.map((reading) => (
+        <CustomProviderUsageSection
+          key={reading.id}
+          reading={reading}
+          iconSize={RING_SIZE}
+          usage={admin?.customUsage}
+        />
       ))}
       {notReported.map((provider) => (
         <SettingsSection key={provider}>

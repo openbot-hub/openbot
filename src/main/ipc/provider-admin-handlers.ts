@@ -6,6 +6,7 @@ import {
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   decodeCustomProviderResult,
   decodeCustomProviderSummaries,
+  decodeCustomProviderUsageTest,
   decodeHostProviderAccountModels,
   decodeHostProviderAccountPools,
   decodeHostProviderAccountUsage,
@@ -60,6 +61,7 @@ import {
   CUSTOM_PROVIDER_UNREADABLE_CAPABILITY,
   CUSTOM_PROVIDER_UNREADABLE_ROUTES,
 } from "@openbot/contracts/team-protocol/custom-provider-unreadable-v1";
+import { CUSTOM_PROVIDER_USAGE_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-usage-v1";
 import { DEFAULT_MODEL_CAPABILITY, DEFAULT_MODEL_ROUTES } from "@openbot/contracts/team-protocol/default-model-v1";
 import {
   decodeLiveVoiceAccount,
@@ -136,6 +138,7 @@ import {
 import { PROVIDERS_V4_CAPABILITY, PROVIDERS_V4_ROUTES } from "@openbot/contracts/team-protocol/providers-v4";
 import { PROVIDERS_V5_CAPABILITY, PROVIDERS_V5_ROUTES } from "@openbot/contracts/team-protocol/providers-v5";
 import { PROVIDERS_V8_CAPABILITY, PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
+import { decodeUsageRefreshResult } from "@openbot/contracts/team-protocol/usage-refresh-v1";
 import { sourceText } from "@openbot/i18n/source";
 import {
   loadProviderAccountParts,
@@ -165,9 +168,12 @@ import { type SignInRelayClient, signInRelayRemote } from "../sign-in-relay-clie
 import { parseProviderId, parseSetup } from "./app-inputs";
 import { capabilityPost } from "./capability-post";
 import {
+  parseCustomProviderUsageTarget,
   parseDeleteCustomProvider,
   parseRemoveUnreadableCustomProvider,
   parseSaveCustomProvider,
+  parseSaveCustomProviderUsage,
+  parseTestCustomProviderUsage,
   parseUpdateCustomProvider,
 } from "./custom-provider-inputs";
 import type { IpcGroupHandlers } from "./define-ipc-group";
@@ -798,6 +804,26 @@ export function providerAdminIpcHandlers({
         local: ({ key }) => runCauseEffect(customProviders.removeUnreadable(key)),
         remote: (input, serverId) =>
           remote(serverId, CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableRemove, decodeUnreadableCustomProviders, input),
+      }),
+      saveCustomProviderUsage: scopedHandler(parseSaveCustomProviderUsage, {
+        local: (input) => runCauseEffect(customProviders.saveUsage(input)),
+        remote: (input, serverId) =>
+          remote(serverId, CUSTOM_PROVIDER_USAGE_ROUTES.usageSave, decodeCustomProviderModelSettingsSummaries, input),
+      }),
+      removeCustomProviderUsage: scopedHandler(parseCustomProviderUsageTarget, {
+        local: ({ id }) => runCauseEffect(customProviders.removeUsage(id)),
+        remote: (input, serverId) =>
+          remote(serverId, CUSTOM_PROVIDER_USAGE_ROUTES.usageRemove, decodeCustomProviderModelSettingsSummaries, input),
+      }),
+      testCustomProviderUsage: scopedHandler(parseTestCustomProviderUsage, {
+        local: (input) => runCauseEffect(customProviders.testUsage(input)),
+        remote: (input, serverId) =>
+          remote(serverId, CUSTOM_PROVIDER_USAGE_ROUTES.usageTest, decodeCustomProviderUsageTest, input),
+      }),
+      refreshCustomProviderUsage: scopedHandler(parseCustomProviderUsageTarget, {
+        local: ({ id }) => Effect.runPromise(customProviders.refreshUsage(id)),
+        remote: (input, serverId) =>
+          remote(serverId, CUSTOM_PROVIDER_USAGE_ROUTES.usageRefresh, decodeUsageRefreshResult, input),
       }),
     },
   };

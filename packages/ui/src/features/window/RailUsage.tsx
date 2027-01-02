@@ -333,6 +333,50 @@ interface UsageActions {
   onOpen: (button: HTMLElement) => void;
 }
 
+export function RailUsageActions(props: {
+  onRefresh: (() => Promise<void>) | undefined;
+  onOpen: (button: HTMLElement) => void;
+}) {
+  const { t } = useText();
+  const [refreshing, setRefreshing] = createSignal(false);
+  async function refresh() {
+    if (refreshing() || !props.onRefresh) return;
+    setRefreshing(true);
+    try {
+      await props.onRefresh();
+    } catch {
+      toast.error(t("account.usage.readFailed"));
+    } finally {
+      setRefreshing(false);
+    }
+  }
+  return (
+    <>
+      <Show when={props.onRefresh}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={refreshing()}
+          aria-label={t(refreshing() ? "account.usage.refreshing" : "account.usage.refreshTitle")}
+          title={t("account.usage.refreshTitle")}
+          onClick={() => void refresh()}
+        >
+          <RefreshCw class={refreshing() ? "icon-spinning" : ""} aria-hidden="true" />
+        </Button>
+      </Show>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t("usage.summary")}
+        title={t("usage.summary")}
+        onClick={(event) => props.onOpen(event.currentTarget)}
+      >
+        <ChartArea aria-hidden="true" />
+      </Button>
+    </>
+  );
+}
+
 function ProviderSection(props: UsageActions & { rows: Row[]; first: Row; now: number }) {
   const { t } = useText();
   const [selected, select] = createSignal<string | null>();
@@ -343,18 +387,10 @@ function ProviderSection(props: UsageActions & { rows: Row[]; first: Row; now: n
   };
   const multiple = () => props.rows.length > 1;
   const paceRow = () => (multiple() ? props.rows.find((row) => accountUsageRowKey(row) === expanded()) : props.first);
-  const [refreshing, setRefreshing] = createSignal(false);
-  async function refresh() {
-    if (refreshing() || !props.onRefresh) return;
-    setRefreshing(true);
-    try {
-      await props.onRefresh(props.first.provider);
-    } catch {
-      toast.error(t("account.usage.readFailed"));
-    } finally {
-      setRefreshing(false);
-    }
-  }
+  const refresh = () => {
+    const onRefresh = props.onRefresh;
+    return onRefresh && (() => onRefresh(props.first.provider));
+  };
   return (
     <section class="usage-rail-section">
       <div class="usage-rail-heading">
@@ -378,27 +414,7 @@ function ProviderSection(props: UsageActions & { rows: Row[]; first: Row; now: n
         <Show when={paceRow()}>
           {(row) => <AccountUsagePaceToggle row={row()} name={row().name} pace={props.pace} now={props.now} />}
         </Show>
-        <Show when={props.onRefresh}>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={refreshing()}
-            aria-label={t(refreshing() ? "account.usage.refreshing" : "account.usage.refreshTitle")}
-            title={t("account.usage.refreshTitle")}
-            onClick={() => void refresh()}
-          >
-            <RefreshCw class={refreshing() ? "icon-spinning" : ""} aria-hidden="true" />
-          </Button>
-        </Show>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("usage.summary")}
-          title={t("usage.summary")}
-          onClick={(event) => props.onOpen(event.currentTarget)}
-        >
-          <ChartArea aria-hidden="true" />
-        </Button>
+        <RailUsageActions onRefresh={refresh()} onOpen={props.onOpen} />
       </div>
       <Show when={!multiple() && props.first.sameAccountAs}>
         {(other) => <div class="usage-rail-same-account">{t("account.usage.sameAccount", { name: other() })}</div>}

@@ -368,6 +368,7 @@ export const messages = {
   "app.rail.usageUnavailable": "Nutzung von {name} nicht verfügbar. Nutzung öffnen",
   "app.rail.usageVerifyAccount": "Google muss {name} bestätigen. Nutzung öffnen",
   "app.rail.customAgentUsage": "Nutzung von {name}. Nutzung öffnen",
+  "app.rail.customProviderUsage": "Nutzung eigener Anbieter",
   "app.rail.moreUsage": {
     one: "{count} weiteres Konto. Nutzung öffnen",
     other: "{count} weitere Konten. Nutzung öffnen",

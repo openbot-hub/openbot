@@ -78,6 +78,12 @@
   height: var(--openbot-icon-md);
 }
 
+.usage-rail-panel .usage-rail-custom-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .usage-rail-panel .usage-rail-name {
   overflow: hidden;
   text-overflow: ellipsis;

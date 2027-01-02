@@ -86,7 +86,10 @@ export function withHostAccountUsage(
   accountLimits: readonly AccountUsageLimit[],
 ): AccountUsage | null {
   if (!usage || accountLimits.length === 0) return usage;
-  return { limits: [...usage.limits.filter((limit) => limit.accountId === undefined), ...accountLimits] };
+  return {
+    ...usage,
+    limits: [...usage.limits.filter((limit) => limit.accountId === undefined), ...accountLimits],
+  };
 }
 
 function newlyConnected(previous: HostProviderAccounts, next: HostProviderAccounts): boolean {

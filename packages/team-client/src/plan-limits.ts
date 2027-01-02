@@ -200,6 +200,8 @@ export function planLimitRows(usage: AccountUsage | null | undefined): PlanLimit
 
 export function withSignInUsage(current: AccountUsage | null | undefined, signIns: AccountUsage): AccountUsage {
   return {
+    ...current,
+    ...signIns,
     limits: [
       ...signIns.limits.filter((limit) => limit.accountId === undefined),
       ...(current?.limits ?? []).filter((limit) => limit.accountId !== undefined),
@@ -366,7 +368,7 @@ export function withUsageEvent(current: AccountUsage | null | undefined, event: 
       ),
     );
   }
-  return { limits: [...limits.values()] };
+  return { ...current, limits: [...limits.values()] };
 }
 
 function withoutReadFailed({

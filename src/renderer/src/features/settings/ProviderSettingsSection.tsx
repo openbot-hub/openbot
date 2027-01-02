@@ -41,6 +41,7 @@ import {
 } from "@openbot/ui/features/custom-providers/CustomAgentSettings";
 import { CustomProviderDialog } from "@openbot/ui/features/custom-providers/CustomProviderDialog";
 import { CustomProviderPresetDialog } from "@openbot/ui/features/custom-providers/CustomProviderPresetDialog";
+import type { CustomProviderUsageSettings } from "@openbot/ui/features/custom-providers/CustomProviderUsageDialog";
 import {
   customProviderUpdate,
   savedCustomProviderDraft,
@@ -118,6 +119,7 @@ interface ProviderSettingsActions {
   onAddCustomProvider?: ((value: SaveCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
   onDeleteCustomProvider?: ((id: string) => Promise<CustomProviderRestart>) | undefined;
   onUpdateCustomProvider?: ((input: UpdateCustomProviderInput) => Promise<CustomProviderRestart>) | undefined;
+  customProviderUsage?: CustomProviderUsageSettings | undefined;
   customProviderHarnessChoice?: boolean | undefined;
   customProviderModelSettings?: boolean | undefined;
   connection?: ProviderConnectionApi | undefined;
@@ -367,6 +369,7 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
         onEditCustomProvider={props.onUpdateCustomProvider ? host.openEdit : undefined}
         onRemoveCustomProvider={props.onDeleteCustomProvider ? (provider) => void host.remove(provider) : undefined}
         removingCustomProvider={host.state.removing}
+        customProviderUsage={props.customProviderUsage}
         onSignInProvider={props.onSignInProvider}
         accountActions={props.accountActions}
         menuMount={props.selectMount}
@@ -782,6 +785,7 @@ export function HostProviderSettingsPanel(
         onRemoveUnreadableCustomProvider={props.onRemoveUnreadableCustomProvider}
         onDeleteCustomProvider={props.onDeleteCustomProvider}
         onUpdateCustomProvider={props.onUpdateCustomProvider}
+        customProviderUsage={props.customProviderUsage}
         refreshCustomProviders={props.refreshCustomProviders}
         localEndpoints={props.hostName === undefined}
         customProviderHarnessChoice={props.customProviderHarnessChoice}

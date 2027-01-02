@@ -371,6 +371,7 @@ export const messages = {
   "app.rail.usageUnavailable": "{name} foydalanishi mavjud emas. Foydalanishni ochish",
   "app.rail.usageVerifyAccount": "Google {name} ni tasdiqlashi kerak. Foydalanishni ochish",
   "app.rail.customAgentUsage": "{name} foydalanishi. Foydalanishni ochish",
+  "app.rail.customProviderUsage": "Maxsus provayderlardan foydalanish",
   "app.rail.moreUsage": {
     one: "Yana {count} hisob. Foydalanishni ochish",
     other: "Yana {count} hisob. Foydalanishni ochish",

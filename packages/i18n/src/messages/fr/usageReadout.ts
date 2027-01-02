@@ -1,0 +1,37 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/usageReadout";
+
+export const messages = {
+  "usageReadout.title": "Relevé d’utilisation",
+  "usageReadout.openLabel": "Relevé d’utilisation de {name}",
+  "usageReadout.description": "Affichez le solde ou les dépenses que {name} communique en JSON.",
+  "usageReadout.url": "URL d’utilisation",
+  "usageReadout.urlHint": "OpenBot lit cette URL avec une requête GET.",
+  "usageReadout.label": "Nom",
+  "usageReadout.labelHint": "Laissez vide pour utiliser le nom du fournisseur.",
+  "usageReadout.key": "Envoyer la clé API et les en-têtes enregistrés",
+  "usageReadout.keyHint": "Ils sont envoyés uniquement au serveur de l’URL de base.",
+  "usageReadout.paths": "Chemins des champs",
+  "usageReadout.pathsHint":
+    "L’emplacement de chaque nombre dans la réponse, par exemple data.total_credits ou balances[0].amount. Renseignez-en au moins un.",
+  "usageReadout.amount.remaining": "Restant",
+  "usageReadout.amount.used": "Utilisé",
+  "usageReadout.amount.total": "Total",
+  "usageReadout.remainingHint": "Laissez vide pour afficher Total moins Utilisé.",
+  "usageReadout.unit": "Unité",
+  "usageReadout.unitHint": "Un code de devise comme USD, ou un mot comme crédits.",
+  "usageReadout.divideBy": "Diviser par",
+  "usageReadout.divideByHint": "Utilisez 100 si la réponse est en centimes.",
+  "usageReadout.test": "Tester",
+  "usageReadout.testing": "Test…",
+  "usageReadout.missing": "La réponse n’a aucun nombre à cet emplacement.",
+  "usageReadout.found": "Nombres de la réponse",
+  "usageReadout.foundNone": "La réponse ne contient aucun nombre.",
+  "usageReadout.useAs": "Utiliser {path} comme",
+  "usageReadout.remove": "Supprimer le relevé",
+  "usageReadout.removeTitle": "Supprimer ce relevé d’utilisation ?",
+  "usageReadout.removeBody": "OpenBot supprime son URL, ses en-têtes et ses chemins de champs.",
+  "usageReadout.saveFailed": "OpenBot n’a pas pu enregistrer ce relevé d’utilisation.",
+  "usageReadout.removeFailed": "OpenBot n’a pas pu supprimer ce relevé d’utilisation.",
+  "usageReadout.testFailed": "OpenBot n’a pas pu lire cette URL.",
+} as const satisfies PartialTranslation<typeof source>;

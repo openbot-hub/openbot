@@ -1,0 +1,37 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/usageReadout";
+
+export const messages = {
+  "usageReadout.title": "Tampilan penggunaan",
+  "usageReadout.openLabel": "Tampilan penggunaan {name}",
+  "usageReadout.description": "Tampilkan saldo atau pengeluaran yang dilaporkan {name} sebagai JSON.",
+  "usageReadout.url": "URL penggunaan",
+  "usageReadout.urlHint": "OpenBot membaca URL ini dengan permintaan GET.",
+  "usageReadout.label": "Nama",
+  "usageReadout.labelHint": "Kosongkan untuk memakai nama penyedia.",
+  "usageReadout.key": "Kirim kunci API dan header yang tersimpan",
+  "usageReadout.keyHint": "Keduanya hanya dikirim ke server di URL dasar.",
+  "usageReadout.paths": "Jalur kolom",
+  "usageReadout.pathsHint":
+    "Letak setiap angka dalam respons, misalnya data.total_credits atau balances[0].amount. Isi setidaknya satu.",
+  "usageReadout.amount.remaining": "Tersisa",
+  "usageReadout.amount.used": "Terpakai",
+  "usageReadout.amount.total": "Total",
+  "usageReadout.remainingHint": "Kosongkan untuk menampilkan Total dikurangi Terpakai.",
+  "usageReadout.unit": "Satuan",
+  "usageReadout.unitHint": "Kode mata uang seperti USD, atau kata seperti kredit.",
+  "usageReadout.divideBy": "Bagi dengan",
+  "usageReadout.divideByHint": "Gunakan 100 jika respons memakai sen.",
+  "usageReadout.test": "Uji",
+  "usageReadout.testing": "Menguji…",
+  "usageReadout.missing": "Respons tidak memiliki angka di jalur ini.",
+  "usageReadout.found": "Angka dalam respons",
+  "usageReadout.foundNone": "Respons tidak memiliki angka.",
+  "usageReadout.useAs": "Gunakan {path} sebagai",
+  "usageReadout.remove": "Hapus tampilan",
+  "usageReadout.removeTitle": "Hapus tampilan penggunaan ini?",
+  "usageReadout.removeBody": "OpenBot menghapus URL, header, dan jalur kolomnya.",
+  "usageReadout.saveFailed": "OpenBot tidak dapat menyimpan tampilan penggunaan ini.",
+  "usageReadout.removeFailed": "OpenBot tidak dapat menghapus tampilan penggunaan ini.",
+  "usageReadout.testFailed": "OpenBot tidak dapat membaca URL ini.",
+} as const satisfies PartialTranslation<typeof source>;

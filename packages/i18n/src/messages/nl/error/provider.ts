@@ -70,6 +70,15 @@ export const messages = {
   "error.provider.discoveryHttp": "{host} antwoordde met HTTP {status}.",
   "error.provider.discoveryTooLarge": "De modellenlijst van {host} is te groot.",
   "error.provider.discoveryInvalid": "{host} stuurde geen OpenAI-compatibele modellenlijst.",
+  "error.provider.usageUrlInvalid":
+    "Voer een volledige URL met http:// of https:// in. Zet een inloggegeven in een header, niet in de URL.",
+  "error.provider.usageKeyOtherServer":
+    "De opgeslagen API-sleutel en headers gaan alleen naar de server in de basis-URL. Gebruik een URL op die server of stuur je eigen headers.",
+  "error.provider.usagePathRequired": "Voer minstens één veldpad in.",
+  "error.provider.usagePathInvalid": "Schrijf het pad zoals data.total_credits of balances[0].amount.",
+  "error.provider.usageDivideByInvalid": "Voer een getal boven 0 in.",
+  "error.provider.usageTooLarge": "Het antwoord van {host} is te groot.",
+  "error.provider.usageInvalid": "{host} antwoordde niet met JSON.",
   "error.provider.detectionSettingsReadOnly":
     "De detectie-instellingen zijn geschreven door een nieuwere versie van OpenBot, of het bestand kan niet worden gelezen. Werk OpenBot bij om ze te wijzigen.",
   "error.provider.detectionEntryInvalid":

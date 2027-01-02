@@ -2536,7 +2536,8 @@ export function createWebWorkspaceRuntime(
           : [],
       ]);
       if (!isAccountUsage(value)) throw new Error(currentText().t("error.remote.invalidData"));
-      return withUsageCredits({ limits: [...value.limits, ...accounts] }, credits);
+      const usage: AccountUsage = value;
+      return withUsageCredits({ ...usage, limits: [...usage.limits, ...accounts] }, credits);
     },
     async refreshUsage(provider) {
       if (!capabilities.includes(USAGE_REFRESH_CAPABILITY)) return { failed: false };

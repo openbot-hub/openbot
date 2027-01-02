@@ -68,6 +68,15 @@ export const messages = {
   "error.provider.discoveryHttp": "{host} merespons dengan HTTP {status}.",
   "error.provider.discoveryTooLarge": "Daftar model dari {host} terlalu besar.",
   "error.provider.discoveryInvalid": "{host} tidak mengirim daftar model yang kompatibel dengan OpenAI.",
+  "error.provider.usageUrlInvalid":
+    "Masukkan URL lengkap dengan http:// atau https://. Letakkan kredensial di header, bukan di URL.",
+  "error.provider.usageKeyOtherServer":
+    "Kunci API dan header yang tersimpan hanya dikirim ke server di URL dasar. Gunakan URL di server itu, atau kirim header Anda sendiri.",
+  "error.provider.usagePathRequired": "Masukkan setidaknya satu jalur kolom.",
+  "error.provider.usagePathInvalid": "Tulis jalur seperti data.total_credits atau balances[0].amount.",
+  "error.provider.usageDivideByInvalid": "Masukkan angka di atas 0.",
+  "error.provider.usageTooLarge": "Respons dari {host} terlalu besar.",
+  "error.provider.usageInvalid": "{host} tidak merespons dengan JSON.",
   "error.provider.detectionSettingsReadOnly":
     "Pengaturan deteksi ditulis oleh versi OpenBot yang lebih baru atau filenya tidak dapat dibaca. Perbarui OpenBot untuk mengubahnya.",
   "error.provider.detectionEntryInvalid":

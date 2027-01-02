@@ -75,6 +75,8 @@ import {
   type CustomAgentSummary,
   type CustomProviderResult,
   type CustomProviderSummary,
+  type CustomProviderUsageTarget,
+  type CustomProviderUsageTest,
   copyRoutineModel,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   type DeleteBrowserProxyInput,
@@ -106,6 +108,7 @@ import {
   decodeCustomAgentSummaries,
   decodeCustomProviderResult,
   decodeCustomProviderSummaries,
+  decodeCustomProviderUsageTest,
   decodeGithubSkillSource,
   decodeHostAddedAgent,
   decodeHostAgentLimit,
@@ -305,6 +308,7 @@ import {
   type SaveBrowserProxyInput,
   type SaveCustomAgentInput,
   type SaveCustomProviderInput,
+  type SaveCustomProviderUsageInput,
   type SaveMcpServerInput,
   type SaveMcpSignInAppInput,
   type SaveSetupInput,
@@ -472,6 +476,7 @@ import {
   decodeCustomProviderModelSettingsSummaries,
 } from "@openbot/contracts/team-protocol/custom-provider-model-settings-v1";
 import { CUSTOM_PROVIDER_UNREADABLE_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-unreadable-v1";
+import { CUSTOM_PROVIDER_USAGE_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-usage-v1";
 import { DEFAULT_MODEL_ROUTES } from "@openbot/contracts/team-protocol/default-model-v1";
 import { DISCORD_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/discord-access-v1";
 import { EMAIL_SIGN_IN_ROUTE } from "@openbot/contracts/team-protocol/email-v1";
@@ -595,6 +600,7 @@ import {
   T3_CODE_ROUTES,
   type T3CodeRuntime,
 } from "@openbot/contracts/team-protocol/t3-code-v1";
+import { decodeUsageRefreshResult, type UsageRefreshResult } from "@openbot/contracts/team-protocol/usage-refresh-v1";
 import type { TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
 import { VAULT_IMPORT_ROUTES } from "@openbot/contracts/team-protocol/vault-import-v1";
 import { VAULT_ROUTES } from "@openbot/contracts/team-protocol/vault-v1";
@@ -2719,6 +2725,54 @@ export function removeUnreadableCustomProvider(
   return adminCall(() =>
     request("POST", CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableRemove, decodeUnreadableCustomProviders, { key }),
   );
+}
+
+export function saveCustomProviderUsage(
+  request: TeamApiRequest,
+  input: SaveCustomProviderUsageInput,
+): Effect.Effect<CustomProviderSummary[], TeamAdminRequestError> {
+  return adminCall(() =>
+    request(
+      "POST",
+      CUSTOM_PROVIDER_USAGE_ROUTES.usageSave,
+      decodeCustomProviderModelSettingsSummaries,
+      usageBody(input),
+    ),
+  );
+}
+
+export function removeCustomProviderUsage(
+  request: TeamApiRequest,
+  { id }: CustomProviderUsageTarget,
+): Effect.Effect<CustomProviderSummary[], TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", CUSTOM_PROVIDER_USAGE_ROUTES.usageRemove, decodeCustomProviderModelSettingsSummaries, { id }),
+  );
+}
+
+export function testCustomProviderUsage(
+  request: TeamApiRequest,
+  input: SaveCustomProviderUsageInput,
+): Effect.Effect<CustomProviderUsageTest, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", CUSTOM_PROVIDER_USAGE_ROUTES.usageTest, decodeCustomProviderUsageTest, usageBody(input)),
+  );
+}
+
+export function refreshCustomProviderUsage(
+  request: TeamApiRequest,
+  { id }: CustomProviderUsageTarget,
+): Effect.Effect<UsageRefreshResult, TeamAdminRequestError> {
+  return adminCall(() => request("POST", CUSTOM_PROVIDER_USAGE_ROUTES.usageRefresh, decodeUsageRefreshResult, { id }));
+}
+
+function usageBody({ headers, paths, ...readout }: SaveCustomProviderUsageInput) {
+  const { remaining, used, total } = paths;
+  return {
+    ...readout,
+    headers: headers.map(({ name, value }) => ({ name, value })),
+    paths: { remaining, used, total },
+  };
 }
 
 export function listCustomAgents(request: TeamApiRequest): Effect.Effect<CustomAgentSummary[], TeamAdminRequestError> {

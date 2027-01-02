@@ -7,9 +7,10 @@ import type { TeamProtocolV8BaseJsonValue } from "./v8-base";
 export const TEAM_USAGE_MONEY_CAPABILITY = "usage-money-v1";
 
 export function usageWithoutMoney(usage: AccountUsage): AccountUsage {
-  if (!usage.limits.some((limit) => limit.money)) return usage;
+  if (!usage.customProviders && !usage.limits.some((limit) => limit.money)) return usage;
+  const { customProviders: _customProviders, ...shown } = usage;
   return {
-    ...usage,
+    ...shown,
     limits: usage.limits.flatMap(({ money, ...limit }) => (money && !accountUsageHasReading(limit) ? [] : [limit])),
   };
 }

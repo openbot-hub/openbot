@@ -61,6 +61,15 @@ export const messages = {
   "error.provider.discoveryHttp": "استجاب {host} برمز HTTP {status}.",
   "error.provider.discoveryTooLarge": "قائمة النماذج من {host} كبيرة جدًا.",
   "error.provider.discoveryInvalid": "لم يرسل {host} قائمة نماذج متوافقة مع OpenAI.",
+  "error.provider.usageUrlInvalid":
+    "أدخل URL كاملًا يبدأ بـ http:// أو https://. ضع بيانات الاعتماد في ترويسة، لا في URL.",
+  "error.provider.usageKeyOtherServer":
+    "لا يُرسل مفتاح API والترويسات المحفوظة إلا إلى الخادم الموجود في URL الأساسي. استخدم URL على ذلك الخادم، أو أرسل ترويساتك الخاصة.",
+  "error.provider.usagePathRequired": "أدخل مسار حقل واحدًا على الأقل.",
+  "error.provider.usagePathInvalid": "اكتب المسار مثل data.total_credits أو balances[0].amount.",
+  "error.provider.usageDivideByInvalid": "أدخل رقمًا أكبر من 0.",
+  "error.provider.usageTooLarge": "الرد من {host} كبير جدًا.",
+  "error.provider.usageInvalid": "لم يرد {host} بصيغة JSON.",
   "error.provider.detectionSettingsReadOnly":
     "كُتبت إعدادات الاكتشاف بإصدار أحدث من OpenBot، أو تتعذّر قراءة الملف. حدّث OpenBot لتغييرها.",
   "error.provider.detectionEntryInvalid":

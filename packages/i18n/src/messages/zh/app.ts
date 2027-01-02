@@ -342,6 +342,7 @@ export const messages = {
   "app.rail.usageUnavailable": "{name} 用量不可用。打开用量",
   "app.rail.usageVerifyAccount": "Google 需要验证 {name}。打开用量",
   "app.rail.customAgentUsage": "{name} 的用量。打开用量",
+  "app.rail.customProviderUsage": "自定义提供商的用量",
   "app.rail.moreUsage": { one: "另外 {count} 个账号。打开用量", other: "另外 {count} 个账号。打开用量" },
   "app.rail.moreUsageCount": "+{count}",
   "app.rail.mediaCredits": "{name}：剩余 {credits} 积分。打开 {name}",

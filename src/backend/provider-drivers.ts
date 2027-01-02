@@ -105,6 +105,7 @@ import { clineFreeModels, clineRetiredFreeModels } from "./cline-free-models";
 import { CODEX_ADDRESS_VARIABLE, codexVariableOverrides } from "./codex-provider-variables";
 import { checkCursorApiKey, readCursorUsage } from "./cursor-usage";
 import { CustomAcpAgentsClient, type CustomAgentConfig, type CustomAgentSource } from "./custom-acp-agents-client";
+import type { CustomProviderUsageSource } from "./custom-provider-usage";
 import { discoveryFolder } from "./discovery-folder";
 import { isMissingFileError } from "./file-errors";
 import { GrokAgentClient } from "./grok-client";
@@ -626,6 +627,7 @@ export interface ProviderClientContext {
   readonly accountKeys?: ProviderAccountKeys;
   readonly history?: (provider: AgentProviderId) => AcpHistoryPersistence | undefined;
   readonly customProviders: CustomProviderSource;
+  readonly customProviderUsage?: () => readonly CustomProviderUsageSource[];
   readonly mcpServers: McpServerSource;
   readonly reportMcpDrops?: McpDropReporter;
   readonly mcpToolRuntimes?: McpToolRuntimeSource;

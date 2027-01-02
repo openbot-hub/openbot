@@ -3917,6 +3917,7 @@ export async function createApplicationServices({
       claudeCompactWindow: () => claudeCompactWindow.get().tokens,
       providerEnvironment: (provider) => providerEnvironmentSetting.resolve(provider),
       customProviders: () => modelReasoning.configs(),
+      customProviderUsage: () => customProviders.usageSources(),
       customAgents: () => customAgents.configs(),
       resolveCustomAgentCommand: resolveCustomAgent,
       mcpServers: () => service.enabledMcpServers(),

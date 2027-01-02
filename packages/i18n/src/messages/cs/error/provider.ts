@@ -69,6 +69,15 @@ export const messages = {
   "error.provider.discoveryHttp": "Hostitel {host} odpověděl kódem HTTP {status}.",
   "error.provider.discoveryTooLarge": "Seznam modelů od {host} je příliš velký.",
   "error.provider.discoveryInvalid": "Hostitel {host} neposlal seznam modelů kompatibilní s OpenAI.",
+  "error.provider.usageUrlInvalid":
+    "Zadejte úplnou URL, která začíná http:// nebo https://. Přihlašovací údaje vložte do hlavičky, nikoli do URL.",
+  "error.provider.usageKeyOtherServer":
+    "Uložený API klíč a hlavičky se posílají jen na server ze základní URL. Použijte URL na tomto serveru, nebo pošlete vlastní hlavičky.",
+  "error.provider.usagePathRequired": "Zadejte alespoň jednu cestu k poli.",
+  "error.provider.usagePathInvalid": "Zapište cestu jako data.total_credits nebo balances[0].amount.",
+  "error.provider.usageDivideByInvalid": "Zadejte číslo větší než 0.",
+  "error.provider.usageTooLarge": "Odpověď od {host} je příliš velká.",
+  "error.provider.usageInvalid": "Hostitel {host} neodpověděl ve formátu JSON.",
   "error.provider.detectionSettingsReadOnly":
     "Nastavení zjišťování zapsala novější verze OpenBot, nebo soubor nelze přečíst. Chcete-li je změnit, aktualizujte OpenBot.",
   "error.provider.detectionEntryInvalid":

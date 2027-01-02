@@ -3093,7 +3093,9 @@ export class TeamApiServer {
       }
       const { member, blocked, key: blockedKey } = accessFor(connection);
       if (
-        (event.type === "crm-changed" || event.type === "provider-accounts-changed") &&
+        (event.type === "crm-changed" ||
+          event.type === "provider-accounts-changed" ||
+          event.type === "custom-provider-usage-changed") &&
         !canAdministerServer(member.role)
       )
         continue;
@@ -5803,6 +5805,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
   if (event.type === "custom-widgets-changed") return CUSTOM_WIDGETS_CAPABILITY;
   if (event.type === "waits-changed") return AGENT_WAITS_EVENTS_CAPABILITY;
   if (event.type === "usage-credits-changed") return USAGE_CREDITS_CAPABILITY;
+  if (event.type === "custom-provider-usage-changed") return TEAM_USAGE_MONEY_CAPABILITY;
   if (event.type === "openbot-credits-changed") return OPENBOT_CREDITS_EVENTS_CAPABILITY;
   if (event.type === "turn-progress") return TEAM_AGENT_ACTIVITY_CAPABILITY;
   if (event.type === "runtime-snapshot") return "agent-runtime-snapshots";

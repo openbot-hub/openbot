@@ -59,6 +59,14 @@ export const messages = {
   "error.provider.discoveryHttp": "{host} ตอบกลับด้วย HTTP {status}",
   "error.provider.discoveryTooLarge": "รายการโมเดลจาก {host} ใหญ่เกินไป",
   "error.provider.discoveryInvalid": "{host} ไม่ได้ส่งรายการโมเดลที่เข้ากันได้กับ OpenAI",
+  "error.provider.usageUrlInvalid": "ป้อน URL แบบเต็มที่ขึ้นต้นด้วย http:// หรือ https:// ใส่ข้อมูลรับรองในเฮดเดอร์ ไม่ใช่ใน URL",
+  "error.provider.usageKeyOtherServer":
+    "คีย์ API และเฮดเดอร์ที่บันทึกไว้จะส่งไปยังเซิร์ฟเวอร์ใน URL ฐานเท่านั้น ใช้ URL บนเซิร์ฟเวอร์นั้น หรือส่งเฮดเดอร์ของคุณเอง",
+  "error.provider.usagePathRequired": "ป้อนพาธของฟิลด์อย่างน้อยหนึ่งรายการ",
+  "error.provider.usagePathInvalid": "เขียนพาธในรูปแบบ data.total_credits หรือ balances[0].amount",
+  "error.provider.usageDivideByInvalid": "ป้อนตัวเลขที่มากกว่า 0",
+  "error.provider.usageTooLarge": "คำตอบจาก {host} ใหญ่เกินไป",
+  "error.provider.usageInvalid": "{host} ไม่ได้ตอบกลับเป็น JSON",
   "error.provider.detectionSettingsReadOnly":
     "การตั้งค่าการตรวจหาถูกเขียนโดย OpenBot เวอร์ชันที่ใหม่กว่า หรืออ่านไฟล์ไม่ได้ อัปเดต OpenBot เพื่อเปลี่ยนแปลง",
   "error.provider.detectionEntryInvalid":

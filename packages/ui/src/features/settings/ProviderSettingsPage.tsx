@@ -119,6 +119,11 @@ import type {
   AccountUsageProviderRow,
   AccountUsageWindowRow,
 } from "../account/account-usage-view";
+import {
+  CustomProviderUsageDialog,
+  type CustomProviderUsageSettings,
+} from "../custom-providers/CustomProviderUsageDialog";
+import { customProviderUsageText, customProviderUsageUnread } from "../custom-providers/custom-provider-usage-text";
 import { providerUpdateAvailable, providerVersionLabel } from "../provider-updates/provider-update";
 import { type DefaultModelControl, DefaultModelRow, resolveDefaultModel } from "./DefaultModelRow";
 import { DangerZone, DetailHeader, type IntegrationStatus } from "./IntegrationLayout";
@@ -199,6 +204,7 @@ export interface ProviderSettingsPageProps extends ProviderRowHost {
   customProviderHarnesses?: boolean | undefined;
   onRemoveCustomProvider?: ((provider: CustomProviderSummary) => void) | undefined;
   removingCustomProvider?: string | null | undefined;
+  customProviderUsage?: CustomProviderUsageSettings | undefined;
   onDetailChange?: ((detail: ProviderSettingsDetail | null) => void) | undefined;
   promptCache?: ProviderPromptCache | undefined;
   claudeUserSetup?: ProviderClaudeUserSetup | undefined;
@@ -2868,6 +2874,13 @@ function CustomEndpointsPage(props: ProviderSettingsPageProps) {
       name: agentProviderName(endpoint.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS),
     });
   const [confirming, setConfirming] = createSignal<CustomProviderSummary | null>(null);
+  const [usageOf, setUsageOf] = createSignal<CustomProviderSummary | null>(null);
+  const readsUsage = (endpoint: CustomProviderSummary) =>
+    props.customProviderUsage !== undefined && endpoint.usageReadout !== undefined;
+  const usageText = (endpoint: CustomProviderSummary) => {
+    const reading = props.customProviderUsage?.readings.find((candidate) => candidate.id === endpoint.id);
+    return reading && (customProviderUsageUnread(reading, t) ?? customProviderUsageText(reading, { t, format }));
+  };
   const unreadable = () => props.unreadableCustomProviders ?? [];
   const unreadableName = (endpoint: UnreadableCustomProvider) =>
     endpoint.wholeList
@@ -2994,9 +3007,23 @@ function CustomEndpointsPage(props: ProviderSettingsPageProps) {
                         {t("customProvider.list.tooManyModels", { max: CUSTOM_PROVIDER_LIMITS.models })}
                       </ItemDescription>
                     </Show>
+                    <Show when={usageText(endpoint())}>{(text) => <ItemDescription>{text()}</ItemDescription>}</Show>
                   </ItemContent>
-                  <Show when={props.onEditCustomProvider || props.onRemoveCustomProvider}>
+                  <Show when={readsUsage(endpoint()) || props.onEditCustomProvider || props.onRemoveCustomProvider}>
                     <ItemActions>
+                      <Show when={readsUsage(endpoint())}>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          aria-label={t("usageReadout.openLabel", { name: endpoint().name })}
+                          disabled={props.disabled || Boolean(props.removingCustomProvider)}
+                          onClick={() => setUsageOf(endpoint())}
+                        >
+                          <Gauge aria-hidden="true" />
+                          {t("account.usage.title")}
+                        </Button>
+                      </Show>
                       <Show when={props.onEditCustomProvider}>
                         {(edit) => (
                           <Button
@@ -3103,6 +3130,9 @@ function CustomEndpointsPage(props: ProviderSettingsPageProps) {
           if (target) void removeUnreadable(target);
         }}
       />
+      <Show when={props.customProviderUsage}>
+        {(usage) => <CustomProviderUsageDialog provider={usageOf()} usage={usage()} onClose={() => setUsageOf(null)} />}
+      </Show>
       <ConfirmDialog
         open={confirming() !== null}
         tone="destructive"

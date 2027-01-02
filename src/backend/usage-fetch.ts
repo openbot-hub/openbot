@@ -1,16 +1,17 @@
 import { Effect } from "effect";
 import { type EnvHttpProxyAgent, fetch as proxiedFetch } from "undici";
+import type { LimitedBodyResponse } from "./limited-body";
 import { proxyDispatcher } from "./provider-api-key-checks";
 
 interface UsageRequest {
   readonly method?: "GET" | "POST";
   readonly headers: Readonly<Record<string, string>>;
   readonly body?: string;
-  readonly redirect?: "error";
+  readonly redirect?: "error" | "manual";
   readonly signal: AbortSignal;
 }
 
-interface UsageResponse {
+interface UsageResponse extends LimitedBodyResponse {
   readonly status: number;
   readonly ok: boolean;
   json(): Promise<unknown>;

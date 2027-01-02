@@ -12,6 +12,7 @@ import {
 import { decodeCustomProviderResult, decodeCustomProviderSummaries } from "../ipc-provider-admin";
 import { type DynamicRecord, isDynamicRecord } from "../runtime-values";
 import {
+  type AdminDecoder,
   adminRoute,
   boolean,
   count,
@@ -54,19 +55,28 @@ interface CustomProviderModelSettingsPaths {
   readonly customUpdate: string;
 }
 
+export function customProviderSummaryWire(
+  listedModels: number,
+  optional: Record<string, AdminDecoder> = {},
+): AdminDecoder {
+  return fields(
+    {
+      id: identifier,
+      name: string(80),
+      baseUrl: string(2048),
+      hasApiKey: boolean,
+      models: list(model, listedModels),
+      harness,
+      headerNames: list(string(128), 32),
+    },
+    optional,
+  );
+}
+
 export function customProviderModelSettingsCodecs(
   routes: CustomProviderModelSettingsPaths,
-  listedModels: number,
+  customSummary: AdminDecoder,
 ): ReadonlyMap<string, OptionalRouteCodec> {
-  const customSummary = fields({
-    id: identifier,
-    name: string(80),
-    baseUrl: string(2048),
-    hasApiKey: boolean,
-    models: list(model, listedModels),
-    harness,
-    headerNames: list(string(128), 32),
-  });
   const customResult = fields({
     providers: list(customSummary, 256),
     restart: oneOf("restarted", "skipped-busy", "not-running"),
@@ -109,7 +119,7 @@ export function customProviderModelSettingsCodecs(
 
 export const CUSTOM_PROVIDER_MODEL_SETTINGS_CODECS = customProviderModelSettingsCodecs(
   CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES,
-  64,
+  customProviderSummaryWire(64),
 );
 
 export type CustomProviderModelSettingsBody = {

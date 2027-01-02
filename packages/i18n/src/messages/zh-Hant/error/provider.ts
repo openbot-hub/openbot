@@ -60,6 +60,14 @@ export const messages = {
   "error.provider.discoveryHttp": "{host} 的響應為 HTTP {status}。",
   "error.provider.discoveryTooLarge": "{host} 返回的模型清單太大。",
   "error.provider.discoveryInvalid": "{host} 沒有返回相容 OpenAI 的模型清單。",
+  "error.provider.usageUrlInvalid": "輸入以 http:// 或 https:// 開頭的完整 URL。憑據請放進請求標頭，別寫在 URL 中。",
+  "error.provider.usageKeyOtherServer":
+    "已儲存的 API 金鑰和請求標頭只會傳送到基礎網址中的伺服器。請使用該伺服器上的 URL，或傳送你自己的請求標頭。",
+  "error.provider.usagePathRequired": "請至少輸入一個欄位路徑。",
+  "error.provider.usagePathInvalid": "請按 data.total_credits 或 balances[0].amount 的形式填寫路徑。",
+  "error.provider.usageDivideByInvalid": "輸入大於 0 的數字。",
+  "error.provider.usageTooLarge": "{host} 返回的響應太大。",
+  "error.provider.usageInvalid": "{host} 沒有返回 JSON。",
   "error.provider.detectionSettingsReadOnly":
     "檢測設定由更新版本的 OpenBot 寫入，或者檔案無法讀取。請更新 OpenBot 以更改它們。",
   "error.provider.detectionEntryInvalid": "地址必須是不含密碼的 http:// 或 https:// URL，資料夾必須是絕對路徑。",

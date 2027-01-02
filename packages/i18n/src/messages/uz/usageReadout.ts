@@ -1,0 +1,37 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/usageReadout";
+
+export const messages = {
+  "usageReadout.title": "Foydalanish koʻrsatkichi",
+  "usageReadout.openLabel": "{name} foydalanish koʻrsatkichi",
+  "usageReadout.description": "{name} JSON shaklida bildiradigan balans yoki sarfni koʻrsatadi.",
+  "usageReadout.url": "Foydalanish URL manzili",
+  "usageReadout.urlHint": "OpenBot bu URLʼni GET soʻrovi bilan oʻqiydi.",
+  "usageReadout.label": "Nomi",
+  "usageReadout.labelHint": "Provayder nomini ishlatish uchun boʻsh qoldiring.",
+  "usageReadout.key": "Saqlangan API kaliti va sarlavhalarni yuborish",
+  "usageReadout.keyHint": "Ular faqat asosiy URLʼdagi serverga yuboriladi.",
+  "usageReadout.paths": "Maydon yoʻllari",
+  "usageReadout.pathsHint":
+    "Javobdagi har bir sonning joyi, masalan data.total_credits yoki balances[0].amount. Kamida bittasini toʻldiring.",
+  "usageReadout.amount.remaining": "Qolgan",
+  "usageReadout.amount.used": "Sarflangan",
+  "usageReadout.amount.total": "Jami",
+  "usageReadout.remainingHint": "Jami minus Sarflangan qiymatini koʻrsatish uchun boʻsh qoldiring.",
+  "usageReadout.unit": "Birlik",
+  "usageReadout.unitHint": "USD kabi valyuta kodi yoki kredit kabi soʻz.",
+  "usageReadout.divideBy": "Boʻluvchi",
+  "usageReadout.divideByHint": "Javob sentlarda boʻlsa, 100 kiriting.",
+  "usageReadout.test": "Sinash",
+  "usageReadout.testing": "Tekshirilmoqda…",
+  "usageReadout.missing": "Javobda bu yoʻlda son yoʻq.",
+  "usageReadout.found": "Javobdagi sonlar",
+  "usageReadout.foundNone": "Javobda son yoʻq.",
+  "usageReadout.useAs": "{path} ni quyidagicha ishlatish",
+  "usageReadout.remove": "Koʻrsatkichni olib tashlash",
+  "usageReadout.removeTitle": "Bu foydalanish koʻrsatkichi olib tashlansinmi?",
+  "usageReadout.removeBody": "OpenBot uning URL manzili, sarlavhalari va maydon yoʻllarini oʻchiradi.",
+  "usageReadout.saveFailed": "OpenBot bu foydalanish koʻrsatkichini saqlay olmadi.",
+  "usageReadout.removeFailed": "OpenBot bu foydalanish koʻrsatkichini olib tashlay olmadi.",
+  "usageReadout.testFailed": "OpenBot bu URLʼni oʻqiy olmadi.",
+} as const satisfies PartialTranslation<typeof source>;

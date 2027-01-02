@@ -51,7 +51,6 @@ import {
   fillFoundValues,
   hasCustomProviderError,
   holdsFoundValues,
-  keepsHeaderValue,
   type ModelDiscovery,
   savedModelDraft,
   tokenCountEditText,
@@ -60,13 +59,13 @@ import {
   versionedBaseUrl,
 } from "./custom-provider-form";
 import { FoundModelPicker } from "./FoundModelPicker";
+import { HeaderRows } from "./HeaderRows";
 import { ModelChoiceMenu } from "./ModelChoiceMenu";
 import { type RepeatableColumn, RepeatableRows, type RepeatableTable } from "./RepeatableRows";
 
 const PROVIDER_ID_PLACEHOLDER = "my-provider";
 const BASE_URL_PLACEHOLDER = "http://127.0.0.1:11434/v1";
 const MODEL_ID_PLACEHOLDER = "model-id";
-const HEADER_NAME_PLACEHOLDER = "Header-Name";
 const UNLISTED_NAMES_SHOWN = 3;
 
 const INPUT_KIND_LABEL = {
@@ -90,7 +89,6 @@ function startsDownload(phase: ProviderRuntimeStatus["phase"] | null): boolean {
 }
 
 type ModelRow = CustomProviderDraft["models"][number];
-type HeaderRow = CustomProviderDraft["headers"][number];
 
 function cloneDraft(draft: CustomProviderDraft): CustomProviderDraft {
   return {
@@ -320,36 +318,6 @@ export function CustomProviderDialog(props: CustomProviderDialogProps) {
   const modelsTable = () => (props.contextWindows ? modelTable : undefined);
   const dialogClass = () =>
     props.contextWindows ? "custom-provider-dialog custom-provider-dialog-wide" : "custom-provider-dialog";
-
-  const headerColumns: readonly [RepeatableColumn<HeaderRow>, RepeatableColumn<HeaderRow>] = [
-    {
-      label: (number) => t("customProvider.header.name", { number }),
-      placeholder: () => HEADER_NAME_PLACEHOLDER,
-      maxlength: INPUT_LIMITS.identifier,
-      identifier: true,
-      read: (row) => row.name,
-      write: (index, value) =>
-        setDraft((state) => {
-          const header = state.headers[index];
-          if (header) header.name = value;
-        }),
-    },
-    {
-      label: (number) => t("customProvider.header.value", { number }),
-      placeholder: (row) =>
-        keepsHeaderValue(row)
-          ? t("customProvider.header.keptPlaceholder")
-          : t("customProvider.header.valuePlaceholder"),
-      maxlength: CUSTOM_PROVIDER_LIMITS.apiKey,
-      identifier: true,
-      read: (row) => row.value,
-      write: (index, value) =>
-        setDraft((state) => {
-          const header = state.headers[index];
-          if (header) header.value = value;
-        }),
-    },
-  ];
 
   const discoveryFailed = () => {
     const state = discovery();
@@ -763,23 +731,14 @@ export function CustomProviderDialog(props: CustomProviderDialogProps) {
                   </Switch>
                 </RepeatableRows>
 
-                <RepeatableRows
-                  label={t("customProvider.headers")}
-                  removeLabel={(number) => t("customProvider.header.remove", { number })}
-                  addLabel={t("customProvider.header.add")}
-                  columns={headerColumns}
-                  rows={draft.headers}
+                <HeaderRows
+                  headers={draft.headers}
                   limit={CUSTOM_PROVIDER_LIMITS.headers}
                   busy={busy()}
                   rowError={(index) => shown()?.headerRows[index]}
-                  onAdd={() =>
+                  onChange={(change) =>
                     setDraft((state) => {
-                      state.headers.push({ name: "", value: "" });
-                    })
-                  }
-                  onRemove={(index) =>
-                    setDraft((state) => {
-                      state.headers.splice(index, 1);
+                      change(state.headers);
                     })
                   }
                 />

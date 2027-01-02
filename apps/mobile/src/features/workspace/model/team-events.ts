@@ -212,7 +212,7 @@ export function syncEventQueries(
     void queryClient.invalidateQueries({ queryKey: queryKeys.serverTurnLimits(scope, serverId) });
     return;
   }
-  if (event.type === "usage-credits-changed") {
+  if (event.type === "usage-credits-changed" || event.type === "custom-provider-usage-changed") {
     void queryClient.invalidateQueries({ queryKey: queryKeys.planLimits(scope, serverId) });
     return;
   }

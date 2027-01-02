@@ -4280,8 +4280,8 @@ custom model providers, custom ACP agents (as a warning, see below), sidebar sec
 between exported agents. A custom provider model keeps its optional `contextWindow`, `maxOutput`,
 `reasoningEfforts` and `inputs`; an app that does not know a field ignores it.
 
-No secret is in the file: MCP variable and header values are empty, custom providers have no key or
-headers, custom agents keep only the names of their variables, and `signedIn` lists provider ids,
+No secret is in the file: MCP variable and header values are empty, custom providers have no key,
+headers or usage readout, custom agents keep only the names of their variables, and `signedIn` lists provider ids,
 never tokens. Arguments and URLs can hold a token too, so the export empties the value of a flag or
 `name=value` argument whose name says it is a secret, and removes the user, password, query and
 fragment of a URL, also of a URL in an argument such as a connection string. An MCP address keeps only

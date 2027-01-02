@@ -1,5 +1,5 @@
 import type { CreditsState } from "@openbot/contracts/credits";
-import type { MachineMetrics } from "@openbot/contracts/ipc";
+import type { CustomProviderUsage, MachineMetrics } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import type { AccountsMenu } from "@openbot/ui/features/account/AccountMenu";
 import { accountUsageProviderRows } from "@openbot/ui/features/account/account-usage-view";
@@ -164,6 +164,21 @@ const customAgentUsage: CustomAgentUsageRailRow[] = [
   { id: "devin", name: "Devin", text: "Plan: Team\nACUs used this cycle: 42 of 250\nThe cycle resets in 12 days." },
 ];
 
+const customProviderUsage: CustomProviderUsage[] = [
+  { id: "credits-endpoint", name: "Credits endpoint", unit: "USD", remaining: 82.58, used: 37.42, total: 120 },
+  { id: "token-plan", name: "Token plan", unit: "%", remaining: 64, used: null, total: null },
+  {
+    id: "studio-proxy",
+    name: "Studio proxy",
+    unit: null,
+    remaining: null,
+    used: null,
+    total: null,
+    readFailed: true,
+    readFailedCause: "connection",
+  },
+];
+
 const teamCredits: MediaCreditsRailRow[] = [
   { key: "sunra", provider: "sunra", name: "Sunra", available: 120, quota: 500 },
 ];
@@ -204,6 +219,7 @@ function RailPreview(props: {
   updateReady?: boolean;
   logo?: PageRailProps["logo"];
   customAgentUsage?: readonly CustomAgentUsageRailRow[];
+  customProviderUsage?: readonly CustomProviderUsage[];
   usageRows?: PageRailProps["usageRows"];
   mediaCredits?: readonly MediaCreditsRailRow[];
   creditBalance?: number | undefined;
@@ -264,6 +280,8 @@ function RailPreview(props: {
             onChange: (key, shown) =>
               setPaceShown((keys) => (shown ? [...keys, key] : keys.filter((other) => other !== key))),
           }}
+          customProviderUsage={props.customProviderUsage}
+          onRefreshCustomProviderUsage={fn(async () => undefined)}
           customAgentUsage={props.customAgentUsage}
           serverResources={
             props.serverLoad
@@ -398,6 +416,10 @@ export const EmailNotice: Story = {
 
 export const CustomAgentUsage: Story = {
   args: { customAgentUsage },
+};
+
+export const CustomEndpointUsage: Story = {
+  args: { customProviderUsage },
 };
 
 export const SharedQuota: Story = {

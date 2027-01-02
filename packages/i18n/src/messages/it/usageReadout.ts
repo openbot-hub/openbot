@@ -1,0 +1,37 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/usageReadout";
+
+export const messages = {
+  "usageReadout.title": "Indicatore di utilizzo",
+  "usageReadout.openLabel": "Indicatore di utilizzo di {name}",
+  "usageReadout.description": "Mostra il saldo o la spesa che {name} comunica in JSON.",
+  "usageReadout.url": "URL di utilizzo",
+  "usageReadout.urlHint": "OpenBot legge questo URL con una richiesta GET.",
+  "usageReadout.label": "Nome",
+  "usageReadout.labelHint": "Lascia vuoto per usare il nome del provider.",
+  "usageReadout.key": "Invia la chiave API e le intestazioni salvate",
+  "usageReadout.keyHint": "Vanno solo al server dell’URL base.",
+  "usageReadout.paths": "Percorsi dei campi",
+  "usageReadout.pathsHint":
+    "La posizione di ogni numero nella risposta, ad esempio data.total_credits o balances[0].amount. Compilane almeno uno.",
+  "usageReadout.amount.remaining": "Rimanente",
+  "usageReadout.amount.used": "Usato",
+  "usageReadout.amount.total": "Totale",
+  "usageReadout.remainingHint": "Lascia vuoto per mostrare Totale meno Usato.",
+  "usageReadout.unit": "Unità",
+  "usageReadout.unitHint": "Un codice valuta come USD, o una parola come crediti.",
+  "usageReadout.divideBy": "Dividi per",
+  "usageReadout.divideByHint": "Usa 100 se la risposta è in centesimi.",
+  "usageReadout.test": "Prova",
+  "usageReadout.testing": "Verifica…",
+  "usageReadout.missing": "La risposta non ha un numero in questo percorso.",
+  "usageReadout.found": "Numeri nella risposta",
+  "usageReadout.foundNone": "La risposta non contiene numeri.",
+  "usageReadout.useAs": "Usa {path} come",
+  "usageReadout.remove": "Rimuovi indicatore",
+  "usageReadout.removeTitle": "Rimuovere questo indicatore di utilizzo?",
+  "usageReadout.removeBody": "OpenBot elimina il suo URL, le intestazioni e i percorsi dei campi.",
+  "usageReadout.saveFailed": "OpenBot non ha potuto salvare questo indicatore di utilizzo.",
+  "usageReadout.removeFailed": "OpenBot non ha potuto rimuovere questo indicatore di utilizzo.",
+  "usageReadout.testFailed": "OpenBot non ha potuto leggere questo URL.",
+} as const satisfies PartialTranslation<typeof source>;

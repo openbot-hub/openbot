@@ -361,6 +361,7 @@ export const messages = {
   "app.rail.usageUnavailable": "Gebruik van {name} niet beschikbaar. Open gebruik",
   "app.rail.usageVerifyAccount": "Google moet {name} verifiëren. Open gebruik",
   "app.rail.customAgentUsage": "Gebruik van {name}. Open gebruik",
+  "app.rail.customProviderUsage": "Gebruik van eigen aanbieders",
   "app.rail.moreUsage": { one: "Nog {count} account. Open gebruik", other: "Nog {count} accounts. Open gebruik" },
   "app.rail.moreUsageCount": "+{count}",
   "app.rail.mediaCredits": "{name}: nog {credits} credits. {name} openen",

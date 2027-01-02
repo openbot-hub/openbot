@@ -4,13 +4,18 @@ import type {
   CustomProviderHeader,
   CustomProviderHeaderInput,
   CustomProviderModel,
+  CustomProviderUsagePaths,
+  CustomProviderUsageTarget,
   DeleteCustomProviderInput,
   RemoveUnreadableCustomProviderInput,
   SaveCustomProviderInput,
+  SaveCustomProviderUsageInput,
   UpdateCustomProviderInput,
 } from "@openbot/contracts/ipc";
 import {
   CUSTOM_PROVIDER_LIMITS,
+  CUSTOM_PROVIDER_USAGE_AMOUNTS,
+  CUSTOM_PROVIDER_USAGE_LIMITS,
   composedCustomModelId,
   customModelOutputFitsWindow,
   isAgentModel,
@@ -23,6 +28,9 @@ import {
   isCustomProviderInputs,
   isCustomProviderMaxOutput,
   isCustomProviderModelEfforts,
+  isCustomProviderUsageDivisor,
+  isCustomProviderUsagePath,
+  isCustomProviderUsageUrl,
   isNewCustomProviderId,
 } from "@openbot/contracts/ipc";
 import { isString } from "@openbot/contracts/runtime-values";
@@ -200,4 +208,56 @@ export function parseDeleteCustomProvider(input: unknown): DeleteCustomProviderI
 export function parseRemoveUnreadableCustomProvider(input: unknown): RemoveUnreadableCustomProviderInput {
   if (!isObject(input)) throw new Error("Invalid endpoint.");
   return { key: requireString(input.key, "Endpoint", INPUT_LIMITS.identifier) };
+}
+
+export function parseSaveCustomProviderUsage(input: unknown): SaveCustomProviderUsageInput {
+  const usage = parseTestCustomProviderUsage(input);
+  if (CUSTOM_PROVIDER_USAGE_AMOUNTS.every((amount) => usage.paths[amount] === null))
+    throw new Error(sourceText("error.provider.usagePathRequired"));
+  return usage;
+}
+
+export function parseTestCustomProviderUsage(input: unknown): SaveCustomProviderUsageInput {
+  if (!isObject(input) || typeof input.usesProviderKey !== "boolean") throw new Error("Invalid usage readout.");
+  const url = isString(input.url) ? input.url.trim() : null;
+  if (!isCustomProviderUsageUrl(url)) throw new Error(sourceText("error.provider.usageUrlInvalid"));
+  if (!isCustomProviderUsageDivisor(input.divideBy)) throw new Error(sourceText("error.provider.usageDivideByInvalid"));
+  const headers = parseHeaderInputs(input.headers);
+  if (headers.length > CUSTOM_PROVIDER_USAGE_LIMITS.headers)
+    throw new Error(sourceText("error.provider.headersTooMany"));
+  return {
+    id: parseSavedProviderId(input.id),
+    url,
+    label: parseOptionalText(input.label, "Name", CUSTOM_PROVIDER_USAGE_LIMITS.label),
+    unit: parseOptionalText(input.unit, "Unit", CUSTOM_PROVIDER_USAGE_LIMITS.unit),
+    divideBy: input.divideBy,
+    usesProviderKey: input.usesProviderKey,
+    headers,
+    paths: parseUsagePaths(input.paths),
+  };
+}
+
+export function parseCustomProviderUsageTarget(input: unknown): CustomProviderUsageTarget {
+  if (!isObject(input)) throw new Error("Invalid endpoint.");
+  return { id: parseSavedProviderId(input.id) };
+}
+
+function parseOptionalText(value: unknown, field: string, maxLength: number): string | null {
+  return value === null || value === "" ? null : requireString(value, field, maxLength).trim();
+}
+
+function parseUsagePaths(value: unknown): CustomProviderUsagePaths {
+  if (!isObject(value)) throw new Error("The field paths are missing.");
+  return {
+    remaining: parseUsagePath(value.remaining),
+    used: parseUsagePath(value.used),
+    total: parseUsagePath(value.total),
+  };
+}
+
+function parseUsagePath(value: unknown): string | null {
+  const path = isString(value) ? value.trim() : value;
+  if (path === null || path === "") return null;
+  if (!isCustomProviderUsagePath(path)) throw new Error(sourceText("error.provider.usagePathInvalid"));
+  return path;
 }

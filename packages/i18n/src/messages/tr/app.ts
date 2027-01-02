@@ -355,6 +355,7 @@ export const messages = {
   "app.rail.usageUnavailable": "{name} kullanımı kullanılamıyor. Kullanımı aç",
   "app.rail.usageVerifyAccount": "Google'ın {name} hesabını doğrulaması gerekiyor. Kullanımı aç",
   "app.rail.customAgentUsage": "{name} kullanımı. Kullanımı aç",
+  "app.rail.customProviderUsage": "Özel sağlayıcıların kullanımı",
   "app.rail.moreUsage": { one: "{count} hesap daha. Kullanımı aç", other: "{count} hesap daha. Kullanımı aç" },
   "app.rail.moreUsageCount": "+{count}",
   "app.rail.mediaCredits": "{name}: {credits} kredi kaldı. {name} uygulamasını aç",

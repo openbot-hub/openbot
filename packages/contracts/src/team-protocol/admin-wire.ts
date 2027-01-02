@@ -23,6 +23,10 @@ export const boolean: AdminDecoder = (value) => {
   if (typeof value !== "boolean") throw new Error("Invalid admin flag.");
   return value;
 };
+export const finite: AdminDecoder = (value) => {
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new Error("Invalid admin number.");
+  return value;
+};
 export const count: AdminDecoder = (value) => {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new Error("Invalid admin count.");
   return value;

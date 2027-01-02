@@ -1,0 +1,37 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/usageReadout";
+
+export const messages = {
+  "usageReadout.title": "Nutzungsanzeige",
+  "usageReadout.openLabel": "Nutzungsanzeige von {name}",
+  "usageReadout.description": "Zeige das Guthaben oder die Ausgaben, die {name} als JSON meldet.",
+  "usageReadout.url": "Nutzungs-URL",
+  "usageReadout.urlHint": "OpenBot liest diese URL mit einer GET-Anfrage.",
+  "usageReadout.label": "Name",
+  "usageReadout.labelHint": "Leer lassen, um den Namen des Anbieters zu verwenden.",
+  "usageReadout.key": "Gespeicherten API-Schlüssel und Header senden",
+  "usageReadout.keyHint": "Sie gehen nur an den Server in der Basis-URL.",
+  "usageReadout.paths": "Feldpfade",
+  "usageReadout.pathsHint":
+    "Die Stelle jeder Zahl in der Antwort, zum Beispiel data.total_credits oder balances[0].amount. Fülle mindestens einen Pfad aus.",
+  "usageReadout.amount.remaining": "Verbleibend",
+  "usageReadout.amount.used": "Verbraucht",
+  "usageReadout.amount.total": "Gesamt",
+  "usageReadout.remainingHint": "Leer lassen, um Gesamt minus Verbraucht zu zeigen.",
+  "usageReadout.unit": "Einheit",
+  "usageReadout.unitHint": "Ein Währungscode wie USD oder ein Wort wie Credits.",
+  "usageReadout.divideBy": "Teilen durch",
+  "usageReadout.divideByHint": "Nimm 100, wenn die Antwort Cent angibt.",
+  "usageReadout.test": "Testen",
+  "usageReadout.testing": "Wird getestet…",
+  "usageReadout.missing": "Die Antwort hat an diesem Pfad keine Zahl.",
+  "usageReadout.found": "Zahlen in der Antwort",
+  "usageReadout.foundNone": "Die Antwort enthält keine Zahlen.",
+  "usageReadout.useAs": "{path} verwenden als",
+  "usageReadout.remove": "Anzeige entfernen",
+  "usageReadout.removeTitle": "Diese Nutzungsanzeige entfernen?",
+  "usageReadout.removeBody": "OpenBot löscht ihre URL, Header und Feldpfade.",
+  "usageReadout.saveFailed": "OpenBot konnte diese Nutzungsanzeige nicht speichern.",
+  "usageReadout.removeFailed": "OpenBot konnte diese Nutzungsanzeige nicht entfernen.",
+  "usageReadout.testFailed": "OpenBot konnte diese URL nicht lesen.",
+} as const satisfies PartialTranslation<typeof source>;

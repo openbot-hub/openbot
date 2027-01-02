@@ -1,0 +1,37 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/usageReadout";
+
+export const messages = {
+  "usageReadout.title": "使用量の表示",
+  "usageReadout.openLabel": "{name} の使用量の表示",
+  "usageReadout.description": "{name} が JSON で返す残高または利用額を表示します。",
+  "usageReadout.url": "使用量の URL",
+  "usageReadout.urlHint": "OpenBot は GET リクエストでこの URL を読み取ります。",
+  "usageReadout.label": "名前",
+  "usageReadout.labelHint": "空欄にするとプロバイダー名を使います。",
+  "usageReadout.key": "保存済みの API キーとヘッダーを送る",
+  "usageReadout.keyHint": "ベース URL のサーバーにのみ送られます。",
+  "usageReadout.paths": "フィールドのパス",
+  "usageReadout.pathsHint":
+    "応答内の各数値の場所です（例：data.total_credits、balances[0].amount）。1 つ以上入力してください。",
+  "usageReadout.amount.remaining": "残り",
+  "usageReadout.amount.used": "使用済み",
+  "usageReadout.amount.total": "合計",
+  "usageReadout.remainingHint": "空欄にすると「合計」から「使用済み」を引いた値を表示します。",
+  "usageReadout.unit": "単位",
+  "usageReadout.unitHint": "USD などの通貨コード、またはクレジットなどの語です。",
+  "usageReadout.divideBy": "割る数",
+  "usageReadout.divideByHint": "応答がセント単位の場合は 100 を使います。",
+  "usageReadout.test": "テスト",
+  "usageReadout.testing": "テスト中…",
+  "usageReadout.missing": "応答のこのパスに数値がありません。",
+  "usageReadout.found": "応答内の数値",
+  "usageReadout.foundNone": "応答に数値がありません。",
+  "usageReadout.useAs": "{path} の割り当て先",
+  "usageReadout.remove": "表示を削除",
+  "usageReadout.removeTitle": "この使用量の表示を削除しますか？",
+  "usageReadout.removeBody": "OpenBot は URL、ヘッダー、フィールドのパスを削除します。",
+  "usageReadout.saveFailed": "OpenBot はこの使用量の表示を保存できませんでした。",
+  "usageReadout.removeFailed": "OpenBot はこの使用量の表示を削除できませんでした。",
+  "usageReadout.testFailed": "OpenBot はこの URL を読み取れませんでした。",
+} as const satisfies PartialTranslation<typeof source>;

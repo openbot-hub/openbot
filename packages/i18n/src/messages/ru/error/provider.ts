@@ -67,6 +67,15 @@ export const messages = {
   "error.provider.discoveryHttp": "{host} ответил с кодом HTTP {status}.",
   "error.provider.discoveryTooLarge": "Список моделей, полученный от {host}, чрезмерно большой.",
   "error.provider.discoveryInvalid": "От {host} пришёл не тот список моделей: нужен формат, совместимый с OpenAI.",
+  "error.provider.usageUrlInvalid":
+    "Укажите полный URL, который начинается с http:// или https://. Учётные данные укажите в заголовке, а не в URL.",
+  "error.provider.usageKeyOtherServer":
+    "Сохранённые API-ключ и заголовки отправляются только на сервер из базового URL. Укажите URL на этом сервере или отправьте собственные заголовки.",
+  "error.provider.usagePathRequired": "Укажите хотя бы один путь к полю.",
+  "error.provider.usagePathInvalid": "Запишите путь в виде data.total_credits или balances[0].amount.",
+  "error.provider.usageDivideByInvalid": "Укажите число больше 0.",
+  "error.provider.usageTooLarge": "Ответ от {host} слишком большой.",
+  "error.provider.usageInvalid": "{host} ответил не в формате JSON.",
   "error.provider.detectionSettingsReadOnly":
     "Настройки обнаружения записаны более новой версией OpenBot, или файл не читается. Обновите OpenBot, чтобы их изменить.",
   "error.provider.detectionEntryInvalid":

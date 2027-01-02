@@ -70,6 +70,15 @@ export const messages = {
   "error.provider.discoveryHttp": "{host} が HTTP {status} で応答しました。",
   "error.provider.discoveryTooLarge": "{host} のモデル一覧が大きすぎます。",
   "error.provider.discoveryInvalid": "{host} は OpenAI 互換のモデル一覧を返しませんでした。",
+  "error.provider.usageUrlInvalid":
+    "http:// または https:// で始まる完全な URL を入力してください。認証情報は URL ではなくヘッダーに入れてください。",
+  "error.provider.usageKeyOtherServer":
+    "保存済みの API キーとヘッダーは、ベース URL のサーバーにのみ送られます。そのサーバーの URL を使うか、別のヘッダーを送ってください。",
+  "error.provider.usagePathRequired": "フィールドのパスを 1 つ以上入力してください。",
+  "error.provider.usagePathInvalid": "パスは data.total_credits や balances[0].amount のように入力してください。",
+  "error.provider.usageDivideByInvalid": "0 より大きい数値を入力してください。",
+  "error.provider.usageTooLarge": "{host} の応答が大きすぎます。",
+  "error.provider.usageInvalid": "{host} は JSON で応答しませんでした。",
   "error.provider.detectionSettingsReadOnly":
     "検出の設定は新しいバージョンの OpenBot で書き込まれたか、ファイルを読み取れません。変更するには OpenBot を更新してください。",
   "error.provider.detectionEntryInvalid":

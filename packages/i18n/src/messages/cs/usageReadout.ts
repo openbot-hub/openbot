@@ -1,0 +1,37 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/usageReadout";
+
+export const messages = {
+  "usageReadout.title": "Přehled využití",
+  "usageReadout.openLabel": "Přehled využití: {name}",
+  "usageReadout.description": "Zobrazí zůstatek nebo útratu, které {name} hlásí ve formátu JSON.",
+  "usageReadout.url": "URL využití",
+  "usageReadout.urlHint": "OpenBot čte tuto URL požadavkem GET.",
+  "usageReadout.label": "Název",
+  "usageReadout.labelHint": "Nechte prázdné, chcete-li použít název poskytovatele.",
+  "usageReadout.key": "Posílat uložený API klíč a hlavičky",
+  "usageReadout.keyHint": "Posílají se jen na server ze základní URL.",
+  "usageReadout.paths": "Cesty k polím",
+  "usageReadout.pathsHint":
+    "Umístění každého čísla v odpovědi, například data.total_credits nebo balances[0].amount. Vyplňte alespoň jedno.",
+  "usageReadout.amount.remaining": "Zbývá",
+  "usageReadout.amount.used": "Použito",
+  "usageReadout.amount.total": "Celkem",
+  "usageReadout.remainingHint": "Nechte prázdné a zobrazí se Celkem minus Použito.",
+  "usageReadout.unit": "Jednotka",
+  "usageReadout.unitHint": "Kód měny, například USD, nebo slovo, například kredity.",
+  "usageReadout.divideBy": "Dělit číslem",
+  "usageReadout.divideByHint": "Zadejte 100, pokud odpověď uvádí centy.",
+  "usageReadout.test": "Otestovat",
+  "usageReadout.testing": "Testování…",
+  "usageReadout.missing": "Odpověď nemá na této cestě žádné číslo.",
+  "usageReadout.found": "Čísla v odpovědi",
+  "usageReadout.foundNone": "Odpověď neobsahuje žádná čísla.",
+  "usageReadout.useAs": "Použít {path} jako",
+  "usageReadout.remove": "Odebrat přehled",
+  "usageReadout.removeTitle": "Odebrat tento přehled využití?",
+  "usageReadout.removeBody": "OpenBot smaže jeho URL, hlavičky a cesty k polím.",
+  "usageReadout.saveFailed": "OpenBot nemohl tento přehled využití uložit.",
+  "usageReadout.removeFailed": "OpenBot nemohl tento přehled využití odebrat.",
+  "usageReadout.testFailed": "OpenBot nemohl tuto URL přečíst.",
+} as const satisfies PartialTranslation<typeof source>;

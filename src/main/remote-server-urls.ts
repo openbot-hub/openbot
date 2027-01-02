@@ -85,6 +85,7 @@ const REMOTE_PREVIEW_URL_FREE_EVENTS: ReadonlySet<string> = new Set([
   "custom-widgets-changed",
   "workflow-folders-changed",
   "usage-credits-changed",
+  "custom-provider-usage-changed",
   "openbot-credits-changed",
   "agent-session-settings-changed",
   "message-pins-changed",

@@ -359,6 +359,7 @@ export const messages = {
   "app.rail.usageUnavailable": "Utilizzo di {name} non disponibile. Apri utilizzo",
   "app.rail.usageVerifyAccount": "Google deve verificare {name}. Apri utilizzo",
   "app.rail.customAgentUsage": "Utilizzo di {name}. Apri utilizzo",
+  "app.rail.customProviderUsage": "Utilizzo dei provider su misura",
   "app.rail.moreUsage": { one: "{count} altro account. Apri utilizzo", other: "{count} altri account. Apri utilizzo" },
   "app.rail.moreUsageCount": "+{count}",
   "app.rail.mediaCredits": "{name}: {credits} crediti rimasti. Apri {name}",

@@ -2,6 +2,7 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   CUSTOM_PROVIDER_ID_PATTERN,
   CUSTOM_PROVIDER_LIMITS,
+  type CustomProviderHeaderInput,
   type CustomProviderSummary,
   composedCustomModelId,
   DEFAULT_MODEL_SERVERS,
@@ -57,8 +58,12 @@ export function savedCustomProviderDraft(saved: CustomProviderSummary): CustomPr
     baseUrl: saved.baseUrl,
     apiKey: "",
     models: saved.models.map((model) => ({ key: model.id, value: model.name === model.id ? "" : model.name })),
-    headers: (saved.headerNames ?? []).map((name) => ({ key: name, value: "" })),
+    headers: savedCustomHeaders(saved.headerNames),
   };
+}
+
+export function savedCustomHeaders(names: readonly string[] = []): PairItem[] {
+  return names.map((name) => ({ key: name, value: "" }));
 }
 
 export function suggestedCustomProviderId(name: string): string {
@@ -125,22 +130,41 @@ export function customProviderErrors(
   if (!errors.models && customProviderInput(draft).models.length > CUSTOM_PROVIDER_LIMITS.models)
     errors.models = t("mobile.server.customProviders.tooManyModels", { max: CUSTOM_PROVIDER_LIMITS.models });
 
-  const headerNames = new Set<string>();
-  for (const header of draft.headers) {
+  errors.headers = customHeaderError(draft.headers, saved?.headerNames, t);
+  return errors;
+}
+
+export function customHeaderError(
+  headers: readonly PairItem[],
+  savedNames: readonly string[] = [],
+  t: MobileText["t"],
+): string | undefined {
+  const names = new Set<string>();
+  for (const header of headers) {
     if (blank(header)) continue;
     const name = header.key.trim();
-    if (!name) errors.headers = t("mobile.server.customProviders.headerNameRequired");
-    else if (!isCustomProviderHeaderName(name)) errors.headers = t("mobile.server.customProviders.headerNameInvalid");
-    else if (headerNames.has(name.toLowerCase()))
-      errors.headers = t("mobile.server.customProviders.headerDuplicate", { name });
-    else if (!header.value.trim() && !savedHeader(saved, name))
-      errors.headers = t("mobile.server.customProviders.headerValueRequired");
-    else if (!isCustomProviderHeaderValueText(header.value.trim()))
-      errors.headers = t("error.provider.headerValueCharacter");
-    headerNames.add(name.toLowerCase());
-    if (errors.headers) break;
+    const value = header.value.trim();
+    if (!name) return t("mobile.server.customProviders.headerNameRequired");
+    if (!isCustomProviderHeaderName(name)) return t("mobile.server.customProviders.headerNameInvalid");
+    if (names.has(name.toLowerCase())) return t("mobile.server.customProviders.headerDuplicate", { name });
+    if (!value && !savedNames.includes(name)) return t("mobile.server.customProviders.headerValueRequired");
+    if (!isCustomProviderHeaderValueText(value)) return t("error.provider.headerValueCharacter");
+    names.add(name.toLowerCase());
   }
-  return errors;
+  return undefined;
+}
+
+export function customHeaderInputs(
+  headers: readonly PairItem[],
+  savedNames: readonly string[] = [],
+): CustomProviderHeaderInput[] {
+  return headers
+    .filter((header) => !blank(header))
+    .map((header) => {
+      const name = header.key.trim();
+      const value = header.value.trim();
+      return { name, value: !value && savedNames.includes(name) ? null : value };
+    });
 }
 
 function baseUrlError(baseUrl: string, t: MobileText["t"]): string | undefined {
@@ -183,10 +207,6 @@ export function customProviderInput(draft: CustomProviderDraft): SaveCustomProvi
   };
 }
 
-function savedHeader(saved: CustomProviderSummary | undefined, name: string): boolean {
-  return saved?.headerNames?.includes(name) ?? false;
-}
-
 export function customProviderUpdateInput(
   draft: CustomProviderDraft,
   saved: CustomProviderSummary,
@@ -198,12 +218,6 @@ export function customProviderUpdateInput(
     baseUrl,
     models,
     ...(apiKey ? { apiKey } : {}),
-    headers: draft.headers
-      .filter((header) => !blank(header))
-      .map((header) => {
-        const headerName = header.key.trim();
-        const value = header.value.trim();
-        return { name: headerName, value: !value && savedHeader(saved, headerName) ? null : value };
-      }),
+    headers: customHeaderInputs(draft.headers, saved.headerNames),
   };
 }

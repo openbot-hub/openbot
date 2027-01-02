@@ -2,8 +2,19 @@ import { Effect } from "effect";
 
 export type LimitedBodyFailure = "too-large" | "unreadable";
 
+interface LimitedBodyReader {
+  read(): Promise<{ readonly done: boolean; readonly value?: Uint8Array | undefined }>;
+  cancel(): Promise<void>;
+  releaseLock(): void;
+}
+
+export interface LimitedBodyResponse {
+  readonly headers: { get(name: string): string | null };
+  readonly body: { getReader(): LimitedBodyReader } | null;
+}
+
 export function readLimitedBody<E>(
-  response: Response,
+  response: LimitedBodyResponse,
   limit: number,
   failure: (reason: LimitedBodyFailure) => E,
 ): Effect.Effect<Buffer, E> {
@@ -19,7 +30,7 @@ export function readLimitedBody<E>(
         let size = 0;
         for (;;) {
           const chunk = yield* Effect.tryPromise({ try: () => body.read(), catch: () => failure("unreadable") });
-          if (chunk.done) break;
+          if (chunk.done || !chunk.value) break;
           size += chunk.value.byteLength;
           if (size > limit) return yield* Effect.fail(failure("too-large"));
           chunks.push(chunk.value);

@@ -68,6 +68,15 @@ export const messages = {
   "error.provider.discoveryHttp": "{host} HTTP {status} koduyla yanıt verdi.",
   "error.provider.discoveryTooLarge": "{host} adresinden gelen model listesi çok büyük.",
   "error.provider.discoveryInvalid": "{host} adresinden OpenAI uyumlu bir model listesi gelmedi.",
+  "error.provider.usageUrlInvalid":
+    "http:// veya https:// ile başlayan eksiksiz bir URL girin. Kimlik bilgisini URL'ye değil, bir üstbilgiye koyun.",
+  "error.provider.usageKeyOtherServer":
+    "Kayıtlı API anahtarı ve üstbilgiler yalnızca taban URL'deki sunucuya gider. O sunucudaki bir URL'yi kullanın veya kendi üstbilgilerinizi gönderin.",
+  "error.provider.usagePathRequired": "En az bir alan yolu girin.",
+  "error.provider.usagePathInvalid": "Yolu data.total_credits veya balances[0].amount gibi yazın.",
+  "error.provider.usageDivideByInvalid": "0'dan büyük bir sayı girin.",
+  "error.provider.usageTooLarge": "{host} adresinden gelen yanıt çok büyük.",
+  "error.provider.usageInvalid": "{host} adresinden JSON yanıtı gelmedi.",
   "error.provider.detectionSettingsReadOnly":
     "Algılama ayarları OpenBot'un daha yeni bir sürümüyle yazılmış veya dosya okunamıyor. Değiştirmek için OpenBot'u güncelleyin.",
   "error.provider.detectionEntryInvalid":

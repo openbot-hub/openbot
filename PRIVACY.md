@@ -2140,7 +2140,7 @@ answers to the platform. For a Google MCP server, Signal carries only the host's
 Google and Google's answers; see [Other network connections](#other-network-connections).
 
 An owner or admin of a joined server can manage its host from their own computer, or from the
-browser client at `/app`. A provider API key, a custom endpoint key or header, the code that a
+browser client at `/app`. A provider API key, a custom endpoint key or header, a usage readout header, the code that a
 provider sign-in page shows, and a new server logo then travel from that computer or browser to the host over the same encrypted team connection. The
 browser does not store a key. The host stores them as it stores a change made on the host.
 No response returns a key, and neither computer writes request bodies to its logs. For a sign-in on
@@ -3763,7 +3763,18 @@ OpenBot sends `POST <origin>/api/show` with the model ID for each such model, to
 reason. For each other server of OpenCode that has a model with no saved efforts, it sends
 `GET <address>/models`.
 These requests contain the stored key and headers and no conversation or file data. OpenBot does not
-follow a redirect and does not save the answers. Local detection can be turned off in Settings. Its switch, addresses, folders and hidden
+follow a redirect and does not save the answers.
+
+An endpoint can have a usage readout: a URL that you enter to show a balance or a spend. OpenBot sends
+a `GET` request to this URL when you select Test or Refresh usage, when you save the readout or the
+endpoint, and about every five minutes while OpenBot is open in a window, a web tab or the mobile app. The
+request contains the headers that you entered for the readout. When you turn on "Send the saved API key
+and headers", it also contains the stored key and headers of the endpoint, and goes only to the same origin
+as the saved address. It contains no conversation, file, or model data, and OpenBot does not follow a
+redirect. OpenBot encrypts the header values as it encrypts the key, and keeps the amounts only in memory.
+On a server, only owners and admins see the amounts. OpenBot does not send them to its maintainer.
+
+Local detection can be turned off in Settings. Its switch, addresses, folders and hidden
 rows are in `openbot-provider-detection-v1.json` in the app profile.
 
 ### Provider variables

@@ -402,7 +402,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const mutedColor = String(muted);
   const hasSelectedServer = servers.some((server) => server.id === activeServer.id);
   const planLimits = usePlanLimits(activeServer.id);
-  const showsPlanLimits = hasSelectedServer && planLimits.rows.length > 0;
+  const showsPlanLimits = hasSelectedServer && (planLimits.rows.length > 0 || planLimits.customProviders.length > 0);
   const showLoader =
     (serverDirectoryState === "loading" && servers.length === 0) ||
     (hasSelectedServer && activeServer.initialConnectionPending && channelAgents.size === 0);
@@ -985,6 +985,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
     <PlanLimitsHeaderButton
       serverId={activeServer.id}
       rows={planLimits.rows}
+      customProviders={planLimits.customProviders}
       accounts={planLimits.accounts}
       disabled={!planLimits.online}
       androidGlass={buttonGlass}

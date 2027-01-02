@@ -354,6 +354,7 @@ export const messages = {
   "app.rail.usageUnavailable": "השימוש ב-{name} לא זמין. פתיחת השימוש",
   "app.rail.usageVerifyAccount": "נדרש אימות של {name} ב-Google. פתיחת השימוש",
   "app.rail.customAgentUsage": "שימוש ב-{name}. פתיחת השימוש",
+  "app.rail.customProviderUsage": "שימוש בספקים מותאמים אישית",
   "app.rail.moreUsage": {
     one: "חשבון נוסף אחד. פתיחת השימוש",
     two: "שני חשבונות נוספים. פתיחת השימוש",

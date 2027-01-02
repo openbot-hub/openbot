@@ -374,6 +374,7 @@ export const messages = {
   "app.rail.usageUnavailable": "استخدام {name} غير متاح. فتح الاستخدام",
   "app.rail.usageVerifyAccount": "يجب أن تتحقق Google من {name}. فتح الاستخدام",
   "app.rail.customAgentUsage": "استخدام {name}. فتح الاستخدام",
+  "app.rail.customProviderUsage": "استخدام المزوّدين المخصصين",
   "app.rail.moreUsage": {
     zero: "لا حسابات أخرى. فتح الاستخدام",
     one: "حساب واحد آخر. فتح الاستخدام",

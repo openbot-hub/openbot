@@ -42,7 +42,7 @@ export interface AppPort {
     | "updateAgent"
     | "onScopedEvent"
   >;
-  providerAdmin: Pick<OpenBotDesktopApi["providerAdmin"], "accounts">;
+  providerAdmin: Pick<OpenBotDesktopApi["providerAdmin"], "accounts" | "refreshCustomProviderUsage">;
   agentTemplates: Pick<OpenBotDesktopApi["agentTemplates"], "onOpenLink" | "takePendingLink">;
   acpRegistry: OpenBotDesktopApi["acpRegistry"];
   hostedSites: OpenBotDesktopApi["hostedSites"];

@@ -1,0 +1,37 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/usageReadout";
+
+export const messages = {
+  "usageReadout.title": "การแสดงการใช้งาน",
+  "usageReadout.openLabel": "การแสดงการใช้งานของ {name}",
+  "usageReadout.description": "แสดงยอดคงเหลือหรือยอดใช้จ่ายที่ {name} รายงานเป็น JSON",
+  "usageReadout.url": "URL การใช้งาน",
+  "usageReadout.urlHint": "OpenBot อ่าน URL นี้ด้วยคำขอ GET",
+  "usageReadout.label": "ชื่อ",
+  "usageReadout.labelHint": "เว้นว่างไว้เพื่อใช้ชื่อผู้ให้บริการ",
+  "usageReadout.key": "ส่งคีย์ API และเฮดเดอร์ที่บันทึกไว้",
+  "usageReadout.keyHint": "ส่งไปยังเซิร์ฟเวอร์ใน URL ฐานเท่านั้น",
+  "usageReadout.paths": "พาธของฟิลด์",
+  "usageReadout.pathsHint":
+    "ตำแหน่งของตัวเลขแต่ละตัวในคำตอบ เช่น data.total_credits หรือ balances[0].amount กรอกอย่างน้อยหนึ่งช่อง",
+  "usageReadout.amount.remaining": "คงเหลือ",
+  "usageReadout.amount.used": "ใช้แล้ว",
+  "usageReadout.amount.total": "ทั้งหมด",
+  "usageReadout.remainingHint": "เว้นว่างไว้เพื่อแสดงทั้งหมดลบด้วยใช้แล้ว",
+  "usageReadout.unit": "หน่วย",
+  "usageReadout.unitHint": "รหัสสกุลเงิน เช่น USD หรือคำ เช่น เครดิต",
+  "usageReadout.divideBy": "หารด้วย",
+  "usageReadout.divideByHint": "ใช้ 100 หากคำตอบเป็นเซนต์",
+  "usageReadout.test": "ทดสอบ",
+  "usageReadout.testing": "กำลังทดสอบ…",
+  "usageReadout.missing": "คำตอบไม่มีตัวเลขที่พาธนี้",
+  "usageReadout.found": "ตัวเลขในคำตอบ",
+  "usageReadout.foundNone": "คำตอบไม่มีตัวเลข",
+  "usageReadout.useAs": "ใช้ {path} เป็น",
+  "usageReadout.remove": "นำการแสดงออก",
+  "usageReadout.removeTitle": "นำการแสดงการใช้งานนี้ออกหรือไม่",
+  "usageReadout.removeBody": "OpenBot จะลบ URL เฮดเดอร์ และพาธของฟิลด์",
+  "usageReadout.saveFailed": "OpenBot ไม่สามารถบันทึกการแสดงการใช้งานนี้ได้",
+  "usageReadout.removeFailed": "OpenBot ไม่สามารถนำการแสดงการใช้งานนี้ออกได้",
+  "usageReadout.testFailed": "OpenBot ไม่สามารถอ่าน URL นี้ได้",
+} as const satisfies PartialTranslation<typeof source>;

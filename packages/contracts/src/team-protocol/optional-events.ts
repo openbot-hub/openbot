@@ -30,6 +30,7 @@ import { type ClientBrowserCommandEvent, clientBrowserCommandEvent } from "./cli
 import { type ClientComputerEvent, clientComputerEvent } from "./client-computer-v1";
 import { withAgentTaskDeltaItemType } from "./conversation-delta-item-type-v1";
 import { type CrmEvent, crmEvent } from "./crm-v1";
+import { type CustomProviderUsageEvent, customProviderUsageEvent } from "./custom-provider-usage-v1";
 import { type CustomWidgetsEvent, customWidgetsEvent } from "./custom-widgets-v1";
 import { type DashboardPagesEvent, dashboardPagesEvent } from "./dashboard-pages-v1";
 import { type DashboardEvent, dashboardEvent } from "./dashboard-v1";
@@ -143,6 +144,7 @@ export type OptionalTeamEvent =
   | RoutineFlowsEvent
   | ScreenAssistantPreviewEvent
   | UsageCreditsEvent
+  | CustomProviderUsageEvent
   | VaultEvent
   | NearWalletEvent
   | WorkflowsEvent
@@ -229,6 +231,7 @@ const OPTIONAL_EVENT_PARSERS: Record<
   "screen-assistant-ink": screenAssistantPreviewEvent,
   "screen-assistant-reply": screenAssistantPreviewEvent,
   "usage-credits-changed": usageCreditsEvent,
+  "custom-provider-usage-changed": customProviderUsageEvent,
   "vault-changed": vaultEvent,
   "near-wallet-changed": nearWalletEvent,
   "workflows-changed": workflowsEvent,
