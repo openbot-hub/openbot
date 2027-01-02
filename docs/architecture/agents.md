@@ -3401,6 +3401,12 @@ any other turn. No wake is planned and the chat shows no waiting row, so a repor
 command is not shown. A later turn with an answer in the agent's own chat plans the wake for it. The held command
 does not hold the next run in that session: a turn with no command of its own ends at its reply.
 
+An accepted `channel_result` tells an agent with `quietAnswerMarker` to answer only `[[no-update]]`, as
+`routine_no_update` does, and each other agent to write no more text. Before, the CLI refused the empty
+answer, and the model wrote a filler such as "Done.", which stayed in the channel history as a work note
+(#47585). `ChannelService` does not show a marker of a turn that posted its result, also in a routine run that
+shows a marker from its instructions.
+
 An accepted `channel_result` is the complete result of a channel task. So the turn that posted it also ends while
 its command runs (`channelResultPosted`, #44434): 3 s after the `usage_update` of the next response, also when that
 response is blank, or after `ACP_QUIET_RUN_SETTLE_MS` with no response. The task completes and the agent that asked gets
