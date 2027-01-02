@@ -1585,8 +1585,8 @@ locally. OpenBot does not send drafts to recipients.
 In Settings > Proactivity > Primary agent, you can select one agent per server. This is optional.
 The server shows the model before you save. There is no default daily token limit.
 You can set a spending limit for this agent. The server checks an estimate
-before each check and suggestion. The limit does not stop a message about a plan, meeting or other
-item that is due. The final charge can be higher. A server owner can also set a shared
+before each check and suggestion. If a limit is set or the plan reserve is reached, a message of this
+agent about due work has only the date and title, and uses no model. The final charge can be higher. A server owner can also set a shared
 limit for a provider account. This limit applies to Proactivity reviews by all agents that
 use that account on the server. The server counts reported costs even when there is
 no spending limit. The owner can see the total cost. An older app can still show a

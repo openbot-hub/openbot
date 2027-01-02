@@ -273,6 +273,17 @@ export class Assistance {
     return !this.store.budgetIssue(primary, account, estimateMicros(choice, text, false));
   }
 
+  savesBudget(memberId: string, agent: AgentSummary) {
+    const now = this.host.now();
+    const saved = this.store.read(memberId, now);
+    if (saved?.settings.agentId !== agent.id) return false;
+    return (
+      saved.settings.dailyLimitCents !== null ||
+      this.store.account(assistanceAccountKey(agent), now).dailyLimitCents !== null ||
+      reserveBlocksReview(this.#choice(agent)?.remainingPercent ?? null, saved.settings.reservePercent)
+    );
+  }
+
   forget(memberId: string) {
     const now = this.host.now();
     const before = this.store.read(memberId, now);

@@ -2162,7 +2162,7 @@ export class FollowUps implements RoutineDueSource {
       };
       if (!allowed()) continue;
       const results = new Set(state.items.filter(({ wait }) => wait?.settledAt).map(({ item }) => item.id));
-      const local = shown.some((item) => results.has(item.id));
+      const local = this.#assistance.savesBudget(memberId, agent) || shown.some((item) => results.has(item.id));
       if (!local && turn && shown.every((item) => item.source === "chat")) {
         const ref = {
           memberId,

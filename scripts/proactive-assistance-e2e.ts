@@ -1309,8 +1309,8 @@ try {
     await fire();
     assert.equal((await snapshot()).issue, "limit");
     assert.equal(starts.length, heldStarts);
-    assert.equal(posts.length, initialPosts);
-    assert.equal(turns.length, initialTurns + Number(!related));
+    assert.equal(posts.length, initialPosts + Number(!related));
+    assert.equal(turns.length, initialTurns);
     reply = () => none;
     await choose({ dailyLimitCents: null });
     await fire(2 * HOUR);
@@ -3533,6 +3533,40 @@ try {
   assert.deepEqual({ posts: posts.length, turns: turns.length, alerts: alerts.length }, muted);
   setAttention("normal");
   pass("A primary agent that may not contact the person starts no turn and sends no alert");
+
+  for (const [limit, start, due] of [
+    ["own", "2036-02-20T15:00:00Z", "2036-02-21"],
+    ["shared", "2036-02-25T15:00:00Z", "2036-02-26"],
+    ["reserve", "2036-02-27T15:00:00Z", "2036-02-28"],
+  ] as const) {
+    const capped = await planFilter(start, due);
+    const available: number | null = remaining;
+    if (limit === "own") await choose({ dailyLimitCents: 500 });
+    if (limit === "shared") await setAccountLimit(500);
+    if (limit === "reserve") {
+      remaining = 10;
+      await choose({ reservePercent: 20 });
+    }
+    const paid: number = starts.length + openChecks.length;
+    await fire(DAY);
+    await fire(3 * HOUR);
+    remaining = available;
+    await choose({ dailyLimitCents: null, reservePercent: 0 });
+    await setAccountLimit(null);
+    setAttention("normal");
+    assert.deepEqual(
+      { posts: posts.length, turns: turns.length, alerts: alerts.length },
+      { ...capped, posts: capped.posts + 1 },
+      limit,
+    );
+    assert.equal(starts.length + openChecks.length, paid, limit);
+    assert.equal(
+      database.readLatestConversation(agent.id, "main-ada", 1).messages.at(-1)?.text,
+      `${due} · Change the filter`,
+      limit,
+    );
+  }
+  pass("With a daily budget or a reached plan reserve, a due plan gives its date and title and no model request");
 
   const permit = await waitForReply("2036-03-03T10:00:00Z", "permit", "2036-03-07", "Friday");
   const fridayPlan = "I have to change the filter on Friday.";
