@@ -676,6 +676,16 @@ export const messages = {
     "チームミーティングのプレゼンテーションで、タイトルスライドの後に議題のスライドを追加してください。",
   "marketplace.plugin.googleSlides.prompt.typos":
     "製品発表のプレゼンテーションにあるスペルの間違いを見つけて直してください。",
+  "marketplace.plugin.googleMaps.tagline": "場所、ルート、天気",
+  "marketplace.plugin.googleMaps.description":
+    "Google Maps を使うと、エージェントは場所を検索し、ルートと移動時間を比較し、ある場所の天気、大気質、花粉予報を読み取れます。エージェントができるのは読み取りだけです。これは Google 公式の Maps MCP サーバーです。Google Maps のキーが必要です。無料の Maps Demo Key はテスト用で、1 日の上限が小さく、請求先アカウントは不要です。自分の Google Cloud プロジェクトのキーには毎月の無料枠があり、それを超えた利用分は Google から請求されます。エージェントが調べる場所と住所は Google に送信されます。",
+  "marketplace.plugin.googleMaps.app":
+    "場所の検索、ルート、天気、大気質を、Google Maps のキーで Google の Maps MCP サーバー経由で扱います。",
+  "marketplace.plugin.googleMaps.prompt.places": "中央駅の近くで今営業しているカフェを 3 軒探してください。",
+  "marketplace.plugin.googleMaps.prompt.route": "今日の午後 5 時に空港から市の中心部まで車でどのくらいかかりますか？",
+  "marketplace.plugin.googleMaps.prompt.weather": "今週末のリスボンの天気と大気質はどうですか？",
+  "marketplace.plugin.googleMaps.hint.apiKey":
+    "無料の Maps Demo Key を取得するか、Google Cloud プロジェクトで Maps Experience agent tools を有効にして API キーを作成してください。",
   "marketplace.plugin.googleCalendar.tagline": "予定、カレンダー、空き時間",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar を使うと、エージェントはカレンダーを一覧表示し、予定を読んで検索し、参加者の空き時間を探し、予定を作成、変更、削除し、招待に返答できます。これは Google 公式の Google Calendar MCP サーバーで、Developer Preview 段階です。各ユーザーはブラウザーで自分の Google アカウントにサインインし、Google の同意画面でアクセスを許可します。OpenBot は独自の Google サインインアプリを使うので、ユーザーが Google Cloud を設定する必要はありません。他の人からの予定にはエージェントへの指示が含まれていることがあります。信頼できない予定を読んだ後のエージェントの動作を確認してください。",

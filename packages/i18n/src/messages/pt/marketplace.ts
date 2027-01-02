@@ -677,6 +677,19 @@ export const messages = {
     "Adicione um slide de pauta depois do slide de título da minha apresentação para a reunião da equipe.",
   "marketplace.plugin.googleSlides.prompt.typos":
     "Encontre e corrija os erros de ortografia na minha apresentação de lançamento do produto.",
+  "marketplace.plugin.googleMaps.tagline": "Lugares, rotas e clima",
+  "marketplace.plugin.googleMaps.description":
+    "O Google Maps permite que os agentes pesquisem lugares, comparem rotas e tempos de viagem e consultem o clima, a qualidade do ar e a previsão de pólen de um lugar. Os agentes só podem ler. Este é o servidor MCP oficial do Maps do Google. Ele precisa de uma chave do Google Maps. Uma Maps Demo Key gratuita serve para testes: tem um limite diário pequeno e não precisa de conta de faturamento. Uma chave do seu próprio projeto do Google Cloud tem uma quantidade mensal gratuita, e o Google cobra pelo uso acima dela. Os lugares e endereços que um agente pesquisa são enviados ao Google.",
+  "marketplace.plugin.googleMaps.app":
+    "Pesquisa de lugares, rotas, clima e qualidade do ar, pelo servidor MCP do Maps do Google com uma chave do Google Maps.",
+  "marketplace.plugin.googleMaps.prompt.places":
+    "Encontre três cafeterias perto da estação central que estejam abertas agora.",
+  "marketplace.plugin.googleMaps.prompt.route":
+    "Quanto tempo leva de carro do aeroporto ao centro da cidade hoje às 17h?",
+  "marketplace.plugin.googleMaps.prompt.weather":
+    "Como estarão o clima e a qualidade do ar em Lisboa neste fim de semana?",
+  "marketplace.plugin.googleMaps.hint.apiKey":
+    "Obtenha uma Maps Demo Key gratuita ou ative Maps Experience agent tools no seu projeto do Google Cloud e crie uma chave de API.",
   "marketplace.plugin.googleCalendar.tagline": "Eventos, agendas e horários livres",
   "marketplace.plugin.googleCalendar.description":
     "O Google Calendar permite que os agentes listem agendas, leiam e pesquisem eventos, encontrem horários em que as pessoas estão livres, criem, alterem e excluam eventos e respondam a convites. Este é o servidor MCP oficial do Google para o Google Calendar, em Developer Preview. Cada usuário entra na própria conta do Google pelo navegador e aprova o acesso na tela de consentimento do Google. O OpenBot tem o próprio app de login do Google, então o usuário não precisa configurar o Google Cloud. Um evento de outra pessoa pode conter instruções para o agente, então confira o que o agente faz depois de ler um evento não confiável.",

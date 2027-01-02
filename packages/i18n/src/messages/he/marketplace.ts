@@ -626,6 +626,16 @@ export const messages = {
   "marketplace.plugin.googleSlides.prompt.summary": "סכם את מצגת הסקירה הרבעונית שלי שקף אחר שקף.",
   "marketplace.plugin.googleSlides.prompt.agenda": "הוסף שקף סדר יום אחרי שקף הכותרת במצגת ישיבת הצוות שלי.",
   "marketplace.plugin.googleSlides.prompt.typos": "מצא ותקן את שגיאות הכתיב במצגת השקת המוצר שלי.",
+  "marketplace.plugin.googleMaps.tagline": "מקומות, מסלולים ומזג אוויר",
+  "marketplace.plugin.googleMaps.description":
+    "Google Maps מאפשר לסוכנים לחפש מקומות, להשוות מסלולים וזמני נסיעה, ולקרוא את מזג האוויר, איכות האוויר ותחזית האבקנים של מקום. הסוכנים יכולים רק לקרוא. זהו שרת ה-MCP הרשמי של Maps מבית Google. נדרש מפתח של Google Maps. מפתח Maps Demo Key חינמי מיועד לבדיקות: יש לו מגבלה יומית קטנה והוא לא דורש חשבון לחיוב. מפתח מפרויקט Google Cloud שלך כולל כמות חודשית בחינם, ו-Google מחייבת על שימוש מעבר לה. המקומות והכתובות שסוכן מחפש נשלחים אל Google.",
+  "marketplace.plugin.googleMaps.app":
+    "חיפוש מקומות, מסלולים, מזג אוויר ואיכות אוויר, דרך שרת ה-MCP של Maps מבית Google עם מפתח של Google Maps.",
+  "marketplace.plugin.googleMaps.prompt.places": "אפשר למצוא שלושה בתי קפה ליד התחנה המרכזית שפתוחים עכשיו?",
+  "marketplace.plugin.googleMaps.prompt.route": "כמה זמן לוקח לנסוע ברכב משדה התעופה למרכז העיר היום ב-17:00?",
+  "marketplace.plugin.googleMaps.prompt.weather": "מה יהיו מזג האוויר ואיכות האוויר בליסבון בסוף השבוע הזה?",
+  "marketplace.plugin.googleMaps.hint.apiKey":
+    "יש להשיג מפתח Maps Demo Key חינמי, או להפעיל את Maps Experience agent tools בפרויקט Google Cloud שלך וליצור מפתח API.",
   "marketplace.plugin.googleCalendar.tagline": "אירועים, יומנים וזמן פנוי",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar מאפשר לסוכנים להציג יומנים, לקרוא ולחפש אירועים, למצוא זמנים שבהם אנשים פנויים, ליצור, לשנות ולמחוק אירועים, ולענות להזמנות. זהו שרת ה-MCP הרשמי של Calendar מבית Google, שנמצא ב-Developer Preview. כל משתמש מתחבר לחשבון Google שלו דרך הדפדפן ומאשר גישה בדף ההסכמה של Google. ל-OpenBot יש אפליקציית התחברות משלו ל-Google, כך שהמשתמש לא צריך להגדיר את Google Cloud. אירוע מאדם אחר יכול להכיל הוראות לסוכן, לכן יש לבדוק מה הסוכן עושה אחרי שהוא קורא אירוע לא מהימן.",

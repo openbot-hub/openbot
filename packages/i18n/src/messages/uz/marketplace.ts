@@ -706,6 +706,18 @@ export const messages = {
   "marketplace.plugin.googleSlides.prompt.agenda":
     "Jamoa uchrashuvi taqdimotimning sarlavha slaydidan keyin kun tartibi slaydini qoʻsh.",
   "marketplace.plugin.googleSlides.prompt.typos": "Mahsulot taqdimoti slaydlarimdagi imlo xatolarini top va tuzat.",
+  "marketplace.plugin.googleMaps.tagline": "Joylar, yoʻnalishlar va ob-havo",
+  "marketplace.plugin.googleMaps.description":
+    "Google Maps yordamida agentlar joylarni qidirishi, yoʻnalishlar va yoʻl vaqtini solishtirishi hamda biror joyning ob-havosi, havo sifati va gulchang prognozini oʻqishi mumkin. Agentlar faqat oʻqiy oladi. Bu Google kompaniyasining rasmiy Maps MCP serveridir. Unga Google Maps kaliti kerak. Bepul Maps Demo Key sinov uchun moʻljallangan: uning kunlik chegarasi kichik va toʻlov hisobi kerak emas. Oʻz Google Cloud loyihangizdagi kalitda har oylik bepul miqdor bor, undan ortiq foydalanish uchun Google sizdan haq oladi. Agent qidiradigan joylar va manzillar Google kompaniyasiga yuboriladi.",
+  "marketplace.plugin.googleMaps.app":
+    "Google Maps kaliti bilan Google kompaniyasining Maps MCP serveri orqali joylarni qidirish, yoʻnalishlar, ob-havo va havo sifati.",
+  "marketplace.plugin.googleMaps.prompt.places": "Markaziy vokzal yaqinida hozir ochiq boʻlgan uchta qahvaxona top.",
+  "marketplace.plugin.googleMaps.prompt.route":
+    "Bugun soat 17:00 da aeroportdan shahar markazigacha mashinada qancha vaqt ketadi?",
+  "marketplace.plugin.googleMaps.prompt.weather":
+    "Shu dam olish kunlari Lissabonda ob-havo va havo sifati qanday boʻladi?",
+  "marketplace.plugin.googleMaps.hint.apiKey":
+    "Bepul Maps Demo Key oling yoki Google Cloud loyihangizda Maps Experience agent tools ni yoqing va API kalit yarating.",
   "marketplace.plugin.googleCalendar.tagline": "Tadbirlar, taqvimlar va boʻsh vaqt",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar agentlarga taqvimlar roʻyxatini koʻrish, tadbirlarni oʻqish va qidirish, odamlar boʻsh boʻlgan vaqtlarni topish, tadbirlarni yaratish, oʻzgartirish va oʻchirish hamda takliflarga javob berish imkonini beradi. Bu Google ning Developer Preview bosqichidagi rasmiy Calendar MCP serveri. Har bir foydalanuvchi brauzer orqali oʻz Google hisobiga kiradi va Google rozilik sahifasida kirishni tasdiqlaydi. OpenBot ning oʻz Google kirish ilovasi bor, shuning uchun foydalanuvchi Google Cloud sozlamaydi. Boshqa shaxsning tadbirida agent uchun koʻrsatmalar boʻlishi mumkin, shuning uchun ishonchsiz tadbirni oʻqigandan keyin agent nima qilishini tekshiring.",

@@ -617,6 +617,16 @@ export const messages = {
   "marketplace.plugin.googleSlides.prompt.agenda":
     "팀 회의 프레젠테이션의 제목 슬라이드 뒤에 안건 슬라이드를 추가해 줘.",
   "marketplace.plugin.googleSlides.prompt.typos": "제품 출시 프레젠테이션에서 맞춤법 오류를 찾아서 고쳐 줘.",
+  "marketplace.plugin.googleMaps.tagline": "장소, 경로, 날씨",
+  "marketplace.plugin.googleMaps.description":
+    "Google Maps를 사용하면 에이전트가 장소를 검색하고, 경로와 이동 시간을 비교하고, 특정 장소의 날씨, 대기질, 꽃가루 예보를 읽을 수 있어요. 에이전트는 읽기만 할 수 있어요. Google의 공식 Maps MCP 서버예요. Google Maps 키가 필요해요. 무료 Maps Demo Key는 테스트용이에요. 하루 한도가 작고 결제 계정이 필요 없어요. 내 Google Cloud 프로젝트의 키에는 매월 무료 사용량이 있고, 이를 넘는 사용량은 Google이 요금을 청구해요. 에이전트가 찾는 장소와 주소는 Google로 전송돼요.",
+  "marketplace.plugin.googleMaps.app":
+    "장소 검색, 경로, 날씨, 대기질을 Google Maps 키를 사용하는 Google의 Maps MCP 서버로 제공해요.",
+  "marketplace.plugin.googleMaps.prompt.places": "중앙역 근처에서 지금 영업 중인 카페 세 곳을 찾아 줘.",
+  "marketplace.plugin.googleMaps.prompt.route": "오늘 오후 5시에 공항에서 도심까지 차로 얼마나 걸려?",
+  "marketplace.plugin.googleMaps.prompt.weather": "이번 주말 리스본의 날씨와 대기질은 어때?",
+  "marketplace.plugin.googleMaps.hint.apiKey":
+    "무료 Maps Demo Key를 받거나, Google Cloud 프로젝트에서 Maps Experience agent tools를 켜고 API 키를 만드세요.",
   "marketplace.plugin.googleCalendar.tagline": "일정, 캘린더, 빈 시간",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar를 사용하면 에이전트가 캘린더 목록을 보고, 일정을 읽고 검색하고, 사람들이 시간이 되는 때를 찾고, 일정을 만들고 변경하고 삭제하고, 초대에 응답할 수 있어요. Google이 공식으로 제공하는 Google Calendar MCP 서버이며 Developer Preview 단계예요. 사용자는 각자 브라우저에서 자신의 Google 계정으로 로그인하고 Google 동의 화면에서 액세스를 허용해요. OpenBot에는 자체 Google 로그인 앱이 있어서 사용자가 Google Cloud를 설정할 필요가 없어요. 다른 사람이 보낸 일정에 에이전트를 위한 지시가 들어 있을 수 있으니, 신뢰할 수 없는 일정을 읽은 뒤 에이전트가 하는 일을 확인하세요.",

@@ -696,6 +696,16 @@ export const messages = {
   "marketplace.plugin.googleSlides.prompt.agenda":
     "Přidej za titulní snímek prezentace k týmové schůzce snímek s programem.",
   "marketplace.plugin.googleSlides.prompt.typos": "Najdi a oprav pravopisné chyby v prezentaci k uvedení produktu.",
+  "marketplace.plugin.googleMaps.tagline": "Místa, trasy a počasí",
+  "marketplace.plugin.googleMaps.description":
+    "S Google Maps mohou agenti hledat místa, porovnávat trasy a doby cesty a číst počasí, kvalitu ovzduší a pylovou předpověď pro dané místo. Agenti mohou jen číst. Toto je oficiální server MCP Map od Googlu. Potřebuje klíč Google Maps. Bezplatný klíč Maps Demo Key je určen k testování: má malý denní limit a nepotřebuje fakturační účet. Klíč z vašeho vlastního projektu Google Cloud má měsíční objem zdarma a využití nad něj vám Google účtuje. Místa a adresy, které agent vyhledává, se odesílají Googlu.",
+  "marketplace.plugin.googleMaps.app":
+    "Hledání míst, trasy, počasí a kvalita ovzduší přes server MCP Map od Googlu s klíčem Google Maps.",
+  "marketplace.plugin.googleMaps.prompt.places": "Najdi tři kavárny poblíž hlavního nádraží, které mají teď otevřeno.",
+  "marketplace.plugin.googleMaps.prompt.route": "Jak dlouho dnes v 17:00 trvá cesta autem z letiště do centra města?",
+  "marketplace.plugin.googleMaps.prompt.weather": "Jaké bude tento víkend v Lisabonu počasí a kvalita ovzduší?",
+  "marketplace.plugin.googleMaps.hint.apiKey":
+    "Získejte bezplatný klíč Maps Demo Key, nebo ve svém projektu Google Cloud zapněte Maps Experience agent tools a vytvořte klíč API.",
   "marketplace.plugin.googleCalendar.tagline": "Události, kalendáře a volný čas",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar umožňuje agentům vypisovat kalendáře, číst a vyhledávat události, hledat časy, kdy mají lidé volno, vytvářet, upravovat a mazat události a odpovídat na pozvánky. Jedná se o oficiální Calendar MCP server od Googlu ve fázi Developer Preview. Každý uživatel se přihlásí ke svému účtu Google v prohlížeči a schválí přístup na stránce souhlasu Google. OpenBot má vlastní přihlašovací aplikaci Google, takže uživatel nemusí nastavovat Google Cloud. Událost od jiné osoby může obsahovat instrukce pro agenta, proto po přečtení nedůvěryhodné události zkontrolujte, co agent dělá.",

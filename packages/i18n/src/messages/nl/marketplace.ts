@@ -668,6 +668,17 @@ export const messages = {
     "Voeg na de titeldia van mijn presentatie voor het teamoverleg een dia met de agenda toe.",
   "marketplace.plugin.googleSlides.prompt.typos":
     "Zoek en verbeter de spelfouten in mijn presentatie over de productlancering.",
+  "marketplace.plugin.googleMaps.tagline": "Plaatsen, routes en weer",
+  "marketplace.plugin.googleMaps.description":
+    "Met Google Maps kunnen agents plaatsen zoeken, routes en reistijden vergelijken en het weer, de luchtkwaliteit en de pollenverwachting voor een plaats lezen. Agents kunnen alleen lezen. Dit is de officiële Maps-MCP-server van Google. Er is een Google Maps-sleutel nodig. Een gratis Maps Demo Key is bedoeld om te testen: die heeft een kleine daglimiet en vereist geen factureringsaccount. Een sleutel uit je eigen Google Cloud-project heeft een gratis maandelijkse hoeveelheid, en Google brengt gebruik daarboven in rekening. De plaatsen en adressen die een agent opzoekt, gaan naar Google.",
+  "marketplace.plugin.googleMaps.app":
+    "Plaatsen zoeken, routes, weer en luchtkwaliteit, via de Maps-MCP-server van Google met een Google Maps-sleutel.",
+  "marketplace.plugin.googleMaps.prompt.places": "Zoek drie koffiezaken bij het centraal station die nu open zijn.",
+  "marketplace.plugin.googleMaps.prompt.route":
+    "Hoe lang duurt het vandaag om 17.00 uur om van het vliegveld naar het stadscentrum te rijden?",
+  "marketplace.plugin.googleMaps.prompt.weather": "Hoe zijn het weer en de luchtkwaliteit in Lissabon dit weekend?",
+  "marketplace.plugin.googleMaps.hint.apiKey":
+    "Haal een gratis Maps Demo Key, of schakel Maps Experience agent tools in je Google Cloud-project in en maak een API-sleutel.",
   "marketplace.plugin.googleCalendar.tagline": "Afspraken, agenda's en vrije tijd",
   "marketplace.plugin.googleCalendar.description":
     "Met Google Calendar kunnen agents agenda's tonen, afspraken lezen en zoeken, tijden vinden waarop mensen vrij zijn, afspraken maken, wijzigen en verwijderen, en op uitnodigingen reageren. Dit is de officiële MCP-server van Google voor Google Calendar, die in Developer Preview is. Elke gebruiker logt via de browser in met een eigen Google-account en geeft toegang op het toestemmingsscherm van Google. OpenBot heeft een eigen Google-inlogapp, dus de gebruiker hoeft niets in Google Cloud in te stellen. Een afspraak van iemand anders kan instructies voor de agent bevatten, dus controleer wat de agent doet nadat hij een onbetrouwbare afspraak heeft gelezen.",

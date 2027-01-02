@@ -19,6 +19,8 @@ const AUTH_TEXT: Readonly<Record<string, AppTextKey>> = {
   "Create a key at app.honcho.dev.": "marketplace.plugin.honcho.hint.apiKey",
   "Create a key on the Connect page of Hindsight Cloud.": "marketplace.plugin.hindsight.hint.apiKey",
   "In Omnisend, open Store settings > API keys and create a key.": "marketplace.plugin.omnisend.hint.apiKey",
+  "Get a free Maps Demo Key, or turn on Maps Experience agent tools in your Google Cloud project and create an API key.":
+    "marketplace.plugin.googleMaps.hint.apiKey",
   "Figma desktop app": "marketplace.plugin.figma.auth.desktopApp",
   "MCP token": "marketplace.auth.mcpToken",
   "Get a token": "marketplace.auth.getToken",

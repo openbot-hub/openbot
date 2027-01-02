@@ -611,6 +611,16 @@ export const messages = {
   "marketplace.plugin.googleSlides.prompt.summary": "สรุปงานนำเสนอทบทวนรายไตรมาสของฉันทีละสไลด์",
   "marketplace.plugin.googleSlides.prompt.agenda": "เพิ่มสไลด์วาระการประชุมหลังสไลด์ชื่อเรื่องในงานนำเสนอประชุมทีมของฉัน",
   "marketplace.plugin.googleSlides.prompt.typos": "หาและแก้คำสะกดผิดในงานนำเสนอเปิดตัวผลิตภัณฑ์ของฉัน",
+  "marketplace.plugin.googleMaps.tagline": "สถานที่ เส้นทาง และสภาพอากาศ",
+  "marketplace.plugin.googleMaps.description":
+    "Google Maps ช่วยให้เอเจนต์ค้นหาสถานที่ เปรียบเทียบเส้นทางและเวลาเดินทาง และอ่านสภาพอากาศ คุณภาพอากาศ และพยากรณ์ละอองเกสรของสถานที่ได้ เอเจนต์อ่านได้เท่านั้น นี่คือเซิร์ฟเวอร์ MCP ของ Maps อย่างเป็นทางการจาก Google ซึ่งต้องใช้คีย์ Google Maps คีย์ Maps Demo Key แบบฟรีมีไว้สำหรับการทดสอบ โดยมีขีดจำกัดรายวันน้อยและไม่ต้องมีบัญชีการเรียกเก็บเงิน ส่วนคีย์จากโปรเจ็กต์ Google Cloud ของคุณเองมีโควตาฟรีรายเดือน และ Google จะเรียกเก็บเงินสำหรับการใช้งานที่เกินจากนั้น สถานที่และที่อยู่ที่เอเจนต์ค้นหาจะถูกส่งไปยัง Google",
+  "marketplace.plugin.googleMaps.app":
+    "การค้นหาสถานที่ เส้นทาง สภาพอากาศ และคุณภาพอากาศ ผ่านเซิร์ฟเวอร์ MCP ของ Maps จาก Google ด้วยคีย์ Google Maps",
+  "marketplace.plugin.googleMaps.prompt.places": "หาร้านกาแฟสามร้านใกล้สถานีรถไฟหลักที่เปิดอยู่ตอนนี้",
+  "marketplace.plugin.googleMaps.prompt.route": "วันนี้เวลา 17:00 น. ขับรถจากสนามบินไปใจกลางเมืองใช้เวลานานเท่าใด",
+  "marketplace.plugin.googleMaps.prompt.weather": "สุดสัปดาห์นี้สภาพอากาศและคุณภาพอากาศในลิสบอนเป็นอย่างไร",
+  "marketplace.plugin.googleMaps.hint.apiKey":
+    "รับคีย์ Maps Demo Key ฟรี หรือเปิด Maps Experience agent tools ในโปรเจ็กต์ Google Cloud ของคุณแล้วสร้างคีย์ API",
   "marketplace.plugin.googleCalendar.tagline": "กิจกรรม ปฏิทิน และเวลาว่าง",
   "marketplace.plugin.googleCalendar.description":
     "Google Calendar ให้เอเจนต์แสดงปฏิทิน อ่านและค้นหากิจกรรม หาเวลาที่ผู้คนว่าง สร้าง เปลี่ยน และลบกิจกรรม และตอบคำเชิญ นี่คือเซิร์ฟเวอร์ MCP ของ Calendar อย่างเป็นทางการของ Google ซึ่งอยู่ในช่วง Developer Preview ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Google ของตนผ่านเบราว์เซอร์และอนุมัติสิทธิ์ในหน้าขอความยินยอมของ Google OpenBot มีแอปลงชื่อเข้าใช้ Google ของตัวเอง ผู้ใช้จึงไม่ต้องตั้งค่า Google Cloud กิจกรรมจากคนอื่นอาจมีคำสั่งถึงเอเจนต์ ดังนั้นตรวจสอบสิ่งที่เอเจนต์ทำหลังจากอ่านกิจกรรมที่ไม่น่าเชื่อถือ",
