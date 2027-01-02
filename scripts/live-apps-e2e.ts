@@ -69,6 +69,9 @@ const router = JSON.stringify(join(repository, "apps", "site-router", "src", "wo
 await writeFile(
   entry,
   `import app, { LiveBudget, LiveRoom as Room, LiveSite as Site } from ${router};
+const realNow = Date.now.bind(Date);
+let skew = 0;
+Date.now = () => realNow() + skew;
 export { LiveBudget };
 export class LiveSite extends Site {
   rows(sql) {
@@ -116,6 +119,10 @@ export default {
       return Response.json({ ok: true });
     }
     if (url.pathname === "/reads") return Response.json(reads);
+    if (url.pathname === "/skew") {
+      skew = Number(url.searchParams.get("ms")) || 0;
+      return Response.json(skew);
+    }
     if (url.pathname === "/object-calls") return Response.json(objectCalls);
     if (url.pathname === "/room-alarm") {
       const room = env.LIVE_ROOMS.idFromName(url.searchParams.get("room"));
@@ -272,7 +279,13 @@ interface SiteCredits {
   liveCreditCap: number;
 }
 
-async function publish(status: "active" | "deleted", at = origin, accountKey = "account", credits?: SiteCredits) {
+async function publish(
+  status: "active" | "deleted",
+  at = origin,
+  accountKey = "account",
+  credits?: SiteCredits,
+  expiresAt: number | null = Date.now() + 86_400_000,
+) {
   const site = `${new URL(at).hostname.split(".")[0]}.openbot.site`;
   const folder = credits ? hostedSiteDeploymentPrefix(credits.siteId, "first") : prefix;
   const file = (name: string, text: string, mimeType: string) => ({
@@ -287,7 +300,7 @@ async function publish(status: "active" | "deleted", at = origin, accountKey = "
     siteId: "live-e2e",
     ...credits,
     deploymentId: status === "active" ? "first" : null,
-    expiresAt: Date.now() + 86_400_000,
+    expiresAt,
     spaFallback: false,
     files:
       status === "active"
@@ -439,6 +452,22 @@ async function checkPaidCredits() {
   }
   assert.equal(asksOfEmpty(), asks);
   pass("an account with no credits pauses the site, and visitors do not make the router ask for credits again");
+
+  const rollover = paidOrigin("rollover");
+  await publish("active", rollover, "ada", { siteId: "site-rollover", liveCreditCap: cap }, null);
+  const now = new Date();
+  const monthEnd = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1) - 60_000;
+  await fetch(`${rollover}/skew?ms=${monthEnd - Date.now()}`);
+  answersToLose = 1;
+  assert.equal(await readShared(rollover, "203.0.113.44"), 429);
+  await fetch(`${rollover}/skew?ms=${monthEnd + 120_000 - Date.now()}`);
+  await untilOpen(rollover, "203.0.113.44");
+  await fetch(`${rollover}/skew?ms=0`);
+  const rolled = creditRequests.filter((request) => request.siteId === "site-rollover");
+  assert.equal(rolled.length, 2);
+  assert.deepEqual(rolled[1], rolled[0]);
+  assert.equal(creditsOf("site-rollover"), cap);
+  pass("a credit purchase with a lost answer before month end retries after month change with one charge");
 }
 
 async function checkManyQuietSites() {
