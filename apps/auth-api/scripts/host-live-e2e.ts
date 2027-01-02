@@ -928,6 +928,15 @@ try {
   );
   await livePushChecks();
   await sourcePushChecks();
+  const sinkRetryCap = await probe({ op: "sink-retry-cap", day: new Date().toISOString().slice(0, 10) });
+  check(
+    "TruthCounterSink retry cap drops only the failed batch and keeps an alarm for a concurrent add",
+    sinkRetryCap.retryCap?.alarmAfterCap !== null &&
+      sinkRetryCap.retryCap?.flushedWithoutNewAdd === true &&
+      sinkRetryCap.retryCounts?.["probe.retry.dropped"] === undefined &&
+      sinkRetryCap.retryCounts?.["probe.retry.fresh"] === 1,
+    { retryCap: sinkRetryCap.retryCap, retryCounts: sinkRetryCap.retryCounts },
+  );
   const idlePushFailure = await idlePushChecks;
   check("the idle push checks completed", idlePushFailure === null, idlePushFailure);
 } catch (error) {

@@ -144,8 +144,65 @@ export class RolledBackHostState extends PushHostState {
 }
 
 export class ProbeTruthCounterSink extends TruthCounterSink {
+  #failNextBatch: (() => Promise<void>) | null = null;
+  #failBatches = false;
+
+  constructor(ctx: DurableObjectState, env: ConstructorParameters<typeof TruthCounterSink>[1]) {
+    const db = env.DB;
+    let onBatch: (<T>(statements: D1PreparedStatement[]) => Promise<D1Result<T>[]>) | null = null;
+    const wrapped: D1Database = {
+      prepare: (sql) => db.prepare(sql),
+      batch: <T>(statements: D1PreparedStatement[]) => (onBatch ? onBatch<T>(statements) : db.batch<T>(statements)),
+      exec: (sql) => db.exec(sql),
+      withSession: (constraint) => db.withSession(constraint),
+      dump: () => db.dump(),
+    };
+    super(ctx, { ...env, DB: wrapped });
+    onBatch = async <T>(statements: D1PreparedStatement[]) => {
+      const hook = this.#failNextBatch;
+      if (hook) {
+        this.#failNextBatch = null;
+        await hook();
+        throw new Error("probe truth counter batch failed");
+      }
+      if (this.#failBatches) throw new Error("probe truth counter batch failed");
+      return db.batch<T>(statements);
+    };
+  }
+
   async flushNow(): Promise<void> {
     await this.alarm();
+  }
+
+  async probeRetryCap(day: string): Promise<{ alarmAfterCap: number | null; flushedWithoutNewAdd: boolean }> {
+    await this.alarm();
+    await this.ctx.storage.deleteAlarm();
+    await this.add("host", day, { "probe.retry.dropped": 1 });
+    this.#failBatches = true;
+    try {
+      for (let attempt = 1; attempt <= 7; attempt += 1) {
+        await this.ctx.storage.deleteAlarm();
+        await this.alarm();
+      }
+      await this.ctx.storage.deleteAlarm();
+      this.#failNextBatch = async () => {
+        await this.add("host", day, { "probe.retry.fresh": 1 });
+      };
+      await this.alarm();
+    } finally {
+      this.#failBatches = false;
+      this.#failNextBatch = null;
+    }
+    const alarmAfterCap = await this.ctx.storage.getAlarm();
+    if (alarmAfterCap !== null) {
+      await this.ctx.storage.deleteAlarm();
+      await this.alarm();
+      return { alarmAfterCap, flushedWithoutNewAdd: true };
+    }
+    await this.add("host", day, { "probe.retry.wake": 1 });
+    await this.ctx.storage.deleteAlarm();
+    await this.alarm();
+    return { alarmAfterCap, flushedWithoutNewAdd: false };
   }
 }
 
@@ -177,6 +234,7 @@ export type ProbeRequest =
   | { op: "live-calls" }
   | { op: "live-failures"; held?: boolean }
   | { op: "held-failure" }
+  | { op: "sink-retry-cap"; day: string }
   | { op: "host"; hostId: string; push?: boolean }
   | { op: "restart-host"; hostId: string }
   | { op: "repeat-reads"; hostId: string }
@@ -207,6 +265,8 @@ export interface ProbeResult {
   alarmAfterFirst?: number | null;
   presenceTableCreated?: boolean;
   followUpRowsWritten?: number;
+  retryCap?: { alarmAfterCap: number | null; flushedWithoutNewAdd: boolean };
+  retryCounts?: Record<string, number>;
 }
 
 function hostObjects(env: ProbeBindings, push: boolean | undefined): DurableObjectNamespace<MeasuredHostState> {
@@ -228,6 +288,19 @@ async function probe(request: ProbeRequest, env: ProbeBindings, context: Executi
       "SELECT kind, SUM(count) AS count FROM host_truth_differences WHERE kind LIKE 'live.host.%' GROUP BY kind",
     ).all<{ kind: string; count: number }>();
     return { ok: true, failures: Object.fromEntries(results.map(({ kind, count }) => [kind, count])) };
+  }
+  if (request.op === "sink-retry-cap") {
+    const retryCap = await env.TRUTH_COUNTERS.get(env.TRUTH_COUNTERS.idFromName("probe-retry-cap")).probeRetryCap(
+      request.day,
+    );
+    const { results } = await env.DB.prepare(
+      "SELECT kind, SUM(count) AS count FROM host_truth_differences WHERE kind LIKE 'probe.retry.%' GROUP BY kind",
+    ).all<{ kind: string; count: number }>();
+    return {
+      ok: true,
+      retryCap,
+      retryCounts: Object.fromEntries(results.map(({ kind, count }) => [kind, count])),
+    };
   }
   if (request.op === "source-member-queries") {
     const stub = env.HOST_STATE_SOURCE.get(env.HOST_STATE_SOURCE.idFromName(request.hostId));
