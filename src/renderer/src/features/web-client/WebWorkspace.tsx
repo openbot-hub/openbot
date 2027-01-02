@@ -9,6 +9,7 @@ import type { FollowUpPreferences } from "@openbot/contracts/follow-up-preferenc
 import { HOSTED_SERVER_CONTACT_URL } from "@openbot/contracts/hosted-servers";
 import {
   type AddedAgent,
+  type AgentEvent,
   type AgentModelChoice,
   type AgentProviderId,
   type AgentStatus,
@@ -52,6 +53,7 @@ import {
   type ServerConnectionState,
   type ServerSummary,
   STORAGE_CAPABILITY,
+  type TeamRealtimeEvent,
   withAgentVoiceChange,
 } from "@openbot/contracts/ipc";
 import { licenseOrganizations, type PricingOrder } from "@openbot/contracts/license";
@@ -186,7 +188,6 @@ import { WHATSAPP_AGENT_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-pro
 import { WHATSAPP_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-connector-v1";
 import { WORKFLOWS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-v1";
 import { runTeamRequest } from "@openbot/team-client";
-import { bytesToBase64 } from "@openbot/team-client/base64";
 import { eventChannelIn, withSideThreadSummaries } from "@openbot/team-client/channel-notifications";
 import { createVisibleMessageSearch } from "@openbot/team-client/conversation-visibility";
 import {
@@ -494,7 +495,12 @@ import { createPromptSuggestionTracker } from "../conversation/prompt-suggestion
 import { webEventRoutinesApi } from "../conversation/routine-webhooks-api";
 import { keepSavedSendsOf } from "../conversation/stores/pending-send-storage";
 import { absentSentMessageIds } from "../conversation/stores/pending-send-store";
-import { trackUsageLimitShown, usageLimitAskFrom, usageLimitWaitFrom } from "../conversation/usage-limit-ask";
+import {
+  channelUsageLimitAsk,
+  trackUsageLimitShown,
+  usageLimitAskFrom,
+  usageLimitWaitFrom,
+} from "../conversation/usage-limit-ask";
 import { CreditModelsProvider, createCreditModels, useCreditModels } from "../credits/credits-context";
 import { requestDashboardPage } from "../dashboard/dashboard-pages-store";
 import type { DashboardPort } from "../dashboard/dashboard-port";
@@ -588,6 +594,7 @@ import { createSidebarAlertCards, SidebarAlertCards } from "../sidebar/SidebarAl
 import { SidebarPromoSlot } from "../sidebar/SidebarPromoSlot";
 import { ServerUpgradeOffer } from "../sidebar/server-upgrade-offer";
 import { isReaderAuthor } from "../team/reader-identity";
+import { ServerUsageMachine } from "../usage/UsageMachine";
 import type { HostPaneView } from "../usage/usage-context";
 import { prefetchUsageReport, USAGE_WARM_UP_DELAY_MS } from "../usage/usage-report-cache";
 import type { ServerVaultOptions } from "../vault/ServerVaultPanel";
@@ -675,7 +682,6 @@ const CONNECTING_STATUS: AgentStatus = {
   fullAccess: true,
 };
 const WEB_APP_INFO: AppInfo = { name: "OpenBot", version: "web", platform: "darwin", variant: "production" };
-const QUEUE_EDIT_ACCOUNT_KEY = "openbot.web.queue-edit-account";
 const SEARCH_ROUTINE_REQUESTS = 4;
 const SIDEBAR_WAIT_MS = 5000;
 const THREAD_DELETE_WAIT_MS = 3000;
@@ -803,12 +809,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     holdsDraft: (draftId) => controller.pendingSends.holdsDraft(draftId),
   });
   const notifications = createWebServerNotifications(props.accountId);
-  try {
-    if (window.localStorage.getItem(QUEUE_EDIT_ACCOUNT_KEY) !== props.accountId) clearStoredQueueEdit();
-    window.localStorage.setItem(QUEUE_EDIT_ACCOUNT_KEY, props.accountId);
-  } catch {
-    clearStoredQueueEdit();
-  }
   function setTyping(agentId: string, typing: boolean): void {
     workspace.runtime.setTyping(typing ? agentId : null, typing);
   }
@@ -976,6 +976,19 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       const notice = notifications.state(host.hostId);
       const connected = active ? workspace.state.host : null;
       const appearance = connected?.appearance !== undefined ? connected.appearance : host.appearance;
+      const hostCompatibility = active ? null : (workspace.state.hostCompatibility[host.hostId] ?? null);
+      const hostCapabilities = active
+        ? workspace.state.capabilities
+        : (workspace.state.hostCapabilities[host.hostId] ?? []);
+      const hostNegotiatedProtocol = incompatibility
+        ? null
+        : active
+          ? 3
+          : hostCompatibility
+            ? hostCompatibility.negotiated.update
+              ? null
+              : 3
+            : null;
       return {
         id: host.hostId,
         name: host.name,
@@ -1012,11 +1025,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         ...(host.customPlan ? { customPlan: host.customPlan } : {}),
         compatibility: {
           localAppVersion: "web",
-          hostAppVersion: incompatibility?.hostAppVersion ?? null,
+          hostAppVersion: incompatibility?.hostAppVersion ?? hostCompatibility?.support.appVersion ?? null,
           localProtocol: { minimum: 3, maximum: 3 },
-          hostProtocol: incompatibility?.hostProtocol ?? null,
-          negotiatedProtocol: incompatibility ? null : 3,
-          capabilities: workspace.state.capabilities,
+          hostProtocol: incompatibility?.hostProtocol ?? hostCompatibility?.support.protocol ?? null,
+          negotiatedProtocol: hostNegotiatedProtocol,
+          capabilities: hostCapabilities,
         },
         issue: incompatibility
           ? { code: incompatibility.code, message: incompatibility.message, retryable: true }
@@ -1217,7 +1230,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   };
   const [marketplaceOpen, setMarketplaceOpen] = createSignal(false);
   const [creditsOpen, setCreditsOpen] = createSignal<{ serverId: string | null } | null>(null);
-  const [hostPage, setHostPage] = createSignal<{ view: HostPaneView; trigger: HTMLElement | null } | null>(null);
+  const [hostPage, setHostPage] = createSignal<{
+    view: HostPaneView;
+    trigger: HTMLElement | null;
+    agentId?: string | undefined;
+  } | null>(null);
   const [crmConnectorsRequest, setCrmConnectorsRequest] = createSignal<string>();
   const [tableRequest, setTableRequest] = createSignal<string>();
   const [workflowRequest, setWorkflowRequest] = createSignal<{ serverId: string; workflowId: string }>();
@@ -1230,7 +1247,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     serverSettings.setOpen(false);
     hostedServers.openAddServer("upsell");
   }
-  async function openHostPage(serverId: string, view: HostPaneView, trigger: HTMLElement | null) {
+  async function openHostPage(serverId: string, view: HostPaneView, trigger: HTMLElement | null, agentId?: string) {
     if (server()?.id !== serverId) {
       const host = workspace.state.hosts.find((item) => item.hostId === serverId);
       if (!host) return;
@@ -1242,11 +1259,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     setAccountSettingsOpen(false);
     serverSettings.setOpen(false);
     setMarketplaceOpen(false);
-    setHostPage({ view, trigger });
+    setHostPage({ view, trigger, ...(agentId ? { agentId } : {}) });
   }
-  function openActiveHostPage(view: HostPaneView, trigger: HTMLElement | null): void {
+  function openActiveHostPage(view: HostPaneView, trigger: HTMLElement | null, agentId?: string): void {
     const id = server()?.id;
-    if (id) void openHostPage(id, view, trigger);
+    if (id) void openHostPage(id, view, trigger, agentId);
   }
   function hostPageAction(view: HostPaneView, supported: boolean): ((button: HTMLElement) => void) | undefined {
     return supported ? (button) => openActiveHostPage(view, button) : undefined;
@@ -1910,10 +1927,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     hostId: () => workspace.state.host?.hostId,
     attachmentMedia: workflowMedia,
     previewMedia: workflowPreviews,
-    download: async (attachmentId) => {
-      const file = await workspace.runtime.download(attachmentId);
-      return file.bytes ? { base64: bytesToBase64(file.bytes) } : file;
-    },
+    download: (attachmentId) => workspace.runtime.download(attachmentId),
     saveFile: createWebFileSaver(),
     syncedList: async () => (await workspace.runtime.syncedWorkflows?.()) ?? null,
   });
@@ -2794,13 +2808,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       const hostId = server()?.id;
       if (!hostId || workspace.state.status !== "online" || canAdministerServer(workspace.state.host?.role))
         return null;
-      return (messageDeleteSupported() || workspace.state.capabilities.includes("routine-cards-v1")) &&
-        workspace.state.capabilities.includes(AGENT_ACCESS_CAPABILITY)
-        ? hostId
-        : null;
+      return workspace.state.capabilities.includes(AGENT_ACCESS_CAPABILITY) ? hostId : null;
     },
     ...hostAgentLevels,
   });
+  const agentChatAllowed = (agentId: string) => !chatRefused(agentId);
   const canDeleteAgentMessage = (message: AgentMessage, agentId = workspace.state.selectedId ?? undefined) =>
     readerCanDeleteMessage(message, {
       deleteAny: deletesAnyAgentMessage(agentId),
@@ -3028,7 +3040,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return hostId ? (readChannelSelection()[props.accountId]?.[hostId] ?? null) : null;
   };
   const { appFocused } = usePlatform();
-  const chatShown = () => mobilePane() === "conversation" && !pageCovered();
+  const chatShown = () => (!phone() || mobilePane() === "conversation") && !pageCovered();
   const canMarkRead = () => document.hasFocus() && chatShown();
   let channelBaseline: { scope: string; channels: ChannelSummary[] } | null = null;
   const channels = createChannelsController({
@@ -3098,25 +3110,21 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       workspace.runtime.channels?.focusSync?.(channelId);
     },
   );
-  onCleanup(
-    workspace.onHostEvent((event) => {
-      if (event.type !== "notification-rules-changed") return;
-      const hostId = server()?.id;
-      if (!hostId) return;
-      applyNotificationRules(hostId, event.rules);
-      notificationSettings.rules.applyRules(hostId, event.rules);
-    }),
-  );
-  onCleanup(
-    workspace.onHostEvent((event) => {
-      if (event.type !== "agent-notification-levels-changed") return;
-      const hostId = server()?.id;
-      if (!hostId) return;
+  const applyNotificationEvent = (hostId: string, event: AgentEvent | TeamRealtimeEvent) => {
+    if (event.type === "notification-rules-changed") rememberNotificationRules(hostId, event.rules);
+    else if (event.type === "agent-notification-levels-changed") {
       const levels = { server: event.server, agents: event.agents };
       notificationSettings.applyLevels(hostId, levels);
       applyAgentLevels(hostId, levels);
+    }
+  };
+  onCleanup(
+    workspace.onHostEvent((event) => {
+      const hostId = server()?.id;
+      if (hostId) applyNotificationEvent(hostId, event);
     }),
   );
+  onCleanup(workspace.onHostNotice(applyNotificationEvent));
   const isMainThread = (agentId: string, threadId: string) =>
     workspace.state.agents.some((agent) => agent.id === agentId && agent.threadId === threadId);
   const ownsSuggestion = (agentId: string, threadId: string) =>
@@ -3274,7 +3282,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const serverOnboarding = () =>
     agentFormOpen() && firstAgent() && serverSetupChoice() === null ? providerSettings() : undefined;
   createEffect(firstAgent, (first) => {
-    if (first && !untrack(channelOpen)) setCreating(true);
+    if (first && !untrack(channelOpen)) {
+      setCreating(true);
+      setMobilePane("conversation");
+    }
   });
   const chatHistory = createWebChatHistory({
     current: () => {
@@ -3873,9 +3884,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         openChat(agentId);
       },
       onNew: (agentId) => {
+        if (!agentChatAllowed(agentId)) return;
         openChat(agentId);
         current.tabs.startNew(agentId);
       },
+      canNew: agentChatAllowed,
     });
   });
   const channelEnvironment: Omit<ChannelConversationEnvironment, "channelId"> = {
@@ -4066,9 +4079,16 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     setMobilePane("conversation");
     void select(id);
   }
+  const stoppableSubagentTurn = () => {
+    const agent = conversationAgent();
+    return agent?.provider === "codex" && agentChatAllowed(agent.id)
+      ? (workspace.state.subagentTurns[agent.id] ?? null)
+      : null;
+  };
   async function openAgentChat(id: string) {
     setCreating(false);
     setHeldUnreadAgentId(null);
+    setMobilePane("conversation");
     showAgents();
     setMessageFocusRequest(null);
     channels.close();
@@ -4205,7 +4225,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   function showAgentsPage() {
     const listShown = page() === "agents" && mobilePane() === "workspace";
     showAgents();
-    setMobilePane(phone() && listShown ? "conversation" : "workspace");
+    if (phone()) setMobilePane(listShown ? "conversation" : "workspace");
     if (!phone() && layout.sidebarClosed()) layout.setSidebarClosed(false);
   }
   function setAgentHidden(agentId: string, hidden: boolean): void {
@@ -4837,7 +4857,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             port={usageCalls}
                             serverId={target().id}
                             hostName={target().name}
+                            agentId={hostPage()?.agentId}
                             onBack={closeHostPage}
+                            machine={
+                              <ServerUsageMachine
+                                server={target()}
+                                port={machineCalls.storage}
+                                onOpenStorage={(id) => void openServerSettings(id, null, "storage")}
+                              />
+                            }
                           />
                         </LatePage>
                       }
@@ -5127,6 +5155,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       agents={workspace.profiles()}
                       activeAgentId={sidebarActiveAgentId()}
                       agentThreads={sidebarThreads()}
+                      onNewAgentThread={sidebarThreads()?.onNew}
                       channelThreads={sidebarChannelThreadModel()}
                       chatLinks={chatLinks()}
                       people={[]}
@@ -5458,6 +5487,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         invites={serverSettings.state.invites}
                         loading={serverSettings.state.loading}
                         loadError={serverSettings.state.error}
+                        loadErrorReference={serverSettings.state.errorReference}
                         onRetry={serverSettings.refresh}
                         onSaveIdentity={serverSettings.saveIdentity}
                         onSaveAppearance={serverSettings.saveAppearance}
@@ -5795,7 +5825,21 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   environment={channelEnvironment}
                 >
                   {(channelId, channelThreads) => {
-                    const channelView = createChannelConversation({ ...channelEnvironment, channelId });
+                    const channelAsk = createMemo(() =>
+                      channelUsageLimitAsk({
+                        page: channels.state.page,
+                        channelId,
+                        limits: hostUsageLimits()?.usageLimits() ?? {},
+                        agents: workspace.profiles,
+                        askFor: usageLimitAskFor,
+                      }),
+                    );
+                    const channelView = createChannelConversation({
+                      ...channelEnvironment,
+                      channelId,
+                      usageLimitCardAgentId: () => channelAsk()?.agentId,
+                    });
+                    trackUsageLimitShown(channelAsk);
                     const { isOwnSender } = channelEnvironment;
                     return (
                       <Conversation
@@ -5832,9 +5876,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         workspaceCovered={conversationHidden() || hostOffline()}
                         browserControlState={workspace.state.browserControlState}
                         server={server()}
+                        responseStyle={responseStyle()}
                         presence={
                           workspace.state.presence ?? { serverId: server()?.id ?? null, members: [], updatedAt: "" }
                         }
+                        currentUserChatColor={account().chatColor}
                         isOwnSender={isOwnSender}
                         browserEnabled={browserEnabled()}
                         remoteDesktopEnabled={false}
@@ -5843,6 +5889,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         prompt={channelView.prompt()}
                         promptUiBlock={channelView.promptUiBlock()}
                         approval={channelView.approval()}
+                        usageLimitAsk={channelAsk()?.ask}
                         browserTakeover={channelView.browserTakeover()}
                         onOpenMcpSignIn={openMcpSignInFromChat()}
                         mcpSignedIn={mcpSignedIn}
@@ -5947,7 +5994,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   onOpenMcpSignIn={openMcpSignInFromChat()}
                   mcpSignedIn={mcpSignedIn}
                   refreshMcpSignIns={refreshMcpSignInsFromChat}
-                  onOpenUsage={(trigger) => openActiveHostPage("usage", trigger)}
+                  onOpenUsage={(trigger) =>
+                    openActiveHostPage("usage", trigger, workspace.state.selectedId ?? undefined)
+                  }
                   onOpenGoogleAppsSettings={() => {
                     const id = server()?.id;
                     if (id) void openServerSettings(id, null, "google-apps");
@@ -5975,6 +6024,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   loadingOlder={workspace.conversation()?.olderLoading === true}
                   olderError={workspace.conversation()?.olderError ?? null}
                   activeTurnId={workspace.conversation()?.page?.activeTurnId}
+                  subagentTurnId={stoppableSubagentTurn()}
                   activityDetail={
                     workspace.state.selectedId
                       ? workspace.state.progress[workspace.state.selectedId]?.detail
@@ -6152,8 +6202,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   onOpenRemoteDesktop={unavailable}
                   onStop={() => {
                     const page = workspace.conversation()?.page;
-                    if (page?.activeTurnId)
-                      void workspace.run(() => workspace.runtime.stop(page.agentId, page.activeTurnId ?? ""));
+                    const agentId = page?.agentId ?? conversationAgent()?.id;
+                    const turnId = page?.activeTurnId ?? stoppableSubagentTurn();
+                    if (agentId && turnId) void workspace.run(() => workspace.runtime.stop(agentId, turnId));
                   }}
                 />
                 <ProviderSignInDialogs api={providerSettings()?.connection} opener="composer" />

@@ -143,6 +143,7 @@ export interface SidebarAgentThreads {
   load: (agentId: string) => void;
   onOpen: (agentId: string, threadId: string) => void;
   onNew?: ((agentId: string) => void) | undefined;
+  canNew?: ((agentId: string) => boolean) | undefined;
   onArchive?: ((agentId: string, threadId: string) => void) | undefined;
   onDelete?: ((agentId: string, threadId: string) => void) | undefined;
 }

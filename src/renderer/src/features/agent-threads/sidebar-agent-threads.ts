@@ -13,6 +13,7 @@ export interface SidebarAgentThreadsInput {
   waits: () => ThreadWaits;
   openThread: (agentId: string, threadId: string) => void;
   onNew?: ((agentId: string) => void) | undefined;
+  canNew?: ((agentId: string) => boolean) | undefined;
 }
 
 export function sidebarAgentThreads(input: SidebarAgentThreadsInput): SidebarAgentThreads | undefined {
@@ -42,6 +43,7 @@ export function sidebarAgentThreads(input: SidebarAgentThreadsInput): SidebarAge
     },
     onOpen: input.openThread,
     onNew: input.onNew,
+    canNew: input.canNew,
     onArchive: (agentId, threadId) => void tabs.archive(agentId, threadId),
     onDelete: editable ? (agentId, threadId) => void tabs.remove(agentId, threadId) : undefined,
   };

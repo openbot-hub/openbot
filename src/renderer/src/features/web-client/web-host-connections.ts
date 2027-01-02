@@ -19,6 +19,7 @@ import { AGENT_COLORS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { supportsTeamCapability } from "@openbot/contracts/team-protocol/current";
 import { FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import type { GEMINI_LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import type { LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/live-voice-v1";
 import {
   NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY,
@@ -117,7 +118,9 @@ export type WebHostNotice = Extract<
       | "follow-ups-changed"
       | "agent-access-changed"
       | "routine-paused"
-      | "usage-limit-reached";
+      | "usage-limit-reached"
+      | "notification-rules-changed"
+      | "agent-notification-levels-changed";
   }
 >;
 
@@ -129,7 +132,9 @@ function isWebHostNotice(event: AgentEvent | TeamRealtimeEvent): event is WebHos
     event.type === "runtime-snapshot" ||
     event.type === "follow-ups-changed" ||
     event.type === "agent-access-changed" ||
-    event.type === "usage-limit-reached"
+    event.type === "usage-limit-reached" ||
+    event.type === "notification-rules-changed" ||
+    event.type === "agent-notification-levels-changed"
   );
 }
 
@@ -153,7 +158,7 @@ export interface WebHostConnections {
   agentNotificationLevels(hostId: string): Promise<AgentNotificationLevelsSnapshot>;
   followUpRequest(
     hostId: string,
-    capability?: FollowUpCapability | typeof LIVE_VOICE_CAPABILITY,
+    capability?: FollowUpCapability | typeof LIVE_VOICE_CAPABILITY | typeof GEMINI_LIVE_VOICE_CAPABILITY,
   ): TeamApiRequest | undefined;
   notificationSettings(hostId: string): Promise<WebHostNotificationSettings>;
   agentPicture(hostId: string, agentId: string, source: string): Promise<string>;
@@ -198,6 +203,7 @@ export function createWebHostConnections(options: {
   acquireHostLock: typeof acquireWebHostLock;
   pinHostKey(host: RemoteTeamHost): void;
   onState(hostId: string, state: WebHostState): void;
+  onCapabilities?(hostId: string, capabilities: readonly string[], compatibility: WebHostCompatibility | null): void;
   onSessionRevoked(): void;
   onNotice?(hostId: string, event: WebHostNotice, agents: ClientAgentSummary[]): void;
 }): WebHostConnections {
@@ -420,9 +426,11 @@ export function createWebHostConnections(options: {
         const { support, negotiated } = compatibility;
         if (negotiated.update || support.capabilities.includes(SERVER_SAFE_MODE_CAPABILITY)) {
           entry.incompatible = true;
+          options.onCapabilities?.(host.hostId, [], compatibility);
           recovery.suspend();
         } else {
           entry.capabilities = support.capabilities;
+          options.onCapabilities?.(host.hostId, support.capabilities, compatibility);
           if (!known || !agentsLive(entry)) refreshAgents(entry, peer);
         }
       },

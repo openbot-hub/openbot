@@ -438,7 +438,6 @@ const ServerScope = createSimpleContext({
       () => centralAuth().status === "signed_out",
       (signedOut) => {
         if (!signedOut) return;
-        deleteRemoteWorkspaceFrames(null);
         keepCachedWorkflows(null);
         keepLoadedSchedules(null);
         keepUsageReports(null);

@@ -218,7 +218,12 @@ export function applyLegacyNotificationLevel(
   level: ServerNotificationLevel | null,
 ): NotificationRules {
   const current = findNotificationException(rules, scope, id) ?? notificationException(scope, id, "default");
-  const updated: NotificationException = { ...current, level: level ?? "default", kinds: [] };
+  const updated: NotificationException = {
+    ...current,
+    level: level ?? "default",
+    kinds: [],
+    ...(level !== "nothing" ? { mute: null } : {}),
+  };
   return { ...rules, saved: true, exceptions: withoutDefaultException(rules.exceptions, updated) };
 }
 

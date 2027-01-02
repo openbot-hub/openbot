@@ -660,7 +660,16 @@ export function createWebConversationRuntime(
     },
     get geminiLive() {
       if (!adminRequest || !hasCapability(GEMINI_LIVE_VOICE_CAPABILITY) || !webGeminiLive()) return undefined;
-      return webGeminiLivePort(adminRequest, onHostEvent);
+      return webGeminiLivePort(
+        adminRequest,
+        () => {
+          const server = hostId();
+          return () =>
+            remote.followUpRequest?.(server, GEMINI_LIVE_VOICE_CAPABILITY) ??
+            (hostId() === server ? adminRequest() : undefined);
+        },
+        onHostEvent,
+      );
     },
     get liveVoiceThreads() {
       return hasCapability(LIVE_VOICE_THREADS_CAPABILITY);
