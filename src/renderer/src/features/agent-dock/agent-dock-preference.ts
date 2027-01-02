@@ -198,7 +198,7 @@ export function saveAgentDockDisplayBounds(displays: readonly AgentDockDisplayIn
   setAgentDockPreference({ display: { kind: "display", id: current.id, bounds: { ...bounds }, internal } });
 }
 
-const AGENT_DOCK_DEFAULT_SEATS = 3;
+export const AGENT_DOCK_DEFAULT_SEATS = 3;
 
 export function agentDockSeats(
   serverId: string,
@@ -206,13 +206,19 @@ export function agentDockSeats(
   hiddenAgentIds: ReadonlySet<string>,
 ): AgentDockSeatRef[] {
   seatsVersion();
-  return (
-    readSeats(serverId) ??
-    sidebarOrder()
-      .filter((id) => !hiddenAgentIds.has(id))
-      .slice(0, AGENT_DOCK_DEFAULT_SEATS)
-      .map((id) => ({ kind: "agent", id }))
-  );
+  const saved = readSeats(serverId);
+  const order = sidebarOrder();
+  const agentIds = new Set(order);
+  const allDeleted =
+    order.length > 0 &&
+    saved !== null &&
+    saved.length > 0 &&
+    saved.every((seat) => seat.kind === "agent" && !agentIds.has(seat.id));
+  if (saved && !allDeleted) return saved;
+  return order
+    .filter((id) => !hiddenAgentIds.has(id))
+    .slice(0, AGENT_DOCK_DEFAULT_SEATS)
+    .map((id) => ({ kind: "agent", id }));
 }
 
 export function sameAgentDockSeats(a: readonly AgentDockSeatRef[], b: readonly AgentDockSeatRef[]): boolean {
