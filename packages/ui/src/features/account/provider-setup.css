@@ -32,7 +32,6 @@
 }
 
 .ui-action-menu.provider-setup-menu {
-  -webkit-app-region: no-drag;
   background: var(--ui-menu-bg);
   box-shadow: 0 0 0 1px var(--openbot-border-strong);
 }

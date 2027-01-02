@@ -54,6 +54,7 @@
   color: var(--openbot-text-primary);
   transform-origin: var(--kb-menu-content-transform-origin, var(--kb-popover-content-transform-origin));
   animation: ui-menu-in var(--ui-menu-duration) var(--ui-menu-ease) both;
+  -webkit-app-region: no-drag;
 }
 
 :root[data-openbot-no-blur] {
