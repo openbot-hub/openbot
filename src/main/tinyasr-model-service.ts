@@ -7,6 +7,8 @@ import { gunzipSync } from "node:zlib";
 import type { VoiceModelStatus } from "@openbot/contracts/ipc";
 import {
   TINYASR_DEFAULT_PACK_ID,
+  TINYASR_DETECTOR_ID,
+  TINYASR_LID_FILE,
   TINYASR_PACKS,
   type TinyAsrGzFile,
   tinyAsrFilesForLanguages,
@@ -257,6 +259,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     for (const entry of TINYASR_PACKS) {
       if (yield* this.#isVerified(entry)) ids.push(entry.id);
     }
+    if (yield* this.#isVerified(TINYASR_LID_FILE)) ids.push(TINYASR_DETECTOR_ID);
     return ids;
   }).bind(this);
 

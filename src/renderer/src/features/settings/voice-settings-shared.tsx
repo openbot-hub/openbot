@@ -12,7 +12,11 @@ import {
   type VoiceModelId,
   voiceAutoUpdateEnabled,
 } from "@openbot/contracts/ipc";
-import { tinyAsrBytesForLanguages, tinyAsrPackForLanguage } from "@openbot/contracts/tinyasr-models";
+import {
+  TINYASR_DETECTOR_ID,
+  tinyAsrBytesForLanguages,
+  tinyAsrPackForLanguage,
+} from "@openbot/contracts/tinyasr-models";
 import type { AppTextKey } from "@openbot/i18n";
 import {
   Alert,
@@ -228,14 +232,15 @@ function useListenModelState(store: () => SettingsVoiceStore, locale: () => stri
   const tinyAsrActive = () => !serverDictates() && settings()?.modelId === "tinyasr";
   const tinyAsrDefaultLanguages = createMemo(() => {
     const saved = settings();
-    const downloadsPacks = saved === null || voiceAutoUpdateEnabled(saved);
-    const downloaded = store().state.tinyAsrPacks;
-    if (saved && saved.language !== AUTOMATIC_VOICE_LANGUAGE) return defaultTinyAsrLanguages(locale(), []);
-    return defaultTinyAsrLanguages(
-      locale(),
-      navigator.languages.filter(
-        (language) => downloadsPacks || downloaded.includes(tinyAsrPackForLanguage(language)?.id ?? ""),
-      ),
+    const always = defaultTinyAsrLanguages(locale(), []);
+    if (saved && saved.language !== AUTOMATIC_VOICE_LANGUAGE) return always;
+    const languages = defaultTinyAsrLanguages(locale(), navigator.languages);
+    if (saved === null || voiceAutoUpdateEnabled(saved)) return languages;
+    const installed = store().state.tinyAsrPacks;
+    const detects = installed.includes(TINYASR_DETECTOR_ID);
+    return languages.filter(
+      (language) =>
+        always.includes(language) || (detects && installed.includes(tinyAsrPackForLanguage(language)?.id ?? "")),
     );
   });
   const preferredLanguages = createMemo(() => {

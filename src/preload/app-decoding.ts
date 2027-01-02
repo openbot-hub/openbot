@@ -191,7 +191,7 @@ import {
   isValueArray,
 } from "@openbot/contracts/runtime-values";
 import { spokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
-import { isTinyAsrPackId } from "@openbot/contracts/tinyasr-models";
+import { isInstalledTinyAsrId } from "@openbot/contracts/tinyasr-models";
 import { preferredEffort } from "./agent-decoding";
 
 export function decodeAppInfo(value: unknown): AppInfo {
@@ -792,7 +792,7 @@ export function decodeVoiceModelStatuses(value: unknown): VoiceModelStatus[] {
 }
 
 export const decodeTinyAsrPacks: (value: unknown) => string[] = guardedListDecoder(
-  isTinyAsrPackId,
+  isInstalledTinyAsrId,
   "tinyasr pack list",
 );
 
