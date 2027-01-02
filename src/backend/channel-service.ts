@@ -2124,8 +2124,11 @@ export class ChannelService {
             decision = { agentId: lead.id };
           } else {
             let listedTasks = tasks;
-            const routingPrompt = (descriptionCharacters?: number, shownTasks = listedTasks) => {
-              const showOpenWork = shownTasks.length > 0;
+            const routingPrompt = (
+              descriptionCharacters?: number,
+              shownTasks = listedTasks,
+              showOpenWork = shownTasks.length > 0,
+            ) => {
               const shapes = !showOpenWork
                 ? ROUTING_SHAPES_SIMPLE
                 : person === null
@@ -2159,7 +2162,7 @@ export class ChannelService {
             let prompt = routingPrompt();
             if (prompt.length > ROUTING_PROMPT_CHARACTERS) {
               const roomForTasks = (descriptionCharacters?: number) =>
-                ROUTING_PROMPT_CHARACTERS - routingPrompt(descriptionCharacters, []).length;
+                ROUTING_PROMPT_CHARACTERS - routingPrompt(descriptionCharacters, [], true).length;
               listedTasks = newestThatFit(
                 tasks,
                 Math.min(roomForTasks(0), Math.max(ROUTING_PROMPT_CHARACTERS / 2, roomForTasks())),
