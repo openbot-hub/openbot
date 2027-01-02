@@ -391,13 +391,35 @@ await (async () => {
     assert.deepEqual(waitResult, { toolCount: 0, error: expectedCancelled });
     assert.deepEqual(cancelledFlows, ["flow-before-start", "flow-waiting"]);
     assert.equal(relay.cancel(key), false);
+
+    const hostPageCancelled = await Effect.runPromise(Deferred.make<void>());
+    const hostPageRelease = await Effect.runPromise(Deferred.make<void>());
+    const hostPagePromise = Effect.runPromise(
+      relay.run(key, {
+        start: Effect.succeed({ flowId: "flow-host-page" }),
+        status: () => Effect.fail(new Error("host only page")),
+        complete: () => Effect.succeed({ authorizeUrl: null, callback: null, result: null }),
+        cancel: () =>
+          Effect.gen(function* () {
+            yield* Deferred.succeed(hostPageCancelled, undefined);
+            yield* Deferred.await(hostPageRelease);
+          }),
+      }),
+    );
+    await Effect.runPromise(Deferred.await(hostPageCancelled));
+    assert.equal(relay.cancel(key), true);
+    await Effect.runPromise(Deferred.succeed(hostPageRelease, undefined));
+    assert.deepEqual(await within(hostPagePromise, "SignInRelayClient cancel on a host page"), {
+      toolCount: 0,
+      error: expectedCancelled,
+    });
     steps.push({
-      name: "SignInRelayClient.cancel returns mcpSignInCancelled before start and while waiting",
+      name: "SignInRelayClient.cancel returns mcpSignInCancelled before start, while waiting, and on a host page",
       passed: true,
     });
   } catch (error) {
     steps.push({
-      name: "SignInRelayClient.cancel returns mcpSignInCancelled before start and while waiting",
+      name: "SignInRelayClient.cancel returns mcpSignInCancelled before start, while waiting, and on a host page",
       passed: false,
       error: error instanceof Error ? error.message : String(error),
     });
@@ -467,13 +489,35 @@ await (async () => {
     const webWaitResult = await within(webWaitPromise, "webMcpRelay cancel while waiting");
     assert.deepEqual(webWaitResult, { toolCount: 0, error: expectedCancelled });
     assert.deepEqual(waitCancelFlows, ["flow-web-waiting"]);
+
+    const hostTabCancelled = Promise.withResolvers<void>();
+    const hostTabRelease = Promise.withResolvers<void>();
+    const hostTabRequest: TeamApiRequest = async (_method, path, decoder) => {
+      if (path === SIGN_IN_RELAY_ROUTES.mcpStart) return decoder({ flowId: "flow-web-host-page" });
+      if (path === SIGN_IN_RELAY_ROUTES.status)
+        return decoder({ authorizeUrl: "http://127.0.0.1:9000/authorize", callback: null, result: null });
+      if (path === SIGN_IN_RELAY_ROUTES.cancel) {
+        hostTabCancelled.resolve();
+        await hostTabRelease.promise;
+        return decoder({});
+      }
+      throw new Error(`unexpected ${path}`);
+    };
+    const hostTabPromise = relay.signIn(hostTabRequest, mcpConfig);
+    await hostTabCancelled.promise;
+    assert.equal(relay.cancel(mcpConfig.url), true);
+    hostTabRelease.resolve();
+    assert.deepEqual(await within(hostTabPromise, "webMcpRelay cancel on a host page"), {
+      toolCount: 0,
+      error: expectedCancelled,
+    });
     steps.push({
-      name: "webMcpRelay.cancel returns mcpSignInCancelled and sends host cancel once before start and while waiting",
+      name: "webMcpRelay.cancel returns mcpSignInCancelled and sends host cancel once before start, while waiting, and on a host page",
       passed: true,
     });
   } catch (error) {
     steps.push({
-      name: "webMcpRelay.cancel returns mcpSignInCancelled and sends host cancel once before start and while waiting",
+      name: "webMcpRelay.cancel returns mcpSignInCancelled and sends host cancel once before start, while waiting, and on a host page",
       passed: false,
       error: error instanceof Error ? error.message : String(error),
     });

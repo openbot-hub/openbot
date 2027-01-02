@@ -222,7 +222,17 @@ export class SignInRelayClient {
       const outcome = yield* Effect.raceFirst(
         body.pipe(Effect.map((result) => ({ kind: "done" as const, result }))),
         Deferred.await(cancelled).pipe(Effect.as({ kind: "cancelled" as const })),
-      ).pipe(Effect.onError(() => remote.cancel(flowId).pipe(Effect.ignore)));
+      ).pipe(
+        Effect.onError(() => remote.cancel(flowId).pipe(Effect.ignore)),
+        Effect.catch((error) =>
+          stopped
+            ? Effect.succeed({
+                kind: "done" as const,
+                result: { toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") },
+              })
+            : Effect.fail(error),
+        ),
+      );
       if (outcome.kind === "cancelled") {
         yield* remote.cancel(flowId).pipe(Effect.ignore);
         return { toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") };

@@ -137,6 +137,7 @@ export function webMcpRelay(
       if (current.result) return current.result;
       if (hostOnlySignInPage(current.authorizeUrl ?? "")) {
         await cancelHostOnce();
+        if (cancelled) return { toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") };
         return hostOnly;
       }
       const page = webPage(current.authorizeUrl ?? "");
