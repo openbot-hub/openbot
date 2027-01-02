@@ -361,7 +361,7 @@ export const messages = {
   "provider.settings.disconnectBackup":
     "{agents} vão usar um modelo reserva se houver um pronto. Se não houver, não vão funcionar até você entrar de novo.",
   "provider.settings.disconnectLocal":
-    "O OpenBot sai do {provider} neste computador. A CLI do {provider} no seu terminal também sai.",
+    "O OpenBot sai do {provider} neste computador. O {cli} no seu terminal também sai.",
   "provider.settings.disconnectHost": "O OpenBot sai do {provider} no servidor.",
   "provider.settings.usageLow": "{percent} restante · {window}",
   "provider.settings.usageOf": "Uso de {name}",

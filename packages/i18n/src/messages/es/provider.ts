@@ -330,7 +330,7 @@ export const messages = {
   "provider.settings.disconnectBackup":
     "{agents} usarán un modelo de respaldo si hay uno listo. Si no, no podrán funcionar hasta que vuelvas a iniciar sesión.",
   "provider.settings.disconnectLocal":
-    "OpenBot cierra la sesión de {provider} en este ordenador. La CLI de {provider} de tu terminal también cierra la sesión.",
+    "OpenBot cierra la sesión de {provider} en este ordenador. {cli} en tu terminal también cierra la sesión.",
   "provider.settings.disconnectHost": "OpenBot cierra la sesión de {provider} en el servidor.",
   "provider.settings.geminiKeyReplacesAccount":
     "Se usa una clave de API de Gemini guardada en lugar de un inicio de sesión de Google. Para usar un plan de Google y sus modelos, elimina la clave.",

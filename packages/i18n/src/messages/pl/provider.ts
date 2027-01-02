@@ -349,7 +349,7 @@ export const messages = {
   "provider.settings.disconnectBackup":
     "{agents} użyją modelu zapasowego, jeśli jakiś jest gotowy. Jeśli nie, nie będą działać, dopóki nie zalogujesz się ponownie.",
   "provider.settings.disconnectLocal":
-    "OpenBot wyloguje {provider} na tym komputerze. CLI {provider} w terminalu również zostanie wylogowane.",
+    "OpenBot wyloguje {provider} na tym komputerze. {cli} w terminalu również zostanie wylogowany.",
   "provider.settings.disconnectHost": "OpenBot wyloguje {provider} na serwerze.",
   "provider.settings.geminiKeyReplacesAccount":
     "Zapisany klucz API Gemini jest używany zamiast logowania przez Google. Aby używać planu Google i jego modeli, usuń klucz.",

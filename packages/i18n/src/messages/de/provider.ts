@@ -333,7 +333,7 @@ export const messages = {
   "provider.settings.disconnectBackup":
     "{agents} nutzen ein Ersatzmodell, wenn eines bereit ist. Sonst laufen sie erst wieder, wenn du dich erneut anmeldest.",
   "provider.settings.disconnectLocal":
-    "OpenBot meldet {provider} auf diesem Computer ab. Die {provider}-CLI in deinem Terminal wird auch abgemeldet.",
+    "OpenBot meldet {provider} auf diesem Computer ab. {cli} in deinem Terminal wird auch abgemeldet.",
   "provider.settings.disconnectHost": "OpenBot meldet {provider} auf dem Server ab.",
   "provider.settings.geminiKeyReplacesAccount":
     "Ein gespeicherter Gemini-API-Schlüssel wird statt einer Google-Anmeldung verwendet. Entferne den Schlüssel, um einen Google-Plan und seine Modelle zu nutzen.",

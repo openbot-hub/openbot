@@ -327,7 +327,7 @@ export const messages = {
   "provider.settings.disconnectBackup":
     "{agents} は、準備できた予備モデルがあればそれを使います。なければ、再度サインインするまで実行できません。",
   "provider.settings.disconnectLocal":
-    "OpenBot はこのコンピュータで {provider} からサインアウトします。ターミナルの {provider} CLI もサインアウトします。",
+    "OpenBot はこのコンピュータで {provider} からサインアウトします。ターミナルの {cli} もサインアウトします。",
   "provider.settings.disconnectHost": "OpenBot はサーバーで {provider} からサインアウトします。",
   "provider.settings.geminiKeyReplacesAccount":
     "保存された Gemini API キーが Google のサインインの代わりに使われます。Google のプランとそのモデルを使うには、キーを削除してください。",

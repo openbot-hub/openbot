@@ -393,7 +393,7 @@ export const messages = {
   "provider.settings.disconnectBackup":
     "سيستخدم {agents} نموذجًا احتياطيًا إذا كان أحدها جاهزًا. وإلا فلن يعمل حتى تسجّل الدخول مرة أخرى.",
   "provider.settings.disconnectLocal":
-    "يسجّل OpenBot الخروج من {provider} على هذا الحاسوب. ويُسجَّل الخروج أيضًا من {provider} CLI في الطرفية.",
+    "يسجّل OpenBot الخروج من {provider} على هذا الحاسوب. ويُسجَّل الخروج أيضًا من {cli} في الطرفية.",
   "provider.settings.disconnectHost": "يسجّل OpenBot الخروج من {provider} على الخادم.",
   "provider.settings.usageLow": "متبقٍ {percent} · {window}",
   "provider.settings.usageOf": "استخدام {name}",

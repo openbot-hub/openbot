@@ -335,7 +335,7 @@ export const messages = {
   "provider.settings.disconnectBackup":
     "{agents} useranno un modello di riserva, se ce n’è uno pronto. Altrimenti non potranno funzionare finché non accedi di nuovo.",
   "provider.settings.disconnectLocal":
-    "OpenBot disconnette {provider} su questo computer. Anche la CLI {provider} nel terminale viene disconnessa.",
+    "OpenBot disconnette {provider} su questo computer. Anche {cli} nel terminale viene disconnesso.",
   "provider.settings.disconnectHost": "OpenBot disconnette {provider} sul server.",
   "provider.settings.geminiKeyReplacesAccount":
     "Una chiave API Gemini salvata viene usata al posto di un accesso con Google. Per usare un piano Google e i suoi modelli, rimuovi la chiave.",

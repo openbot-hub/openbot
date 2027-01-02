@@ -346,7 +346,7 @@ export const messages = {
   "provider.settings.disconnectBackup":
     "{agents} будут использовать запасную модель, если она готова. Если нет, они не смогут работать, пока вы снова не войдёте.",
   "provider.settings.disconnectLocal":
-    "OpenBot выйдет из {provider} на этом компьютере. CLI {provider} в терминале тоже выйдет из аккаунта.",
+    "OpenBot выйдет из {provider} на этом компьютере. {cli} в терминале тоже выйдет из аккаунта.",
   "provider.settings.disconnectHost": "OpenBot выйдет из {provider} на сервере.",
   "provider.settings.geminiKeyReplacesAccount":
     "Вместо входа через Google используется сохранённый ключ Gemini API. Чтобы использовать тариф Google и его модели, удалите ключ.",

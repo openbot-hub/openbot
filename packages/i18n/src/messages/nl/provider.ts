@@ -344,7 +344,7 @@ export const messages = {
   "provider.settings.disconnectBackup":
     "{agents} gebruiken een reservemodel als er een klaarstaat. Anders werken ze pas weer als je opnieuw inlogt.",
   "provider.settings.disconnectLocal":
-    "OpenBot meldt {provider} af op deze computer. De {provider}-CLI in je terminal wordt ook afgemeld.",
+    "OpenBot meldt {provider} af op deze computer. {cli} in je terminal wordt ook afgemeld.",
   "provider.settings.disconnectHost": "OpenBot meldt {provider} af op de server.",
   "provider.settings.usageLow": "{percent} over · {window}",
   "provider.settings.usageOf": "Gebruik van {name}",

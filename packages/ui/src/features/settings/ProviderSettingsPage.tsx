@@ -10,6 +10,7 @@ import {
   type AgentModelId,
   type AgentProviderId,
   type AgentProviderStatus,
+  agentProviderCliName,
   agentProviderName,
   type ClaudeCompactWindowSetting,
   CUSTOM_PROVIDER_LIMITS,
@@ -783,7 +784,7 @@ function disconnectDescription(
       ? t("provider.settings.disconnectHost", { provider })
       : SIGN_OUT_KEEPS_TERMINAL.has(options.id)
         ? t("provider.settings.disconnectLocalOnly", { provider })
-        : t("provider.settings.disconnectLocal", { provider }),
+        : t("provider.settings.disconnectLocal", { provider, cli: agentProviderCliName(options.id) }),
     usedBy.length === 0
       ? t("provider.settings.removeUnused")
       : !options.keepsAccounts

@@ -358,8 +358,7 @@ export const messages = {
   "provider.settings.disconnectOthers": "שאר החשבונות של {provider} ימתינו עד שתחבר את {provider} שוב.",
   "provider.settings.disconnectBackup":
     "{agents} ישתמשו במודל גיבוי אם יש אחד מוכן. אחרת הם לא יוכלו לפעול עד שתתחבר שוב.",
-  "provider.settings.disconnectLocal":
-    "OpenBot מנתק את {provider} במחשב הזה. גם ה-CLI של {provider} בטרמינל שלך מתנתק.",
+  "provider.settings.disconnectLocal": "OpenBot מנתק את {provider} במחשב הזה. גם {cli} בטרמינל שלך מתנתק.",
   "provider.settings.disconnectHost": "OpenBot מנתק את {provider} בשרת.",
   "provider.settings.usageLow": "נותרו {percent} · {window}",
   "provider.settings.usageOf": "השימוש של {name}",

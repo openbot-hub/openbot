@@ -357,7 +357,7 @@ export const messages = defineMessages("provider", {
   "provider.settings.disconnectBackup":
     "{agents} will use a backup model if one is ready. If not, they cannot run until you sign in again.",
   "provider.settings.disconnectLocal":
-    "OpenBot signs {provider} out on this computer. The {provider} CLI in your terminal also signs out.",
+    "OpenBot signs {provider} out on this computer. {cli} in your terminal also signs out.",
   "provider.settings.disconnectHost": "OpenBot signs {provider} out on the server.",
   "provider.settings.usageLow": "{percent} left · {window}",
   "provider.settings.usageOf": "Usage of {name}",

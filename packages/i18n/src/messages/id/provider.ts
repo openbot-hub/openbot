@@ -348,7 +348,7 @@ export const messages = {
   "provider.settings.disconnectBackup":
     "{agents} akan menggunakan model cadangan jika tersedia. Jika tidak, agen tidak dapat berjalan hingga Anda masuk kembali.",
   "provider.settings.disconnectLocal":
-    "OpenBot mengeluarkan Anda dari {provider} di komputer ini. Anda juga keluar dari CLI {provider} di terminal.",
+    "OpenBot mengeluarkan Anda dari {provider} di komputer ini. Anda juga keluar dari {cli} di terminal.",
   "provider.settings.disconnectHost": "OpenBot mengeluarkan Anda dari {provider} di server.",
   "provider.settings.usageLow": "Tersisa {percent} · {window}",
   "provider.settings.usageOf": "Penggunaan {name}",

@@ -342,7 +342,7 @@ export const messages = {
   "provider.settings.disconnectBackup":
     "{agents} จะใช้โมเดลสำรองหากมีโมเดลที่พร้อม หากไม่มี จะทำงานไม่ได้จนกว่าคุณจะลงชื่อเข้าใช้อีกครั้ง",
   "provider.settings.disconnectLocal":
-    "OpenBot จะออกจากระบบ {provider} บนคอมพิวเตอร์เครื่องนี้ {provider} CLI ในเทอร์มินัลของคุณจะออกจากระบบด้วย",
+    "OpenBot จะออกจากระบบ {provider} บนคอมพิวเตอร์เครื่องนี้ {cli} ในเทอร์มินัลของคุณจะออกจากระบบด้วย",
   "provider.settings.disconnectHost": "OpenBot จะออกจากระบบ {provider} บนเซิร์ฟเวอร์",
   "provider.settings.usageLow": "เหลือ {percent} · {window}",
   "provider.settings.usageOf": "การใช้งานของ {name}",

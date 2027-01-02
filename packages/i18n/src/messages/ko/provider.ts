@@ -350,7 +350,7 @@ export const messages = {
   "provider.settings.disconnectBackup":
     "{agents}은(는) 준비된 백업 모델이 있으면 그 모델을 사용합니다. 없으면 다시 로그인할 때까지 실행할 수 없습니다.",
   "provider.settings.disconnectLocal":
-    "OpenBot이 이 컴퓨터에서 {provider}에서 로그아웃합니다. 터미널의 {provider} CLI도 로그아웃됩니다.",
+    "OpenBot이 이 컴퓨터에서 {provider}에서 로그아웃합니다. 터미널의 {cli}도 로그아웃됩니다.",
   "provider.settings.disconnectHost": "OpenBot이 서버에서 {provider}에서 로그아웃합니다.",
   "provider.settings.usageLow": "{percent} 남음 · {window}",
   "provider.settings.usageOf": "{name} 사용량",

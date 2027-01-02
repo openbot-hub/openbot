@@ -329,7 +329,7 @@ export const messages = {
   "provider.settings.disconnectBackup":
     "{agents} utiliseront un modèle de secours s’il en existe un de prêt. Sinon, ils ne pourront pas fonctionner tant que vous ne vous reconnectez pas.",
   "provider.settings.disconnectLocal":
-    "OpenBot déconnecte {provider} sur cet ordinateur. La CLI {provider} de votre terminal est aussi déconnectée.",
+    "OpenBot déconnecte {provider} sur cet ordinateur. {cli} dans votre terminal est aussi déconnecté.",
   "provider.settings.disconnectHost": "OpenBot déconnecte {provider} sur le serveur.",
   "provider.settings.geminiKeyReplacesAccount":
     "Une clé API Gemini enregistrée est utilisée à la place d'une connexion Google. Pour utiliser un abonnement Google et ses modèles, supprimez la clé.",
