@@ -41,7 +41,7 @@ export class McpOAuthStore implements McpOAuthStorage {
       const result = yield* Effect.result(this.#read());
       if (Result.isSuccess(result)) {
         this.#records = result.success;
-        for (const record of result.success.values()) registerAppSecret(record);
+        for (const record of result.success.values()) registerRecordSecrets(record);
       } else
         this.#loadError =
           result.failure.cause instanceof Error
@@ -64,7 +64,7 @@ export class McpOAuthStore implements McpOAuthStorage {
         if (this.#readFailed && this.#loadError)
           return yield* new McpOperationError({ cause: new Error(sourceText("error.mcp.signInFileUnreadable")) });
         const next = yield* mcpSync(() => this.#editableRecords());
-        registerAppSecret(record);
+        registerRecordSecrets(record);
         if (
           record.app === undefined &&
           record.client === undefined &&
@@ -102,7 +102,7 @@ export class McpOAuthStore implements McpOAuthStorage {
         if (!result.success.has(resource) && this.#unreadableServers?.[resource] !== undefined)
           result.success.set(resource, record);
       this.#records = result.success;
-      for (const record of result.success.values()) registerAppSecret(record);
+      for (const record of result.success.values()) registerRecordSecrets(record);
       this.#loadError = null;
     }
   });
@@ -179,8 +179,12 @@ export class McpOAuthStore implements McpOAuthStorage {
   });
 }
 
-function registerAppSecret(record: McpOAuthRecord): void {
+function registerRecordSecrets(record: McpOAuthRecord): void {
   if (record.app?.clientSecret) registerSecretValue(record.app.clientSecret);
+  if (record.client?.client_secret) registerSecretValue(record.client.client_secret);
+  if (record.tokens?.access_token) registerSecretValue(record.tokens.access_token);
+  if (record.tokens?.refresh_token) registerSecretValue(record.tokens.refresh_token);
+  if (record.tokens?.id_token) registerSecretValue(record.tokens.id_token);
 }
 
 function readServers(servers: Record<string, string>, cipher: SecretCipher) {
