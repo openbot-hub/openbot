@@ -76,7 +76,7 @@ export function ServerStorageScreen() {
   const unavailable = useServerUnavailableCause(serverId, (checks) => checks.canReadServerStorage(serverId), "member");
   if (!server || !available) return <ServerUnavailablePage serverId={serverId} cause={unavailable} />;
   const usage = query.data;
-  const busy = measuring || query.isFetching;
+  const busy = measuring || query.isFetching || (planGb !== null && disk.isFetching);
   const agentName = (agentId: string) =>
     agents.find((agent) => agent.id === agentId && agent.serverId === serverId)?.name ??
     t("mobile.server.storage.removedAgent");
@@ -168,7 +168,8 @@ export function ServerStorageScreen() {
       )
     : [];
   const removableBytes = removable.reduce((sum, entry) => sum + entry.bytes, 0);
-  const freeBytes = plan ? hostedPlanDisk(plan.disk, plan.storageGb).freeBytes : usage.freeBytes;
+  const diskFreeBytes = planGb !== null && disk.isPending ? null : usage.freeBytes;
+  const freeBytes = plan ? hostedPlanDisk(plan.disk, plan.storageGb).freeBytes : diskFreeBytes;
   const notes = [
     ...(freeBytes === null
       ? []
