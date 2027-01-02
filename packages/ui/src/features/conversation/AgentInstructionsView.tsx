@@ -235,9 +235,10 @@ function InstructionsEditor(props: {
         invalid={instructionsTooLong(text(), LIMIT)}
         onValueChange={setText}
         onKeyDown={(event) => {
+          if (event.key === "Escape") event.stopPropagation();
+          if (event.isComposing || event.keyCode === 229) return;
           if (event.key === "Escape") {
             event.preventDefault();
-            event.stopPropagation();
             props.onCancel();
           }
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {

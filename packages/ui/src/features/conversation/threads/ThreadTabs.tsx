@@ -657,12 +657,13 @@ export function ThreadTabs(props: ThreadHeaderProps) {
             defaultValue={edit().title}
             style={renameStyle(edit())}
             onKeyDown={(event: KeyboardEvent & { currentTarget: HTMLInputElement }) => {
+              if (event.key === "Escape") event.stopPropagation();
+              if (event.isComposing || event.keyCode === 229) return;
               if (event.key === "Enter") {
                 event.preventDefault();
                 finishRename(event.currentTarget.value, true);
               } else if (event.key === "Escape") {
                 event.preventDefault();
-                event.stopPropagation();
                 finishRename(null, true);
               }
             }}
