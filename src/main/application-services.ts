@@ -696,7 +696,7 @@ import {
   isDefaultSessionConfigured,
   teamWebRtcSession,
 } from "./session-configuration";
-import { electronFetch, sessionFetch } from "./session-fetch";
+import { electronFetch, ownConnectionFetch, sessionFetch } from "./session-fetch";
 import { readSetupState, startupDatabaseState, writeSetupState } from "./setup-store";
 import { SHARED_GAMES_FILE, SharedGamesStore } from "./shared-games-store";
 import { holdShortcut, watchKeyDown, watchModifierChordState, watchTalkKey } from "./shortcut-key-state";
@@ -2230,6 +2230,7 @@ export async function createApplicationServices({
     apiUrl: centralAuthApiUrl(),
     openExternal: openLink,
     fetch: sessionFetch,
+    writeFetch: ownConnectionFetch,
   });
   const githubConnectorLoad = startInBackground(runCauseEffect(githubConnector.load()));
   teardown.push(TEARDOWN_ORDER.githubConnector, "the GitHub connection", () =>

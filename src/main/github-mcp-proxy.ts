@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type Server as HttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -97,6 +98,14 @@ const REQUEST_TOO_LARGE =
   `tool can hold at most ${MAX_BODY_MB} MB in total, with the content of all its files. Do not send the same request ` +
   "again. Split the files into smaller push_files calls. Each call makes its own commit. When one file alone is too " +
   "large, commit it with git in a local checkout and push it.";
+const WRITE_ANSWER_LOST =
+  "The connection to the GitHub tool server (api.githubcopilot.com) was lost before its answer came. GitHub may have " +
+  "completed this operation already. OpenBot did not send it again. Before you repeat it, check on GitHub if it is " +
+  "done, for example read the last commits of the branch, or the list of comments, issues or pull requests. Repeat it " +
+  "only when it is not there. If you cannot check, tell the user that the result is unknown.";
+const NEVER_SENT =
+  /^(?:ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|UND_ERR_CONNECT_TIMEOUT|ERR_(?:NAME_NOT_RESOLVED|NAME_RESOLUTION_FAILED|INTERNET_DISCONNECTED|ADDRESS_UNREACHABLE|CONNECTION_REFUSED|CONNECTION_FAILED|CONNECTION_TIMED_OUT|PROXY_CONNECTION_FAILED|TUNNEL_CONNECTION_FAILED|CERT_[A-Z_]+))$/u;
+const writing = new AsyncLocalStorage<true>();
 const unexpectedAnswer = (status: number | null) =>
   "The GitHub tools cannot run now, because the GitHub tool server (api.githubcopilot.com) gave an unexpected answer" +
   `${status === null ? "" : ` (status ${status})`}. Try one more time. If it fails again, tell the user to check that a ` +
@@ -106,6 +115,7 @@ const unexpectedAnswer = (status: number | null) =>
 export interface GitHubMcpProxyOptions {
   upstreamUrl: string;
   fetch?: GitHubFetch;
+  writeFetch?: GitHubFetch | undefined;
   secret: () => string;
   userToken: () => Effect.Effect<string | null, GitHubOperationError>;
   repositoryToken: (owner: string, name: string) => string | null;
@@ -116,6 +126,7 @@ export interface GitHubMcpProxyOptions {
 interface Upstream {
   id: symbol;
   textTools: Set<string>;
+  readTools: Set<string>;
   clients: Set<Client>;
   current: Session | null;
 }
@@ -316,6 +327,8 @@ export class GitHubMcpProxy {
         for (const tool of tools) {
           if (tool.outputSchema) user.textTools.delete(tool.name);
           else user.textTools.add(tool.name);
+          if (tool.annotations?.readOnlyHint) user.readTools.add(tool.name);
+          else user.readTools.delete(tool.name);
         }
         if (!params?.cursor) tools.push(GITHUB_PAGE_TOOL);
         return { ...result, tools: textPages ? tools.map(({ outputSchema: _schema, ...tool }) => tool) : tools };
@@ -329,11 +342,18 @@ export class GitHubMcpProxy {
       const name = isDynamicRecord(args) && isString(args.repo) ? args.repo : null;
       const token = this.#toolToken(userToken, owner, name);
       const access = { user: user.id, source: user.id, owner, name, revoked: false };
+      const writes = !user.readTools.has(params.name);
+      let sent = false;
+      let noAnswer = GITHUB_TOOL_SERVER_UNREACHABLE;
       return runCauseEffect(
         Effect.gen({ self: this }, function* () {
           const result = yield* this.#call(
             token,
-            (client) => client.callTool(params, undefined, requestOptions(extra.signal)),
+            (client) => {
+              const send = () => client.callTool(params, undefined, requestOptions(extra.signal));
+              sent = true;
+              return writes ? writing.run(true, send) : send();
+            },
             access,
           ).pipe(
             Effect.catchIf(
@@ -345,12 +365,13 @@ export class GitHubMcpProxy {
               ({ cause }) =>
                 Effect.sync(() => {
                   logUnreachable(cause);
+                  if (writes && sent && !NEVER_SENT.test(networkFailureCode(cause) ?? "")) noAnswer = WRITE_ANSWER_LOST;
                   return null;
                 }),
             ),
           );
           if (access.revoked) return accessChangedResult();
-          if (result === null) return failed(GITHUB_TOOL_SERVER_UNREACHABLE);
+          if (result === null) return failed(noAnswer);
           if (!isToolResult(result)) return failed("GitHub returned an unsupported reply. Do not repeat a write.");
           if (params.name === "create_repository") addRepositoryCreationHint(result);
           if (owner && isSingleSignOnRefused(result)) {
@@ -432,7 +453,7 @@ export class GitHubMcpProxy {
   #upstream(token: string): Upstream {
     let upstream = this.#upstreams.get(token);
     if (!upstream) {
-      upstream = { id: Symbol(), current: null, clients: new Set(), textTools: new Set() };
+      upstream = { id: Symbol(), current: null, clients: new Set(), textTools: new Set(), readTools: new Set() };
       this.#upstreams.set(token, upstream);
     }
     return upstream;
@@ -485,11 +506,14 @@ export class GitHubMcpProxy {
   ): Effect.fn.Return<Session, GitHubOperationError> {
     if (!upstream.current) {
       const client = new Client({ name: "openbot-github-proxy", version: "1.0.0" }, { capabilities: {} });
-      const upstreamFetch = this.#options.fetch;
+      const { fetch: readFetch, writeFetch = readFetch } = this.#options;
       const transport = new StreamableHTTPClientTransport(new URL(this.#options.upstreamUrl), {
         requestInit: { headers: { Authorization: `Bearer ${token}` } },
-        ...(upstreamFetch
-          ? { fetch: (url: string | URL, init?: RequestInit) => upstreamFetch(url.toString(), init ?? {}) }
+        ...(readFetch && writeFetch
+          ? {
+              fetch: (url: string | URL, init?: RequestInit) =>
+                (writing.getStore() ? writeFetch : readFetch)(url.toString(), init ?? {}),
+            }
           : {}),
       });
       upstream.current = { client, calls: 0, ready: yield* Effect.cached(connectUpstream(client, transport)) };

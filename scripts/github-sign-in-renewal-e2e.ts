@@ -34,10 +34,11 @@ function networkError(code: string): TypeError {
   return new TypeError("fetch failed", { cause: Object.assign(new Error(code), { code }) });
 }
 
-type ToolServerAnswer = "ready" | "offline" | number | { status: number; body: string };
+type ToolServerAnswer = "ready" | "offline" | "answer lost" | number | { status: number; body: string };
 
 function toolServerReply(answer: ToolServerAnswer, init: RequestInit): Response {
   if (answer === "offline") throw networkError("ENOTFOUND");
+  if (answer === "answer lost") throw networkError("ERR_CONNECTION_CLOSED");
   if (typeof answer === "number") return new Response("upstream detail", { status: answer });
   if (answer !== "ready") return new Response(answer.body, { status: answer.status });
   if (init.method !== "POST") return new Response(null, { status: 405 });
@@ -214,6 +215,17 @@ async function pushError(service: GitHubConnectorService, contentBytes: number):
   );
 }
 
+async function pushAnswer(service: GitHubConnectorService): Promise<string> {
+  const server = service.mcpServer();
+  const authorization = await Effect.runPromise(service.mcpAuthorization());
+  assert(server && authorization, "The GitHub connection has no tool server.");
+  let answer = "";
+  const thrown = await agentError(server.url, authorization, async (client) => {
+    answer = JSON.stringify(await client.callTool({ name: "push_files", arguments: { branch: "main", files: [] } }));
+  });
+  return thrown || answer;
+}
+
 const TOOL_SERVER_ANSWERS: [ToolServerAnswer, RegExp][] = [
   [401, /refused the GitHub sign-in.*Connect GitHub/u],
   [403, /policy.*new sign-in may not help/u],
@@ -341,6 +353,18 @@ try {
     }
     check("GitHub got no push over the limit", github.pushes === 1);
     check("a small push works after a refused one", (await pushError(service, 1_000)) === "" && github.pushes === 2);
+  });
+
+  await withConnection("none", 8 * HOUR_MS, async ({ github, start }) => {
+    const service = await start();
+    await toolAnswers(service);
+    github.toolServer = "answer lost";
+    const lost = await pushAnswer(service);
+    check(`a push with a lost answer says that it can be done already (${lost})`, /may have completed/u.test(lost));
+    check("a push with a lost answer goes to GitHub once", github.pushes === 1);
+    github.toolServer = "offline";
+    const unsent = await pushAnswer(service);
+    check(`a push that did not leave says that GitHub is out of reach (${unsent})`, /cannot reach/u.test(unsent));
   });
 
   await withConnection("offline", 8 * HOUR_MS, async ({ start, passHours }) => {
