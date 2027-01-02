@@ -2003,14 +2003,15 @@ export class ProviderRuntime implements ProviderPort {
                   Effect.forkIn(this.#scope, { startImmediately: true }),
                 );
               }
-              const renewsKimi = provider === "kimi" && this.#lastUsage.has(provider);
-              if (hasCachedReading || renewsKimi || keptReading(provider) !== null) {
+              const shownMeanwhile = hasCachedReading || keptReading(provider) !== null;
+              if (shownMeanwhile || (provider === "kimi" && this.#lastUsage.has(provider))) {
                 const remaining = inFlight.startedAt + HOST_USAGE_READ_WAIT_MS - performance.now();
-                if (remaining <= 0) limit = keptReading(provider);
-                else {
-                  const waited = yield* Deferred.await(inFlight.done).pipe(Effect.timeoutOption(remaining));
-                  limit = Option.isSome(waited) ? waited.value : keptReading(provider);
-                }
+                const waited =
+                  remaining > 0
+                    ? yield* Deferred.await(inFlight.done).pipe(Effect.timeoutOption(remaining))
+                    : Option.none();
+                limit = Option.isSome(waited) ? waited.value : keptReading(provider);
+                if (!limit && !shownMeanwhile) limit = yield* Deferred.await(inFlight.done);
               } else {
                 limit = yield* Deferred.await(inFlight.done);
               }

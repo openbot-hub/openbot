@@ -207,12 +207,14 @@ async function checkKimi() {
   const requests: string[] = [];
   let hasQuota = true;
   let windowMinutes: number | null = null;
+  let answerDelayMs = 0;
   const realFetch = globalThis.fetch;
   globalThis.fetch = Object.assign(
     async (input: string | URL | Request, init?: RequestInit) => {
       const url = input instanceof Request ? input.url : String(input);
       if (url !== "https://kimi.test/coding/v1/usages") throw new Error(`Unexpected request to ${url}.`);
       requests.push(new Headers(init?.headers).get("authorization")?.replace(/^Bearer /u, "") ?? "");
+      if (answerDelayMs) await new Promise((done) => setTimeout(done, answerDelayMs));
       if (!hasQuota) return Response.json({}, { status: 404 });
       const resetTime =
         windowMinutes === null ? undefined : new Date(Date.now() + windowMinutes * MINUTE).toISOString();
@@ -226,7 +228,8 @@ async function checkKimi() {
   let kimi = await useKimi("2.10.1");
   const percent = async () => {
     const usage = await runCauseEffect(kimi.getUsage());
-    return usage.limits.find((limit) => limit.id === "kimi")?.secondary?.usedPercent ?? null;
+    const used = usage.limits.find((limit) => limit.id === "kimi")?.secondary?.usedPercent;
+    return used === undefined ? null : Math.round(used);
   };
   const refresh = async () => (await runCauseEffect(kimi.refreshUsage("kimi"))).failedAccountIds.length > 0;
   try {
@@ -322,6 +325,20 @@ async function checkKimi() {
       details: { startsWhileRefused },
       passed: true,
     });
+    windowMinutes = 5;
+    skewMs += 5 * MINUTE;
+    writeFileSync(signInFile, kimiSignIn("slow-answer", 15));
+    await percent();
+    skewMs += 6 * MINUTE;
+    answerDelayMs = 1_500;
+    const slow = await percent();
+    answerDelayMs = 0;
+    assert.equal(slow, requests.length, "A slow answer after a reset with a valid token still gives the new reading.");
+    report.cases.push({
+      name: "a poll after a window reset waits for a slow answer when it has no reading to show",
+      details: { slow },
+      passed: true,
+    });
     windowMinutes = null;
     skewMs += 5 * MINUTE;
     writeFileSync(signInFile, kimiSignIn("no-window", 15));
@@ -334,7 +351,7 @@ async function checkKimi() {
       if (event.type !== "usage-changed") return;
       eventSizes.push(event.usage.limits.length);
       const used = event.usage.limits.find((limit) => limit.id === "kimi")?.secondary?.usedPercent;
-      if (used !== undefined) pushed.push(used);
+      if (used !== undefined) pushed.push(Math.round(used));
     });
     const turn = async (agentId: string, text: string) => {
       const receipt = await runCauseEffect(kimi.sendMessage({ agentId, text }));
