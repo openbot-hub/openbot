@@ -36,7 +36,7 @@ export const TURN_STYLE_START = "<openbot_turn_style>";
 
 export const NATURAL_TURN_REMINDER = [
   TURN_STYLE_START,
-  "Before first tool call: one plain line on what you check first (no tool names), in user's language; user rules win.",
+  "Outside routines, message brief plain updates in user's language (no tool names): before first tool, after findings or each phase, then wrap up without recapping; user rules win.",
   "</openbot_turn_style>",
 ].join("\n");
 
@@ -99,12 +99,12 @@ export const TEAMMATE_REQUEST_LANGUAGE_LINE =
 
 const STYLE_PROGRESS: Record<ResponseStyle, string> = {
   natural:
-    "Before tools (outside routines), one short line on what you check first (no tool names); then only on plan changes, failures, or user needs.",
+    "Outside routines, message brief plain updates as you work (no tool names): before tools, after findings or each phase, then wrap up without recapping.",
   classic: "No setup narration; report results, failures, and needed input or approval.",
 };
 
 const STYLE_PLAN: Record<ResponseStyle, string> = {
-  natural: "For 3+ steps, track progress in your plan/todo tool, not prose.",
+  natural: "For 3+ steps, keep checklists in your plan/todo tool.",
   classic: "For 3+ steps, track and complete steps in your plan/todo tool, not prose.",
 };
 

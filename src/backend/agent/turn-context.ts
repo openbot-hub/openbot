@@ -155,7 +155,7 @@ export class TurnContext {
   readonly #instructionsFiles = new Map<string, SessionText<InstructionsFileText | null>>();
   readonly #savedLogins = new Map<string, { current: boolean; delivered: boolean | undefined }>();
   readonly #agentContexts = new Map<string, SessionText<string>>();
-  readonly #styleReminders = new Map<string, boolean>();
+  readonly #styleReminders = new Set<string>();
   readonly #sharedComputers = new Map<string, string>();
   readonly #bigFiles = new Map<string, string>();
   readonly #pictureAccess = new Map<string, DeliveredPictureAccess>();
@@ -169,10 +169,8 @@ export class TurnContext {
   set(threadId: string, params: unknown, resume: boolean): void {
     const persisted = resume ? readDeliveredTurnContext(params) : null;
     if (resume && !this.#pictureAccess.has(threadId)) this.#pictureAccess.set(threadId, "unknown");
-    if (isDynamicRecord(params) && params.turnStyleReminder === true) {
-      if (!this.#styleReminders.has(threadId))
-        this.#styleReminders.set(threadId, persisted?.turnStyleReminder === true);
-    } else this.#styleReminders.delete(threadId);
+    if (isDynamicRecord(params) && params.turnStyleReminder === true) this.#styleReminders.add(threadId);
+    else this.#styleReminders.delete(threadId);
     const current = readMemoryContext(params);
     if (current) {
       const memory = this.#memories.get(threadId);
@@ -319,7 +317,7 @@ export class TurnContext {
           pictureNote,
           sharedComputersBlock,
           bigFilesBlock,
-          this.#styleReminders.get(threadId) === false ? NATURAL_TURN_REMINDER : null,
+          this.#styleReminders.has(threadId) ? NATURAL_TURN_REMINDER : null,
           this.#compacted.has(threadId) ? compactionLanguageReminder(this.#userLanguageSamples.get(threadId)) : null,
           isDynamicRecord(params) && isString(params.openBotApiReference) ? params.openBotApiReference : null,
           isDynamicRecord(params) && isString(params.openBotLocalTime) ? params.openBotLocalTime : null,
@@ -334,7 +332,6 @@ export class TurnContext {
     if (file) file.delivered = command ? file.atStart?.value : file.current;
     if (logins) logins.delivered = command ? undefined : logins.current;
     if (context) context.delivered = command ? context.atStart?.value : context.current;
-    if (this.#styleReminders.has(threadId)) this.#styleReminders.set(threadId, !command);
     return blocks;
   }
 
@@ -349,7 +346,6 @@ export class TurnContext {
     if (logins) logins.delivered = undefined;
     const context = this.#agentContexts.get(threadId);
     if (context) context.delivered = context.atStart?.value;
-    if (this.#styleReminders.has(threadId)) this.#styleReminders.set(threadId, false);
     this.#sharedComputers.delete(threadId);
     this.#bigFiles.delete(threadId);
     const pictureAccess = this.#pictureAccess.get(threadId);

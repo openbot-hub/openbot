@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { isProgressBubbleItemId } from "@openbot/contracts/conversation-narration";
 import {
   type AgentSummary,
   type BrowserElement,
@@ -30,7 +31,11 @@ import { finishCheckPrompt } from "../src/backend/agent/finish-check";
 import { renderProviderHandoff } from "../src/backend/agent/handoff-history";
 import { mcpToolCallResponse } from "../src/backend/agent/mcp-tools";
 import { memoryReviewPrompt } from "../src/backend/agent/memory-review-prompt";
-import { NATURAL_TURN_REMINDER, openBotOpeningPersonality } from "../src/backend/agent/openbot-personality";
+import {
+  NATURAL_TURN_REMINDER,
+  openBotOpeningPersonality,
+  openBotPlanRule,
+} from "../src/backend/agent/openbot-personality";
 import { openBotToolResult } from "../src/backend/agent/openbot-tool-result";
 import { withdrawsFailureReport } from "../src/backend/agent/routine-quiet-runs";
 import { routineReportCheckPrompt } from "../src/backend/agent/routine-report-check";
@@ -368,7 +373,7 @@ const CASES: readonly CheckCase[] = [
     },
   },
   {
-    name: "TurnContext emits NATURAL_TURN_REMINDER on turn 1, omits on turns 2..N, and re-emits after resend and noteCompaction",
+    name: "TurnContext emits NATURAL_TURN_REMINDER on every non-command turn and omits it on commands",
     run: () => {
       const context = new TurnContext();
       const threadId = "thread-style";
@@ -376,15 +381,16 @@ const CASES: readonly CheckCase[] = [
       context.set(threadId, { turnStyleReminder: true }, false);
 
       assert.ok(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER));
-      assert.equal(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER), false);
-      assert.equal(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER), false);
+      assert.ok(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER));
+      assert.equal(context.take(threadId, {}, true).includes(NATURAL_TURN_REMINDER), false);
 
       context.resend(threadId);
       assert.ok(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER));
-      assert.equal(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER), false);
 
       context.noteCompaction(threadId);
       assert.ok(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER));
+
+      context.set(threadId, {}, false);
       assert.equal(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER), false);
     },
   },
@@ -916,6 +922,16 @@ const CASES: readonly CheckCase[] = [
       assert.equal(agentsLead.match(/AGENTS\.md/g)?.length, 1);
       assert.ok(agentsLead.includes("Quick question, quick answer."));
       assert.ok(agentsLead.includes("Requested content in full."));
+      assert.ok(agentsLead.includes("after findings or each phase, then wrap up without recapping."));
+      assert.ok(NATURAL_TURN_REMINDER.includes("after findings or each phase, then wrap up without recapping"));
+      assert.equal(openBotPlanRule("natural").includes("not prose"), false);
+      assert.ok(openBotPlanRule("classic").includes("not prose"));
+      assert.equal(isProgressBubbleItemId("turn-1:assistant", "antigravity"), true);
+      assert.equal(isProgressBubbleItemId("turn-1:assistant:2", "antigravity"), true);
+      assert.equal(isProgressBubbleItemId("turn-1:thought", "antigravity"), false);
+      assert.equal(isProgressBubbleItemId("turn-1:thought:1", "antigravity"), false);
+      assert.equal(isProgressBubbleItemId("turn-1:assistant:2", "grok"), false);
+      assert.equal(isProgressBubbleItemId("turn-1:assistant:2", "opencode"), false);
 
       const claudeLead = openBotOpeningPersonality("natural", "CLAUDE.md", "Mina", "Editor");
       assert.ok(claudeLead.includes("Profile and CLAUDE.md/AGENTS.md override these defaults:"));
@@ -1882,7 +1898,7 @@ const CASES: readonly CheckCase[] = [
         },
         true,
       );
-      assert.deepEqual(resumed.take("t1", {}, false), []);
+      assert.deepEqual(resumed.take("t1", {}, false), [NATURAL_TURN_REMINDER]);
 
       const changedMemory = new TurnContext();
       changedMemory.set(
@@ -1942,7 +1958,7 @@ const CASES: readonly CheckCase[] = [
 
       const shared = `${SHARED_COMPUTERS_START}\nmac-mini: ready\n</openbot_shared_computers>`;
       resumed.noteSteer("t1", [{ type: "text", text: `${shared}\nhello` }]);
-      assert.deepEqual(resumed.take("t1", { openBotSharedComputers: shared }, false), []);
+      assert.deepEqual(resumed.take("t1", { openBotSharedComputers: shared }, false), [NATURAL_TURN_REMINDER]);
     },
   },
   {
