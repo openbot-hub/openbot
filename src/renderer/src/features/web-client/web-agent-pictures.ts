@@ -98,10 +98,8 @@ export async function deleteSavedAgentPictures(
   }
   const kept = keepServerIds.map((serverId) => serverPrefix(accountId, serverId));
   for (const prefix of serverDeletes.keys())
-    if (prefix.startsWith(accountPrefix(accountId)) && !kept.includes(prefix)) changeMark(prefix);
-  return deleteWhere(
-    (path) => path.startsWith(accountPrefix(accountId)) && !kept.some((prefix) => path.startsWith(prefix)),
-  );
+    if (prefix.startsWith(PICTURE_PATH) && !kept.includes(prefix)) changeMark(prefix);
+  return deleteWhere((path) => path.startsWith(PICTURE_PATH) && !kept.some((prefix) => path.startsWith(prefix)));
 }
 
 export async function deleteSavedServerPictures(accountId: string, serverId: string): Promise<void> {

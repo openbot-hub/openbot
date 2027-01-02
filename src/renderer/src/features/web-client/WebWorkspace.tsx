@@ -465,6 +465,7 @@ import { hostMessagingApi } from "../connectors/host-messaging-port";
 import { hostWhatsAppAgentPort, hostWhatsAppPort } from "../connectors/whatsapp-connector";
 import { Conversation, createConversationController } from "../conversation/Conversation";
 import { clearStoredQueueEdit } from "../conversation/composer-draft";
+import { clearStoredComposerDrafts, clearStoredThreadQueueEdit } from "../conversation/composer-draft-storage";
 import { ConversationControllerProvider } from "../conversation/conversation-controller-context";
 import { composerDraftKey } from "../conversation/conversation-keys";
 import type {
@@ -503,7 +504,8 @@ import type { FilesPort } from "../files/files-port";
 import { hostedPlanStorageGb, LIBRARY_FILES_INPUT, prefetchStorageUsage } from "../files/storage-usage";
 import { FirstMorningPrompt } from "../first-morning/FirstMorningPrompt";
 import { createFirstMorning } from "../first-morning/first-morning-controller";
-import { startFirstMorning } from "../first-morning/first-morning-store";
+import { forgetFirstRun, startFirstMorning } from "../first-morning/first-morning-store";
+import { forgetUnsavedAppData } from "../game-studio/studio-app-data";
 import { hostSetupProviderProps } from "../onboarding/host-setup-provider-props";
 import { chosenServerDefault, saveServerDefault } from "../onboarding/save-server-default";
 import { createRoutineTimezonePrompt } from "../schedule/routine-timezone-prompt";
@@ -557,7 +559,12 @@ import {
   serverRotatesHostKey,
 } from "../servers/server-capabilities";
 import { createServerConnectionToast } from "../servers/server-connection-toast";
-import { offlineNextStep, serverLastOnline, trackServerLastOnline } from "../servers/server-last-online";
+import {
+  clearServerLastOnline,
+  offlineNextStep,
+  serverLastOnline,
+  trackServerLastOnline,
+} from "../servers/server-last-online";
 import { changeServerNotifications } from "../servers/server-notification-change";
 import { createServerOpenTiming } from "../servers/server-open-timing";
 import { type HostPersonalityCalls, loadServerPersonality, serverResponseStyle } from "../servers/server-personality";
@@ -604,6 +611,7 @@ import {
   SettingsSearchField,
 } from "../window/SettingsPageFrame";
 import { createStartupWindowMemory, startupWindow } from "../window/startup-window";
+import { forgetSavedWindow } from "../window/startup-window-store";
 import { WindowBackdrop } from "../window/WindowBackdrop";
 import { type SettingsKind, type WindowPage, windowPageKind } from "../window/window-page-context";
 import { createNeighborAgentShortcuts, useWorkspaceShortcuts } from "../window/workspace-shortcuts";
@@ -803,7 +811,18 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   });
   const notifications = createWebServerNotifications(props.accountId);
   try {
-    if (window.localStorage.getItem(QUEUE_EDIT_ACCOUNT_KEY) !== props.accountId) clearStoredQueueEdit();
+    const previousAccountId = window.localStorage.getItem(QUEUE_EDIT_ACCOUNT_KEY);
+    if (previousAccountId !== props.accountId) {
+      clearStoredQueueEdit();
+      if (previousAccountId !== null) {
+        clearStoredComposerDrafts();
+        clearStoredThreadQueueEdit();
+        forgetUnsavedAppData();
+        clearServerLastOnline();
+        forgetFirstRun();
+        forgetSavedWindow();
+      }
+    }
     window.localStorage.setItem(QUEUE_EDIT_ACCOUNT_KEY, props.accountId);
   } catch {
     clearStoredQueueEdit();
