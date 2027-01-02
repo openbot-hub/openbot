@@ -3,7 +3,9 @@ import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { googleAppsMonth } from "@openbot/contracts/google-apps-usage";
 import { createStoredHostGrantKeyPair } from "@openbot/contracts/host-grant";
+import { GOOGLE_APPS_RECEIPT_AUDIENCE, GOOGLE_OAUTH_TOKEN_PATH } from "@openbot/contracts/signal-protocol/google-oauth";
 import type { QueuedSignalMessage } from "@openbot/contracts/signal-protocol/ingress-queue";
 import { REMOTE_TICKET_AUDIENCE, type RemoteTicketClaims } from "@openbot/contracts/signal-protocol/ticket";
 import { WEBHOOK_ROUTE_AUDIENCE } from "@openbot/contracts/signal-protocol/webhook-route";
@@ -11,10 +13,15 @@ import { Effect, Layer, ManagedRuntime } from "effect";
 import { exportJWK, type JWTPayload, SignJWT } from "jose";
 import { createRemoteCommandMailbox, decodeRemoteTeamCommand } from "../../packages/team-client/src/remote-peer";
 import { encodeTeamWebRtcPayload, TeamWebRtcPayloadDecoder } from "../../packages/team-client/src/webrtc-framing";
+import { createRemoteApiApp } from "../api/src/app";
+import { readRemoteApiConfig } from "../api/src/config";
+import { SignalEntry } from "../api/src/entry";
+import { IngressForward } from "../api/src/ingress-forward";
 import { IngressQueue, queueRouteKey } from "../api/src/ingress-queue";
-import { SignalService, SignalTokens } from "../api/src/signal-service";
+import { type RemoteTokenProvider, SignalService, SignalTokens } from "../api/src/signal-service";
 import { sealSnapshotInTurns, writeSnapshotFile } from "../api/src/state-snapshot";
 import { RemoteTokenError, RemoteTokenService } from "../api/src/tokens";
+import { TurnRelays } from "../api/src/turn-relays";
 
 const OUT = resolve(import.meta.dirname, "../../.openbot-build/remote-protocol-e2e");
 const checks: Array<{ name: string; passed: boolean; error?: string }> = [];
@@ -413,6 +420,122 @@ await check("Webhook route floors hash route IDs in snapshots and accept legacy 
   service.close();
   upgraded.close();
   await runtime.dispose();
+});
+
+function makeTestAppOptions(sessionSecret: string) {
+  return {
+    handoff: {
+      linked: () => false,
+      isOld: () => false,
+      forwarded: () => false,
+      address: () => null,
+      forward: async () => null,
+      discordCall: async () => null,
+      authEvent: async () => false,
+    },
+    ingressForward: new IngressForward(sessionSecret, false),
+    authEventApplied: () => {},
+    slackWorkspaceRemoved: () => Effect.void,
+    authEventStore: null,
+  };
+}
+
+await check("Google OAuth proxy binds receipt verification to the server UTC month", async () => {
+  const googleServer = Bun.serve({
+    port: 0,
+    fetch: () => Response.json({ access_token: "ya29.test", expires_in: 3_600, token_type: "Bearer" }),
+  });
+  try {
+    const { jwks, sessionSecret, tokens, sign } = await makeSigningFixture("sig-google");
+    const verifiedMonths: string[] = [];
+    const trackedTokens: RemoteTokenProvider = {
+      verifyTicket: (token) => tokens.verifyTicket(token),
+      verifyResumeToken: (token) => tokens.verifyResumeToken(token),
+      validateClaims: (claims) => tokens.validateClaims(claims),
+      issueResumeToken: (claims) => tokens.issueResumeToken(claims),
+      iceServers: (claims, nowSeconds) => tokens.iceServers(claims, nowSeconds),
+      verifyGoogleAppsReceipt: (token, hostId, month) => {
+        verifiedMonths.push(month);
+        return tokens.verifyGoogleAppsReceipt(token, hostId, month);
+      },
+    };
+    const service = new SignalService(trackedTokens, 16, 16, 200);
+    const runtime = ManagedRuntime.make(Layer.succeed(SignalTokens, trackedTokens));
+    const config = readRemoteApiConfig({
+      REMOTE_TLS_DISABLED: "true",
+      REMOTE_CONTROL_PLANE_URL: "http://127.0.0.1:9",
+      REMOTE_TICKET_PUBLIC_KEYS: jwks,
+      REMOTE_SESSION_SECRET: sessionSecret,
+      REMOTE_AUTH_WEBHOOK_SECRET: "a".repeat(48),
+      TURN_SHARED_SECRET: "t".repeat(48),
+      TURN_HOST: "turn.example",
+      SIGNAL_ID: "sig-google",
+      GOOGLE_OAUTH_CLIENTS: "123456-test.apps.googleusercontent.com:GOCSPX-secret1234",
+      GOOGLE_OAUTH_TOKEN_URL: `http://127.0.0.1:${googleServer.port}/token`,
+    });
+    const app = createRemoteApiApp(
+      config,
+      service,
+      runtime,
+      new TurnRelays(config),
+      new SignalEntry(config),
+      () => null,
+      makeTestAppOptions(sessionSecret),
+    );
+    const now = Math.floor(Date.now() / 1_000);
+    const currentMonth = googleAppsMonth(new Date());
+    const priorMonth = currentMonth === "2020-01" ? "2019-12" : "2020-01";
+    const hostTicket = await sign(
+      {
+        jti: randomUUID(),
+        sessionId: "sess-g-1",
+        hostId: "host-g-1",
+        userId: "user-g-1",
+        membershipId: "mem-g-1",
+        role: "host",
+        authEpoch: 1,
+        protocolMinimum: 2,
+        protocolMaximum: 2,
+        sessionExpiresAt: now + 3_600,
+      },
+      REMOTE_TICKET_AUDIENCE,
+      now,
+      now + 300,
+    );
+    const priorReceipt = await sign(
+      { hid: "host-g-1", month: priorMonth, paid: 10 },
+      GOOGLE_APPS_RECEIPT_AUDIENCE,
+      now,
+      now + 62 * 24 * 60 * 60,
+    );
+    const currentReceipt = await sign(
+      { hid: "host-g-1", month: currentMonth, paid: 10 },
+      GOOGLE_APPS_RECEIPT_AUDIENCE,
+      now,
+      now + 62 * 24 * 60 * 60,
+    );
+    const send = (month: string, receipt: string) =>
+      app.handle(
+        new Request(`http://signal.test${GOOGLE_OAUTH_TOKEN_PATH}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${hostTicket}` },
+          body: JSON.stringify({
+            grant: "refresh_token",
+            clientId: "123456-test.apps.googleusercontent.com",
+            refreshToken: "1//refresh-test",
+            apps: { month, calls: 50_050, receipt },
+          }),
+        }),
+      );
+    await send(priorMonth, priorReceipt);
+    assert.deepEqual(verifiedMonths, []);
+    await send(currentMonth, currentReceipt);
+    assert.deepEqual(verifiedMonths, [currentMonth]);
+    service.close();
+    await runtime.dispose();
+  } finally {
+    googleServer.stop(true);
+  }
 });
 
 signal.close();

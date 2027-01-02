@@ -1,4 +1,5 @@
 import { createSecretKey, randomUUID } from "node:crypto";
+import { googleAppsMonth } from "@openbot/contracts/google-apps-usage";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import {
   AUTH_EVENT_STORE_HEADER,
@@ -797,13 +798,14 @@ export function createRemoteApiApp(
       const quota = signal.googleMcpQuota(claims, input.usage);
       const apps = input.apps;
       const receipt = apps?.receipt;
+      const currentMonth = googleAppsMonth(new Date());
       const paidCredits =
-        apps && receipt
+        apps && receipt && apps.month === currentMonth
           ? await runtime.runPromise(
               Effect.gen(function* () {
                 const tokens = yield* SignalTokens;
                 if (!tokens.verifyGoogleAppsReceipt) return 0;
-                return yield* tokens.verifyGoogleAppsReceipt(receipt, claims.hostId, apps.month);
+                return yield* tokens.verifyGoogleAppsReceipt(receipt, claims.hostId, currentMonth);
               }).pipe(Effect.orElseSucceed(() => 0)),
             )
           : 0;
