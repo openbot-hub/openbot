@@ -551,6 +551,7 @@ const GROK_ASKS_OPENBOT = {
 
 export const GROK_ACP_FLAVOR: AcpFlavor = {
   openedSessionNotice: GROK_ASKS_OPENBOT,
+  bridgeToolsWithoutCard: true,
   reopenKeepsPrompts: true,
   streamAnswerBeforePromptReturns: true,
   modelResponseId: grokModelResponseId,
