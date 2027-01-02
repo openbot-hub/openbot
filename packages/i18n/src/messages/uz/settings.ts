@@ -185,7 +185,7 @@ export const messages = {
     "Ushbu qurilma va brauzerda har bir bosqichning fikrlash, vosita qadamlari va xotira oʻzgarishlarini sukut boʻyicha ochish.",
   "settings.showAcpNotes.title": "ACP agentlari qaydlarini koʻrsatish",
   "settings.showAcpNotes.description":
-    "Ushbu qurilma va brauzerda Gemini, Grok va boshqa ACP agentlari qadamlar orasida yozadigan qaydlarni chat xabarlari sifatida koʻrsatish. Baʼzi qaydlarda agent mulohazasi boʻladi.",
+    "Ushbu qurilma va brauzerda Grok va boshqa ACP agentlari qadamlar orasida yozadigan qaydlarni chat xabarlari sifatida koʻrsatish. Baʼzi qaydlarda agent mulohazasi boʻladi.",
   "settings.compactMessageActions.title": "Ixcham xabar amallari",
   "settings.compactMessageActions.description":
     "Xabar yonida Reaksiya, Javob va Koʻproq tugmalarini, xabarlar orasida esa vaqtni koʻrsatish. Bu oʻchiq boʻlsa, har bir amal va vaqt har bir xabar ostida koʻrinadi.",

@@ -292,7 +292,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "Zobrazovat uložené vzpomínky",
   "mobile.settings.appearance.showAcpNotes": "Zobrazovat poznámky agentů ACP",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Zobrazí poznámky, které Gemini, Grok a další agenti ACP píší mezi kroky, jako zprávy v chatu. Některé poznámky obsahují uvažování agenta.",
+    "Zobrazí poznámky, které Grok a další agenti ACP píší mezi kroky, jako zprávy v chatu. Některé poznámky obsahují uvažování agenta.",
   "mobile.settings.appearance.fullVisuals": "Zobrazovat plné vizuální náhledy",
   "mobile.settings.gestures.title": "Gesta a haptika",
   "mobile.settings.gestures.drawerSwipe": "Přejetím zpět otevřít postranní panel",

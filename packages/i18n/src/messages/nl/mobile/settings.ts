@@ -169,7 +169,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "Opgeslagen herinneringen tonen",
   "mobile.settings.appearance.showAcpNotes": "Notities van ACP-agents tonen",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Toont de notities die Gemini, Grok en andere ACP-agents tussen stappen schrijven als chatberichten. Sommige notities bevatten het denken van de agent.",
+    "Toont de notities die Grok en andere ACP-agents tussen stappen schrijven als chatberichten. Sommige notities bevatten het denken van de agent.",
   "mobile.settings.appearance.fullVisuals": "Volledige visuele voorbeelden tonen",
   "mobile.settings.gestures.title": "Gebaren en haptiek",
   "mobile.settings.gestures.drawerSwipe": "Veeg terug om de zijbalk te openen",

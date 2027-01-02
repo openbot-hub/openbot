@@ -29,7 +29,6 @@ export interface DeliveredTurnContext {
   readonly memoryState?: string | undefined;
   readonly sectionTeammates?: string | null | undefined;
   readonly savedLogins?: boolean | undefined;
-  readonly turnStyleReminder?: boolean | undefined;
   readonly developerInstructions?: string | null | undefined;
   readonly promptsSinceInstructions?: number | undefined;
 }
@@ -73,7 +72,6 @@ export function deliveredTurnContextFromParams(params: unknown, includeSessionTe
       ? { sectionTeammates: sectionTeammatesDigest(readSectionTeammates(params.sectionTeammates)) }
       : {}),
     ...(typeof params.savedLogins === "boolean" ? { savedLogins: params.savedLogins } : {}),
-    ...(params.turnStyleReminder === true ? { turnStyleReminder: true } : {}),
     ...(developerInstructions.length > 0 ? { developerInstructions: turnContextDigest(developerInstructions) } : {}),
   };
 }
@@ -88,7 +86,6 @@ export function parseDeliveredTurnContext(value: unknown): DeliveredTurnContext 
   const memoryState = isString(value.memoryState) ? value.memoryState : undefined;
   const sectionTeammates = readNullableString(value.sectionTeammates);
   const savedLogins = typeof value.savedLogins === "boolean" ? value.savedLogins : undefined;
-  const turnStyleReminder = typeof value.turnStyleReminder === "boolean" ? value.turnStyleReminder : undefined;
   const developerInstructions = readNullableString(value.developerInstructions);
   const promptsSinceInstructions =
     isNumber(value.promptsSinceInstructions) &&
@@ -103,7 +100,6 @@ export function parseDeliveredTurnContext(value: unknown): DeliveredTurnContext 
     memoryState === undefined &&
     sectionTeammates === undefined &&
     savedLogins === undefined &&
-    turnStyleReminder === undefined &&
     developerInstructions === undefined &&
     promptsSinceInstructions === undefined
   )
@@ -115,7 +111,6 @@ export function parseDeliveredTurnContext(value: unknown): DeliveredTurnContext 
     ...(memoryState !== undefined ? { memoryState } : {}),
     ...(sectionTeammates !== undefined ? { sectionTeammates } : {}),
     ...(savedLogins !== undefined ? { savedLogins } : {}),
-    ...(turnStyleReminder !== undefined ? { turnStyleReminder } : {}),
     ...(developerInstructions !== undefined ? { developerInstructions } : {}),
     ...(promptsSinceInstructions !== undefined ? { promptsSinceInstructions } : {}),
   };
