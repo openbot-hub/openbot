@@ -14,8 +14,9 @@ export type CodexWindowsSandboxConfig = { "windows.sandbox"?: "unelevated" };
 export const codexWindowsSandboxConfig = Effect.fn("Agent.codexWindowsSandboxConfig")(function* (
   agent: Pick<AgentSummary, "access" | "workspacePath">,
   client: AgentClient,
+  readOnly = false,
 ): Effect.fn.Return<CodexWindowsSandboxConfig> {
-  if (process.platform !== "win32" || !workspaceAccessEnforced(agent)) return {};
+  if (process.platform !== "win32" || (!readOnly && !workspaceAccessEnforced(agent))) return {};
   return yield* unelevatedWhenNoSandboxIsReady(agent.workspacePath, client).pipe(
     Effect.catch((failure) =>
       Effect.sync(() => {
