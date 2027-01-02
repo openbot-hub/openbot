@@ -358,7 +358,9 @@ export class ExtensionSignInService {
       this.#database
         .prepare(
           `UPDATE extension_sign_in_requests SET code_issued_at = ?
-           WHERE id = ? AND status = 'approved' AND code_issued_at IS NULL RETURNING id`,
+           WHERE id = ? AND status = 'approved' AND code_issued_at IS NULL
+             AND EXISTS (SELECT 1 FROM users WHERE id = extension_sign_in_requests.user_id AND deleted_at IS NULL)
+           RETURNING id`,
         )
         .bind(now, row.id)
         .first<{ id: string }>(),

@@ -2,10 +2,13 @@ import { join, resolve } from "node:path";
 import { Effect } from "effect";
 import { AuthService } from "../src/server/auth-service";
 import { billingD1 } from "../src/server/billing-d1";
+import { CompanySignInService } from "../src/server/company-sign-in";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
+import { ExtensionSignInService } from "../src/server/extension-sign-in";
 import { resolveHostD1Truth } from "../src/server/host-d1";
 import { isReadOnlySql, observedD1 } from "../src/server/observed-d1";
 import { SESSION_IDLE_TIMEOUT_MS } from "../src/server/session-policy";
+import { SNAPSHOT_USER_SQL } from "../src/server/session-truth";
 import { createChecks, reportChecks } from "./e2e-checks";
 import { localD1 } from "./local-d1";
 import { migrated } from "./migrated-databases";
@@ -267,6 +270,104 @@ try {
       recolored.chatColor === "#3b82f6" &&
       reavatared.avatarUrl === "https://openbot.test/avatar.png",
     { name: renamed.name, chatColor: recolored.chatColor, avatarUrl: reavatared.avatarUrl },
+  );
+
+  const deletedUserId = "deleted-user-guard";
+  const teamTicket = "deleted-team-ticket-1234567890abcdef";
+  const serverClaim = "deleted-server-claim-1234567890abcdef";
+  const companyCode = "deleted-company-code-1234567890abcdef";
+  const verifier = "deleted-verifier-1234567890abcdef1234567890";
+  const pollToken = "deleted-poll-token-1234567890abcdef123456";
+  await database
+    .prepare(
+      "INSERT INTO users(id, identity_key, email, name, created_at, updated_at, deletion_scheduled_at) VALUES (?, ?, 'del@example.test', 'Del', ?, ?, ?)",
+    )
+    .bind(deletedUserId, `e2e:${deletedUserId}`, NOW - HOUR_MS, NOW - HOUR_MS, NOW - 1000)
+    .run();
+  await database
+    .prepare(
+      "INSERT INTO team_auth_tickets(ticket_hash, user_id, server_id, created_at, expires_at) VALUES (?, ?, 'srv-del', ?, ?)",
+    )
+    .bind(tokenHash(teamTicket), deletedUserId, NOW - 1000, NOW + HOUR_MS)
+    .run();
+  await database
+    .prepare("INSERT INTO server_claims(claim_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
+    .bind(tokenHash(serverClaim), deletedUserId, NOW - 1000, NOW + HOUR_MS)
+    .run();
+  await database
+    .prepare(
+      "INSERT INTO company_sign_in_codes(code_hash, user_id, client_challenge, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(tokenHash(companyCode), deletedUserId, tokenHash(verifier), NOW - 1000, NOW + HOUR_MS)
+    .run();
+  await database
+    .prepare(
+      `INSERT INTO extension_sign_in_requests(
+         id, poll_token_hash, user_id, extension_id, client_challenge, match_number, choices,
+         platform, status, created_at, expires_at, answered_at
+       ) VALUES ('ext-del', ?, ?, 'abcdefghijklmnopabcdefghijklmnop', ?, 42, '10,42,88', 'macos', 'approved', ?, ?, ?)`,
+    )
+    .bind(tokenHash(pollToken), deletedUserId, tokenHash(verifier), NOW - 1000, NOW + HOUR_MS, NOW - 500)
+    .run();
+  await Effect.runPromise(repository.closeAccount(deletedUserId, NOW));
+  const straySessionToken = "stray-deleted-session-1234567890abcdef";
+  await database
+    .prepare(
+      "INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at) VALUES ('s-stray', ?, ?, ?, ?, ?)",
+    )
+    .bind(deletedUserId, tokenHash(straySessionToken), NOW + DAY_MS, NOW, NOW)
+    .run();
+  const deletedSessionAuth = await Effect.runPromise(repository.authenticate(straySessionToken, NOW + 1000));
+  const deletedTeamTicket = await Effect.runPromise(
+    repository.redeemTeamAuthTicket({ ticketHash: tokenHash(teamTicket), serverId: "srv-del", now: NOW + 1000 }),
+  );
+  const deletedServerClaim = await Effect.runPromise(
+    repository.redeemServerClaim({
+      claimHash: tokenHash(serverClaim),
+      now: NOW + 1000,
+      session: { id: "s-claim-del", token: "claim-del-tok-1234567890abcdef", expiresAt: NOW + DAY_MS },
+    }),
+  );
+  const companyService = new CompanySignInService(
+    { DB: database, COMPANY_SIGN_IN_SECRET: "a".repeat(64) },
+    { now: () => NOW + 1000 },
+  );
+  const deletedCompanyExchange = await Effect.runPromise(
+    Effect.result(companyService.exchange({ code: companyCode, codeVerifier: verifier })),
+  );
+  let extIssued = false;
+  const extensionService = new ExtensionSignInService(
+    { DB: database },
+    {
+      issueCode: () => {
+        extIssued = true;
+        return Effect.succeed({ code: "should-not-issue", expiresAt: NOW + HOUR_MS });
+      },
+      now: () => NOW + 1000,
+    },
+  );
+  const deletedExtensionPoll = await Effect.runPromise(
+    Effect.result(extensionService.poll({ pollToken, sourceIp: "198.51.100.1" })),
+  );
+  const deletedSnapshotUser = await database.prepare(SNAPSHOT_USER_SQL).bind(deletedUserId).first();
+  check(
+    "soft-deleted accounts cannot authenticate, redeem tickets/claims/codes, issue extension sign-in codes, or populate session truth",
+    deletedSessionAuth === null &&
+      deletedTeamTicket === null &&
+      deletedServerClaim === null &&
+      deletedCompanyExchange._tag === "Failure" &&
+      !extIssued &&
+      (deletedExtensionPoll._tag === "Failure" || deletedExtensionPoll.success.status !== "approved") &&
+      deletedSnapshotUser === null,
+    {
+      deletedSessionAuth,
+      deletedTeamTicket,
+      deletedServerClaim,
+      deletedCompanyExchange: deletedCompanyExchange._tag,
+      extIssued,
+      deletedExtensionPoll: deletedExtensionPoll._tag === "Success" ? deletedExtensionPoll.success : "Failure",
+      deletedSnapshotUser,
+    },
   );
 } finally {
   await local.dispose();

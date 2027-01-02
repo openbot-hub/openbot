@@ -511,7 +511,8 @@ export class CompanySignInService {
         this.#database
           .prepare(
             `UPDATE company_sign_in_codes SET redeemed_at = ?, session_id = ?
-             WHERE code_hash = ? AND client_challenge = ? AND redeemed_at IS NULL AND expires_at > ?`,
+             WHERE code_hash = ? AND client_challenge = ? AND redeemed_at IS NULL AND expires_at > ?
+               AND EXISTS (SELECT 1 FROM users WHERE id = company_sign_in_codes.user_id AND deleted_at IS NULL)`,
           )
           .bind(now, session.id, codeHash, challenge, now),
         this.#database

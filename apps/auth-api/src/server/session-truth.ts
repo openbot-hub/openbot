@@ -163,8 +163,8 @@ const ACTIVITY_USES_KEPT = 10_000;
 const ACTIVITY_DAY_MS = 24 * 60 * 60_000;
 const DIRECTORY_KINDS: readonly SessionTokenKind[] = ["auth", "watch"];
 
-const SNAPSHOT_USER_SQL =
-  "SELECT id, email, name, avatar_url, analytics_enabled, chat_color, follow_up_preferences FROM users WHERE id = ?";
+export const SNAPSHOT_USER_SQL =
+  "SELECT id, email, name, avatar_url, analytics_enabled, chat_color, follow_up_preferences FROM users WHERE id = ? AND deleted_at IS NULL";
 const SNAPSHOT_AUTH_SQL = `SELECT a.id, a.token_hash, a.created_at, a.expires_at, a.last_used_at, a.revoked_at,
   m.device_id, m.device_name, m.platform, m.connect_link_host_id
 FROM auth_sessions a LEFT JOIN mobile_auth_sessions m ON m.session_id = a.id
