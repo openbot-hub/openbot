@@ -8,7 +8,6 @@ import {
   applyOpenBotMigrations,
   assertQuickCheck,
   assertQuickCheckResult,
-  assertSupportedOpenBotSchema,
   inspectOpenBotSchema,
 } from "../openbot-database-schema";
 import { storedIO, storedSync } from "../stored-state-effects";
@@ -111,20 +110,16 @@ export class DatabaseCore {
           registerTextFunctions(db);
         });
         const inspection = yield* storedSync(() => inspectOpenBotSchema(db));
-        yield* storedSync(() => assertSupportedOpenBotSchema(inspection));
+        if (!closedCleanly && !inspection.needsMigration) yield* this.#assertIntact(db, false);
         let didReadAhead = false;
         if (inspection.hasSchema && inspection.needsMigration && inspection.needsReadAhead && this.#readAhead) {
           yield* this.#readAhead(this.path);
           didReadAhead = true;
         }
-        if (!closedCleanly && inspection.hasSchema) {
-          yield* this.#assertIntact(db, didReadAhead);
-          didReadAhead = true;
-        }
         const checkAfterMigration = yield* storedSync(() => {
           this.#db = db;
           return applyOpenBotMigrations(db, {
-            closedCleanly: closedCleanly || inspection.hasSchema,
+            closedCleanly: closedCleanly || !inspection.needsMigration,
             inspection,
           });
         });
