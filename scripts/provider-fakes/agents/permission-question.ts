@@ -113,6 +113,7 @@ const FORMS: Record<string, { message: string; properties: DynamicRecord }> = {
       approval_choice: { type: "string", title: "Delete Team sync?", enum: ["Allow once", "Don't allow"] },
     },
   },
+  "form without fields": { message: "Delete Team sync?", properties: {} },
 };
 
 serveFakeAcpAgent({

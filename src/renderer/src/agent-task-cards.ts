@@ -5,8 +5,8 @@ import type { SidebarAgentWait } from "@openbot/ui/features/sidebar/sidebar-agen
 import { endedWithoutResult, type TeammateThreads } from "./teammate-thread-results";
 
 const LOOSE_CARD_ID = "other-requests";
-const UNFINISHED_STATUS = /^Status: (?:partial|blocked)\b/u;
-const DONE_STATUS = /^Status: done\b/u;
+const UNFINISHED_STATUS = /^\s*[*_]*Status:?[*_]*:?\s*[*_]*(?:partial|blocked)\b/iu;
+const DONE_STATUS = /^\s*[*_]*Status:?[*_]*:?\s*[*_]*done\b/iu;
 const UNFINISHED_NOTE = /^Status: blocked\s+Result: OpenBot note, not written by this /u;
 
 export interface AgentTaskCardsSource {
@@ -20,6 +20,8 @@ export interface AgentTaskCardsSource {
   previous: readonly AgentTaskCardData[];
   rowHomes: Map<string, Pick<AgentTaskCardData, "id" | "anchorId">>;
   answersOnTheWay: Map<string, AgentTaskRow>;
+  followUps: Map<string, string>;
+  askedAfter: Map<string, string>;
 }
 
 interface TurnRequests {
@@ -35,49 +37,49 @@ interface PlacedRow {
 
 export function agentTaskCards(source: AgentTaskCardsSource): readonly AgentTaskCardData[] {
   const replies = (source.queue?.deliveries ?? []).filter(isQueuedAgentReply);
-  const replyByRequest = new Map<string, QueueDelivery>();
-  for (const reply of replies)
-    if (reply.sender.kind === "agent" && reply.replyToMessageId)
-      replyByRequest.set(rowId(reply.replyToMessageId, reply.sender.agentId), reply);
   const resultByRequest = new Map<string, string>();
   const requestByUnfinishedReply = new Map<string, string>();
+  const continuedReplies = new Set<string>();
   const continuedRequests = new Map<string, string>();
   const requestByNote = new Map<string, string>();
-  const openQuestions = new Map<string, string>();
-  const questionPlaces = new Map<string, number>();
+  const openQuestions = new Map<string, number>();
+  const answeredRequest = (messageId: string, agentId: string) => {
+    const id = rowId(messageId, agentId);
+    return requestByNote.get(id) ?? id;
+  };
   for (const [place, { exchange, body }] of source.messages.entries()) {
-    if (!exchange) continue;
+    if (!exchange?.replyToMessageId) continue;
     const { replyToMessageId, senderAgentId } = exchange;
     if (exchange.direction === "outgoing") {
       for (const agentId of exchange.recipientAgentIds) {
         const id = rowId(exchange.messageId, agentId);
-        const requestId =
-          requestByUnfinishedReply.get(rowId(replyToMessageId ?? "", agentId)) ?? openQuestions.get(agentId);
+        const replyId = rowId(replyToMessageId, agentId);
+        const requestId = requestByUnfinishedReply.get(replyId);
         if (requestId === undefined) continue;
         if (exchange.expectsReply === false) requestByNote.set(id, requestId);
-        else {
+        else if (!continuedReplies.has(replyId)) {
+          continuedReplies.add(replyId);
           continuedRequests.set(id, requestId);
-          openQuestions.delete(agentId);
+          openQuestions.delete(requestId);
         }
       }
       continue;
     }
-    if (!replyToMessageId) continue;
-    const answeredId = rowId(replyToMessageId, senderAgentId);
-    const requestId = requestByNote.get(answeredId) ?? answeredId;
+    const requestId = answeredRequest(replyToMessageId, senderAgentId);
     resultByRequest.set(requestId, body);
     const asks = asksBack(exchange.expectsReply, body);
-    if (asks) {
-      openQuestions.set(senderAgentId, requestId);
-      questionPlaces.set(requestId, place);
-    } else if (openQuestions.get(senderAgentId) === requestId) openQuestions.delete(senderAgentId);
+    if (asks) openQuestions.set(requestId, place);
+    else openQuestions.delete(requestId);
     if (asks || UNFINISHED_STATUS.test(body))
       requestByUnfinishedReply.set(rowId(exchange.messageId, senderAgentId), requestId);
   }
+  const replyByRequest = new Map<string, QueueDelivery>();
+  for (const reply of replies)
+    if (reply.sender.kind === "agent" && reply.replyToMessageId)
+      replyByRequest.set(answeredRequest(reply.replyToMessageId, reply.sender.agentId), reply);
   const questionByRequest = new Map<string, string>();
-  for (const delivery of source.queue?.deliveries ?? [])
-    if (delivery.sender.kind === "agent" && delivery.replyToMessageId && isOpenQuestion(delivery))
-      questionByRequest.set(rowId(delivery.replyToMessageId, delivery.sender.agentId), delivery.text);
+  for (const delivery of openQuestionsOf(source.queue?.deliveries, source.messages))
+    questionByRequest.set(answeredRequest(delivery.replyToMessageId, delivery.sender.agentId), delivery.text);
   const awaited = new Map(
     (source.thread?.awaitedReplies ?? []).map((reply) => [rowId(reply.messageId, reply.recipientAgentId), reply]),
   );
@@ -100,13 +102,17 @@ export function agentTaskCards(source: AgentTaskCardsSource): readonly AgentTask
       if (!queued && status === "cancelled" && !source.agents.some((agent) => agent.id === agentId)) continue;
       const reply = thread && endedWithoutResult(status) ? undefined : queued;
       const delivered = resultByRequest.get(id);
-      if (delivered !== undefined) source.answersOnTheWay.delete(id);
+      const arrived = source.answersOnTheWay.get(id)?.replyDeliveryId;
+      if (delivered !== undefined && (!openQuestions.has(id) || source.messages.some((item) => item.id === arrived)))
+        source.answersOnTheWay.delete(id);
       const result =
-        reply?.text ?? (endedWithoutResult(status) ? undefined : (delivered ?? source.answersOnTheWay.get(id)?.result));
+        reply?.text ?? (endedWithoutResult(status) ? undefined : (source.answersOnTheWay.get(id)?.result ?? delivered));
       const question = questionByRequest.get(id);
       const state = reply ? replyState(reply) : result === undefined ? deliveryState(status) : "replied";
-      const home = homes.get(continuedRequests.get(id) ?? "");
-      const first = home?.turn.rows[home.index];
+      const continued = homes.get(continuedRequests.get(id) ?? "");
+      const current = continued?.turn.rows[continued.index];
+      const first = current && isOpen(current) ? undefined : current;
+      const home = first && continued;
       const row: AgentTaskRow = {
         id: first?.id ?? id,
         agentId,
@@ -117,7 +123,7 @@ export function agentTaskCards(source: AgentTaskCardsSource): readonly AgentTask
         ...(question === undefined ? {} : { state: "asking", result: question }),
       };
       if (reply && row.state === "replied") source.answersOnTheWay.set(id, row);
-      const open = row.state === "asked" || row.state === "working";
+      const open = isOpen(row);
       if (thread) addThread(row, agentId, thread, open, source.teammateThreads);
       else if (open) claimWait(waitHolders, agentId, row);
       shownRows.add(id);
@@ -135,16 +141,12 @@ export function agentTaskCards(source: AgentTaskCardsSource): readonly AgentTask
     }
   }
 
-  const lastWritten = source.messages.findLastIndex(isWrittenByUser);
-  for (const requestId of openQuestions.values()) {
+  const lastWritten = lastWrittenPlace(source.messages);
+  for (const [requestId, place] of openQuestions) {
     const home = homes.get(requestId);
     const row = home?.turn.rows[home.index];
-    if (home && row?.state === "replied")
-      home.turn.rows[home.index] = {
-        ...row,
-        state: "unanswered",
-        awaitsUser: (questionPlaces.get(requestId) ?? -1) > lastWritten,
-      };
+    if (!home || row?.state !== "replied" || row.replyDeliveryId || source.answersOnTheWay.has(requestId)) continue;
+    home.turn.rows[home.index] = { ...row, state: "unanswered", awaitsUser: place > lastWritten };
   }
 
   const loose: AgentTaskRow[] = [];
@@ -192,7 +194,7 @@ function threadCards(
     else answersOnTheWay.set(id, row);
   };
   for (const [place, { exchange, body }] of messages.entries())
-    if (exchange?.direction === "incoming" && exchange.replyToMessageId && exchange.expectsReply === false)
+    if (exchange?.direction === "incoming" && exchange.replyToMessageId && !asksBack(exchange.expectsReply, body))
       answer(exchange.senderAgentId, exchange.replyToMessageId, body, place);
   for (const { sender, replyToMessageId, expectsReply, text } of thread.queue ?? [])
     if (sender.kind === "agent" && replyToMessageId && expectsReply === false)
@@ -225,42 +227,56 @@ function threadCards(
 }
 
 function continueAskedRows(
-  { messages, rowHomes }: AgentTaskCardsSource,
+  { messages, rowHomes, followUps, askedAfter }: AgentTaskCardsSource,
   thread: AgentTask,
   entries: readonly PlacedRow[],
 ): readonly PlacedRow[] {
-  const questions: PlacedRow[] = [];
-  const lastWritten = messages.findLastIndex(isWrittenByUser);
-  const ask = (agentId: string, requestId: string, result: string, state: AgentTaskState, place: number) => {
-    if (agentId !== thread.startedByAgentId)
-      questions.push({
-        row: { id: rowId(requestId, agentId), agentId, state, result, awaitsUser: place > lastWritten },
-        place,
-      });
+  const answeredIds = new Set(entries.map(({ row }) => row.id));
+  const questions = new Map<string, PlacedRow>();
+  const lastWritten = lastWrittenPlace(messages);
+  const ask = (agentId: string, requestId: string, result: string, state: AgentTaskState, asked: number) => {
+    const id = rowId(requestId, agentId);
+    if (agentId === thread.startedByAgentId || answeredIds.has(id)) return;
+    const place = state === "asking" ? (questions.get(id)?.place ?? asked) : asked;
+    questions.set(id, { row: { id, agentId, state, result, awaitsUser: place > lastWritten }, place });
   };
   for (const [place, { exchange, body }] of messages.entries())
     if (exchange?.direction === "incoming" && exchange.replyToMessageId && asksBack(exchange.expectsReply, body))
       ask(exchange.senderAgentId, exchange.replyToMessageId, body, "unanswered", place);
-  for (const delivery of thread.queue ?? [])
-    if (delivery.sender.kind === "agent" && delivery.replyToMessageId && isOpenQuestion(delivery))
-      ask(delivery.sender.agentId, delivery.replyToMessageId, delivery.text, "asking", messages.length);
-  const placed = [...entries];
-  for (const question of questions.reverse()) {
-    const { id, agentId } = question.row;
-    if (placed.some(({ row }) => row.id === id)) continue;
-    const next = placed.findIndex(
-      ({ row, place }) => row.agentId === agentId && !row.channel && place > question.place,
+  for (const { sender, replyToMessageId, text } of openQuestionsOf(thread.queue, messages))
+    ask(sender.agentId, replyToMessageId, text, "asking", messages.length);
+  const placed = [...questions.values(), ...entries].sort((left, right) => left.place - right.place);
+  const places = new Map(messages.map((message, index) => [message.id, index]));
+  const newest = messages.at(-1)?.id;
+  for (const { row } of entries) if (newest && isOpen(row) && !askedAfter.has(row.id)) askedAfter.set(row.id, newest);
+  const taken = new Set<string>();
+  const nextOf = (question: PlacedRow) =>
+    placed.find(({ row }) => followUps.get(row.id) === question.row.id) ??
+    placed.find(
+      ({ row, place }) =>
+        row.agentId === question.row.agentId &&
+        !row.channel &&
+        place > question.place &&
+        !followUps.has(row.id) &&
+        (places.get(askedAfter.get(row.id) ?? "") ?? place) >= question.place,
     );
-    const continued = placed[next];
-    if (!continued) {
-      placed.push(question);
-      continue;
-    }
-    const home = rowHomes.get(id);
-    if (home) rowHomes.set(continued.row.id, home);
-    placed[next] = { ...continued, row: { ...continued.row, id } };
+  const continuedBy = new Map<string, PlacedRow>();
+  for (const question of questions.values()) {
+    const next = nextOf(question);
+    if (!next) continue;
+    const home = rowHomes.get(question.row.id);
+    followUps.set(next.row.id, question.row.id);
+    if (home) rowHomes.set(next.row.id, home);
+    continuedBy.set(question.row.id, next);
+    taken.add(next.row.id);
   }
-  return placed;
+  return placed
+    .filter(({ row }) => !taken.has(row.id))
+    .map((first) => {
+      let last = first;
+      for (let next = continuedBy.get(first.row.id); next; next = continuedBy.get(next.row.id)) last = next;
+      return last === first ? first : { ...last, row: { ...last.row, id: first.row.id } };
+    });
 }
 
 function requestAnchor(
@@ -314,6 +330,14 @@ function isWrittenByUser(message: AgentMessage): boolean {
   return message.author === "you" && !message.exchange;
 }
 
+function lastWrittenPlace(messages: readonly AgentMessage[]): number {
+  return messages.findLastIndex((message) => isWrittenByUser(message) && !message.routine);
+}
+
+function isOpen({ state }: AgentTaskRow): boolean {
+  return state === "asked" || state === "working";
+}
+
 function rowId(messageId: string, agentId: string): string {
   return `${messageId}:${agentId}`;
 }
@@ -322,8 +346,23 @@ function asksBack(expectsReply: boolean | undefined, text: string): boolean {
   return expectsReply !== false && !DONE_STATUS.test(text);
 }
 
-function isOpenQuestion({ status, expectsReply, text }: QueueDelivery): boolean {
-  return asksBack(expectsReply, text) && (status === "queued" || status === "starting" || status === "running");
+function openQuestionsOf(
+  deliveries: readonly QueueDelivery[] | undefined,
+  messages: readonly AgentMessage[],
+): { sender: { agentId: string }; replyToMessageId: string; text: string }[] {
+  const received = new Map(
+    messages.flatMap(({ exchange }) =>
+      exchange?.direction === "incoming" ? [[exchange.messageId, exchange.expectsReply !== false] as const] : [],
+    ),
+  );
+  return (deliveries ?? []).flatMap(({ messageId, sender, replyToMessageId, status, expectsReply, text }) =>
+    sender.kind === "agent" &&
+    replyToMessageId &&
+    (status === "queued" || status === "starting" || status === "running") &&
+    asksBack(received.get(messageId) ?? expectsReply, text)
+      ? [{ sender, replyToMessageId, text }]
+      : [],
+  );
 }
 
 function addThread(
@@ -364,7 +403,7 @@ function claimWait(holders: Map<string, AgentTaskRow>, agentId: string, row: Age
   if (!held || row.state === "working" || held.state !== "working") holders.set(agentId, row);
 }
 
-function deliveryState(status: QueueDelivery["status"]): AgentTaskState {
+function deliveryState(status: QueueDelivery["status"]): Exclude<AgentTaskState, "asking" | "unanswered"> {
   switch (status) {
     case "queued":
       return "asked";
@@ -382,6 +421,6 @@ function deliveryState(status: QueueDelivery["status"]): AgentTaskState {
   }
 }
 
-function replyState(reply: QueueDelivery): AgentTaskState {
+function replyState(reply: QueueDelivery): ReturnType<typeof deliveryState> {
   return reply.requestOutcome ? deliveryState(reply.requestOutcome) : "replied";
 }

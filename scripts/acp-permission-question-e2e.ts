@@ -402,7 +402,7 @@ try {
     asked: ["Which database do you want?"],
     outcome: JSON.stringify({ action: "accept", content: { database__other: OWNER_NOTE } }),
   });
-  for (const mode of ["form without a text field", "pick first"]) {
+  for (const mode of ["form without a text field", "form without fields", "pick first"]) {
     const toUser = await askInHandedWork(client, thread, log, mode);
     assert.deepEqual([toUser.cards, toUser.asked], [1, []], `The ${mode} card must stay with the user.`);
   }

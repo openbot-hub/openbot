@@ -4166,6 +4166,7 @@ export class ChannelService {
         sourceTextValues(deliveryError ?? "", "error.provider.claudeSafetyBlockedThreadAdvice") !== null;
       const updated: ChannelTask[] = [];
       const abandoned: ChannelTask[] = [];
+      const stranded: ChannelTask[] = [];
       if (task.revision === assignment.taskRevision && task.state === "running") {
         const nextState =
           state === "completed"
@@ -4198,9 +4199,16 @@ export class ChannelService {
         if (nextState === "completed") {
           abandoned.push(...this.#abandonedParts(tasks, task));
           updated.push(...abandoned.map(cancelledTask));
+          const freed = this.#freedFrom(tasks, task, abandoned);
+          updated.push(...freed);
+          stranded.push(...freed.filter((item) => item.state === "failed" && lookup(item.id)?.state === "queued"));
         }
-        updated.push(...updated.slice(0, 1).flatMap((item) => releasedParent(tasks, item)));
+        for (const ended of [...updated.slice(0, 1), ...stranded])
+          updated.push(
+            ...releasedParent(tasks, ended).filter((parent) => !updated.some((item) => item.id === parent.id)),
+          );
       }
+      for (const item of stranded) yield* channelSync(() => this.#ensureThread(item));
       yield* channelSync(() =>
         this.store.update(this.store.get(channelId), {
           assignments: [
@@ -4218,7 +4226,7 @@ export class ChannelService {
       yield* channelSync(() => this.#resendUnread(channelId, assignment.agentId, turnId));
       this.resolveAssignmentTerminal(assignment.id);
       this.publish(channelId);
-      this.#reportFailure(updated.find((item) => item.id === task.id));
+      for (const item of [...updated.slice(0, 1), ...stranded]) this.#reportFailure(item);
       if (abandoned.length) yield* this.interruptTasks(channelId, abandoned);
       yield* this.#releaseHeldAgents([assignment.agentId]);
     });
@@ -4238,6 +4246,21 @@ export class ChannelService {
         ? tasks.filter((item) => item.rootTaskId === task.id && item.state === "failed" && isChannelReplyTask(item))
         : [];
     return [...new Set([...parts.flatMap((item) => descendants(tasks, item.id)), ...replies])];
+  }
+
+  #freedFrom(tasks: readonly ChannelTask[], task: ChannelTask, abandoned: readonly ChannelTask[]): ChannelTask[] {
+    const lookup = taskLookup(tasks);
+    const ended = new Map(abandoned.map((item) => [item.id, item]));
+    return tasks.flatMap((item) => {
+      if (item.id === task.id || ended.has(item.id) || terminal(item)) return [];
+      const lost = item.dependencies.flatMap((id) => ended.get(id) ?? []);
+      if (!lost.length) return [];
+      const freed = { ...item, dependencies: item.dependencies.filter((id) => !ended.has(id)) };
+      if (item.state !== "queued" || lost.every(settled)) return [freed];
+      return [
+        failedTask(freed, "A task that this task waits for ended without a result.", !ownerHandlesStop(item, lookup)),
+      ];
+    });
   }
 
   #unansweredMessages(task: ChannelTask, assignment: ChannelAssignment): string[] {
@@ -5296,14 +5319,10 @@ export class ChannelService {
     const asked = tasks.filter((item) => item.parentTaskId === task.id && isChannelQuestionTask(item)).length;
     if (asked >= CHANNEL_QUESTION_LIMIT)
       return `You asked ${name} ${CHANNEL_QUESTION_LIMIT} questions in this task. Do not ask again: decide with what you have, finish the task, and say in your result what you assumed. Do not assume an approval, a payment, a deletion, a message to a person, access or a secret.`;
+    if (question.length > CHANNEL_REPLY_CHARACTERS)
+      return `Your question did not go to ${name}, because it has more than ${CHANNEL_REPLY_CHARACTERS} characters with its choices. Ask it again in a shorter form.`;
     const sender = { kind: "agent" as const, id: agentId, name: this.memberName(agentId) };
-    const message = this.message(
-      channelId,
-      task.id,
-      sender,
-      question.slice(0, CHANNEL_REPLY_CHARACTERS),
-      `${CHANNEL_QUESTION_ID_PREFIX}${randomUUID()}`,
-    );
+    const message = this.message(channelId, task.id, sender, question, `${CHANNEL_QUESTION_ID_PREFIX}${randomUUID()}`);
     message.message.author = "assistant";
     message.message.turnId = turnId;
     const answer: ChannelTask = {

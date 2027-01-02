@@ -48,6 +48,8 @@ export function createConversationAgentTasks(deps: ConversationAgentTasksDeps): 
   const agents = () => props.namedAgents ?? props.agents;
   const rowHomes: AgentTaskCardsSource["rowHomes"] = new Map();
   const answersOnTheWay: AgentTaskCardsSource["answersOnTheWay"] = new Map();
+  const followUps: AgentTaskCardsSource["followUps"] = new Map();
+  const askedAfter: AgentTaskCardsSource["askedAfter"] = new Map();
   const cards = createMemo((previous: readonly AgentTaskCardData[] | undefined) =>
     agentTaskCards({
       messages: deps.messages(),
@@ -60,6 +62,8 @@ export function createConversationAgentTasks(deps: ConversationAgentTasksDeps): 
       previous: previous ?? [],
       rowHomes,
       answersOnTheWay,
+      followUps,
+      askedAfter,
     }),
   );
   const tasks = createAgentTaskCards({

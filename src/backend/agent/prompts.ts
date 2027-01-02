@@ -351,10 +351,12 @@ export function acpElicitationQuestions(
   );
   for (const question of questions)
     if (question.maxChoices !== undefined && typedTextFields.has(question.id)) question.typedTextApart = true;
-  const takesText = questions.every(
-    ({ id }) =>
-      typedTextFields.has(id) || freeText.has(`${id}_custom`) || isTextProperty(getRecord(properties, id) ?? {}),
-  );
+  const takesText =
+    questions.length > 0 &&
+    questions.every(
+      ({ id }) =>
+        typedTextFields.has(id) || freeText.has(`${id}_custom`) || isTextProperty(getRecord(properties, id) ?? {}),
+    );
   return { questions, typedTextFields, takesText };
 }
 

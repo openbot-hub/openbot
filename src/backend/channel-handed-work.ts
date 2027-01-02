@@ -49,10 +49,22 @@ export function waitsForDependency(task: ChannelTask, lookup: TaskLookup): boole
   });
 }
 
+function isWorkingFor(owner: ChannelTask, task: ChannelTask | null | undefined, lookup: TaskLookup): boolean {
+  if (task?.parentTaskId !== owner.id) return false;
+  if (task.state === "running" || task.state === "waiting") return true;
+  return task.state === "queued" && task.dependencies.every((id) => lookup(id)?.state === "completed");
+}
+
 export function ownerHandlesStop(task: ChannelTask, lookup: TaskLookup): boolean {
   const owner = task.parentTaskId ? lookup(task.parentTaskId) : null;
   if (!owner || isChannelReplyTask(task)) return false;
-  return owner.state === "queued" || owner.state === "running" || owner.state === "waiting";
+  if (owner.state === "queued" || owner.state === "running") return true;
+  if (owner.state !== "waiting") return stoppedByItself(owner) && ownerHandlesStop(owner, lookup);
+  if (owner.retry?.at != null) return true;
+  const withStop: TaskLookup = (id) => (id === task.id ? { ...task, state: "failed", retry: undefined } : lookup(id));
+  return (
+    !waitsForDependency(owner, withStop) || owner.dependencies.some((id) => isWorkingFor(owner, withStop(id), withStop))
+  );
 }
 
 export function releasedParent(tasks: readonly ChannelTask[], changed: ChannelTask): ChannelTask[] {

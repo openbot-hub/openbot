@@ -591,17 +591,23 @@ export function channelStopsForOwner(
     const isStarting = task.state === "queued" && task.dependencies.every((id) => byId.get(id)?.state === "completed");
     if (task.state === "running" || task.state === "waiting" || isStarting) working.add(task.parentTaskId);
   }
+  const parentOf = (task: ChannelTask) => (task.parentTaskId === null ? undefined : byId.get(task.parentTaskId));
+  const isOpen = (task: ChannelTask | undefined) =>
+    task?.state === "queued" || task?.state === "running" || task?.state === "waiting";
+  const ownerDecides = (task: ChannelTask): boolean => {
+    const parent = parentOf(task);
+    if (!parent || isChannelReplyTask(task)) return false;
+    if (task.state !== "failed" && !(task.state === "paused" && ownerPauses.has(task.error ?? ""))) return false;
+    if (!isOpen(parent)) return ownerDecides(parent);
+    return parent.state !== "waiting" || parent.retry?.at != null || working.has(parent.id);
+  };
   const handled = new Set<string>();
   for (const task of tasks) {
-    const parent = task.parentTaskId === null ? undefined : byId.get(task.parentTaskId);
-    const isParentOpen = parent?.state === "queued" || parent?.state === "running" || parent?.state === "waiting";
     if (isChannelReplyTask(task)) {
-      if (task.state === "failed" && (isParentOpen || isChannelQuestionTask(task))) handled.add(task.id);
+      if (task.state === "failed" && (isOpen(parentOf(task)) || isChannelQuestionTask(task))) handled.add(task.id);
       continue;
     }
-    if (!parent || !isParentOpen) continue;
-    if (task.state !== "failed" && !(task.state === "paused" && ownerPauses.has(task.error ?? ""))) continue;
-    if (parent.state !== "waiting" || working.has(parent.id)) handled.add(task.id);
+    if (ownerDecides(task)) handled.add(task.id);
   }
   return handled;
 }

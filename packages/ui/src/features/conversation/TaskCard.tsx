@@ -70,6 +70,7 @@ export function sortTaskRows<Row>(rows: readonly Row[], place: (row: Row) => num
 }
 
 export function currentTaskRow<Row>(rows: readonly Row[], state: (row: Row) => TaskRowState): Row | undefined {
+  if (rows.length === 1) return rows[0];
   const first = (wanted: TaskRowState) => rows.find((row) => state(row) === wanted);
   return first("blocked") ?? first("running") ?? first("asking") ?? rows.find((row) => state(row) !== "completed");
 }

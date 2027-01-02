@@ -6,6 +6,7 @@ import {
   type ChannelTask,
   cancelEndsOtherChannelWork,
 } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { Button } from "@openbot/ui";
 import type { AgentMessage, AgentProfile, ComposerAgent } from "@openbot/ui/data";
 import type { ChannelWorker } from "@openbot/ui/features/channels/ChannelActivityIndicator";
@@ -232,7 +233,7 @@ export function StoryChannelConversation(props: ChannelStoryProps) {
   const messageIds = createMemo(() => new Set(messages().map((message) => message.id)));
   const requestMessageId = createMemo(() => messages().findLast((message) => message.author === "you")?.id);
   const channelTask = (task: Parameters<typeof storyTask>[0]) =>
-    storyTask({ requestMessageId: requestMessageId(), ...task });
+    storyTask({ requestMessageId: requestMessageId() ?? "", ...task });
   const [changes, setChanges] = createSignal<ReadonlyMap<string, Partial<ChannelTask>>>(new Map());
   const [limit, setLimit] = createSignal(CHANNEL_ASSIGNMENT_LIMIT);
   const change = async (id: string, next: Partial<ChannelTask>) => {
@@ -306,7 +307,7 @@ export function StoryChannelConversation(props: ChannelStoryProps) {
     onResume: (id, agentId) =>
       change(id, { state: "running", error: null, ...(agentId ? { ownerAgentId: agentId } : {}) }),
     onCancel: () => (id) => change(id, { state: "cancelled" }),
-    onStop: () => (id) => void change(id, { state: "cancelled" }),
+    onStop: () => (id) => void change(id, { state: "paused", error: sourceText("error.backend.channelTaskStopped") }),
     cancelEndsOtherWork: (id) => cancelEndsOtherChannelWork(channelTasks(), id),
     assignmentLimit: () => ({
       limit: limit(),
@@ -320,7 +321,7 @@ export function StoryChannelConversation(props: ChannelStoryProps) {
         id,
         type === "retry-now"
           ? { state: "running", retry: undefined }
-          : { state: "paused", error: "Stopped. Continue or reassign this task.", retry: undefined },
+          : { state: "paused", error: sourceText("error.backend.channelTaskStopped"), retry: undefined },
       ),
   });
   const source: ConversationChannelSource = {

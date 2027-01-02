@@ -76,11 +76,11 @@
 .subagents-dock-bar.task-bar {
   padding-inline-start: var(--openbot-space-2);
 }
-:is(.task-card, .channel-task-panel)
+:is(.task-card, .task-bar, .channel-task-panel)
   .subagents-status:is([data-state="queued"], [data-state="retrying"], [data-state="asking"], [data-state="stopped"]) {
   color: var(--openbot-text-muted);
 }
-:is(.task-card, .channel-task-panel) .subagents-status[data-attention] {
+:is(.task-card, .task-bar, .channel-task-panel) .subagents-status[data-attention] {
   color: var(--openbot-warning);
 }
 .task-card-actions {

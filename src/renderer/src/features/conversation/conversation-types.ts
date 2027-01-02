@@ -160,7 +160,7 @@ export interface ConversationChannelSource {
   EmptyState: () => JSX.Element;
 }
 
-export interface ConversationChannelTaskSelection {
+interface ConversationChannelTaskSelection {
   selectedTaskId: string | null;
   onOpenTask: (taskId: string) => void;
 }

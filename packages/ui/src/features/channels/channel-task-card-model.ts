@@ -16,7 +16,6 @@ export interface ChannelTaskRow {
   state: TaskRowState;
   needsUser: boolean;
   delegated: boolean;
-  leadId: string | null;
   helperId: string | null;
 }
 
@@ -92,8 +91,14 @@ export function buildTaskCards(source: ChannelTaskCardsSource): ChannelTaskCards
   const asksUser = (task: ChannelTask | undefined) =>
     task?.state === "running" && task.ownerAgentId !== null && source.askingAgentIds.has(task.ownerAgentId);
 
+  const parentOf = (task: ChannelTask) => (task.parentTaskId ? byId.get(task.parentTaskId) : undefined);
+  const openOwnerOf = (task: ChannelTask) => {
+    let owner = parentOf(task);
+    while (owner && isStopped(owner)) owner = parentOf(owner);
+    return owner;
+  };
+
   const rowOf = (task: ChannelTask): ChannelTaskRow | null => {
-    const parent = task.parentTaskId ? byId.get(task.parentTaskId) : undefined;
     const isReply = isChannelReplyTask(task);
     const delegated = task.parentTaskId !== null && !isReply;
     const row = (state: TaskRowState, helperId: string | null = null, needsUser = false): ChannelTaskRow => ({
@@ -102,7 +107,6 @@ export function buildTaskCards(source: ChannelTaskCardsSource): ChannelTaskCards
       state,
       needsUser,
       delegated,
-      leadId: parent?.ownerAgentId ?? null,
       helperId,
     });
     if (task.state === "cancelled") return null;
@@ -110,8 +114,9 @@ export function buildTaskCards(source: ChannelTaskCardsSource): ChannelTaskCards
       if (!delegated && (source.archived || !task.error)) return null;
       if (isReply && handled.has(task.id)) return null;
       if (!source.archived && !handled.has(task.id)) return row("stopped", null, true);
-      const leadId = parent?.ownerAgentId ?? null;
-      return asksUser(parent) ? row("blocked", leadId) : row("stopped", leadId);
+      if (source.archived) return row("stopped");
+      const lead = openOwnerOf(task);
+      return row(asksUser(lead) ? "blocked" : "stopped", lead?.ownerAgentId ?? null);
     }
     const isRetrying = task.state === "waiting" && task.retry?.at != null && !source.archived;
     if (isRetrying && (delegated || source.retrySupported)) return row("retrying");
@@ -162,10 +167,6 @@ export function buildTaskCards(source: ChannelTaskCardsSource): ChannelTaskCards
     else groups.set(anchorId, { id: rootId, rows: [...rootRows] });
   }
 
-  const handoffs = (task: ChannelTask): ChannelTask => ({
-    ...task,
-    assignmentCount: byId.get(task.rootTaskId)?.assignmentCount ?? task.assignmentCount,
-  });
   const card = (id: string, anchorId: string | null, cardRows: readonly ChannelTaskRow[]): ChannelTaskCardData => {
     const needed = cardRows.filter((row) => row.needsUser);
     const stoppedRoots = new Set(needed.flatMap((row) => (row.id === row.task.rootTaskId ? [row.id] : [])));
@@ -176,10 +177,16 @@ export function buildTaskCards(source: ChannelTaskCardsSource): ChannelTaskCards
       rows: cardRows,
       total: parts.length ? cardRows.length : 0,
       finished: parts.filter((row) => row.state === "completed").length,
-      active: cardRows.some((row) => !row.needsUser && row.state !== "completed" && row.state !== "retrying"),
+      active: cardRows.some(
+        (row) =>
+          !row.needsUser &&
+          row.state !== "completed" &&
+          row.state !== "retrying" &&
+          (row.state !== "stopped" || row.helperId !== null),
+      ),
       stopped: needed
         .filter((row) => row.id === row.task.rootTaskId || !stoppedRoots.has(row.task.rootTaskId))
-        .map((row) => handoffs(row.task)),
+        .map((row) => row.task),
       retrying: source.retrySupported ? cardRows.filter((row) => row.state === "retrying").map((row) => row.task) : [],
     };
   };
