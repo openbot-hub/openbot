@@ -489,7 +489,8 @@ Use `src/shared/components/sheet-scroll-view.tsx` as the root scroll container. 
   `automatic`: it can drop the clearance when the content is shorter than the sheet, and the first
   row then goes under the title. With `always`, the side insets are a margin of the scroll view. A sheet
   can be narrower than the window (the closed iPhone Duo leaves 8 pt on each side), so the margin is
-  the part of the inset that lies over the sheet. Without it, the sheet scrolls sideways. Do not replace
+  the part of the inset that lies over the sheet. A page that fills its column gets the full inset.
+  Without the margin, the content scrolls sideways. Do not replace
   this with a padding view or add another safe-area wrapper. A non-overlay header uses `never`
   because navigation already places the content below it.
 - Under an overlaid iOS native header, a fixed `SheetScrollEdgeEffect` covers the measured
