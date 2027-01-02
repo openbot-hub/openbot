@@ -152,7 +152,7 @@ export class SignInRelayClient {
       const { flowId } = yield* remote.start;
       if (stopped) {
         yield* remote.cancel(flowId).pipe(Effect.ignore);
-        return { toolCount: 0, error: sourceText("error.mcp.relayEnded") };
+        return { toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") };
       }
       let own: Waiting | null = null;
       const wait = (waiting: Waiting) => {
@@ -225,7 +225,7 @@ export class SignInRelayClient {
       ).pipe(Effect.onError(() => remote.cancel(flowId).pipe(Effect.ignore)));
       if (outcome.kind === "cancelled") {
         yield* remote.cancel(flowId).pipe(Effect.ignore);
-        return { toolCount: 0, error: sourceText("error.mcp.relayEnded") };
+        return { toolCount: 0, error: sourceText("error.backend.mcpSignInCancelled") };
       }
       return outcome.result;
     }).pipe(Effect.ensuring(Effect.sync(forgetCancel)));

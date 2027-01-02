@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import type { McpServerConfig, McpTestResult } from "@openbot/contracts/ipc";
 import {
   createTeamProtocolV2Event,
   decodeTeamProtocolSupportV1,
@@ -14,7 +15,9 @@ import {
   TEAM_PROTOCOL_V3,
 } from "@openbot/contracts/team-protocol";
 import { TEAM_PROTOCOL_CAPABILITY_LIMITS } from "@openbot/contracts/team-protocol/capability-limits";
+import { SIGN_IN_RELAY_ROUTES } from "@openbot/contracts/team-protocol/sign-in-relay-v1";
 import { sourceText } from "@openbot/i18n/source";
+import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import { Deferred, Effect } from "effect";
 import { TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY } from "../packages/contracts/src/team-protocol/ui-block-admin-actions-v1";
 import { TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY } from "../packages/contracts/src/team-protocol/ui-block-archive-threads-v1";
@@ -49,6 +52,15 @@ import { shownTurnProgress } from "../packages/team-client/src/turn-progress";
 import { decodeConversationWithReadState } from "../src/main/remote-conversation-decoding";
 import { decodeRemoteBody } from "../src/main/remote-server-http";
 import { SignInRelayClient } from "../src/main/sign-in-relay-client";
+
+const WEB_MCP_RELAY_MODULE = "../src/renderer/src/features/web-client/web-mcp-relay";
+
+interface WebMcpRelayModule {
+  webMcpRelay: () => {
+    signIn: (request: TeamApiRequest, config: McpServerConfig) => Promise<McpTestResult | null>;
+    cancel: (url: string) => boolean;
+  };
+}
 
 const ROOT = resolve(import.meta.dirname, "..");
 const FIXTURE_PATH = resolve(ROOT, "packages/contracts/src/team-protocol/fixtures/decoder-edge-cases.json");
@@ -285,18 +297,70 @@ step("decodeRemoteBody keeps all UI block extensions when capabilities are negot
 });
 
 await (async () => {
+  const within = async <T>(promise: Promise<T>, label: string): Promise<T> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const outcome = await Promise.race([
+      promise.then((value) => ({ timedOut: false as const, value })),
+      new Promise<{ timedOut: true }>((resolve) => {
+        timer = setTimeout(() => resolve({ timedOut: true }), 500);
+      }),
+    ]);
+    if (timer) clearTimeout(timer);
+    assert.equal(outcome.timedOut, false, `${label} hung past 500ms`);
+    return outcome.value;
+  };
+  const expectedCancelled = sourceText("error.backend.mcpSignInCancelled");
+  const mcpConfig: McpServerConfig = {
+    id: "mcp-1",
+    name: "M",
+    url: "https://mcp.example",
+    transport: "http",
+    enabled: true,
+    command: "",
+    args: [],
+    env: [],
+    envPassthrough: [],
+    workingDirectory: "",
+    headers: [],
+  };
+
   try {
     const cancelledFlows: string[] = [];
-    const polled = await Effect.runPromise(Deferred.make<void>());
+    const startStarted = await Effect.runPromise(Deferred.make<void>());
+    const startReady = await Effect.runPromise(Deferred.make<{ flowId: string }>());
     const relay = new SignInRelayClient({
       openExternal: async () => undefined,
       language: { locale: "en", translate: sourceText },
       ownListener: () => null,
       deepLinkRedirectUrl: () => undefined,
     });
-    const runPromise = Effect.runPromise(
-      relay.run("remote-1\0https://mcp.example", {
-        start: Effect.succeed({ flowId: "flow-cancel-1" }),
+    const key = "remote-1\0https://mcp.example";
+    const beforeStartPromise = Effect.runPromise(
+      relay.run(key, {
+        start: Effect.gen(function* () {
+          yield* Deferred.succeed(startStarted, undefined);
+          return yield* Deferred.await(startReady);
+        }),
+        status: () => Effect.succeed({ authorizeUrl: null, callback: null, result: null }),
+        complete: () => Effect.succeed({ authorizeUrl: null, callback: null, result: null }),
+        cancel: (flowId) =>
+          Effect.sync(() => {
+            cancelledFlows.push(flowId);
+          }),
+      }),
+    );
+    await Effect.runPromise(Deferred.await(startStarted));
+    assert.equal(relay.cancel(key), true);
+    await Effect.runPromise(Deferred.succeed(startReady, { flowId: "flow-before-start" }));
+    const beforeStartResult = await within(beforeStartPromise, "SignInRelayClient cancel before start");
+    assert.deepEqual(beforeStartResult, { toolCount: 0, error: expectedCancelled });
+    assert.deepEqual(cancelledFlows, ["flow-before-start"]);
+    assert.equal(relay.cancel(key), false);
+
+    const polled = await Effect.runPromise(Deferred.make<void>());
+    const waitPromise = Effect.runPromise(
+      relay.run(key, {
+        start: Effect.succeed({ flowId: "flow-waiting" }),
         status: () =>
           Effect.gen(function* () {
             yield* Deferred.succeed(polled, undefined);
@@ -310,16 +374,94 @@ await (async () => {
       }),
     );
     await Effect.runPromise(Deferred.await(polled));
-    assert.equal(relay.cancel("remote-1\0https://mcp.example"), true);
-    const result = await runPromise;
-    assert.equal(result.toolCount, 0);
-    assert.equal(typeof result.error, "string");
-    assert.deepEqual(cancelledFlows, ["flow-cancel-1"]);
-    assert.equal(relay.cancel("remote-1\0https://mcp.example"), false);
-    steps.push({ name: "SignInRelayClient.cancel stops active flow and cancels remote relay", passed: true });
+    assert.equal(relay.cancel(key), true);
+    const waitResult = await within(waitPromise, "SignInRelayClient cancel while waiting");
+    assert.deepEqual(waitResult, { toolCount: 0, error: expectedCancelled });
+    assert.deepEqual(cancelledFlows, ["flow-before-start", "flow-waiting"]);
+    assert.equal(relay.cancel(key), false);
+    steps.push({
+      name: "SignInRelayClient.cancel returns mcpSignInCancelled before start and while waiting",
+      passed: true,
+    });
   } catch (error) {
     steps.push({
-      name: "SignInRelayClient.cancel stops active flow and cancels remote relay",
+      name: "SignInRelayClient.cancel returns mcpSignInCancelled before start and while waiting",
+      passed: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+
+  try {
+    const { webMcpRelay }: WebMcpRelayModule = await import(WEB_MCP_RELAY_MODULE);
+    const relay = webMcpRelay();
+
+    const beforeCancelFlows: string[] = [];
+    let releaseStart!: () => void;
+    const startGate = new Promise<void>((resolve) => {
+      releaseStart = resolve;
+    });
+    let markStartCalled!: () => void;
+    const startCalled = new Promise<void>((resolve) => {
+      markStartCalled = resolve;
+    });
+    const beforeRequest: TeamApiRequest = async (_method, path, decoder, body) => {
+      if (path === SIGN_IN_RELAY_ROUTES.mcpStart) {
+        markStartCalled();
+        await startGate;
+        return decoder({ flowId: "flow-web-before-start" });
+      }
+      if (path === SIGN_IN_RELAY_ROUTES.cancel) {
+        if (typeof body === "object" && body !== null && "flowId" in body && typeof body.flowId === "string")
+          beforeCancelFlows.push(body.flowId);
+        return decoder({});
+      }
+      throw new Error(`unexpected ${path}`);
+    };
+    const webBeforePromise = relay.signIn(beforeRequest, mcpConfig);
+    await startCalled;
+    assert.equal(relay.cancel(mcpConfig.url), true);
+    releaseStart();
+    const webBeforeResult = await within(webBeforePromise, "webMcpRelay cancel before start");
+    assert.deepEqual(webBeforeResult, { toolCount: 0, error: expectedCancelled });
+    assert.deepEqual(beforeCancelFlows, ["flow-web-before-start"]);
+
+    const waitCancelFlows: string[] = [];
+    let markStatusCalled!: () => void;
+    const statusCalled = new Promise<void>((resolve) => {
+      markStatusCalled = resolve;
+    });
+    let failStatus!: () => void;
+    const statusGate = new Promise<void>((resolve) => {
+      failStatus = resolve;
+    });
+    const waitRequest: TeamApiRequest = async (_method, path, decoder, body) => {
+      if (path === SIGN_IN_RELAY_ROUTES.mcpStart) return decoder({ flowId: "flow-web-waiting" });
+      if (path === SIGN_IN_RELAY_ROUTES.status) {
+        markStatusCalled();
+        await statusGate;
+        throw new Error("flow deleted");
+      }
+      if (path === SIGN_IN_RELAY_ROUTES.cancel) {
+        if (typeof body === "object" && body !== null && "flowId" in body && typeof body.flowId === "string")
+          waitCancelFlows.push(body.flowId);
+        failStatus();
+        return decoder({});
+      }
+      throw new Error(`unexpected ${path}`);
+    };
+    const webWaitPromise = relay.signIn(waitRequest, mcpConfig);
+    await statusCalled;
+    assert.equal(relay.cancel(mcpConfig.url), true);
+    const webWaitResult = await within(webWaitPromise, "webMcpRelay cancel while waiting");
+    assert.deepEqual(webWaitResult, { toolCount: 0, error: expectedCancelled });
+    assert.deepEqual(waitCancelFlows, ["flow-web-waiting"]);
+    steps.push({
+      name: "webMcpRelay.cancel returns mcpSignInCancelled and sends host cancel once before start and while waiting",
+      passed: true,
+    });
+  } catch (error) {
+    steps.push({
+      name: "webMcpRelay.cancel returns mcpSignInCancelled and sends host cancel once before start and while waiting",
       passed: false,
       error: error instanceof Error ? error.message : String(error),
     });
