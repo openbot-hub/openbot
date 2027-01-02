@@ -2774,13 +2774,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       const hostId = server()?.id;
       if (!hostId || workspace.state.status !== "online" || canAdministerServer(workspace.state.host?.role))
         return null;
-      return (messageDeleteSupported() || workspace.state.capabilities.includes("routine-cards-v1")) &&
-        workspace.state.capabilities.includes(AGENT_ACCESS_CAPABILITY)
-        ? hostId
-        : null;
+      return workspace.state.capabilities.includes(AGENT_ACCESS_CAPABILITY) ? hostId : null;
     },
     ...hostAgentLevels,
   });
+  const agentChatAllowed = (agentId: string) =>
+    !workspace.state.capabilities.includes(AGENT_ACCESS_CAPABILITY) || canChatWithAgent(agentId);
   const canDeleteAgentMessage = (message: AgentMessage, agentId = workspace.state.selectedId ?? undefined) =>
     readerCanDeleteMessage(message, {
       deleteAny: deletesAnyAgentMessage(agentId),
@@ -3871,9 +3870,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         openChat(agentId);
       },
       onNew: (agentId) => {
+        if (!agentChatAllowed(agentId)) return;
         openChat(agentId);
         current.tabs.startNew(agentId);
       },
+      canNew: agentChatAllowed,
     });
   });
   const channelEnvironment: Omit<ChannelConversationEnvironment, "channelId"> = {
@@ -4066,7 +4067,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   }
   const stoppableSubagentTurn = () => {
     const agent = conversationAgent();
-    return agent?.provider === "codex" ? (workspace.state.subagentTurns[agent.id] ?? null) : null;
+    return agent?.provider === "codex" && agentChatAllowed(agent.id)
+      ? (workspace.state.subagentTurns[agent.id] ?? null)
+      : null;
   };
   async function openAgentChat(id: string) {
     setCreating(false);
@@ -6188,9 +6191,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   onOpenRemoteDesktop={unavailable}
                   onStop={() => {
                     const page = workspace.conversation()?.page;
-                    const turnId = page?.activeTurnId ?? stoppableSubagentTurn();
                     const agentId = page?.agentId ?? conversationAgent()?.id;
-                    if (agentId && turnId) void workspace.run(() => workspace.runtime.stop(agentId, turnId));
+                    if (!agentId || !agentChatAllowed(agentId)) return;
+                    const turnId = page?.activeTurnId ?? stoppableSubagentTurn();
+                    if (turnId) void workspace.run(() => workspace.runtime.stop(agentId, turnId));
                   }}
                 />
                 <ProviderSignInDialogs api={providerSettings()?.connection} opener="composer" />
