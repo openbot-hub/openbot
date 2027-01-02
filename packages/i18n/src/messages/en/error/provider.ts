@@ -335,6 +335,8 @@ export const messages = defineMessages("error.provider", {
     "OpenCode could not renew the sign-in of your OpenCode account now. Send your message again in a moment. If the error continues, check the internet connection of the computer that runs the agent.",
   "error.provider.opencodeServiceFailure":
     "OpenCode could not complete this turn because its local service failed. Try again. If the error continues, reconnect OpenCode in Settings.",
+  "error.provider.opencodeStorageLocked":
+    "OpenCode could not save this turn because its database is locked. Wait a moment, then send your message again.",
   "error.provider.opencodeStorageFailure":
     "OpenCode could not save this turn in its own storage, so the turn stopped. Send your message again. If this occurs frequently, let fewer OpenCode agents work at the same time, and make sure that the disk has free space.",
   "error.provider.opencodeEventTooLarge":

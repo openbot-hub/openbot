@@ -362,6 +362,8 @@ export const messages = {
     "OpenCode n’a pas pu renouveler la connexion de votre compte OpenCode pour le moment. Renvoyez votre message dans un instant. Si l’erreur continue, vérifiez la connexion internet de l’ordinateur qui exécute l’agent.",
   "error.provider.opencodeServiceFailure":
     "OpenCode n’a pas pu terminer ce tour, car son service local a échoué. Réessayez. Si l’erreur continue, reconnectez OpenCode dans les réglages.",
+  "error.provider.opencodeStorageLocked":
+    "OpenCode n’a pas pu enregistrer ce tour, car sa base de données est verrouillée. Patientez un instant, puis renvoyez votre message.",
   "error.provider.opencodeStorageFailure":
     "OpenCode n’a pas pu enregistrer ce tour dans son propre stockage, donc le tour s’est arrêté. Envoyez votre message à nouveau. Si cela arrive souvent, faites travailler moins d’agents OpenCode en même temps et vérifiez que le disque a de l’espace libre.",
   "error.provider.opencodeEventTooLarge":

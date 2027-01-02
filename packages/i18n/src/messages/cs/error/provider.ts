@@ -346,6 +346,8 @@ export const messages = {
     "OpenCode nyní nemohlo obnovit přihlášení vašeho účtu OpenCode. Odešlete zprávu znovu za chvíli. Pokud chyba přetrvává, zkontrolujte připojení k internetu na počítači, kde agent běží.",
   "error.provider.opencodeServiceFailure":
     "OpenCode nemohlo tento krok dokončit, protože jeho lokální služba selhala. Zkuste to znovu. Pokud chyba přetrvává, znovu připojte OpenCode v Nastavení.",
+  "error.provider.opencodeStorageLocked":
+    "OpenCode nemohlo tento krok uložit, protože je jeho databáze zamčená. Chvíli počkejte a odešlete zprávu znovu.",
   "error.provider.opencodeStorageFailure":
     "OpenCode nemohlo tento krok uložit do vlastního úložiště, takže se zpracování zastavilo. Odešlete zprávu znovu. Pokud k tomu dochází často, nechte současně pracovat méně agentů OpenCode a ujistěte se, že je na disku volné místo.",
   "error.provider.opencodeEventTooLarge":

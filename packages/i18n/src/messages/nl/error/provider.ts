@@ -346,6 +346,8 @@ export const messages = {
     "OpenCode kon de aanmelding van je OpenCode-account nu niet vernieuwen. Stuur je bericht zo opnieuw. Blijft de fout, controleer dan de internetverbinding van de computer waarop de agent draait.",
   "error.provider.opencodeServiceFailure":
     "OpenCode kon deze beurt niet voltooien, omdat de lokale service is mislukt. Probeer het opnieuw. Blijft de fout, verbind OpenCode dan opnieuw in Instellingen.",
+  "error.provider.opencodeStorageLocked":
+    "OpenCode kon deze beurt niet opslaan omdat de database is vergrendeld. Wacht even en verstuur je bericht opnieuw.",
   "error.provider.opencodeStorageFailure":
     "OpenCode kon deze beurt niet in zijn eigen opslag bewaren, dus de beurt is gestopt. Stuur je bericht opnieuw. Gebeurt dit vaak, laat dan minder OpenCode-agents tegelijk werken en controleer of de schijf vrije ruimte heeft.",
   "error.provider.opencodeEventTooLarge":

@@ -303,6 +303,7 @@ export const messages = {
     "OpenCode 目前無法續期你的 OpenCode 帳戶登入。請稍後重新發送訊息。如果錯誤仍然出現，請檢查執行該智慧體的電腦的網路連線。",
   "error.provider.opencodeServiceFailure":
     "OpenCode 無法完成這一輪，因為它的本機服務失敗了。請重試。如果錯誤仍然出現，請在「設定」中重新連線 OpenCode。",
+  "error.provider.opencodeStorageLocked": "OpenCode 的資料庫已鎖定，無法儲存本輪對話。請稍等片刻，然後重新發送訊息。",
   "error.provider.opencodeStorageFailure":
     "OpenCode 無法將本輪對話儲存到自己的儲存中，因此本輪已停止。請重新發送訊息。如果經常發生，請減少同時工作的 OpenCode 智慧體數量，並確認磁碟有可用空間。",
   "error.provider.opencodeEventTooLarge":

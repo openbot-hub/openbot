@@ -324,6 +324,8 @@ export const messages = {
     "تعذّر على OpenCode تجديد تسجيل الدخول إلى حسابك في OpenCode الآن. أرسل رسالتك مرة أخرى بعد قليل. إذا استمر الخطأ، فتحقق من اتصال الإنترنت في الكمبيوتر الذي يشغّل الوكيل.",
   "error.provider.opencodeServiceFailure":
     "تعذّر على OpenCode إكمال هذا الدور لأن خدمته المحلية فشلت. أعد المحاولة. إذا استمر الخطأ، أعد ربط OpenCode في الإعدادات.",
+  "error.provider.opencodeStorageLocked":
+    "تعذر على OpenCode حفظ هذه الجولة لأن قاعدة البيانات مقفلة. انتظر قليلًا ثم أعد إرسال رسالتك.",
   "error.provider.opencodeStorageFailure":
     "تعذّر على OpenCode حفظ هذا الدور في التخزين الخاص به، لذا توقف الدور. أرسل رسالتك مرة أخرى. إذا تكرر ذلك كثيرًا، فاجعل عددًا أقل من وكلاء OpenCode يعملون في الوقت نفسه، وتأكد من وجود مساحة فارغة على القرص.",
   "error.provider.opencodeEventTooLarge":

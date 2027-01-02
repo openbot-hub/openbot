@@ -356,6 +356,8 @@ export const messages = {
     "OpenCode hozir OpenCode hisobingiz kirishini yangilay olmadi. Bir ozdan keyin xabaringizni qayta yuboring. Agar xato davom etsa, agent ishlayotgan kompyuterning internet aloqasini tekshiring.",
   "error.provider.opencodeServiceFailure":
     "Mahalliy xizmati xatoga uchragani uchun OpenCode ushbu qadamni yakunlay olmadi. Qayta urinib koʻring. Agar xato davom etsa, Sozlamalarda OpenCode ni qayta ulang.",
+  "error.provider.opencodeStorageLocked":
+    "OpenCode ushbu qadamni saqlay olmadi, chunki uning maʼlumotlar bazasi qulflangan. Bir oz kuting, keyin xabaringizni qayta yuboring.",
   "error.provider.opencodeStorageFailure":
     "OpenCode ushbu qadamni oʻz xotirasiga saqlay olmadi, shuning uchun qadam toʻxtadi. Xabaringizni qayta yuboring. Agar bu tez-tez takrorlansa, bir vaqtda kamroq OpenCode agentlari ishlashiga ruxsat bering va diskda boʻsh joy borligiga ishonch hosil qiling.",
   "error.provider.opencodeEventTooLarge":

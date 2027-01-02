@@ -302,6 +302,7 @@ export const messages = {
     "OpenCode 目前无法续期你的 OpenCode 账户登录。请稍后重新发送消息。如果错误仍然出现，请检查运行该智能体的电脑的网络连接。",
   "error.provider.opencodeServiceFailure":
     "OpenCode 无法完成这一轮，因为它的本地服务失败了。请重试。如果错误仍然出现，请在“设置”中重新连接 OpenCode。",
+  "error.provider.opencodeStorageLocked": "OpenCode 的数据库已锁定，无法保存本轮对话。请稍等片刻，然后重新发送消息。",
   "error.provider.opencodeStorageFailure":
     "OpenCode 无法将本轮对话保存到自己的存储中，因此本轮已停止。请重新发送消息。如果经常发生，请减少同时工作的 OpenCode 智能体数量，并确认磁盘有可用空间。",
   "error.provider.opencodeEventTooLarge":

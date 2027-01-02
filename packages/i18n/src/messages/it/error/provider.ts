@@ -359,6 +359,8 @@ export const messages = {
     "OpenCode non è riuscito a rinnovare ora l'accesso al tuo account OpenCode. Invia di nuovo il messaggio tra un attimo. Se l'errore continua, controlla la connessione a Internet del computer che esegue l'agente.",
   "error.provider.opencodeServiceFailure":
     "OpenCode non è riuscito a completare questo turno perché il suo servizio locale ha avuto un errore. Riprova. Se l'errore continua, riconnetti OpenCode nelle Impostazioni.",
+  "error.provider.opencodeStorageLocked":
+    "OpenCode non ha potuto salvare questo turno perché il database è bloccato. Attendi un momento e invia di nuovo il messaggio.",
   "error.provider.opencodeStorageFailure":
     "OpenCode non ha potuto salvare questo turno nella propria memoria, quindi il turno si è fermato. Invia di nuovo il messaggio. Se succede spesso, fai lavorare meno agenti OpenCode contemporaneamente e verifica che il disco abbia spazio libero.",
   "error.provider.opencodeEventTooLarge":

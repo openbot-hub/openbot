@@ -324,6 +324,8 @@ export const messages = {
     "OpenCode לא הצליח לחדש כעת את הכניסה לחשבון OpenCode שלך. יש לשלוח שוב את ההודעה בעוד רגע. אם השגיאה נמשכת, יש לבדוק את חיבור האינטרנט של המחשב שמריץ את הסוכן.",
   "error.provider.opencodeServiceFailure":
     "OpenCode לא הצליח להשלים את הפעולה הזו כי השירות המקומי שלו נכשל. יש לנסות שוב. אם השגיאה נמשכת, יש לחבר מחדש את OpenCode בהגדרות.",
+  "error.provider.opencodeStorageLocked":
+    "OpenCode לא הצליח לשמור את הסבב הזה כי מסד הנתונים נעול. יש להמתין רגע ולשלוח את ההודעה שוב.",
   "error.provider.opencodeStorageFailure":
     "OpenCode לא הצליח לשמור את הפעולה הזו באחסון שלו, ולכן היא נעצרה. יש לשלוח את ההודעה שוב. אם זה קורה לעיתים קרובות, יש להפעיל פחות סוכני OpenCode בו־זמנית ולוודא שיש מקום פנוי בדיסק.",
   "error.provider.opencodeEventTooLarge":

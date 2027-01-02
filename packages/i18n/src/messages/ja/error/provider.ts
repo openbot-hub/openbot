@@ -355,6 +355,8 @@ export const messages = {
     "OpenCode アカウントのサインインを今は更新できませんでした。少し待ってからメッセージをもう一度送信してください。エラーが続く場合は、エージェントを実行しているコンピューターのインターネット接続を確認してください。",
   "error.provider.opencodeServiceFailure":
     "OpenCode のローカルサービスが失敗したため、このターンを完了できませんでした。もう一度お試しください。エラーが続く場合は、設定で OpenCode を再接続してください。",
+  "error.provider.opencodeStorageLocked":
+    "OpenCode のデータベースがロックされているため、このターンを保存できませんでした。しばらく待ってからメッセージを再送してください。",
   "error.provider.opencodeStorageFailure":
     "OpenCode がこのターンを自身のストレージに保存できなかったため、ターンが停止しました。メッセージをもう一度送信してください。頻繁に起きる場合は、同時に動かす OpenCode エージェントを減らし、ディスクに空き容量があることを確認してください。",
   "error.provider.opencodeEventTooLarge":
