@@ -182,7 +182,21 @@ const secondAccount = (message) => {
       }
       const match = text.includes(${JSON.stringify(CALL_MARK)}) ? /<<ARGS([\\s\\S]*?)ARGS>>/.exec(text) : null;
       if (!match) return setTimeout(() => finish(params.threadId, turnId), 20);
-      const { __tool, __calls = 1, ...args } = JSON.parse(match[1]);
+      const { __tool, __calls = 1, __followUp, ...args } = JSON.parse(match[1]);
+      if (__followUp) {
+        callTool(params.threadId, turnId, __tool, args);
+        waiting.get("tool-" + turnId).next = (answered) => {
+          const followUpId = turnId + "-follow-up";
+          waiting.delete("tool-" + turnId);
+          log({ turnId, result: answered.result ?? null });
+          finish(params.threadId, turnId);
+          setTimeout(() => {
+            write({ method: "turn/started", params: { threadId: params.threadId, unprompted: true, continues: [turnId], turn: { id: followUpId } } });
+            callTool(params.threadId, followUpId, __tool, args);
+          }, 200);
+        };
+        return;
+      }
       const call = (left) => {
         callTool(params.threadId, turnId, __tool, args);
         if (left > 1) waiting.get("tool-" + turnId).next = () => call(left - 1);
@@ -192,7 +206,7 @@ const secondAccount = (message) => {
   onMessage: `
     const next = message.method ? undefined : waiting.get(message.id)?.next;
     if (next) {
-      next();
+      next(message);
       continue;
     }`,
 });
@@ -492,6 +506,17 @@ try {
   await callTool("read usage twice in one turn", coordinator.id, "read_usage", { __calls: 2 });
   const cardsAfterTwoReads = await usageCards();
   pass("two reads in one turn keep one card", cardsAfterTwoReads.length === 3, JSON.stringify(cardsAfterTwoReads));
+  const memberFollowUp = async () => {
+    const seen = toolLogs().length;
+    await callTool("read usage and continue", coordinator.id, "read_usage", { __followUp: true }, MEMBER);
+    const entry = await waitFor("the follow-up turn's read_usage result", () =>
+      toolLogs()
+        .slice(seen)
+        .find((log) => log.turnId.endsWith("-follow-up")),
+    );
+    await waitFor("the follow-up turn to end", () => idle(coordinator.id));
+    return entry.result?.contentItems.map((item) => item.text).join("\n") ?? "";
+  };
   const routineUsage = async () => {
     const seen = toolLogs().length;
     const routine = agents.createRoutine({
@@ -566,6 +591,12 @@ try {
     "read_usage for a member does not say that accounts are left out",
     !memberUsage.text.includes("accountsNote"),
     memberUsage.text,
+  );
+  const followUp = await memberFollowUp();
+  pass(
+    "a turn that the provider starts after a member's request does not say that accounts are left out",
+    followUp.includes('"percentLeft":62') && !followUp.includes(second.id) && !followUp.includes("accountsNote"),
+    followUp,
   );
   const channelRoutine = await channelUsage();
   pass(

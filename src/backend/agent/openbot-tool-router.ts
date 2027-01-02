@@ -5976,7 +5976,7 @@ export class OpenBotToolRouter {
     const shared = new Set(agents.filter(({ id }) => this.#crmAgentVisibleToMembers(id)).map(({ id }) => id));
     return {
       agents: shared.size === 0 ? null : agents.filter(({ id }) => id === agentId || shared.has(id)),
-      askedByNobody: true,
+      askedByNobody: deliveries.length > 0 || this.#hooks.routineDeliveryBehindTurn(agentId, turnId) !== undefined,
     };
   }
 
