@@ -92,27 +92,36 @@ export { loadSavedLanguage } from "./web-language-preference";
 
 const WEB_ACCOUNT_STORAGE_KEY = "openbot.web.queue-edit-account";
 
+function clearAccountCaches(): void {
+  deleteRemoteWorkspaceFrames(null);
+  void deleteSavedAgentPictures(null);
+  keepCachedWorkflows(null);
+  keepLoadedSchedules(null);
+  keepUsageReports(null);
+  deleteCachedWebHosts(null);
+  deleteWebRequestReminders();
+  clearStorageUsageCache();
+  forgetSavedWindow();
+}
+
+function clearAccountDrafts(): void {
+  clearStoredComposerDrafts();
+  clearSavedSends();
+  forgetUnsavedAppData();
+  clearServerLastOnline();
+  forgetFirstRun();
+  clearStoredQueueEdit();
+  clearStoredThreadQueueEdit();
+}
+
 export function clearSwitchedWebAccount(accountId: string): void {
   try {
     const previousAccountId = window.localStorage.getItem(WEB_ACCOUNT_STORAGE_KEY);
     if (previousAccountId !== accountId) {
-      clearStoredQueueEdit();
-      if (previousAccountId !== null) {
-        deleteRemoteWorkspaceFrames(null);
-        void deleteSavedAgentPictures(null);
-        keepCachedWorkflows(null);
-        keepLoadedSchedules(null);
-        keepUsageReports(null);
-        deleteCachedWebHosts(null);
-        deleteWebRequestReminders();
-        clearStorageUsageCache();
-        forgetSavedWindow();
-        clearStoredComposerDrafts();
-        clearSavedSends();
-        forgetUnsavedAppData();
-        clearServerLastOnline();
-        forgetFirstRun();
-        clearStoredThreadQueueEdit();
+      if (previousAccountId === null) clearStoredQueueEdit();
+      else {
+        clearAccountCaches();
+        clearAccountDrafts();
       }
     }
     window.localStorage.setItem(WEB_ACCOUNT_STORAGE_KEY, accountId);
@@ -371,17 +380,7 @@ function WebAppContent() {
   let sessionEnded = false;
   function clearSession(ended = true) {
     sessionEnded = ended;
-    if (ended) {
-      deleteRemoteWorkspaceFrames(null);
-      void deleteSavedAgentPictures(null);
-      keepCachedWorkflows(null);
-      keepLoadedSchedules(null);
-      keepUsageReports(null);
-      deleteCachedWebHosts(null);
-      deleteWebRequestReminders();
-      clearStorageUsageCache();
-      forgetSavedWindow();
-    }
+    if (ended) clearAccountCaches();
     sessionGeneration += 1;
     flush(() =>
       setState((draft) => {
@@ -389,15 +388,7 @@ function WebAppContent() {
         draft.login = { status: "signed_out" };
       }),
     );
-    if (ended) {
-      clearStoredComposerDrafts();
-      clearSavedSends();
-      forgetUnsavedAppData();
-      clearServerLastOnline();
-      forgetFirstRun();
-      clearStoredQueueEdit();
-      clearStoredThreadQueueEdit();
-    }
+    if (ended) clearAccountDrafts();
     resetAnalyticsBox();
   }
   const accountFetch: typeof fetch = async (input, init) => {

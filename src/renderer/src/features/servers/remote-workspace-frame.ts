@@ -198,57 +198,46 @@ export function saveRemoteFrameUnreadCounts(
   saveRemoteWorkspaceFrame(accountId, serverId, { unreadCounts: { ...counts } });
 }
 
-function frameKeys(prefix: string): string[] {
+function frameKeys(): string[] {
   const keys: string[] = [];
   for (let index = 0; index < window.localStorage.length; index += 1) {
     const key = window.localStorage.key(index);
-    if (key?.startsWith(prefix)) keys.push(key);
+    if (key?.startsWith(FRAME_KEY_PREFIX)) keys.push(key);
   }
   return keys;
 }
 
-export function deleteRemoteWorkspaceFrames(accountId: string | null, keepServerIds: readonly string[] = []): void {
+function accountFramePrefix(accountId: string): string {
+  return `${FRAME_KEY_PREFIX}${encodeURIComponent(accountId)}:`;
+}
+
+function deleteFramesWhere(removed: (key: string) => boolean): void {
   savedChannelRows.clear();
   savedUnreadCounts.clear();
-  const prefix = accountId === null ? FRAME_KEY_PREFIX : `${FRAME_KEY_PREFIX}${encodeURIComponent(accountId)}:`;
-  const kept = new Set(accountId === null ? [] : keepServerIds.map((serverId) => frameKey(accountId, serverId)));
-  for (const key of [...cachedFrames.keys()]) {
-    if (key.startsWith(prefix) && !kept.has(key)) cachedFrames.delete(key);
-  }
-  for (const key of [...pendingFrameWrites.keys()]) {
-    if (key.startsWith(prefix) && !kept.has(key)) pendingFrameWrites.delete(key);
-  }
+  for (const key of [...cachedFrames.keys()]) if (removed(key)) cachedFrames.delete(key);
+  for (const key of [...pendingFrameWrites.keys()]) if (removed(key)) pendingFrameWrites.delete(key);
   if (pendingFrameWrites.size === 0 && frameWriteTimer !== undefined) {
     clearTimeout(frameWriteTimer);
     frameWriteTimer = undefined;
   }
   try {
-    for (const key of frameKeys(prefix)) if (!kept.has(key)) window.localStorage.removeItem(key);
+    for (const key of frameKeys()) if (removed(key)) window.localStorage.removeItem(key);
   } catch {}
 }
 
-export function keepRemoteWorkspaceFramesOf(accountIds: readonly string[]): void {
-  if (accountIds.length === 0) {
-    deleteRemoteWorkspaceFrames(null);
+export function deleteRemoteWorkspaceFrames(accountId: string | null, keepServerIds: readonly string[] = []): void {
+  if (accountId === null) {
+    deleteFramesWhere(() => true);
     return;
   }
-  savedChannelRows.clear();
-  savedUnreadCounts.clear();
-  const prefixes = accountIds.map((accountId) => `${FRAME_KEY_PREFIX}${encodeURIComponent(accountId)}:`);
-  const kept = (key: string) => prefixes.some((prefix) => key.startsWith(prefix));
-  for (const key of [...cachedFrames.keys()]) {
-    if (key.startsWith(FRAME_KEY_PREFIX) && !kept(key)) cachedFrames.delete(key);
-  }
-  for (const key of [...pendingFrameWrites.keys()]) {
-    if (key.startsWith(FRAME_KEY_PREFIX) && !kept(key)) pendingFrameWrites.delete(key);
-  }
-  if (pendingFrameWrites.size === 0 && frameWriteTimer !== undefined) {
-    clearTimeout(frameWriteTimer);
-    frameWriteTimer = undefined;
-  }
-  try {
-    for (const key of frameKeys(FRAME_KEY_PREFIX)) if (!kept(key)) window.localStorage.removeItem(key);
-  } catch {}
+  const prefix = accountFramePrefix(accountId);
+  const kept = new Set(keepServerIds.map((serverId) => frameKey(accountId, serverId)));
+  deleteFramesWhere((key) => key.startsWith(prefix) && !kept.has(key));
+}
+
+export function keepRemoteWorkspaceFramesOf(accountIds: readonly string[]): void {
+  const prefixes = accountIds.map(accountFramePrefix);
+  deleteFramesWhere((key) => !prefixes.some((prefix) => key.startsWith(prefix)));
 }
 
 export function deleteRemoteWorkspaceFrame(accountId: string, serverId: string): void {

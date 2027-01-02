@@ -6218,9 +6218,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   onStop={() => {
                     const page = workspace.conversation()?.page;
                     const agentId = page?.agentId ?? conversationAgent()?.id;
-                    if (!agentId || !agentChatAllowed(agentId)) return;
                     const turnId = page?.activeTurnId ?? stoppableSubagentTurn();
-                    if (turnId) void workspace.run(() => workspace.runtime.stop(agentId, turnId));
+                    if (agentId && turnId) void workspace.run(() => workspace.runtime.stop(agentId, turnId));
                   }}
                 />
                 <ProviderSignInDialogs api={providerSettings()?.connection} opener="composer" />
