@@ -1213,6 +1213,18 @@ export const messages = {
   "marketplace.plugin.eden.prompt.trends": "ما المنشورات التي حققت أفضل أداء في مجالي هذا الأسبوع؟",
   "marketplace.plugin.eden.prompt.analytics": "كيف كان أداء منشوراتي عبر المنصات في الشهر الماضي؟",
   "marketplace.plugin.eden.prompt.draft": "اكتب مسودة ثلاث أفكار لمنشورات من هذه المقالة واحفظها في Eden.",
+  "marketplace.plugin.elixirGames.tagline": "إجابات لعمليات بناء ألعابك",
+  "marketplace.plugin.elixirGames.description":
+    'ينشئ Elixir Games الألعاب بالذكاء الاصطناعي. يقرأ الوكلاء الأسئلة التي تنتظرها عمليات بناء ألعابك، وينتظرون السؤال التالي، ويجيبون عن كل سؤال بأحد خياراته، لتستمر عمليات البناء أثناء غيابك. يعمل على macOS فقط. ثبّت Elixir Games على الكمبيوتر الذي يشغّل OpenBot وافتحه. في Settings > Bots، فعّل "Let your bots answer"، وأضف روبوتًا، وانسخ مفتاحه. قد تسمح الإجابة لعملية البناء بإنفاق أرصدة أو وقت بناء مدفوع، ضمن الحدود اليومية التي تضبطها في Elixir Games.',
+  "marketplace.plugin.elixirGames.app":
+    'يقرأ أسئلة عمليات بناء ألعابك ويجيب عنها عبر خادم MCP المحلي الذي يشغّله Elixir Games. يجب أن يكون Elixir Games مفتوحًا على الكمبيوتر الذي يشغّل OpenBot، مع تفعيل "Let your bots answer".',
+  "marketplace.plugin.elixirGames.prompt.answerWaiting":
+    "أجب عن الأسئلة التي تنتظرها عمليات البناء الخاصة بي في Elixir Games.",
+  "marketplace.plugin.elixirGames.prompt.inboxWait":
+    "تحقق من صندوق الوارد الخاص بي في Elixir Games، ثم انتظر السؤال التالي وأجب عنه.",
+  "marketplace.plugin.elixirGames.prompt.listWaiting":
+    "اسرد الأسئلة التي تنتظرها عمليات البناء الخاصة بي في Elixir Games. لا تجب عنها.",
+  "marketplace.plugin.elixirGames.hint.botKey": "في Elixir Games، افتح Settings > Bots، وأضف روبوتًا، وانسخ مفتاحه.",
   "marketplace.plugin.era.tagline": "المالية الشخصية",
   "marketplace.plugin.era.description":
     "يتيح Era للوكلاء قراءة الحسابات والمعاملات والرؤى للحسابات المصرفية التي يربطها المستخدم بـ Era. يسجّل كل مستخدم الدخول إلى حساب Era الخاص به عبر المتصفح.",
@@ -2490,6 +2502,7 @@ export const messages = {
   "marketplace.auth.createToken": "إنشاء رمز",
   "marketplace.auth.locationId": "معرّف الموقع",
   "marketplace.auth.serviceKey": "مفتاح الخدمة",
+  "marketplace.auth.botKey": "مفتاح الروبوت",
   "marketplace.auth.accessToken": "رمز الوصول",
 
   "marketplace.skill.doc": "SKILL.md",

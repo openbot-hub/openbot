@@ -1160,6 +1160,16 @@ export const messages = {
   "marketplace.plugin.eden.prompt.trends": "이번 주에 내 분야에서 반응이 가장 좋았던 게시물은 뭐야?",
   "marketplace.plugin.eden.prompt.analytics": "지난달 내 게시물이 플랫폼별로 어떤 성과를 냈어?",
   "marketplace.plugin.eden.prompt.draft": "이 글로 게시물 아이디어 세 개를 써서 Eden에 저장해 줘.",
+  "marketplace.plugin.elixirGames.tagline": "게임 빌드를 위한 답변",
+  "marketplace.plugin.elixirGames.description":
+    "Elixir Games는 AI로 게임을 만드는 앱이에요. 에이전트가 게임 빌드가 기다리는 질문을 읽고, 다음 질문을 기다리고, 각 질문에 선택지 중 하나로 답해서 자리를 비운 동안에도 빌드가 계속돼요. macOS에서만 작동해요. OpenBot을 실행하는 컴퓨터에 Elixir Games를 설치하고 여세요. 설정 > 봇에서 '봇이 대신 답하게 하기'를 켜고, 봇을 추가한 다음 키를 복사하세요. 답변에 따라 빌드가 크레딧이나 유료 빌드 시간을 쓸 수 있으며, Elixir Games에서 정한 일일 한도까지만 써요.",
+  "marketplace.plugin.elixirGames.app":
+    "Elixir Games가 실행하는 로컬 MCP 서버를 통해 게임 빌드의 질문을 읽고 답해요. OpenBot을 실행하는 컴퓨터에서 Elixir Games가 열려 있고 '봇이 대신 답하게 하기'가 켜져 있어야 해요.",
+  "marketplace.plugin.elixirGames.prompt.answerWaiting": "내 Elixir Games 빌드가 기다리는 질문에 답해 줘.",
+  "marketplace.plugin.elixirGames.prompt.inboxWait":
+    "내 Elixir Games 받은 편지함을 확인한 다음, 다음 질문을 기다렸다가 답해 줘.",
+  "marketplace.plugin.elixirGames.prompt.listWaiting": "내 Elixir Games 빌드가 기다리는 질문을 나열해 줘. 답하지는 마.",
+  "marketplace.plugin.elixirGames.hint.botKey": "Elixir Games에서 설정 > 봇을 열고 봇을 추가한 다음 키를 복사하세요.",
   "marketplace.plugin.era.tagline": "개인 재무",
   "marketplace.plugin.era.description":
     "Era를 사용하면 에이전트가 사용자가 Era에 연결한 은행 계좌의 계좌, 거래, 인사이트를 읽을 수 있어요. 사용자는 각자 브라우저에서 자신의 Era 계정으로 로그인해요.",
@@ -2372,6 +2382,7 @@ export const messages = {
   "marketplace.auth.createToken": "토큰 만들기",
   "marketplace.auth.locationId": "Location ID",
   "marketplace.auth.serviceKey": "서비스 키",
+  "marketplace.auth.botKey": "봇 키",
   "marketplace.auth.accessToken": "액세스 토큰",
   "marketplace.skill.doc": "SKILL.md",
   "marketplace.try.in": "{name}에서 체험",

@@ -1286,6 +1286,18 @@ export const messages = {
   "marketplace.plugin.eden.prompt.trends": "Které příspěvky v mém oboru měly tento týden nejlepší výsledky?",
   "marketplace.plugin.eden.prompt.analytics": "Jak si moje příspěvky vedly minulý měsíc napříč platformami?",
   "marketplace.plugin.eden.prompt.draft": "Navrhni z tohoto článku tři nápady na příspěvky a ulož je v Edenu.",
+  "marketplace.plugin.elixirGames.tagline": "Odpovědi pro sestavení vašich her",
+  "marketplace.plugin.elixirGames.description":
+    "Elixir Games vytváří hry s pomocí AI. Agenti čtou otázky, na které sestavení vašich her čekají, počkají na další a na každou odpoví jednou z jejích možností, takže sestavení pokračují, i když jste pryč. Funguje pouze v systému macOS. Nainstalujte Elixir Games na počítač, na kterém běží OpenBot, a otevřete ho. V Settings > Bots zapněte „Let your bots answer“, přidejte bota a zkopírujte jeho klíč. Odpověď může sestavení dovolit utratit kredity nebo placený čas sestavení, a to do denních limitů, které nastavíte v Elixir Games.",
+  "marketplace.plugin.elixirGames.app":
+    "Čte otázky sestavení vašich her a odpovídá na ně přes místní server MCP, který spouští Elixir Games. Vyžaduje otevřené Elixir Games na počítači, na kterém běží OpenBot, se zapnutou volbou „Let your bots answer“.",
+  "marketplace.plugin.elixirGames.prompt.answerWaiting": "Odpověz na to, na co čekají moje sestavení v Elixir Games.",
+  "marketplace.plugin.elixirGames.prompt.inboxWait":
+    "Zkontroluj moji schránku v Elixir Games, pak počkej na další otázku a odpověz na ni.",
+  "marketplace.plugin.elixirGames.prompt.listWaiting":
+    "Vypiš otázky, na které čekají moje sestavení v Elixir Games. Neodpovídej na ně.",
+  "marketplace.plugin.elixirGames.hint.botKey":
+    "V Elixir Games otevřete Settings > Bots, přidejte bota a zkopírujte jeho klíč.",
   "marketplace.plugin.era.tagline": "Osobní finance",
   "marketplace.plugin.era.description":
     "Era umožňuje agentům číst účty, transakce a přehledy z bankovních účtů, které uživatel připojí k Eře. Každý uživatel se přihlásí ke svému účtu Era v prohlížeči.",
@@ -2630,6 +2642,7 @@ export const messages = {
   "marketplace.auth.createToken": "Vytvořit token",
   "marketplace.auth.locationId": "Location ID",
   "marketplace.auth.serviceKey": "Servisní klíč",
+  "marketplace.auth.botKey": "Klíč bota",
   "marketplace.auth.accessToken": "Přístupový token",
 
   "marketplace.skill.doc": "SKILL.md",

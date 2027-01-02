@@ -1337,6 +1337,18 @@ export const messages = {
   "marketplace.plugin.eden.prompt.analytics": "Oʻtgan oy postlarim platformalar boʻylab qanday natija berdi?",
   "marketplace.plugin.eden.prompt.draft":
     "Ushbu maqoladan uchta post gʻoyasi qoralamasini tuz va ularni Eden da saqla.",
+  "marketplace.plugin.elixirGames.tagline": "Oʻyin yigʻmalaringiz uchun javoblar",
+  "marketplace.plugin.elixirGames.description":
+    'Elixir Games sunʼiy intellekt yordamida oʻyinlar yaratadi. Agentlar oʻyin yigʻmalaringiz kutayotgan savollarni oʻqiydi, keyingisini kutadi va har biriga uning variantlaridan biri bilan javob beradi, shuning uchun siz yoʻqligingizda ham yigʻmalar davom etadi. Faqat macOS da ishlaydi. Elixir Games ni OpenBot ishlayotgan kompyuterga oʻrnating va oching. Settings > Bots boʻlimida "Let your bots answer" ni yoqing, bot qoʻshing va uning kalitidan nusxa oling. Javob yigʻmaga Elixir Games da oʻzingiz belgilagan kunlik cheklovlargacha kredit yoki pullik yigʻish vaqtini sarflashga ruxsat berishi mumkin.',
+  "marketplace.plugin.elixirGames.app":
+    'Elixir Games ishga tushiradigan mahalliy MCP server orqali oʻyin yigʻmalaringiz savollarini oʻqiydi va ularga javob beradi. OpenBot ishlayotgan kompyuterda Elixir Games ochiq va "Let your bots answer" yoqilgan boʻlishi kerak.',
+  "marketplace.plugin.elixirGames.prompt.answerWaiting": "Elixir Games yigʻmalarim kutayotgan savollarga javob ber.",
+  "marketplace.plugin.elixirGames.prompt.inboxWait":
+    "Elixir Games kiruvchi qutimni tekshir, keyin navbatdagi savolni kut va unga javob ber.",
+  "marketplace.plugin.elixirGames.prompt.listWaiting":
+    "Elixir Games yigʻmalarim kutayotgan savollarni sanab ber. Ularga javob berma.",
+  "marketplace.plugin.elixirGames.hint.botKey":
+    "Elixir Games da Settings > Bots boʻlimini oching, bot qoʻshing va uning kalitidan nusxa oling.",
   "marketplace.plugin.era.tagline": "Shaxsiy moliya",
   "marketplace.plugin.era.description":
     "Era agentlarga foydalanuvchi Era ga ulagan bank hisoblarining hisoblari, tranzaksiyalari va tahlillarini oʻqish imkonini beradi. Har bir foydalanuvchi brauzer orqali oʻz Era hisobiga kiradi.",
@@ -2764,6 +2776,7 @@ export const messages = {
   "marketplace.auth.createToken": "Token yaratish",
   "marketplace.auth.locationId": "Location ID",
   "marketplace.auth.serviceKey": "Xizmat kaliti",
+  "marketplace.auth.botKey": "Bot kaliti",
   "marketplace.auth.accessToken": "Kirish tokeni",
 
   "marketplace.skill.doc": "SKILL.md",

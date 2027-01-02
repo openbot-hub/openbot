@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "339b7c200e0a8e34b5bfefb8fd7856040ad2517b851f8771e90d28f592f356ba",
+  catalogSha256: "cba560d424f824f1f9598ca55b30f7eebbfe6b2a8509947e40622d06bd5062ad",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -139,6 +139,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "digitalocean", version: "1.0.0", featured: false },
     { slug: "dropbox", version: "1.0.0", featured: false },
     { slug: "eden", version: "1.0.0", featured: false },
+    { slug: "elixir-games", version: "1.0.0", featured: false },
     { slug: "era", version: "1.0.0", featured: false },
     { slug: "etoro", version: "1.0.0", featured: false },
     { slug: "evernote", version: "1.0.0", featured: false },
@@ -4709,6 +4710,60 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://eden.so",
     privacyPolicyUrl: "https://eden.so/privacy/",
     termsUrl: "https://eden.so/terms/",
+    skills: [],
+  },
+  "elixir-games": {
+    slug: "elixir-games",
+    name: "Elixir Games",
+    tagline: "Answers for your game builds",
+    description:
+      'Elixir Games makes games with AI. Agents read the questions that your game builds wait on, wait for the next one, and answer each with one of its options, so the builds continue while you are away. It works on macOS only. Install Elixir Games on the computer that runs OpenBot and open it. In Settings > Bots, turn on "Let your bots answer", add a bot, and copy its key. An answer can let a build spend credits or paid build time, up to the daily limits that you set in Elixir Games.',
+    category: "automation",
+    creatorName: "Elixir Games",
+    iconUrl: "https://elixir.games/apple-icon.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-answer-waiting", text: "Answer what my Elixir Games builds are waiting for." },
+      { id: "prompt-inbox-wait", text: "Check my Elixir Games inbox, then wait for the next question and answer it." },
+      {
+        id: "prompt-list-waiting",
+        text: "List the questions that my Elixir Games builds wait on. Do not answer them.",
+      },
+    ],
+    apps: [
+      {
+        id: "app-elixir-games-mcp",
+        name: "Elixir Games",
+        description:
+          'Reads and answers the questions of your game builds, over the local MCP server that Elixir Games runs. Needs Elixir Games open on the computer that runs OpenBot, with "Let your bots answer" on.',
+        iconUrl: "https://elixir.games/apple-icon.png",
+        server: {
+          name: "elixir-games",
+          transport: "stdio",
+          command: "~/.elixir-games/bin/elixir-games-mcp",
+          args: [],
+          auth: [
+            {
+              id: "elixir-games-key",
+              kind: "key",
+              label: "Bot key",
+              fields: [
+                {
+                  id: "token",
+                  label: "Bot key",
+                  env: "ELIXIR_GAMES_BOT_KEY",
+                  placeholder: "egb_…",
+                  hint: "In Elixir Games, open Settings > Bots, add a bot, and copy its key.",
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+    websiteUrl: "https://elixir.games",
+    privacyPolicyUrl: "https://elixir.games/privacy",
+    termsUrl: "https://elixir.games/terms",
     skills: [],
   },
   era: {

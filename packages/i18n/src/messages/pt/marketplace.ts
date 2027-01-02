@@ -1287,6 +1287,18 @@ export const messages = {
   "marketplace.plugin.eden.prompt.trends": "Quais posts do meu nicho tiveram o melhor desempenho esta semana?",
   "marketplace.plugin.eden.prompt.analytics": "Como meus posts foram nas várias plataformas no mês passado?",
   "marketplace.plugin.eden.prompt.draft": "Rascunhe três ideias de post a partir deste artigo e salve-as no Eden.",
+  "marketplace.plugin.elixirGames.tagline": "Respostas para as criações dos seus jogos",
+  "marketplace.plugin.elixirGames.description":
+    'O Elixir Games cria jogos com IA. Os agentes leem as perguntas que deixam a criação dos seus jogos em espera, aguardam a próxima e respondem a cada uma com uma das opções, para que a criação continue enquanto você está ausente. Funciona apenas no macOS. Instale o Elixir Games no computador que executa o OpenBot e abra-o. Em Configurações > Bots, ative "Deixe seus bots responderem", adicione um bot e copie a chave dele. Uma resposta pode permitir o gasto de créditos ou de tempo de criação pago, até os limites diários que você define no Elixir Games.',
+  "marketplace.plugin.elixirGames.app":
+    'Lê e responde às perguntas da criação dos seus jogos pelo servidor MCP local que o Elixir Games executa. Requer o Elixir Games aberto no computador que executa o OpenBot, com "Deixe seus bots responderem" ativado.',
+  "marketplace.plugin.elixirGames.prompt.answerWaiting": "Responda ao que meus jogos do Elixir Games estão esperando.",
+  "marketplace.plugin.elixirGames.prompt.inboxWait":
+    "Confira minha caixa de entrada do Elixir Games, depois aguarde a próxima pergunta e responda.",
+  "marketplace.plugin.elixirGames.prompt.listWaiting":
+    "Liste as perguntas pendentes dos meus jogos do Elixir Games. Não responda a elas.",
+  "marketplace.plugin.elixirGames.hint.botKey":
+    "No Elixir Games, abra Configurações > Bots, adicione um bot e copie a chave dele.",
   "marketplace.plugin.era.tagline": "Finanças pessoais",
   "marketplace.plugin.era.description":
     "A Era permite que agentes leiam as contas, transações e insights das contas bancárias que o usuário conecta à Era. Cada usuário entra com a própria conta Era pelo navegador.",
@@ -2721,6 +2733,7 @@ export const messages = {
   "marketplace.auth.createToken": "Criar um token",
   "marketplace.auth.locationId": "ID da localização",
   "marketplace.auth.serviceKey": "Chave de serviço",
+  "marketplace.auth.botKey": "Chave do bot",
   "marketplace.auth.accessToken": "Token de acesso",
   "marketplace.skill.doc": "SKILL.md",
   "marketplace.try.in": "Experimentar em {name}",

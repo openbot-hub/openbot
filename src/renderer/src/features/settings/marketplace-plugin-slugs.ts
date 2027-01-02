@@ -118,6 +118,7 @@ export const MARKETPLACE_PLUGIN_SLUGS: ReadonlySet<string> = new Set([
   "digitalocean",
   "dropbox",
   "eden",
+  "elixir-games",
   "era",
   "etoro",
   "evernote",

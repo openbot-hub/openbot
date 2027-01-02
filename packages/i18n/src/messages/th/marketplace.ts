@@ -1143,6 +1143,15 @@ export const messages = {
   "marketplace.plugin.eden.prompt.trends": "สัปดาห์นี้โพสต์ไหนในสายของฉันทำผลงานได้ดีที่สุด",
   "marketplace.plugin.eden.prompt.analytics": "เดือนที่แล้วโพสต์ของฉันทำผลงานข้ามแพลตฟอร์มได้อย่างไร",
   "marketplace.plugin.eden.prompt.draft": "ร่างไอเดียโพสต์สามแบบจากบทความนี้ แล้วบันทึกไว้ใน Eden",
+  "marketplace.plugin.elixirGames.tagline": "คำตอบสำหรับการสร้างเกมของคุณ",
+  "marketplace.plugin.elixirGames.description":
+    'Elixir Games สร้างเกมด้วย AI เอเจนต์จะอ่านคำถามที่การสร้างเกมของคุณรออยู่ รอคำถามถัดไป และตอบแต่ละข้อด้วยหนึ่งในตัวเลือกของคำถามนั้น การสร้างจึงดำเนินต่อไปขณะที่คุณไม่อยู่ ใช้งานได้บน macOS เท่านั้น ติดตั้ง Elixir Games บนคอมพิวเตอร์ที่รัน OpenBot แล้วเปิดแอป ใน Settings > Bots ให้เปิด "Let your bots answer" เพิ่มบอต แล้วคัดลอกคีย์ของบอต คำตอบอาจทำให้การสร้างใช้เครดิตหรือเวลาสร้างแบบชำระเงิน โดยไม่เกินขีดจำกัดรายวันที่คุณตั้งไว้ใน Elixir Games',
+  "marketplace.plugin.elixirGames.app":
+    'อ่านและตอบคำถามของการสร้างเกมของคุณ ผ่านเซิร์ฟเวอร์ MCP ในเครื่องที่ Elixir Games รันอยู่ ต้องเปิด Elixir Games บนคอมพิวเตอร์ที่รัน OpenBot และเปิด "Let your bots answer" ไว้',
+  "marketplace.plugin.elixirGames.prompt.answerWaiting": "ตอบคำถามที่การสร้างเกมใน Elixir Games ของฉันรออยู่",
+  "marketplace.plugin.elixirGames.prompt.inboxWait": "ตรวจกล่องข้อความเข้าใน Elixir Games ของฉัน แล้วรอคำถามถัดไปและตอบ",
+  "marketplace.plugin.elixirGames.prompt.listWaiting": "แสดงรายการคำถามที่การสร้างเกมใน Elixir Games ของฉันรออยู่ ไม่ต้องตอบ",
+  "marketplace.plugin.elixirGames.hint.botKey": "ใน Elixir Games ให้เปิด Settings > Bots เพิ่มบอต แล้วคัดลอกคีย์ของบอต",
   "marketplace.plugin.era.tagline": "การเงินส่วนบุคคล",
   "marketplace.plugin.era.description":
     "Era ให้เอเจนต์อ่านบัญชี ธุรกรรม และข้อมูลเชิงลึกของบัญชีธนาคารที่ผู้ใช้เชื่อมต่อกับ Era ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Era ของตัวเองผ่านเบราว์เซอร์",
@@ -2330,6 +2339,7 @@ export const messages = {
   "marketplace.auth.createToken": "สร้างโทเค็น",
   "marketplace.auth.locationId": "Location ID",
   "marketplace.auth.serviceKey": "Service key",
+  "marketplace.auth.botKey": "คีย์ของบอต",
   "marketplace.auth.accessToken": "โทเค็นการเข้าถึง",
   "marketplace.skill.doc": "SKILL.md",
   "marketplace.try.in": "ลองใน {name}",

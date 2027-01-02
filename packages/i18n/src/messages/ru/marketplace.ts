@@ -1278,6 +1278,18 @@ export const messages = {
   "marketplace.plugin.eden.prompt.trends": "Какие посты в моей нише лучше всего показали себя на этой неделе?",
   "marketplace.plugin.eden.prompt.analytics": "Как мои посты показали себя на разных платформах в прошлом месяце?",
   "marketplace.plugin.eden.prompt.draft": "Придумайте три идеи постов по этой статье и сохраните их в Eden.",
+  "marketplace.plugin.elixirGames.tagline": "Ответы для сборок ваших игр",
+  "marketplace.plugin.elixirGames.description":
+    "Elixir Games создаёт игры с помощью ИИ. Агенты читают вопросы, на которые ждут ответа сборки ваших игр, ждут следующего и отвечают на каждый одним из его вариантов, поэтому сборки продолжаются, пока вас нет. Работает только в macOS. Установите Elixir Games на компьютер, на котором работает OpenBot, и откройте приложение. В разделе Настройки > Боты включите «Разреши ботам отвечать», добавьте бота и скопируйте его ключ. Ответ может разрешить сборке потратить кредиты или платное время сборки в пределах дневных лимитов, которые вы задаёте в Elixir Games.",
+  "marketplace.plugin.elixirGames.app":
+    "Читает вопросы сборок ваших игр и отвечает на них через локальный сервер MCP, который запускает Elixir Games. Приложение Elixir Games должно быть открыто на компьютере, на котором работает OpenBot, а параметр «Разреши ботам отвечать» — включён.",
+  "marketplace.plugin.elixirGames.prompt.answerWaiting": "Ответь на вопросы, которых ждут мои сборки в Elixir Games.",
+  "marketplace.plugin.elixirGames.prompt.inboxWait":
+    "Проверь мои входящие в Elixir Games, затем дождись следующего вопроса и ответь на него.",
+  "marketplace.plugin.elixirGames.prompt.listWaiting":
+    "Перечисли вопросы, на которые ждут ответа мои сборки в Elixir Games. Не отвечай на них.",
+  "marketplace.plugin.elixirGames.hint.botKey":
+    "В Elixir Games откройте Настройки > Боты, добавьте бота и скопируйте его ключ.",
   "marketplace.plugin.era.tagline": "Личные финансы",
   "marketplace.plugin.era.description":
     "Era позволяет агентам читать счета, транзакции и аналитику по банковским счетам, которые пользователь подключает к Era. Каждый пользователь входит в свой аккаунт Era через браузер.",
@@ -2669,6 +2681,7 @@ export const messages = {
   "marketplace.auth.createToken": "Создать токен",
   "marketplace.auth.locationId": "ID локации",
   "marketplace.auth.serviceKey": "Сервисный ключ",
+  "marketplace.auth.botKey": "Ключ бота",
   "marketplace.auth.accessToken": "Токен доступа",
   "marketplace.skill.doc": "SKILL.md",
   "marketplace.try.in": "Опробовать в {name}",

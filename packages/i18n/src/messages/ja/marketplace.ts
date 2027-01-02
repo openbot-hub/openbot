@@ -1294,6 +1294,17 @@ export const messages = {
   "marketplace.plugin.eden.prompt.trends": "今週、私のジャンルで最も反応が良かった投稿はどれですか？",
   "marketplace.plugin.eden.prompt.analytics": "先月の私の投稿は、プラットフォームごとにどうでしたか？",
   "marketplace.plugin.eden.prompt.draft": "この記事から投稿のアイデアを 3 つ下書きして、Eden に保存してください。",
+  "marketplace.plugin.elixirGames.tagline": "ゲームのビルドへの回答",
+  "marketplace.plugin.elixirGames.description":
+    "Elixir Games は AI でゲームを作るアプリです。エージェントは、ゲームのビルドが回答を待っている質問を読み、次の質問を待ち、それぞれの選択肢から 1 つを選んで答えます。そのため、離席中もビルドが進みます。macOS でのみ動作します。OpenBot を実行しているコンピューターに Elixir Games をインストールして開いてください。設定 > ボット で「ボットに答えさせる」をオンにし、ボットを追加してキーをコピーしてください。回答によって、ビルドがクレジットや有料のビルド時間を使うことがあります。上限は Elixir Games で設定した 1 日の制限です。",
+  "marketplace.plugin.elixirGames.app":
+    "Elixir Games が実行するローカル MCP サーバー経由で、ゲームのビルドの質問を読んで答えます。OpenBot を実行しているコンピューターで Elixir Games を開き、「ボットに答えさせる」をオンにしておく必要があります。",
+  "marketplace.plugin.elixirGames.prompt.answerWaiting": "Elixir Games のビルドが待っている質問に答えて。",
+  "marketplace.plugin.elixirGames.prompt.inboxWait": "Elixir Games の受信箱を確認し、次の質問を待って答えて。",
+  "marketplace.plugin.elixirGames.prompt.listWaiting":
+    "Elixir Games のビルドが待っている質問を一覧にして。回答はしないで。",
+  "marketplace.plugin.elixirGames.hint.botKey":
+    "Elixir Games で 設定 > ボット を開き、ボットを追加してキーをコピーしてください。",
   "marketplace.plugin.era.tagline": "個人の家計管理",
   "marketplace.plugin.era.description":
     "Era を使うと、エージェントはユーザーが Era に接続した銀行口座の、口座、取引、インサイトを読み取れます。各ユーザーはブラウザーで自分の Era アカウントにサインインします。",
@@ -2702,6 +2713,7 @@ export const messages = {
   "marketplace.auth.createToken": "トークンを作成",
   "marketplace.auth.locationId": "ロケーション ID",
   "marketplace.auth.serviceKey": "サービスキー",
+  "marketplace.auth.botKey": "ボットのキー",
   "marketplace.auth.accessToken": "アクセストークン",
 
   "marketplace.skill.doc": "SKILL.md",

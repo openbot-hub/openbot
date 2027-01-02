@@ -1228,6 +1228,17 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.eden.prompt.trends": "Which posts in my niche performed best this week?",
   "marketplace.plugin.eden.prompt.analytics": "How did my posts perform across platforms last month?",
   "marketplace.plugin.eden.prompt.draft": "Draft three post ideas from this article and save them in Eden.",
+  "marketplace.plugin.elixirGames.tagline": "Answers for your game builds",
+  "marketplace.plugin.elixirGames.description":
+    'Elixir Games makes games with AI. Agents read the questions that your game builds wait on, wait for the next one, and answer each with one of its options, so the builds continue while you are away. It works on macOS only. Install Elixir Games on the computer that runs OpenBot and open it. In Settings > Bots, turn on "Let your bots answer", add a bot, and copy its key. An answer can let a build spend credits or paid build time, up to the daily limits that you set in Elixir Games.',
+  "marketplace.plugin.elixirGames.app":
+    'Reads and answers the questions of your game builds, over the local MCP server that Elixir Games runs. Needs Elixir Games open on the computer that runs OpenBot, with "Let your bots answer" on.',
+  "marketplace.plugin.elixirGames.prompt.answerWaiting": "Answer what my Elixir Games builds are waiting for.",
+  "marketplace.plugin.elixirGames.prompt.inboxWait":
+    "Check my Elixir Games inbox, then wait for the next question and answer it.",
+  "marketplace.plugin.elixirGames.prompt.listWaiting":
+    "List the questions that my Elixir Games builds wait on. Do not answer them.",
+  "marketplace.plugin.elixirGames.hint.botKey": "In Elixir Games, open Settings > Bots, add a bot, and copy its key.",
   "marketplace.plugin.era.tagline": "Personal finance",
   "marketplace.plugin.era.description":
     "Era lets agents read the accounts, transactions and insights of the bank accounts that the user connects to Era. Each user signs in to their own Era account through the browser.",
@@ -2537,6 +2548,7 @@ export const messages = defineMessages("marketplace", {
   "marketplace.auth.createToken": "Create a token",
   "marketplace.auth.locationId": "Location ID",
   "marketplace.auth.serviceKey": "Service key",
+  "marketplace.auth.botKey": "Bot key",
   "marketplace.auth.accessToken": "Access token",
 
   "marketplace.skill.doc": "SKILL.md",

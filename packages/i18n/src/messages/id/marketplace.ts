@@ -1301,6 +1301,18 @@ export const messages = {
   "marketplace.plugin.eden.prompt.trends": "Postingan mana di niche saya yang kinerjanya paling baik minggu ini?",
   "marketplace.plugin.eden.prompt.analytics": "Bagaimana kinerja postingan saya di berbagai platform bulan lalu?",
   "marketplace.plugin.eden.prompt.draft": "Buat draf tiga ide postingan dari artikel ini dan simpan di Eden.",
+  "marketplace.plugin.elixirGames.tagline": "Jawaban untuk build gim Anda",
+  "marketplace.plugin.elixirGames.description":
+    'Elixir Games membuat gim dengan AI. Agen membaca pertanyaan yang ditunggu build gim Anda, menunggu pertanyaan berikutnya, dan menjawab masing-masing dengan salah satu pilihannya, sehingga build tetap berjalan saat Anda pergi. Hanya berfungsi di macOS. Instal Elixir Games di komputer yang menjalankan OpenBot, lalu buka. Di Settings > Bots, aktifkan "Let your bots answer", tambahkan bot, dan salin kuncinya. Jawaban dapat membuat build memakai kredit atau waktu build berbayar, hingga batas harian yang Anda tetapkan di Elixir Games.',
+  "marketplace.plugin.elixirGames.app":
+    'Membaca dan menjawab pertanyaan build gim Anda melalui server MCP lokal yang dijalankan Elixir Games. Elixir Games harus terbuka di komputer yang menjalankan OpenBot, dengan "Let your bots answer" aktif.',
+  "marketplace.plugin.elixirGames.prompt.answerWaiting": "Jawab pertanyaan yang ditunggu build Elixir Games saya.",
+  "marketplace.plugin.elixirGames.prompt.inboxWait":
+    "Periksa kotak masuk Elixir Games saya, lalu tunggu pertanyaan berikutnya dan jawab.",
+  "marketplace.plugin.elixirGames.prompt.listWaiting":
+    "Buat daftar pertanyaan yang ditunggu build Elixir Games saya. Jangan dijawab.",
+  "marketplace.plugin.elixirGames.hint.botKey":
+    "Di Elixir Games, buka Settings > Bots, tambahkan bot, lalu salin kuncinya.",
   "marketplace.plugin.era.tagline": "Keuangan pribadi",
   "marketplace.plugin.era.description":
     "Era memungkinkan agen membaca akun, transaksi, dan wawasan dari rekening bank yang dihubungkan pengguna ke Era. Setiap pengguna masuk ke akun Era sendiri melalui browser.",
@@ -2706,6 +2718,7 @@ export const messages = {
   "marketplace.auth.createToken": "Buat token",
   "marketplace.auth.locationId": "Location ID",
   "marketplace.auth.serviceKey": "Kunci layanan",
+  "marketplace.auth.botKey": "Kunci bot",
   "marketplace.auth.accessToken": "Token akses",
   "marketplace.skill.doc": "SKILL.md",
   "marketplace.try.in": "Coba di {name}",

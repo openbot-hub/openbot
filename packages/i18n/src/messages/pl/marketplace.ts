@@ -1292,6 +1292,19 @@ export const messages = {
   "marketplace.plugin.eden.prompt.trends": "Które posty w mojej niszy wypadły w tym tygodniu najlepiej?",
   "marketplace.plugin.eden.prompt.analytics": "Jak moje posty wypadły na różnych platformach w zeszłym miesiącu?",
   "marketplace.plugin.eden.prompt.draft": "Napisz trzy pomysły na posty na podstawie tego artykułu i zapisz je w Eden.",
+  "marketplace.plugin.elixirGames.tagline": "Odpowiedzi dla kompilacji twoich gier",
+  "marketplace.plugin.elixirGames.description":
+    "Elixir Games tworzy gry z pomocą AI. Agenci czytają pytania, na które czekają kompilacje twoich gier, czekają na następne i odpowiadają na każde jedną z jego opcji, więc kompilacje trwają dalej, gdy cię nie ma. Działa tylko w systemie macOS. Zainstaluj Elixir Games na komputerze, na którym działa OpenBot, i otwórz tę aplikację. W Settings > Bots włącz „Let your bots answer”, dodaj bota i skopiuj jego klucz. Odpowiedź może pozwolić kompilacji zużyć kredyty lub płatny czas kompilacji, do dziennych limitów ustawionych w Elixir Games.",
+  "marketplace.plugin.elixirGames.app":
+    "Czyta pytania kompilacji twoich gier i odpowiada na nie przez lokalny serwer MCP uruchamiany przez Elixir Games. Wymaga otwartej aplikacji Elixir Games na komputerze, na którym działa OpenBot, z włączoną opcją „Let your bots answer”.",
+  "marketplace.plugin.elixirGames.prompt.answerWaiting":
+    "Odpowiedz na to, na co czekają moje kompilacje w Elixir Games.",
+  "marketplace.plugin.elixirGames.prompt.inboxWait":
+    "Sprawdź moją skrzynkę w Elixir Games, a potem poczekaj na następne pytanie i odpowiedz na nie.",
+  "marketplace.plugin.elixirGames.prompt.listWaiting":
+    "Wypisz pytania, na które czekają moje kompilacje w Elixir Games. Nie odpowiadaj na nie.",
+  "marketplace.plugin.elixirGames.hint.botKey":
+    "W Elixir Games otwórz Settings > Bots, dodaj bota i skopiuj jego klucz.",
   "marketplace.plugin.era.tagline": "Finanse osobiste",
   "marketplace.plugin.era.description":
     "Era pozwala agentom czytać konta, transakcje i wnioski z kont bankowych, które użytkownik połączy z Era. Każdy użytkownik loguje się na własne konto Era przez przeglądarkę.",
@@ -2683,6 +2696,7 @@ export const messages = {
   "marketplace.auth.createToken": "Utwórz token",
   "marketplace.auth.locationId": "ID lokalizacji",
   "marketplace.auth.serviceKey": "Klucz usługi",
+  "marketplace.auth.botKey": "Klucz bota",
   "marketplace.auth.accessToken": "Token dostępu",
   "marketplace.skill.doc": "SKILL.md",
   "marketplace.try.in": "Wypróbuj w: {name}",

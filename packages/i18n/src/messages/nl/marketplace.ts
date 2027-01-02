@@ -1278,6 +1278,18 @@ export const messages = {
   "marketplace.plugin.eden.prompt.analytics": "Hoe presteerden mijn berichten vorige maand op alle platforms?",
   "marketplace.plugin.eden.prompt.draft":
     "Schrijf drie ideeën voor berichten op basis van dit artikel en sla ze op in Eden.",
+  "marketplace.plugin.elixirGames.tagline": "Antwoorden voor je gamebuilds",
+  "marketplace.plugin.elixirGames.description":
+    'Elixir Games maakt games met AI. Agents lezen de vragen waarop je gamebuilds wachten, wachten op de volgende en beantwoorden elke vraag met een van de opties, zodat de builds doorgaan terwijl je weg bent. Werkt alleen op macOS. Installeer Elixir Games op de computer waarop OpenBot draait en open het. Zet in Settings > Bots "Let your bots answer" aan, voeg een bot toe en kopieer de sleutel. Door een antwoord kan een build credits of betaalde buildtijd gebruiken, tot de daglimieten die je in Elixir Games instelt.',
+  "marketplace.plugin.elixirGames.app":
+    'Leest en beantwoordt de vragen van je gamebuilds, via de lokale MCP-server van Elixir Games. Vereist dat Elixir Games open is op de computer waarop OpenBot draait, met "Let your bots answer" aan.',
+  "marketplace.plugin.elixirGames.prompt.answerWaiting": "Beantwoord waar mijn Elixir Games-builds op wachten.",
+  "marketplace.plugin.elixirGames.prompt.inboxWait":
+    "Bekijk mijn Elixir Games-inbox, wacht daarna op de volgende vraag en beantwoord die.",
+  "marketplace.plugin.elixirGames.prompt.listWaiting":
+    "Geef een lijst van de vragen waarop mijn Elixir Games-builds wachten. Beantwoord ze niet.",
+  "marketplace.plugin.elixirGames.hint.botKey":
+    "Open in Elixir Games Settings > Bots, voeg een bot toe en kopieer de sleutel.",
   "marketplace.plugin.era.tagline": "Persoonlijke financiën",
   "marketplace.plugin.era.description":
     "Met Era lezen agents de rekeningen, transacties en inzichten van de bankrekeningen die de gebruiker met Era verbindt. Elke gebruiker logt via de browser in op een eigen Era-account.",
@@ -2693,6 +2705,7 @@ export const messages = {
   "marketplace.auth.createToken": "Token maken",
   "marketplace.auth.locationId": "Location-ID",
   "marketplace.auth.serviceKey": "Servicesleutel",
+  "marketplace.auth.botKey": "Botsleutel",
   "marketplace.auth.accessToken": "Toegangstoken",
   "marketplace.skill.doc": "SKILL.md",
   "marketplace.try.in": "Probeer in {name}",

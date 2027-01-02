@@ -1265,6 +1265,18 @@ export const messages = {
   "marketplace.plugin.eden.prompt.trends": "Bu hafta alanımdaki hangi gönderiler en iyi performansı gösterdi?",
   "marketplace.plugin.eden.prompt.analytics": "Gönderilerim geçen ay platformlar genelinde nasıl performans gösterdi?",
   "marketplace.plugin.eden.prompt.draft": "Bu makaleden üç gönderi fikri taslağı hazırla ve Eden'e kaydet.",
+  "marketplace.plugin.elixirGames.tagline": "Oyun derlemeleriniz için yanıtlar",
+  "marketplace.plugin.elixirGames.description":
+    "Elixir Games, yapay zekâ ile oyun yapar. Ajanlar oyun derlemelerinizin beklediği soruları okur, bir sonrakini bekler ve her birini seçeneklerinden biriyle yanıtlar; böylece siz yokken derlemeler devam eder. Yalnızca macOS'ta çalışır. Elixir Games'i OpenBot'un çalıştığı bilgisayara yükleyin ve açın. Settings > Bots bölümünde \"Let your bots answer\" seçeneğini açın, bir bot ekleyin ve anahtarını kopyalayın. Bir yanıt, Elixir Games'te belirlediğiniz günlük sınırlara kadar bir derlemenin kredi veya ücretli derleme süresi harcamasına izin verebilir.",
+  "marketplace.plugin.elixirGames.app":
+    "Oyun derlemelerinizin sorularını, Elixir Games'in çalıştırdığı yerel MCP sunucusu üzerinden okur ve yanıtlar. OpenBot'un çalıştığı bilgisayarda Elixir Games'in açık ve \"Let your bots answer\" seçeneğinin etkin olması gerekir.",
+  "marketplace.plugin.elixirGames.prompt.answerWaiting": "Elixir Games derlemelerimin beklediği soruları yanıtla.",
+  "marketplace.plugin.elixirGames.prompt.inboxWait":
+    "Elixir Games gelen kutuma bak, sonra bir sonraki soruyu bekle ve yanıtla.",
+  "marketplace.plugin.elixirGames.prompt.listWaiting":
+    "Elixir Games derlemelerimin beklediği soruları listele. Onları yanıtlama.",
+  "marketplace.plugin.elixirGames.hint.botKey":
+    "Elixir Games'te Settings > Bots bölümünü açın, bir bot ekleyin ve anahtarını kopyalayın.",
   "marketplace.plugin.era.tagline": "Kişisel finans",
   "marketplace.plugin.era.description":
     "Era, ajanların kullanıcının Era'ya bağladığı banka hesaplarının hesaplarını, işlemlerini ve içgörülerini okumasına olanak tanır. Her kullanıcı tarayıcı üzerinden kendi Era hesabında oturum açar.",
@@ -2637,6 +2649,7 @@ export const messages = {
   "marketplace.auth.createToken": "Belirteç oluştur",
   "marketplace.auth.locationId": "Location ID",
   "marketplace.auth.serviceKey": "Hizmet anahtarı",
+  "marketplace.auth.botKey": "Bot anahtarı",
   "marketplace.auth.accessToken": "Erişim belirteci",
 
   "marketplace.skill.doc": "SKILL.md",

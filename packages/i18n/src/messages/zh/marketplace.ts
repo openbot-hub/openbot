@@ -1085,6 +1085,15 @@ export const messages = {
   "marketplace.plugin.eden.prompt.trends": "这周我所在领域里哪些帖子表现最好？",
   "marketplace.plugin.eden.prompt.analytics": "我上个月的帖子在各个平台上表现如何？",
   "marketplace.plugin.eden.prompt.draft": "根据这篇文章起草三个帖子创意，并保存到 Eden。",
+  "marketplace.plugin.elixirGames.tagline": "为你的游戏构建作答",
+  "marketplace.plugin.elixirGames.description":
+    "Elixir Games 用 AI 制作游戏。助手会读取你的游戏构建正在等待的问题，等待下一个问题，并从每个问题的选项中选一个作答，让构建在你离开时继续进行。仅支持 macOS。在运行 OpenBot 的电脑上安装并打开 Elixir Games。在 设置 > 机器人 中打开“让机器人代你回答”，添加一个机器人并复制它的密钥。回答可能会让构建花费积分或付费构建时间，但不会超过你在 Elixir Games 中设置的每日上限。",
+  "marketplace.plugin.elixirGames.app":
+    "通过 Elixir Games 运行的本地 MCP 服务器读取并回答你的游戏构建提出的问题。需要在运行 OpenBot 的电脑上打开 Elixir Games，并开启“让机器人代你回答”。",
+  "marketplace.plugin.elixirGames.prompt.answerWaiting": "回答我的 Elixir Games 构建正在等待的问题。",
+  "marketplace.plugin.elixirGames.prompt.inboxWait": "查看我的 Elixir Games 收件箱，然后等待下一个问题并作答。",
+  "marketplace.plugin.elixirGames.prompt.listWaiting": "列出我的 Elixir Games 构建正在等待的问题。不要作答。",
+  "marketplace.plugin.elixirGames.hint.botKey": "在 Elixir Games 中打开 设置 > 机器人，添加一个机器人并复制它的密钥。",
   "marketplace.plugin.era.tagline": "个人理财",
   "marketplace.plugin.era.description":
     "Era 让助手可以读取用户连接到 Era 的银行账户的账户、交易和洞察。每位用户通过浏览器登录自己的 Era 账户。",
@@ -2199,6 +2208,7 @@ export const messages = {
   "marketplace.auth.createToken": "创建令牌",
   "marketplace.auth.locationId": "Location ID",
   "marketplace.auth.serviceKey": "服务密钥",
+  "marketplace.auth.botKey": "机器人密钥",
   "marketplace.auth.accessToken": "访问令牌",
   "marketplace.skill.doc": "SKILL.md",
   "marketplace.try.in": "在 {name} 里试试",

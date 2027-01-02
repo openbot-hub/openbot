@@ -1152,6 +1152,18 @@ export const messages = {
   "marketplace.plugin.eden.prompt.trends": "אילו פוסטים בנישה שלי הצליחו הכי הרבה השבוע?",
   "marketplace.plugin.eden.prompt.analytics": "איך הפוסטים שלי הצליחו בפלטפורמות השונות בחודש שעבר?",
   "marketplace.plugin.eden.prompt.draft": "נסח שלושה רעיונות לפוסטים מהמאמר הזה ושמור אותם ב-Eden.",
+  "marketplace.plugin.elixirGames.tagline": "תשובות לבניית המשחקים שלך",
+  "marketplace.plugin.elixirGames.description":
+    'Elixir Games יוצר משחקים בעזרת AI. סוכנים קוראים את השאלות שבניית המשחקים שלך ממתינה להן, ממתינים לשאלה הבאה ועונים על כל אחת באחת מהאפשרויות שלה, כדי שהבנייה תימשך גם כשאינך ליד המחשב. פועל ב-macOS בלבד. יש להתקין את Elixir Games במחשב שמריץ את OpenBot ולפתוח אותו. ב-Settings > Bots יש להפעיל את "Let your bots answer", להוסיף בוט ולהעתיק את המפתח שלו. תשובה עשויה לאפשר לבנייה לנצל קרדיטים או זמן בנייה בתשלום, עד למגבלות היומיות שהוגדרו ב-Elixir Games.',
+  "marketplace.plugin.elixirGames.app":
+    'קורא את השאלות של בניית המשחקים שלך ועונה עליהן, דרך שרת ה-MCP המקומי ש-Elixir Games מריץ. דורש ש-Elixir Games יהיה פתוח במחשב שמריץ את OpenBot, כשהאפשרות "Let your bots answer" פעילה.',
+  "marketplace.plugin.elixirGames.prompt.answerWaiting": "ענה על מה שהבניות שלי ב-Elixir Games ממתינות לו.",
+  "marketplace.plugin.elixirGames.prompt.inboxWait":
+    "בדוק את תיבת הדואר הנכנס שלי ב-Elixir Games, ואז המתן לשאלה הבאה וענה עליה.",
+  "marketplace.plugin.elixirGames.prompt.listWaiting":
+    "הצג רשימה של השאלות שהבניות שלי ב-Elixir Games ממתינות להן. אל תענה עליהן.",
+  "marketplace.plugin.elixirGames.hint.botKey":
+    "ב-Elixir Games יש לפתוח Settings > Bots, להוסיף בוט ולהעתיק את המפתח שלו.",
   "marketplace.plugin.era.tagline": "כספים אישיים",
   "marketplace.plugin.era.description":
     "Era מאפשר לסוכנים לקרוא את החשבונות, העסקאות והתובנות של חשבונות הבנק שהמשתמש מחבר ל-Era. כל משתמש מתחבר לחשבון Era שלו דרך הדפדפן.",
@@ -2319,6 +2331,7 @@ export const messages = {
   "marketplace.auth.createToken": "יצירת אסימון",
   "marketplace.auth.locationId": "מזהה מיקום",
   "marketplace.auth.serviceKey": "מפתח שירות",
+  "marketplace.auth.botKey": "מפתח הבוט",
   "marketplace.auth.accessToken": "אסימון גישה",
 
   "marketplace.skill.doc": "SKILL.md",

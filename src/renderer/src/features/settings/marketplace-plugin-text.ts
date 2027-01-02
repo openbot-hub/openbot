@@ -40,6 +40,8 @@ const AUTH_TEXT: Readonly<Record<string, AppTextKey>> = {
     "marketplace.plugin.hubspot.hint.serviceKey",
   "Access token": "marketplace.auth.accessToken",
   "In Tessie, open Settings > Developer and create an access token.": "marketplace.plugin.tessie.hint.accessToken",
+  "Bot key": "marketplace.auth.botKey",
+  "In Elixir Games, open Settings > Bots, add a bot, and copy its key.": "marketplace.plugin.elixirGames.hint.botKey",
 };
 
 const source: Readonly<Record<string, Message>> = en;
