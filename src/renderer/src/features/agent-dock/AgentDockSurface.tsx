@@ -142,6 +142,7 @@ export function AgentDockSurface() {
   const perform = (action: AgentDockAction) => agentDockPort().agentDock.performAction(action);
 
   const menuOpen = () => document.querySelector(".ui-action-menu") !== null;
+  const menuTakesKeys = () => document.querySelector(".ui-action-menu[data-expanded]") !== null;
   const inUse = () => pointerIn || near || chatOpen || dragging || shelfShown || menuOpen();
   const stopTuckTimer = () => {
     clearTimeout(tuckTimer);
@@ -277,7 +278,7 @@ export function AgentDockSurface() {
   const sync = () => {
     updateTuck();
     if (FITTED_WINDOW) syncExtent();
-    const next = { interactive: pointerIn, keyboard: chatOpen || menuOpen() };
+    const next = { interactive: pointerIn, keyboard: chatOpen || menuTakesKeys() };
     if (next.interactive === sent?.interactive && next.keyboard === sent.keyboard) return;
     sent = next;
     void agentDockPort()
