@@ -35,7 +35,7 @@ import {
 import { storedConversationMessage } from "./legacy-conversation-message";
 import { deleteThreadProviderHistory } from "./provider-history-store";
 import { cachedStatement } from "./statement-cache";
-import { noteStoredMessageId, storedMessageId, storedMessageIds, withStoredIds } from "./stored-message-ids";
+import { storedMessageId, storedMessageIds, withStoredIds } from "./stored-message-ids";
 import {
   keepNewMessagesAfterStored,
   type MessageOrderInputs,
@@ -180,7 +180,6 @@ export class ConversationWriter {
           VALUES (?, 'thread-message', ?, ?, '', ?, ?, ?)
         `);
         snapshot.messages.forEach((message, ordinal) => {
-          noteStoredMessageId(db, threadId, message.id);
           recordThreadUsageMessage(db, agent, snapshot.threadId, message);
           upsert.run(
             snapshot.threadId,
@@ -421,7 +420,6 @@ export class ConversationWriter {
       !message.steered &&
       !message.exchange;
     const orderBefore = skipOrderRefresh ? null : readOrderInputs(txDb, threadId, [message.id]);
-    noteStoredMessageId(txDb, threadId, message.id);
     if (sameKey) {
       this.#core
         .statement(
@@ -493,7 +491,6 @@ export class ConversationWriter {
         }
         this.#roster.ensureThreadProjection(db, agent, sequence);
         const ordinal = nextOrdinal(this.#core, input.threadId);
-        noteStoredMessageId(db, input.threadId, message.id);
         this.#core
           .statement(
             `INSERT INTO projection_thread_messages (
@@ -933,7 +930,6 @@ export class ConversationWriter {
         const ordinal = existingRow
           ? requiredNumberColumn(existingRow, "ordinal")
           : nextOrdinal(this.#core, input.threadId);
-        noteStoredMessageId(db, input.threadId, message.id);
         this.#core
           .statement(
             `INSERT INTO projection_thread_messages (

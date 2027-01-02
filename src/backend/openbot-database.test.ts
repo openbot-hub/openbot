@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { AgentProviderId, AgentSummary, ConversationMessage, ConversationSnapshot } from "@openbot/contracts/ipc";
 import {
   hostedSiteConversationEventItemType,
@@ -3956,65 +3955,6 @@ describe("OpenBotDatabase", () => {
         sourceText("error.backend.databaseIntegrity"),
       );
     }
-  });
-
-  it("resolves long message IDs after persistConversation writes into a previously short-only thread", async () => {
-    const database = await createDatabase();
-    const agent = testAgent();
-    database.replaceAgents("seed-long-id", [agent], "agents.updated");
-    const longId = `msg-${"x".repeat(INPUT_LIMITS.identifier + 20)}`;
-    const shortId = shortMessageId(longId);
-    expect(database.storedMessageId(agent.threadId, shortId)).toBe(shortId);
-    database.persistConversation(
-      {
-        agentId: agent.id,
-        threadId: agent.threadId,
-        activeTurnId: null,
-        revision: 0,
-        messages: [
-          {
-            id: longId,
-            author: "user",
-            text: "Long identifier message",
-            status: "completed",
-            createdAt: "2026-10-01T00:00:00.000Z",
-          },
-        ],
-      },
-      "conversation.saved",
-    );
-    expect(database.storedMessageId(agent.threadId, shortId)).toBe(longId);
-    database.close();
-  });
-
-  it("reactivates a previously bound provider session when re-bound after another session", async () => {
-    const database = await createDatabase();
-    const agent = testAgent();
-    database.replaceAgents("seed-rebind", [agent], "agents.updated");
-    database.bindProviderSession({
-      threadId: agent.threadId,
-      provider: "codex",
-      externalSessionId: "ext-a",
-      model: agent.model,
-      effort: agent.reasoningEffort,
-    });
-    database.bindProviderSession({
-      threadId: agent.threadId,
-      provider: "codex",
-      externalSessionId: "ext-b",
-      model: agent.model,
-      effort: agent.reasoningEffort,
-    });
-    const rebound = database.bindProviderSession({
-      threadId: agent.threadId,
-      provider: "codex",
-      externalSessionId: "ext-a",
-      model: agent.model,
-      effort: agent.reasoningEffort,
-    });
-    expect(rebound.externalSessionId).toBe("ext-a");
-    expect(database.activeProviderSession(agent.threadId, "codex")?.externalSessionId).toBe("ext-a");
-    database.close();
   });
 
   it("replays a leading streamedMessage event and duplicate attachment IDs cleanly", async () => {

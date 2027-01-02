@@ -178,41 +178,21 @@ export class ProviderSessions {
     resumeCursor?: string | null;
   }): ProviderSession {
     if (!isAgentProvider(input.provider)) throw new Error("Unknown provider for a provider session.");
-    const resumeCursor = input.resumeCursor ?? input.externalSessionId;
-    const existing = decodeSessionRow(
-      this.#core
-        .statement(
-          `SELECT id, thread_id, provider, external_session_id, model, effort, state,
-                  created_at, updated_at, resume_cursor
-           FROM projection_provider_sessions
-           WHERE thread_id = ? AND provider = ? AND external_session_id = ?`,
-        )
-        .get(input.threadId, input.provider, input.externalSessionId),
-    );
-    if (
-      existing &&
-      existing.state === "active" &&
-      existing.model === input.model &&
-      existing.effort === input.effort &&
-      existing.resumeCursor === resumeCursor
-    ) {
-      return existing;
-    }
     const now = new Date().toISOString();
     const session: ProviderSession = {
-      id: existing?.id ?? randomUUID(),
+      id: randomUUID(),
       threadId: input.threadId,
       provider: input.provider,
       externalSessionId: input.externalSessionId,
       model: input.model,
       effort: input.effort,
       state: "active",
-      createdAt: existing?.createdAt ?? now,
+      createdAt: now,
       updatedAt: now,
-      resumeCursor,
+      resumeCursor: input.resumeCursor ?? input.externalSessionId,
     };
     return this.#core.dispatch(
-      `provider-session:bind:${input.threadId}:${input.provider}:${input.externalSessionId}:${randomUUID()}`,
+      `provider-session:bind:${input.threadId}:${input.provider}:${input.externalSessionId}`,
       [
         {
           aggregateType: "thread",
@@ -231,13 +211,6 @@ export class ProviderSessions {
             id, thread_id, provider, external_session_id, model, effort, state,
             created_at, updated_at, resume_cursor, last_event_sequence
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(id) DO UPDATE SET
-            model = excluded.model,
-            effort = excluded.effort,
-            state = excluded.state,
-            updated_at = excluded.updated_at,
-            resume_cursor = excluded.resume_cursor,
-            last_event_sequence = excluded.last_event_sequence
         `).run(
           session.id,
           session.threadId,
@@ -253,7 +226,6 @@ export class ProviderSessions {
         );
         return session;
       },
-      { freshCommandId: true, keepsEvent: true },
     );
   }
 
