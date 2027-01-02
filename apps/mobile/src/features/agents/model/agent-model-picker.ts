@@ -1,9 +1,13 @@
 import {
+  type AgentBackupModelChoice,
   type AgentModelOption,
   type AgentProviderId,
+  type AgentReasoningEffort,
   type CustomProviderHarness,
   type CustomProviderSummary,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
+  defaultProviderModel,
+  firstChatModel,
   type HostProviderAccounts,
   modelsMissingOnAll,
 } from "@openbot/contracts/ipc";
@@ -40,12 +44,13 @@ export function withAccountModels(
   options: readonly AgentModelOption[],
   accountModels: readonly AgentModelOption[],
 ): AgentModelOption[] {
-  const listed = new Set(options.map((option) => option.id));
+  const keyOf = (option: AgentModelOption) => `${option.provider}/${option.id}`;
+  const listed = new Set(options.map(keyOf));
   return [
     ...options,
     ...accountModels.filter((option) => {
-      if (listed.has(option.id)) return false;
-      listed.add(option.id);
+      if (listed.has(keyOf(option))) return false;
+      listed.add(keyOf(option));
       return true;
     }),
   ];
@@ -90,4 +95,32 @@ export function poolAccountModels(
   return (host?.providers.find((entry) => entry.provider === provider)?.accounts ?? []).flatMap((account) =>
     account.state === "connected" && member(account.id) ? (account.models ?? []) : [],
   );
+}
+
+export function choiceOnAccount(
+  choice: AgentBackupModelChoice,
+  accountId: string,
+  effort: AgentReasoningEffort,
+  models: readonly AgentModelOption[],
+  host: HostProviderAccounts | null,
+): AgentBackupModelChoice {
+  const { provider, model } = choice;
+  const account = host?.providers
+    .find((entry) => entry.provider === provider)
+    ?.accounts.find((entry) => entry.id === accountId);
+  const missing = missingAccountModels(host, provider, accountId, false);
+  const offered = withAccountModels(
+    models.filter((option) => option.provider === provider && !missing.has(option.id)),
+    account?.models ?? [],
+  );
+  const moved = { ...choice, providerAccountId: accountId };
+  if (offered.some((option) => option.id === model)) return moved;
+  const startable = offered.filter((option) => option.listing !== "kept");
+  const next = startable.find((option) => option.id === defaultProviderModel(provider)) ?? firstChatModel(startable);
+  if (!next) return moved;
+  return {
+    ...moved,
+    model: next.id,
+    reasoningEffort: next.supportedReasoningEfforts.includes(effort) ? effort : next.defaultReasoningEffort,
+  };
 }

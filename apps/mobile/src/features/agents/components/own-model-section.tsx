@@ -1,9 +1,20 @@
-import type { AgentBackupModelChoice, AgentModelOption } from "@openbot/contracts/ipc";
+import {
+  type AgentBackupModelChoice,
+  type AgentModelOption,
+  type AgentProviderId,
+  DEFAULT_PROVIDER_ACCOUNT_ID,
+} from "@openbot/contracts/ipc";
 import { useQuery } from "@tanstack/react-query";
 import { Typography } from "heroui-native";
 import { View } from "react-native";
 import { useCSSVariable, useUniwind } from "uniwind";
-import { useAgentModelPicker } from "@/features/agents/model/agent-model-picker";
+import {
+  choiceOnAccount,
+  missingAccountModels,
+  poolAccountModels,
+  useAgentModelPicker,
+  withAccountModels,
+} from "@/features/agents/model/agent-model-picker";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPicker } from "@/features/settings/components/settings-controls";
@@ -16,7 +27,7 @@ import { RetryLine } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
 import { Check } from "@/shared/ui/icons";
-import { EFFORT_LABELS } from "./agent-runtime-fields";
+import { EFFORT_LABELS, ProviderAccountRow, useProviderAccounts } from "./agent-runtime-fields";
 
 export function OwnModelSection({
   agentId,
@@ -49,6 +60,7 @@ export function OwnModelSection({
     queryKey: queryKeys.agentModels(queryScope, serverId),
     queryFn: () => workspace.loadAgentModels(serverId),
   });
+  const { accounts: hostAccounts } = useProviderAccounts({ id: agentId, serverId }, true);
 
   if (models.isError)
     return (
@@ -62,8 +74,25 @@ export function OwnModelSection({
     );
   if (!models.data || !agent?.model || !agent.reasoningEffort) return null;
   const { provider: agentProvider, model: agentModel, reasoningEffort: agentEffort } = agent;
+  const agentAccount = hostAccounts?.agents.find((entry) => entry.agentId === agentId)?.accountId;
+  const accountOf = (provider: AgentProviderId) =>
+    (own?.provider === provider ? own.providerAccountId : undefined) ??
+    (provider === agentProvider ? agentAccount : undefined) ??
+    DEFAULT_PROVIDER_ACCOUNT_ID;
+  const accountModels = (hostAccounts?.providers ?? []).flatMap(({ provider, accounts }) => [
+    ...(accounts.find((account) => account.id === accountOf(provider))?.models ?? []),
+    ...poolAccountModels(hostAccounts, provider, accountOf(provider)),
+  ]);
+  const missingModels = new Map(
+    hostAccounts?.providers.map(({ provider }) => [
+      provider,
+      missingAccountModels(hostAccounts, provider, accountOf(provider), true),
+    ]),
+  );
+  const ownAccounts = hostAccounts?.providers.find((entry) => entry.provider === own?.provider)?.accounts ?? [];
+  const options = withAccountModels(models.data, accountModels);
   const optionOf = (provider: string | undefined, id: string) =>
-    models.data.find((option) => option.provider === provider && option.id === id);
+    options.find((option) => option.provider === provider && option.id === id);
   const ownOption = own ? optionOf(own.provider, own.model) : undefined;
   const ownEffort = own?.reasoningEffort ?? agentEffort;
 
@@ -89,8 +118,10 @@ export function OwnModelSection({
       serverId,
       provider: own?.provider ?? agentProvider ?? "codex",
       model: own?.model,
-      accountModels: [],
-      shows: () => true,
+      accountModels,
+      shows: (option) =>
+        (option.provider === own?.provider && option.id === own.model) ||
+        !missingModels.get(option.provider)?.has(option.id),
       anyProvider: true,
       choose,
     });
@@ -123,6 +154,17 @@ export function OwnModelSection({
       >
         <Typography.Paragraph>{t("mobile.agent.record.model.own")}</Typography.Paragraph>
       </SettingsRow>
+      {own && ownAccounts.length > 1 ? (
+        <ProviderAccountRow
+          accounts={ownAccounts}
+          accountId={accountOf(own.provider)}
+          enabled={!disabled}
+          onChange={(accountId) => {
+            if (accountId !== accountOf(own.provider))
+              save(choiceOnAccount(own, accountId, ownEffort, models.data, hostAccounts));
+          }}
+        />
+      ) : null}
       {own && ownOption && ownOption.supportedReasoningEfforts.length > 1 ? (
         <SettingsRow
           trailing={

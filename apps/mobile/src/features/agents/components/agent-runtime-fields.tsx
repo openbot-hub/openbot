@@ -79,7 +79,7 @@ function pickerLabel(text: string, selected: boolean): string {
   return Platform.OS === "android" || !selected ? text : shortLabel(text);
 }
 
-export function useProviderAccounts(agent: MobileAgent, enabled: boolean) {
+export function useProviderAccounts(agent: Pick<MobileAgent, "id" | "serverId">, enabled: boolean) {
   const workspace = useMobileWorkspaceActions();
   const queryScope = useQueryScope();
   const canManage = useMobileWorkspaceSelector((current) => current.canManageProviderAccounts(agent.serverId));
@@ -104,6 +104,46 @@ export function useProviderAccountName() {
   const { t } = useText();
   return (account: ProviderAccountStatus, index: number, accounts: readonly ProviderAccountStatus[]) =>
     providerAccountName(t, account, index, accounts);
+}
+
+export function ProviderAccountRow({
+  accounts,
+  accountId,
+  enabled,
+  onChange,
+}: {
+  accounts: readonly ProviderAccountStatus[];
+  accountId: string;
+  enabled: boolean;
+  onChange: (accountId: string) => void;
+}) {
+  const { t } = useText();
+  const { theme } = useUniwind();
+  const accountName = useProviderAccountName();
+  return (
+    <SettingsRow
+      trailing={
+        <SettingsPicker<string>
+          value={accountId}
+          options={[
+            ...(!accounts.some((account) => account.id === accountId)
+              ? [{ value: accountId, label: t("mobile.agent.runtime.unavailable") }]
+              : []),
+            ...accounts.map((account, index) => ({
+              value: account.id,
+              label: pickerLabel(accountName(account, index, accounts), account.id === accountId),
+            })),
+          ]}
+          enabled={enabled}
+          dark={theme === "dark"}
+          label={t("mobile.agent.runtime.account")}
+          onChange={onChange}
+        />
+      }
+    >
+      <Typography.Paragraph>{t("mobile.agent.runtime.account")}</Typography.Paragraph>
+    </SettingsRow>
+  );
 }
 
 export interface HostDefaultFields {
@@ -152,7 +192,6 @@ export function AgentRuntimeFields({
   workspaceOnly?: boolean;
 }) {
   const { t } = useText();
-  const accountName = useProviderAccountName();
   const workspace = useMobileWorkspaceActions();
   const queryScope = useQueryScope();
   const { theme } = useUniwind();
@@ -271,28 +310,12 @@ export function AgentRuntimeFields({
           <Typography.Paragraph>{t("mobile.agent.runtime.provider")}</Typography.Paragraph>
         </SettingsRow>
         {onAccountChange && accounts.length > 1 ? (
-          <SettingsRow
-            trailing={
-              <SettingsPicker<string>
-                value={accountId}
-                options={[
-                  ...(!accounts.some((account) => account.id === accountId)
-                    ? [{ value: accountId, label: t("mobile.agent.runtime.unavailable") }]
-                    : []),
-                  ...accounts.map((account, index) => ({
-                    value: account.id,
-                    label: pickerLabel(accountName(account, index, accounts), account.id === accountId),
-                  })),
-                ]}
-                enabled={available && !saving}
-                dark={theme === "dark"}
-                label={t("mobile.agent.runtime.account")}
-                onChange={onAccountChange}
-              />
-            }
-          >
-            <Typography.Paragraph>{t("mobile.agent.runtime.account")}</Typography.Paragraph>
-          </SettingsRow>
+          <ProviderAccountRow
+            accounts={accounts}
+            accountId={accountId}
+            enabled={available && !saving}
+            onChange={onAccountChange}
+          />
         ) : null}
         {showsModel ? (
           <SettingsRow
