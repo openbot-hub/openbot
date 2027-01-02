@@ -74,6 +74,9 @@ export class LiveSite extends Site {
       return String(error);
     }
   }
+  evict() {
+    this.ctx.abort("evict");
+  }
 }
 export class LiveRoom extends Room {
   nextAlarm() {
@@ -117,6 +120,13 @@ export default {
     if (url.pathname === "/site-rows") {
       const targetSite = env.LIVE_SITES.idFromName(url.searchParams.get("site"));
       return Response.json(await env.LIVE_SITES.get(targetSite).rows(url.searchParams.get("sql")));
+    }
+    if (url.pathname === "/evict-site") {
+      const targetSite = env.LIVE_SITES.idFromName(url.searchParams.get("site"));
+      try {
+        await env.LIVE_SITES.get(targetSite).evict();
+      } catch {}
+      return Response.json({ ok: true });
     }
     const headers = new Headers(request.headers);
     const site = headers.get("Host").split(".")[0] + ".openbot.site";
@@ -684,6 +694,34 @@ async function checkEmptyRoomLifecycle() {
   pass("more than 100 empty rooms do not block a new open room");
 }
 
+async function checkLateWriteAfterDelete() {
+  for (const evict of [false, true]) {
+    const siteLabel = evict ? "late-evicted" : "late-memory";
+    const at = `http://${siteLabel}.localhost:${worker.port}`;
+    await publish("active", at);
+    assert.equal(await readShared(at, "192.0.2.31"), 200);
+    await publish("deleted", at);
+    const removed = await fetch(`${at}${LIVE_APP_PATH}owner`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${live.ownerKey}`, "X-Test-Address": "192.0.2.31" },
+    });
+    assert.equal(removed.status, 200);
+    if (evict) {
+      await fetch(`${at}/evict-site?site=${encodeURIComponent(`${siteLabel}.openbot.site`)}`);
+    }
+    const late = await fetch(`${at}${LIVE_APP_PATH}shared`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: at, "X-Test-Address": "192.0.2.32" },
+      body: JSON.stringify({ op: "set", key: "late", value: 1 }),
+    });
+    assert.equal(late.status, 410);
+    const stored = await siteRows<{ key: string; value: string }>(at, "SELECT key, value FROM shared");
+    assert.equal(typeof stored, "string");
+    assert.match(String(stored), /no such table/iu);
+  }
+  pass("a late write after deleting a site gets 410 and stores no data, also after an object restart");
+}
+
 const run = <Value = unknown>(page: Page, script: string) => page.evaluate<Value>(script);
 const until = (page: Page, condition: string) =>
   page.waitForFunction(condition, undefined, { timeout: 8_000, polling: 20 });
@@ -752,6 +790,7 @@ try {
   await checkStorageReads();
   await checkManyQuietSites();
   await checkEmptyRoomLifecycle();
+  await checkLateWriteAfterDelete();
   await checkCostLimits();
   await checkPaidCredits();
   const idleOrigin = `http://idle.localhost:${worker.port}`;

@@ -40,6 +40,8 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const SITE_CHECK_MS = 5 * MINUTE;
 const KEEP_AFTER_END_MS = 7 * DAY;
+const FORGOTTEN_KEY = "forgotten";
+const FORGOTTEN_MARKER_MS = MINUTE;
 const ROOM_SEEN_MS = 12 * MINUTE;
 const ROOM_PRUNE_MS = MINUTE;
 const KNOWN_VISITORS = 5_000;
@@ -84,6 +86,7 @@ export class LiveSite extends DurableObject<LiveEnv> {
   #creditCap = 0;
   #waiting: number | undefined;
   #checked = { at: 0, open: true };
+  #forgottenAt = 0;
   #nextRoomPruneAt = 0;
 
   constructor(ctx: DurableObjectState, env: LiveEnv) {
@@ -106,7 +109,7 @@ export class LiveSite extends DurableObject<LiveEnv> {
     if (path === "owner" || path.startsWith("owner/")) return this.#ownerCall(request, url, path);
     const visit = liveVisit(request.headers);
     if (!visit) return liveRefusal(400, "failed");
-    await this.#adopt(visit);
+    if (!(await this.#adopt(visit))) return liveRefusal(410, "ended");
     const kind = allowanceKind(request.method, path);
     const writes = kind === "answer" || kind === "score" || kind === "shared";
     if (!this.#allowed(kind, visit.visitor) || (writes && !this.#everyone.take(Date.now()))) return this.#refuse();
@@ -190,7 +193,7 @@ export class LiveSite extends DurableObject<LiveEnv> {
   }
 
   async admit(visit: LiveVisit, place: LiveRoomPlace, wish: "join" | "return" | "refuse"): Promise<LiveAdmission> {
-    await this.#adopt(visit);
+    if (!(await this.#adopt(visit))) return { reason: "ended" };
     const allowed = this.#allowed("join", visit.visitor);
     if (!(await this.#pay(allowed && wish !== "refuse" ? LIVE_COST.join : LIVE_COST.refused)))
       return { reason: "limit", pause: this.#purse.pause };
@@ -249,7 +252,18 @@ export class LiveSite extends DurableObject<LiveEnv> {
   }
 
   override async alarm(): Promise<void> {
-    if (!this.#name) return;
+    if (!this.#name) {
+      const forgotten = this.#forgottenAt || (await this.ctx.storage.get<number>(FORGOTTEN_KEY)) || 0;
+      if (!forgotten) return;
+      const end = forgotten + FORGOTTEN_MARKER_MS;
+      if (Date.now() < end) {
+        await this.ctx.storage.setAlarm(end);
+        return;
+      }
+      this.#forgottenAt = 0;
+      await this.ctx.storage.deleteAll();
+      return;
+    }
     const now = Date.now();
     this.#checked.at = 0;
     const open = await this.#isOpen(now);
@@ -289,16 +303,25 @@ export class LiveSite extends DurableObject<LiveEnv> {
     );
   }
 
-  async #adopt({ owner, site, siteId, account, creditCap }: LiveVisit): Promise<void> {
+  async #adopt({ owner, site, siteId, account, creditCap }: LiveVisit): Promise<boolean> {
     if (
       this.#owner === owner &&
       (!account || this.#account === account) &&
       (!siteId || this.#siteId === siteId) &&
       this.#creditCap === creditCap
     ) {
-      return;
+      return true;
     }
-    if (!this.#name) this.#begin();
+    if (!this.#name) {
+      const forgotten = this.#forgottenAt || (await this.ctx.storage.get<number>(FORGOTTEN_KEY)) || 0;
+      if (forgotten) {
+        this.#forgottenAt = forgotten;
+        if (!(await this.#isRouteActive(site, Date.now()))) return false;
+        this.#forgottenAt = 0;
+        await this.ctx.storage.delete(FORGOTTEN_KEY);
+      }
+      if (!this.#name) this.#begin();
+    }
     if (this.#owner && this.#owner !== owner)
       for (const table of ["answers", "shared", "scores", "boards"]) this.#sql.exec(`DELETE FROM ${table}`);
     this.#waiting = undefined;
@@ -316,6 +339,7 @@ export class LiveSite extends DurableObject<LiveEnv> {
     this.#account = account ?? this.#account;
     this.#creditCap = creditCap;
     await this.#plan(Date.now());
+    return true;
   }
 
   async #plan(now: number): Promise<void> {
@@ -324,13 +348,22 @@ export class LiveSite extends DurableObject<LiveEnv> {
     if (planned === null || planned > next) await this.ctx.storage.setAlarm(next);
   }
 
-  async #route() {
-    if (!this.#name) return null;
-    const object = await this.env.SITES.get(hostedSiteRouteKey(this.#name));
+  async #route(site = this.#name) {
+    if (!site) return null;
+    const object = await this.env.SITES.get(hostedSiteRouteKey(site));
     if (!object || !("body" in object)) return null;
     const route = decodeHostedSiteRouteManifest(await object.json());
     if (!route) throw new Error("The route manifest is not readable.");
     return route;
+  }
+
+  async #isRouteActive(site: string, now: number): Promise<boolean> {
+    try {
+      const [route, block] = await Promise.all([this.#route(site), this.env.SITES.get(hostedSiteBlockKey(site))]);
+      return !block && route?.status === "active" && (route.expiresAt === null || route.expiresAt > now);
+    } catch {
+      return false;
+    }
   }
 
   async #isOpen(now: number): Promise<boolean> {
@@ -364,21 +397,26 @@ export class LiveSite extends DurableObject<LiveEnv> {
   }
 
   async #forget(): Promise<void> {
+    const site = this.#name;
     const rooms = this.#sql.exec<{ code: string }>("SELECT code FROM rooms").toArray();
     for (const socket of this.ctx.getWebSockets()) closeSocket(socket, LIVE_CLOSE.ended);
     const namespace = this.env.LIVE_ROOMS;
-    await Promise.allSettled(
-      rooms.map(({ code }) => namespace.get(namespace.idFromName(`${this.#name}/${code}`)).end()),
-    );
-    await this.ctx.storage.deleteAlarm();
-    await this.ctx.storage.deleteAll();
+    if (site)
+      await Promise.allSettled(rooms.map(({ code }) => namespace.get(namespace.idFromName(`${site}/${code}`)).end()));
+    const now = Date.now();
     this.#owner = undefined;
     this.#name = undefined;
     this.#siteId = null;
     this.#account = null;
     this.#creditCap = 0;
     this.#waiting = undefined;
+    this.#checked = { at: 0, open: true };
+    this.#forgottenAt = now;
     this.#nextRoomPruneAt = 0;
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    await this.ctx.storage.put(FORGOTTEN_KEY, now);
+    await this.ctx.storage.setAlarm(now + FORGOTTEN_MARKER_MS);
   }
 
   #allowed(kind: AllowanceKind, visitor: string): boolean {
