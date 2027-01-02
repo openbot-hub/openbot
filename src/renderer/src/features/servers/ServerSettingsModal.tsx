@@ -19,6 +19,10 @@ import { DEFAULT_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/defau
 import { EMAIL_CAPABILITY } from "@openbot/contracts/team-protocol/email-v1";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import { OPENBOT_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
+import {
+  OPENCODE_INFINITE_CAPABILITY,
+  OPENCODE_INFINITE_SETTINGS_CAPABILITY,
+} from "@openbot/contracts/team-protocol/opencode-infinite-v10";
 import type { AppTextKey } from "@openbot/i18n";
 import { classifyFailure } from "@openbot/telemetry";
 import "@openbot/ui/features/servers/google-apps-usage.css";
@@ -98,7 +102,7 @@ import type { EmailHost } from "../email/email-port";
 import { type ServerStorageOptions, ServerStoragePanel } from "../files/ServerStoragePanel";
 import { createRetentionDraft } from "../files/server-retention";
 import { hostedPlanStorageGb } from "../files/storage-usage";
-import { type HostProviderSettings, HostProviderSettingsPanel } from "../settings/ProviderSettingsSection";
+import { type HostProviderSettings, type OpenCodeInfiniteSettingsApi, HostProviderSettingsPanel } from "../settings/ProviderSettingsSection";
 import type { HostClaudeUserSetupOptions, ProviderClaudeUserSetupSource } from "../settings/provider-claude-user-setup";
 import type {
   HostContextCompactionSizesOptions,
@@ -469,6 +473,28 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
     const perProvider = serverCanAdminister(props.server, "context-compaction-sizes-v1");
     if (!perProvider && !serverCanAdminister(props.server, "claude-compact-window-v1")) return undefined;
     return { ...options, serverId: props.server.id, perProvider };
+  }
+  function openCodeInfiniteSource(): OpenCodeInfiniteSettingsApi | undefined {
+    if (
+      !props.providers ||
+      !actionsAvailable() ||
+      (!local() && props.server.compatibility?.negotiatedProtocol !== 10) ||
+      !serverCanAdminister(props.server, OPENCODE_INFINITE_CAPABILITY)
+    )
+      return undefined;
+    const api = window.openbot.providerAdmin;
+    const serverId = props.server.id;
+    return {
+      settingsAvailable: serverCanAdminister(props.server, OPENCODE_INFINITE_SETTINGS_CAPABILITY),
+      settings: () => api.openCodeInfiniteSettings(serverId),
+      saveSettings: (settings) => api.openCodeInfiniteSaveSettings(settings, serverId),
+      status: () => api.openCodeInfiniteStatus(serverId),
+      rotate: () => api.openCodeInfiniteRotate(serverId),
+      checkIp: () => api.openCodeInfiniteCheckIp(serverId),
+      clearBurned: () => api.openCodeInfiniteClearBurned(serverId),
+      setMode: (mode) => api.openCodeInfiniteSetMode(mode, serverId),
+      setAutoRoute: (enabled) => api.openCodeInfiniteSetAutoRoute(enabled, serverId),
+    };
   }
   function providerEnvironmentSource(): ProviderEnvironmentSource | undefined {
     const options = hostOptions(props.providerEnvironment, "provider-environment-v1");
@@ -1195,6 +1221,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
               {(providers) => (
                 <HostProviderSettingsPanel
                   {...providers()}
+                  openCodeInfinite={openCodeInfiniteSource()}
                   hostName={hostName()}
                   selectMount={modalElement()}
                   onDetailChange={setProviderDetail}

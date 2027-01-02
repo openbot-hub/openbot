@@ -216,6 +216,17 @@ function providersAdmin(store: ProviderAccountStore, agents: AgentService): Team
         signInCodexWithApiKey: unusedInCheck,
         getStatus: () => agents.getStatus(),
         setProviderOn: unusedInCheck,
+        openCodeInfiniteSettings: () => ({
+          enabled: false,
+          sidecarPath: null,
+        }),
+        openCodeInfiniteSaveSettings: () => Effect.die("unused"),
+        openCodeInfiniteSnapshot: () => Effect.die("unused"),
+        openCodeInfiniteRotate: () => Effect.die("unused"),
+        openCodeInfiniteCheckIp: () => Effect.die("unused"),
+        openCodeInfiniteClearBurned: () => Effect.die("unused"),
+        openCodeInfiniteSetMode: () => Effect.die("unused"),
+        openCodeInfiniteSetAutoRoute: () => Effect.die("unused"),
       },
       credentials: { status: () => "missing", set: () => Effect.void, clear: unusedInCheck },
       runtimes: {

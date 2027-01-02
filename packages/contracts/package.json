@@ -5,6 +5,8 @@
   "type": "module",
   "exports": {
     "./openbot-mcp": "./src/openbot-mcp.ts",
+    "./ipc-provider-admin": "./src/ipc-provider-admin.ts",
+    "./team-protocol/opencode-infinite-v10": "./src/team-protocol/opencode-infinite-v10.ts",
     "./team-protocol/message-attachments-v1": "./src/team-protocol/message-attachments-v1.ts",
     "./team-protocol/openbot-mcp-v1": "./src/team-protocol/openbot-mcp-v1.ts",
     "./team-protocol/runner-v1": "./src/team-protocol/runner-v1.ts",

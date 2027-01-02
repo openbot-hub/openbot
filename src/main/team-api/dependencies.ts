@@ -707,6 +707,14 @@ interface TeamApiProviders {
     | "signInCodexWithApiKey"
     | "getStatus"
     | "setProviderOn"
+    | "openCodeInfiniteSettings"
+    | "openCodeInfiniteSaveSettings"
+    | "openCodeInfiniteSnapshot"
+    | "openCodeInfiniteRotate"
+    | "openCodeInfiniteCheckIp"
+    | "openCodeInfiniteClearBurned"
+    | "openCodeInfiniteSetMode"
+    | "openCodeInfiniteSetAutoRoute"
   >;
   credentials: Pick<ProviderCredentialStore, "status" | "set" | "clear">;
   runtimes: Pick<

@@ -322,6 +322,17 @@ try {
           signInCodexWithApiKey: unused,
           getStatus: () => agents.getStatus(),
           setProviderOn: (provider, on) => agents.setProviderOn(provider, on),
+          openCodeInfiniteSettings: () => ({
+            enabled: false,
+            sidecarPath: null,
+          }),
+          openCodeInfiniteSaveSettings: () => Effect.die("unused"),
+          openCodeInfiniteSnapshot: () => Effect.die("unused"),
+          openCodeInfiniteRotate: () => Effect.die("unused"),
+          openCodeInfiniteCheckIp: () => Effect.die("unused"),
+          openCodeInfiniteClearBurned: () => Effect.die("unused"),
+          openCodeInfiniteSetMode: () => Effect.die("unused"),
+          openCodeInfiniteSetAutoRoute: () => Effect.die("unused"),
         },
         credentials: { status: () => "missing", set: () => Effect.void, clear: unused },
         runtimes: {

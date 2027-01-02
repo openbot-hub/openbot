@@ -41,6 +41,7 @@ import { decodeMcpSignInRelayPage } from "./ipc-mcp-servers";
 import { isDynamicRecord, isHttpsUrl, isNumber, isOneOf, isString } from "./runtime-values";
 import { PROVIDER_ACCOUNTS_MESSAGE_LIMIT } from "./team-protocol/provider-accounts-v1";
 import { PROVIDER_HOST_SIGN_IN_ERROR_LIMIT } from "./team-protocol/provider-host-sign-in-v1";
+import { OPENCODE_INFINITE_MODES, type OpenCodeInfiniteMode } from "./team-protocol/opencode-infinite-v10";
 
 export function decodeProviderCodeLoginStart(value: unknown): ProviderCodeLoginStart {
   if (!isDynamicRecord(value)) throw new Error("Invalid code login.");
@@ -318,4 +319,85 @@ export function decodeCustomAgentResult(value: unknown): CustomAgentResult {
 export function decodeCustomProviderResult(value: unknown): CustomProviderResult {
   if (!isCustomProviderResult(value)) throw new Error("Invalid custom provider result.");
   return value;
+}
+
+const OPENCODE_INFINITE_STATES: readonly ("owned" | "adopted")[] = ["owned", "adopted"];
+
+export interface OpenCodeInfiniteSnapshot {
+  readonly available: boolean;
+  readonly state: "owned" | "adopted";
+  readonly mode: OpenCodeInfiniteMode;
+  readonly active: string;
+  readonly ip: string;
+  readonly rotating: boolean;
+  readonly recovering: boolean;
+  readonly controlProtocol: 2;
+}
+
+export interface OpenCodeInfiniteActionResult {
+  readonly ok: boolean;
+  readonly message?: string | null;
+  readonly mode?: string | null;
+  readonly ip?: string | null;
+}
+
+export function decodeOpenCodeInfiniteSnapshot(value: unknown): OpenCodeInfiniteSnapshot {
+  if (
+    !isDynamicRecord(value) ||
+    typeof value.available !== "boolean" ||
+    !isOneOf(OPENCODE_INFINITE_STATES, value.state) ||
+    !isOneOf(OPENCODE_INFINITE_MODES, value.mode) ||
+    !isString(value.active) ||
+    value.active.length > 64 ||
+    !isString(value.ip) ||
+    value.ip.length > 128 ||
+    typeof value.rotating !== "boolean" ||
+    typeof value.recovering !== "boolean" ||
+    value.controlProtocol !== 2
+  )
+    throw new Error("Invalid OpenCode Infinite status.");
+  return {
+    available: value.available,
+    state: value.state,
+    mode: value.mode,
+    active: value.active,
+    ip: value.ip,
+    rotating: value.rotating,
+    recovering: value.recovering,
+    controlProtocol: 2,
+  };
+}
+
+export function decodeOpenCodeInfiniteActionResult(value: unknown): OpenCodeInfiniteActionResult {
+  if (!isDynamicRecord(value) || typeof value.ok !== "boolean")
+    throw new Error("Invalid OpenCode Infinite action result.");
+  const message = value.message;
+  const mode = value.mode;
+  const ip = value.ip;
+  if (
+    (message !== undefined && message !== null && (!isString(message) || message.length > 1024)) ||
+    (mode !== undefined && mode !== null && (!isString(mode) || mode.length > 64)) ||
+    (ip !== undefined && ip !== null && (!isString(ip) || ip.length > 128))
+  )
+    throw new Error("Invalid OpenCode Infinite action result.");
+  return {
+    ok: value.ok,
+    ...(message === undefined ? {} : { message }),
+    ...(mode === undefined ? {} : { mode }),
+    ...(ip === undefined ? {} : { ip }),
+  };
+}
+
+export interface OpenCodeInfiniteSettings {
+  readonly enabled: boolean;
+  readonly sidecarPath: string | null;
+}
+
+export function decodeOpenCodeInfiniteSettings(value: unknown): OpenCodeInfiniteSettings {
+  if (
+    !isDynamicRecord(value) ||
+    typeof value.enabled !== "boolean" ||
+    (value.sidecarPath !== null && (!isString(value.sidecarPath) || value.sidecarPath.length > 4096))
+  ) throw new Error("Invalid OpenCode Infinite settings.");
+  return { enabled: value.enabled, sidecarPath: value.sidecarPath };
 }

@@ -17,6 +17,9 @@ import {
   decodeProviderRuntimeDownload,
   decodeProviderRuntimeSnapshot,
   decodeProviderRuntimeSnapshotV8,
+  decodeOpenCodeInfiniteActionResult,
+  decodeOpenCodeInfiniteSettings,
+  decodeOpenCodeInfiniteSnapshot,
   decodeSignInRelayFlow,
   decodeUnreadableCustomProviders,
   type McpTestResult,
@@ -26,7 +29,7 @@ import {
   type SubmitProviderAccountCodeLoginInput,
   type SubmitProviderCodeLoginInput,
 } from "@openbot/contracts/ipc";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import {
   AGENT_CYBER_ACCESS_CAPABILITY,
   AGENT_CYBER_ACCESS_ROUTES,
@@ -136,6 +139,13 @@ import {
 import { PROVIDERS_V4_CAPABILITY, PROVIDERS_V4_ROUTES } from "@openbot/contracts/team-protocol/providers-v4";
 import { PROVIDERS_V5_CAPABILITY, PROVIDERS_V5_ROUTES } from "@openbot/contracts/team-protocol/providers-v5";
 import { PROVIDERS_V8_CAPABILITY, PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
+import {
+  OPENCODE_INFINITE_CAPABILITY,
+  OPENCODE_INFINITE_SETTINGS_CAPABILITY,
+  OPENCODE_INFINITE_MODES,
+  OPENCODE_INFINITE_ROUTES,
+  type OpenCodeInfiniteMode,
+} from "@openbot/contracts/team-protocol/opencode-infinite-v10";
 import { sourceText } from "@openbot/i18n/source";
 import {
   loadProviderAccountParts,
@@ -189,6 +199,25 @@ import { readRemoteAgentStatus } from "./remote-agent-status";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 import { isObject, requireString } from "./validation";
 
+function parseInfiniteSettings(value: unknown): { enabled: boolean; sidecarPath: string | null } {
+  if (
+    !isDynamicRecord(value) ||
+    typeof value.enabled !== "boolean" ||
+    (value.sidecarPath !== null && (!isString(value.sidecarPath) || value.sidecarPath.length > 4096))
+  ) throw new Error("Invalid OpenCode Infinite settings.");
+  return { enabled: value.enabled, sidecarPath: value.sidecarPath };
+}
+
+function parseInfiniteMode(value: unknown): OpenCodeInfiniteMode {
+  if (!isOneOf(OPENCODE_INFINITE_MODES, value)) throw new Error("Invalid OpenCode Infinite mode.");
+  return value;
+}
+
+function parseInfiniteAutoRoute(value: unknown): boolean {
+  if (typeof value !== "boolean") throw new Error("Invalid OpenCode Infinite routing flag.");
+  return value;
+}
+
 function parseProviderAccountsReload(input: unknown): ProviderAccountsReload {
   if (!isProviderAccountsReload(input)) throw new Error("Provider account parts are not valid.");
   return input;
@@ -207,6 +236,14 @@ interface ProviderAdminIpcDependencies {
     | "changeProviderCredential"
     | "clearProviderCredential"
     | "signInCodexWithApiKey"
+    | "openCodeInfiniteSettings"
+    | "openCodeInfiniteSaveSettings"
+    | "openCodeInfiniteSnapshot"
+    | "openCodeInfiniteRotate"
+    | "openCodeInfiniteCheckIp"
+    | "openCodeInfiniteClearBurned"
+    | "openCodeInfiniteSetMode"
+    | "openCodeInfiniteSetAutoRoute"
   >;
   credentials: Pick<ProviderCredentialStore, "status" | "set" | "clear">;
   runtimes: Pick<
@@ -278,6 +315,8 @@ export function providerAdminIpcHandlers({
   }
 
   const remote = capabilityPost(remoteServers, PROVIDERS_ADMIN_CAPABILITY, sourceText("error.provider.localOnly"));
+  const infinitePost = capabilityPost(remoteServers, OPENCODE_INFINITE_CAPABILITY, sourceText("error.team.providersUnsupported"));
+  const infiniteSettingsPost = capabilityPost(remoteServers, OPENCODE_INFINITE_SETTINGS_CAPABILITY, sourceText("error.team.providersUnsupported"));
 
   async function remoteChange(serverId: string, path: string, body: unknown): Promise<AgentStatus> {
     await remote(serverId, path, acceptEmpty, body);
@@ -697,6 +736,61 @@ export function providerAdminIpcHandlers({
             ),
           ),
         remote: (provider, serverId) => remoteChange(serverId, keyRoutes(serverId).apiKeyClear, { provider }),
+      }),
+      openCodeInfiniteSettings: scopedQueryHandler({
+        local: () => decodeOpenCodeInfiniteSettings(service.openCodeInfiniteSettings()),
+        remote: (serverId) =>
+          infiniteSettingsPost(serverId, OPENCODE_INFINITE_ROUTES.settings, decodeOpenCodeInfiniteSettings, {}),
+      }),
+      openCodeInfiniteSaveSettings: scopedHandler(parseInfiniteSettings, {
+        local: (settings) => runCauseEffect(service.openCodeInfiniteSaveSettings(settings)),
+        remote: (settings, serverId) =>
+          infiniteSettingsPost(serverId, OPENCODE_INFINITE_ROUTES.saveSettings, decodeOpenCodeInfiniteSettings, settings),
+      }),
+      openCodeInfiniteStatus: scopedQueryHandler({
+        local: async () => {
+          const snapshot = await runCauseEffect(service.openCodeInfiniteSnapshot());
+          const status = snapshot.state.status;
+          return decodeOpenCodeInfiniteSnapshot({
+            available: status.ok === true && status.controlProtocol === 2,
+            state: snapshot.state.kind,
+            mode: status.mode,
+            active: status.active,
+            ip: status.ip,
+            rotating: status.rotating,
+            recovering: status.recovering,
+            controlProtocol: 2,
+          });
+        },
+        remote: (serverId) =>
+          infinitePost(serverId, OPENCODE_INFINITE_ROUTES.status, decodeOpenCodeInfiniteSnapshot, {}),
+      }),
+      openCodeInfiniteRotate: scopedQueryHandler({
+        local: () => runCauseEffect(service.openCodeInfiniteRotate()),
+        remote: (serverId) =>
+          infinitePost(serverId, OPENCODE_INFINITE_ROUTES.rotate, decodeOpenCodeInfiniteActionResult, {}),
+      }),
+      openCodeInfiniteCheckIp: scopedQueryHandler({
+        local: () => runCauseEffect(service.openCodeInfiniteCheckIp()),
+        remote: (serverId) =>
+          infinitePost(serverId, OPENCODE_INFINITE_ROUTES.checkIp, decodeOpenCodeInfiniteActionResult, {}),
+      }),
+      openCodeInfiniteClearBurned: scopedQueryHandler({
+        local: () => runCauseEffect(service.openCodeInfiniteClearBurned()),
+        remote: (serverId) =>
+          infinitePost(serverId, OPENCODE_INFINITE_ROUTES.clearBurned, decodeOpenCodeInfiniteActionResult, {}),
+      }),
+      openCodeInfiniteSetMode: scopedHandler(parseInfiniteMode, {
+        local: (mode) => runCauseEffect(service.openCodeInfiniteSetMode(mode)),
+        remote: (mode, serverId) =>
+          infinitePost(serverId, OPENCODE_INFINITE_ROUTES.setMode, decodeOpenCodeInfiniteActionResult, { mode }),
+      }),
+      openCodeInfiniteSetAutoRoute: scopedHandler(parseInfiniteAutoRoute, {
+        local: (enabled) => runCauseEffect(service.openCodeInfiniteSetAutoRoute(enabled)),
+        remote: (enabled, serverId) =>
+          infinitePost(serverId, OPENCODE_INFINITE_ROUTES.setAutoRoute, decodeOpenCodeInfiniteActionResult, {
+            enabled,
+          }),
       }),
       getRuntimes: scopedQueryHandler({
         local: () => runtimes.getStatus(),

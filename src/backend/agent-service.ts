@@ -2,7 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
+import { writeJsonFileAtomically } from "./atomic-json-file";
 import {
   AGENT_PROVIDERS,
   agentProviderDescriptor,
@@ -704,6 +705,13 @@ import { isAnswer, MessagingThreads, PLATFORM_NAMES, toMessagingThreadFailed } f
 import type { NearWallet } from "./near-wallet";
 import type { CustomProviderConfig } from "./opencode-config";
 import { OpenCodeHost } from "./opencode-host";
+import { OpenCodeInfiniteSidecarManager } from "./opencode-infinite-sidecar-manager";
+import {
+  decodeOpenCodeInfiniteSettings,
+  OPENCODE_INFINITE_SETTINGS_FILE,
+  readOpenCodeInfiniteSettings,
+  type OpenCodeInfiniteSettings,
+} from "./opencode-infinite-settings";
 import type { PasswordVault } from "./password-vault";
 import { startsOwnSandbox, workspaceOnlyRefusedText, workspaceOnlyUnavailable } from "./process-confinement";
 import {
@@ -1187,6 +1195,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #gameBuild: AgentServiceOptions["gameBuild"];
   readonly #clearPictureBackground: AgentServiceOptions["clearPictureBackground"];
   readonly #providers: ProviderRuntime;
+  #infiniteSidecar: OpenCodeInfiniteSidecarManager | null = null;
+  #previousInfiniteProxySetting: string | undefined;
   readonly #startingPausedBackups = new Set<AgentProvider>();
   readonly #pausedBackupRequests = new Map<string, ReadonlySet<string>>();
   readonly #providerUseChanges = Semaphore.makeUnsafe(1);
@@ -10683,6 +10693,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (options.beforeProviderStart) yield* options.beforeProviderStart;
     if (this.#stopping) return;
     Effect.runFork(this.#watchRunnerRuns().pipe(Effect.forkIn(this.#scope)));
+    const infiniteSettings = readOpenCodeInfiniteSettings(this.#store.database.userDataPath);
+    // Preserve the exact inherited value, including nonstandard opt-out values.
+    this.#previousInfiniteProxySetting = process.env.OPENBOT_OPENCODE_INFINITE_PROXY;
+    if (infiniteSettings.enabled) {
+      const sidecar = new OpenCodeInfiniteSidecarManager({ binaryPath: infiniteSettings.sidecarPath ?? undefined });
+      this.#infiniteSidecar = sidecar;
+      yield* sidecar.start().pipe(
+        Effect.mapError((cause) => new AgentLifecycleFailed({ operation: "start OpenCode Infinite sidecar", cause })),
+      );
+      // stop() may have run while the sidecar health check was pending.
+      if (this.#stopping) return;
+      process.env.OPENBOT_OPENCODE_INFINITE_PROXY = "1";
+    } else if (process.env.OPENBOT_OPENCODE_INFINITE_PROXY === "1") {
+      delete process.env.OPENBOT_OPENCODE_INFINITE_PROXY;
+    }
     const openCodeStartsLate = this.#providers.startsLate("opencode");
     const starting = yield* this.#providers
       .start()
@@ -11353,6 +11378,62 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
   }
 
+  openCodeInfiniteSettings(): OpenCodeInfiniteSettings {
+    return readOpenCodeInfiniteSettings(this.#store.database.userDataPath);
+  }
+
+  openCodeInfiniteSaveSettings(settings: OpenCodeInfiniteSettings) {
+    const decoded = decodeOpenCodeInfiniteSettings({ version: 1, settings });
+    if (settings.sidecarPath !== null && !isAbsolute(settings.sidecarPath)) {
+      return Effect.fail(new Error("OpenCode Infinite sidecar path must be absolute."));
+    }
+    const environmentSidecarPath = process.env.INFINITE_SIDECAR?.trim();
+    if (decoded.enabled && !decoded.sidecarPath && environmentSidecarPath && !isAbsolute(environmentSidecarPath)) {
+      return Effect.fail(new Error("The INFINITE_SIDECAR path must be absolute."));
+    }
+    return writeJsonFileAtomically(
+      join(this.#store.database.userDataPath, OPENCODE_INFINITE_SETTINGS_FILE),
+      { version: 1, settings: decoded },
+      { createDirectory: true },
+    ).pipe(Effect.map(() => decoded));
+  }
+
+  openCodeInfiniteSnapshot() {
+    return this.#infiniteSidecar
+      ? this.#infiniteSidecar.snapshot()
+      : Effect.fail(new Error("OpenCode Infinite integration is disabled. Enable it in openbot-opencode-infinite-v1.json and restart OpenBot."));
+  }
+
+  openCodeInfiniteRotate() {
+    return this.#infiniteSidecar
+      ? this.#infiniteSidecar.rotate()
+      : Effect.fail(new Error("OpenCode Infinite integration is disabled."));
+  }
+
+  openCodeInfiniteCheckIp() {
+    return this.#infiniteSidecar
+      ? this.#infiniteSidecar.checkIp()
+      : Effect.fail(new Error("OpenCode Infinite integration is disabled."));
+  }
+
+  openCodeInfiniteClearBurned() {
+    return this.#infiniteSidecar
+      ? this.#infiniteSidecar.clearBurned()
+      : Effect.fail(new Error("OpenCode Infinite integration is disabled."));
+  }
+
+  openCodeInfiniteSetMode(mode: import("./opencode-infinite-client").OpenCodeInfiniteMode) {
+    return this.#infiniteSidecar
+      ? this.#infiniteSidecar.setMode(mode)
+      : Effect.fail(new Error("OpenCode Infinite integration is disabled."));
+  }
+
+  openCodeInfiniteSetAutoRoute(enabled: boolean) {
+    return this.#infiniteSidecar
+      ? this.#infiniteSidecar.setAutoRoute(enabled)
+      : Effect.fail(new Error("OpenCode Infinite integration is disabled."));
+  }
+
   ensureRunnerProvider(provider: AgentProvider): Effect.Effect<unknown, { readonly cause: unknown }> {
     return this.#providers.ensureProvider(provider);
   }
@@ -11587,66 +11668,93 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   readonly stop = Effect.fn("AgentService.stop")(function* (this: AgentService) {
     if (this.#initialized) this.saveUnfinishedWork();
-    this.#stopping = true;
-    this.#runners?.detach();
-    yield* this.stopMeet();
-    yield* this.#memoryReview.dispose();
-    const channelStop = yield* Effect.forkChild(this.channels.stop().pipe(toLifecycleFailed("stop channels")), {
-      startImmediately: true,
-    });
-    this.#initialized = false;
-    yield* this.#liveVoice.dispose();
-    this.#geminiLive.dispose();
-    this.#layeredVoice.dispose();
-    this.#routineTimer.dispose();
-    yield* this.#memoryHold.dispose();
-    this.#hostedSites.dispose();
-    this.#compaction.dispose();
-    this.#deltas.dispose();
-    this.#conversation.dispose();
-    this.#threads.dispose();
-    this.#codexIdleSessions.dispose();
-    this.#memories.clearPending();
-    this.#tables?.dispose();
-    this.#attention.clearPrompts();
-    this.#attention.clearBrowserTakeovers();
-    this.#attention.clearApprovals();
-    yield* this.#openCodeHost.toolLists.stop();
-    const clients = [...(yield* this.#providers.dispose()), ...this.#profileClients.release()];
-    for (const client of clients) client.markTurnsStoppedForShutdown?.();
-    for (const [agentId, snapshot] of this.#conversation.activeSnapshots()) {
-      if (!snapshot.activeTurnId) continue;
-      const agent = this.#store.get(agentId);
-      const session =
-        agent && snapshot.threadId ? this.#runningSession(agent, snapshot.threadId, snapshot.activeTurnId) : undefined;
-      if (session) this.#images.interrupt(agentId, session, snapshot.activeTurnId);
+    const clientsToStop = new Set([...this.#providers.runningClients(), ...this.#profileClients.release()]);
+    try {
+      this.#stopping = true;
+      this.#runners?.detach();
+      yield* this.stopMeet();
+      yield* this.#memoryReview.dispose();
+      const channelStop = yield* Effect.forkChild(this.channels.stop().pipe(toLifecycleFailed("stop channels")), {
+        startImmediately: true,
+      });
+      this.#initialized = false;
+      yield* this.#liveVoice.dispose();
+      this.#geminiLive.dispose();
+      this.#layeredVoice.dispose();
+      this.#routineTimer.dispose();
+      yield* this.#memoryHold.dispose();
+      this.#hostedSites.dispose();
+      this.#compaction.dispose();
+      this.#deltas.dispose();
+      this.#conversation.dispose();
+      this.#threads.dispose();
+      this.#codexIdleSessions.dispose();
+      this.#memories.clearPending();
+      this.#tables?.dispose();
+      this.#attention.clearPrompts();
+      this.#attention.clearBrowserTakeovers();
+      this.#attention.clearApprovals();
+      yield* this.#openCodeHost.toolLists.stop();
+      for (const client of yield* this.#providers.dispose()) clientsToStop.add(client);
+      const clients = [...clientsToStop];
+      for (const client of clients) client.markTurnsStoppedForShutdown?.();
+      for (const [agentId, snapshot] of this.#conversation.activeSnapshots()) {
+        if (!snapshot.activeTurnId) continue;
+        const agent = this.#store.get(agentId);
+        const session =
+          agent && snapshot.threadId ? this.#runningSession(agent, snapshot.threadId, snapshot.activeTurnId) : undefined;
+        if (session) this.#images.interrupt(agentId, session, snapshot.activeTurnId);
+      }
+      this.#silentTurns.dispose();
+      yield* this.#delegatedSubagents.dispose();
+      yield* this.#turn.dispose();
+      yield* this.#usageLimits.dispose();
+      this.#drain.dispose();
+      this.#queue.dispose();
+      this.#planContinuation.dispose();
+      this.#browser.clearControls();
+      const stopped = yield* Effect.forEach(
+        clients,
+        (client) =>
+          client.stop().pipe(
+            Effect.as(true),
+            Effect.catch(() => Effect.succeed(false)),
+          ),
+        { concurrency: "unbounded" },
+      );
+      clients.forEach((client, index) => {
+        if (stopped[index]) clientsToStop.delete(client);
+      });
+      this.#tasks.dispose();
+      yield* this.#warmGenerations.dispose();
+      yield* this.#openCodeHost.close();
+      yield* Fiber.join(channelStop);
+      yield* this.#mcp.close();
+      yield* settleLifecycleTasks(this.#drain.pendingTasks());
+      yield* settleLifecycleTasks(this.#images.pendingOperations());
+      yield* this.#images.dispose();
+      yield* settleLifecycleTasks(this.#attachments.pendingCommands());
+      this.#attachments.dispose();
+      yield* this.#browserUploads.dispose().pipe(toLifecycleFailed("stop browser uploads"));
+      yield* Scope.close(this.#scope, Exit.void);
+      this.#scope = Scope.makeUnsafe();
+      this.#providers.markStopped();
+    } finally {
+      yield* Effect.forEach(
+        [...clientsToStop],
+        (client) => client.stop().pipe(Effect.catch(() => Effect.void)),
+        { concurrency: "unbounded", discard: true },
+      );
+      yield* Effect.ensuring(
+        this.#infiniteSidecar?.stop() ?? Effect.void,
+        Effect.sync(() => {
+          this.#infiniteSidecar = null;
+          if (this.#previousInfiniteProxySetting === undefined) delete process.env.OPENBOT_OPENCODE_INFINITE_PROXY;
+          else process.env.OPENBOT_OPENCODE_INFINITE_PROXY = this.#previousInfiniteProxySetting;
+          this.#previousInfiniteProxySetting = undefined;
+        }),
+      );
     }
-    this.#silentTurns.dispose();
-    yield* this.#delegatedSubagents.dispose();
-    yield* this.#turn.dispose();
-    yield* this.#usageLimits.dispose();
-    this.#drain.dispose();
-    this.#queue.dispose();
-    this.#planContinuation.dispose();
-    this.#browser.clearControls();
-    yield* Effect.forEach(clients, (client) => client.stop().pipe(Effect.catch(() => Effect.void)), {
-      concurrency: "unbounded",
-      discard: true,
-    });
-    this.#tasks.dispose();
-    yield* this.#warmGenerations.dispose();
-    yield* this.#openCodeHost.close();
-    yield* Fiber.join(channelStop);
-    yield* this.#mcp.close();
-    yield* settleLifecycleTasks(this.#drain.pendingTasks());
-    yield* settleLifecycleTasks(this.#images.pendingOperations());
-    yield* this.#images.dispose();
-    yield* settleLifecycleTasks(this.#attachments.pendingCommands());
-    this.#attachments.dispose();
-    yield* this.#browserUploads.dispose().pipe(toLifecycleFailed("stop browser uploads"));
-    yield* Scope.close(this.#scope, Exit.void);
-    this.#scope = Scope.makeUnsafe();
-    this.#providers.markStopped();
   }).bind(this);
 
   #checkFeedback(snapshot: ConversationSnapshot): void {

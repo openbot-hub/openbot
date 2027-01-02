@@ -915,6 +915,10 @@ import {
 import { PROVIDERS_ADMIN_CAPABILITY, PROVIDERS_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/providers-v1";
 import { PROVIDERS_V5_CAPABILITY, PROVIDERS_V5_ROUTES } from "@openbot/contracts/team-protocol/providers-v5";
 import { PROVIDERS_V8_CAPABILITY, PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
+import {
+  OPENCODE_INFINITE_CAPABILITY,
+  OPENCODE_INFINITE_ROUTES,
+} from "@openbot/contracts/team-protocol/opencode-infinite-v10";
 import { QueueEditRejectedError, TEAM_QUEUE_EDIT_CAPABILITY } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import {
   QUEUE_HOLD_CAPABILITY,
@@ -5634,6 +5638,52 @@ try {
               codexOnKey = true;
               return NO_STATUS;
             }),
+          openCodeInfiniteSettings: () => ({ enabled: false, sidecarPath: null }),
+          openCodeInfiniteSaveSettings: (settings) =>
+            Effect.sync(() => {
+              record("openCodeInfiniteSaveSettings", settings);
+              return settings;
+            }),
+          openCodeInfiniteSnapshot: () =>
+            Effect.succeed({
+              state: {
+                kind: "adopted" as const,
+                status: {
+                  ok: true,
+                  mode: "AUTO",
+                  active: "WARP",
+                  ip: "203.0.113.10",
+                  rotating: false,
+                  recovering: false,
+                  gate: "http://127.0.0.1:18120",
+                  controlProtocol: 2,
+                },
+              },
+              options: {},
+            }),
+          openCodeInfiniteRotate: () =>
+            Effect.sync(() => {
+              record("openCodeInfiniteRotate");
+              return { ok: true, message: "Rotated", ip: "203.0.113.11" };
+            }),
+          openCodeInfiniteCheckIp: () =>
+            Effect.sync(() => {
+              record("openCodeInfiniteCheckIp");
+              return { ok: true, ip: "203.0.113.10" };
+            }),
+          openCodeInfiniteClearBurned: () =>
+            Effect.sync(() => {
+              record("openCodeInfiniteClearBurned");
+              return { ok: true, message: "Cleared" };
+            }),
+          openCodeInfiniteSetMode: (mode) => {
+            record("openCodeInfiniteSetMode", mode);
+            return Effect.succeed({ ok: true, mode });
+          },
+          openCodeInfiniteSetAutoRoute: (enabled) => {
+            record("openCodeInfiniteSetAutoRoute", enabled);
+            return Effect.succeed({ ok: true, message: enabled ? "Enabled" : "Disabled" });
+          },
           getStatus: () => providerStatus(),
           setProviderOn: (provider, on) => {
             record("setProviderOn", `${provider}:${on}`);
@@ -18187,6 +18237,101 @@ try {
       "a member gets 403 and starts no Gemini sign-in",
       member.status === 403 && callsOf("startProviderCodeLogin").length === before + 1,
       summary(member),
+    );
+  }
+
+  {
+    const protocol9 = {
+      token: adaToken,
+      protocol: 9,
+      capabilities: [PROVIDERS_ADMIN_CAPABILITY],
+    };
+    const legacySettings = await call("POST", OPENCODE_INFINITE_ROUTES.settings, { ...protocol9, json: {} });
+    const legacyStatus = await call("POST", OPENCODE_INFINITE_ROUTES.status, { ...protocol9, json: {} });
+    check(
+      "OpenCode Infinite settings and runtime routes require protocol 10",
+      legacySettings.status === 404 && legacyStatus.status === 404,
+      [summary(legacySettings), summary(legacyStatus)],
+    );
+    const v10 = {
+      token: adaToken,
+      protocol: TEAM_PROTOCOL_V10,
+      capabilities: [OPENCODE_INFINITE_CAPABILITY],
+    };
+    const startupSettings = await call("POST", OPENCODE_INFINITE_ROUTES.settings, { ...v10, json: {} });
+    const absoluteSidecarPath =
+      process.platform === "win32" ? "C:\\OpenCode\\infinite-sidecar.exe" : "/opt/OpenCode/infinite-sidecar";
+    const savedStartupSettings = await call("POST", OPENCODE_INFINITE_ROUTES.saveSettings, {
+      ...v10,
+      json: { enabled: true, sidecarPath: absoluteSidecarPath },
+    });
+    const relativeSidecarPath = await call("POST", OPENCODE_INFINITE_ROUTES.saveSettings, {
+      ...v10,
+      json: { enabled: true, sidecarPath: "infinite-sidecar" },
+    });
+    const memberSettings = await call("POST", OPENCODE_INFINITE_ROUTES.settings, {
+      ...v10,
+      token: bobToken,
+      json: {},
+    });
+    const status = await call("POST", OPENCODE_INFINITE_ROUTES.status, { ...v10, json: {} });
+    check(
+      "an admin saves only absolute Infinite sidecar paths, while members cannot read startup settings",
+      startupSettings.status === 200 &&
+        field(startupSettings.body, "enabled") === false &&
+        field(startupSettings.body, "sidecarPath") === null &&
+        savedStartupSettings.status === 200 &&
+        field(savedStartupSettings.body, "enabled") === true &&
+        relativeSidecarPath.status === 400 &&
+        memberSettings.status === 403 &&
+        isDeepStrictEqual(callsOf("openCodeInfiniteSaveSettings"), [
+          [{ enabled: true, sidecarPath: absoluteSidecarPath }],
+        ]),
+      [summary(startupSettings), summary(savedStartupSettings), summary(relativeSidecarPath), summary(memberSettings)],
+    );
+    check(
+      "an admin reads only the public Infinite status fields from the host",
+      status.status === 200 &&
+        field(status.body, "state") === "adopted" &&
+        field(status.body, "mode") === "AUTO" &&
+        field(status.body, "ip") === "203.0.113.10" &&
+        field(status.body, "controlProtocol") === 2 &&
+        field(status.body, "options") === undefined &&
+        field(status.body, "gate") === undefined,
+      summary(status),
+    );
+    const rotated = await call("POST", OPENCODE_INFINITE_ROUTES.rotate, { ...v10, json: {} });
+    const checked = await call("POST", OPENCODE_INFINITE_ROUTES.checkIp, { ...v10, json: {} });
+    const cleared = await call("POST", OPENCODE_INFINITE_ROUTES.clearBurned, { ...v10, json: {} });
+    const mode = await call("POST", OPENCODE_INFINITE_ROUTES.setMode, { ...v10, json: { mode: "TOR" } });
+    const autoRoute = await call("POST", OPENCODE_INFINITE_ROUTES.setAutoRoute, {
+      ...v10,
+      json: { enabled: true },
+    });
+    const invalidMode = await call("POST", OPENCODE_INFINITE_ROUTES.setMode, {
+      ...v10,
+      json: { mode: "UNSUPPORTED" },
+    });
+    const member = await call("POST", OPENCODE_INFINITE_ROUTES.rotate, {
+      ...v10,
+      token: bobToken,
+      json: {},
+    });
+    check(
+      "an admin can use each Infinite manual control, invalid modes are rejected, and members cannot control it",
+      rotated.status === 200 &&
+        checked.status === 200 &&
+        cleared.status === 200 &&
+        mode.status === 200 &&
+        autoRoute.status === 200 &&
+        invalidMode.status === 400 &&
+        member.status === 403 &&
+        isDeepStrictEqual(callsOf("openCodeInfiniteRotate"), [[]]) &&
+        isDeepStrictEqual(callsOf("openCodeInfiniteCheckIp"), [[]]) &&
+        isDeepStrictEqual(callsOf("openCodeInfiniteClearBurned"), [[]]) &&
+        isDeepStrictEqual(callsOf("openCodeInfiniteSetMode"), [["TOR"]]) &&
+        isDeepStrictEqual(callsOf("openCodeInfiniteSetAutoRoute"), [[true]]),
+      [summary(rotated), summary(checked), summary(cleared), summary(mode), summary(autoRoute), summary(invalidMode), summary(member)],
     );
   }
 

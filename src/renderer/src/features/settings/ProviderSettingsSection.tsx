@@ -22,7 +22,16 @@ import {
   type UnreadableCustomProvider,
   type UpdateCustomProviderInput,
 } from "@openbot/contracts/ipc";
-import { Text } from "@openbot/ui";
+import type {
+  OpenCodeInfiniteActionResult,
+  OpenCodeInfiniteSettings as OpenCodeInfiniteSettingsData,
+  OpenCodeInfiniteSnapshot,
+} from "@openbot/contracts/ipc-provider-admin";
+import {
+  OPENCODE_INFINITE_MODES,
+  type OpenCodeInfiniteMode,
+} from "@openbot/contracts/team-protocol/opencode-infinite-v10";
+import { Button, Checkbox, Input, NativeSelect, Text } from "@openbot/ui";
 import type { ProviderAccountActions } from "@openbot/ui/components/provider-accounts";
 import { servesCustomProvider } from "@openbot/ui/components/provider-row";
 import type { AccountUsageProviderRow } from "@openbot/ui/features/account/account-usage-view";
@@ -77,7 +86,7 @@ import {
 } from "@openbot/ui/features/settings/ProviderSettingsPage";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, createStore, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, createStore, For, onCleanup, Show, untrack } from "solid-js";
 import { ProviderSignInDialogs } from "../../components/ProviderSignInDialogs";
 import type { ProviderConnectionApi } from "../../components/provider-connection-api";
 import { useLayout } from "../../layout";
@@ -130,6 +139,7 @@ interface ProviderSettingsActions {
   acpRegistry?: AcpRegistrySettingsApi | undefined;
   refreshCustomProviders?: (() => void) | undefined;
   usage?: readonly AccountUsageProviderRow[] | undefined;
+  openCodeInfinite?: OpenCodeInfiniteSettingsApi | undefined;
 }
 
 interface ProviderSettingsSectionProps extends ProviderSettingsActions {
@@ -380,6 +390,7 @@ function ProviderSettingsSection(props: ProviderSettingsSectionProps) {
         modelVisibility={props.modelVisibility}
         footer={
           <>
+            <Show when={props.openCodeInfinite}>{(api) => <OpenCodeInfiniteSettings api={api()} />}</Show>
             <Show when={props.providerDetection}>
               {(detection) => (
                 <Show when={detectedApi()}>
@@ -598,6 +609,228 @@ function ProviderSettingsDialogs(props: {
       </Show>
       <ProviderSignInDialogs api={props.connection} />
     </>
+  );
+}
+
+export interface OpenCodeInfiniteSettingsApi {
+  settingsAvailable: boolean;
+  settings: () => Promise<OpenCodeInfiniteSettingsData>;
+  saveSettings: (settings: OpenCodeInfiniteSettingsData) => Promise<OpenCodeInfiniteSettingsData>;
+  status: () => Promise<OpenCodeInfiniteSnapshot>;
+  rotate: () => Promise<OpenCodeInfiniteActionResult>;
+  checkIp: () => Promise<OpenCodeInfiniteActionResult>;
+  clearBurned: () => Promise<OpenCodeInfiniteActionResult>;
+  setMode: (mode: OpenCodeInfiniteMode) => Promise<OpenCodeInfiniteActionResult>;
+  setAutoRoute: (enabled: boolean) => Promise<OpenCodeInfiniteActionResult>;
+}
+
+function isHttpNotFound(cause: unknown): boolean {
+  if (cause instanceof Error && /\b404\b/u.test(cause.message)) return true;
+  if (typeof cause !== "object" || cause === null) return false;
+  if (("status" in cause && cause.status === 404) || ("statusCode" in cause && cause.statusCode === 404))
+    return true;
+  if (!("cause" in cause) || typeof cause.cause !== "object" || cause.cause === null) return false;
+  return ("status" in cause.cause && cause.cause.status === 404) ||
+    ("statusCode" in cause.cause && cause.cause.statusCode === 404);
+}
+
+function OpenCodeInfiniteSettings(props: { api: OpenCodeInfiniteSettingsApi }) {
+  const { t, errorMessage } = useText();
+  const [snapshot, setSnapshot] = createSignal<OpenCodeInfiniteSnapshot | null>(null);
+  const [supported, setSupported] = createSignal(false);
+  const [settings, setSettings] = createSignal<OpenCodeInfiniteSettingsData>({ enabled: false, sidecarPath: null });
+  const [sidecarPath, setSidecarPath] = createSignal("");
+  const [settingsBusy, setSettingsBusy] = createSignal(false);
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal("");
+
+  async function loadSettings(): Promise<void> {
+    if (!props.api.settingsAvailable) return;
+    try {
+      const value = await props.api.settings();
+      setSupported(true);
+      setSettings(value);
+      setSidecarPath(value.sidecarPath ?? "");
+      if (value.enabled) void refresh();
+    } catch (cause) {
+      if (!isHttpNotFound(cause)) {
+        setSupported(true);
+        setError(errorMessage(cause, t("provider.infinite.failed")));
+      }
+    }
+  }
+
+  async function saveSettings(): Promise<void> {
+    if (!props.api.settingsAvailable || settingsBusy()) return;
+    setSettingsBusy(true);
+    setError("");
+    try {
+      const value = await props.api.saveSettings({
+        enabled: settings().enabled,
+        sidecarPath: sidecarPath().trim() || null,
+      });
+      setSettings(value);
+    } catch (cause) {
+      setError(errorMessage(cause, t("provider.infinite.settingsFailed")));
+    } finally {
+      setSettingsBusy(false);
+    }
+  }
+
+  async function refresh(): Promise<void> {
+    setBusy(true);
+    setError("");
+    try {
+      setSnapshot(await props.api.status());
+    } catch (cause) {
+      setError(errorMessage(cause, t("provider.infinite.failed")));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function run(action: () => Promise<OpenCodeInfiniteActionResult>): Promise<void> {
+    if (busy()) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await action();
+      if (!result.ok) throw new Error(result.message || t("provider.infinite.actionFailed"));
+      await refresh();
+    } catch (cause) {
+      setError(errorMessage(cause, t("provider.infinite.actionFailed")));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  createEffect(() => {
+    if (props.api.settingsAvailable) void loadSettings();
+    else void refresh();
+  });
+
+  return (
+    <Show when={supported()}>
+      <section class="settings-provider-section">
+        <Text>{t("provider.infinite.title")}</Text>
+      <Show when={props.api.settingsAvailable}>
+        <label for="open-code-infinite-enabled">
+          <Checkbox
+            id="open-code-infinite-enabled"
+            checked={settings().enabled}
+            disabled={settingsBusy()}
+            onChange={(event) => setSettings((current) => ({ ...current, enabled: event.currentTarget.checked }))}
+          />
+          <Text>{t("provider.infinite.enabled")}</Text>
+        </label>
+        <label>
+          <Text variant="caption">{t("provider.infinite.sidecarPath")}</Text>
+          <Input
+            type="text"
+            value={sidecarPath()}
+            disabled={settingsBusy()}
+            onInput={(event) => setSidecarPath(event.currentTarget.value)}
+          />
+        </label>
+        <div class="settings-provider-actions">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={settingsBusy()}
+            onClick={() => void saveSettings()}
+          >
+            {t("provider.infinite.saveSettings")}
+          </Button>
+          <Text tone="muted" variant="caption">
+            {t("provider.infinite.restartRequired")}
+          </Text>
+        </div>
+      </Show>
+      <Text tone="muted" variant="caption">
+        {snapshot()
+          ? t("provider.infinite.summary", {
+              mode: snapshot()?.mode ?? "",
+              active: snapshot()?.active ?? "",
+              ip: snapshot()?.ip || t("provider.infinite.unknown"),
+            })
+          : props.api.settingsAvailable && !settings().enabled
+            ? t("provider.infinite.disabled")
+            : t("provider.infinite.loading")}
+      </Text>
+      <div class="settings-provider-actions">
+        <Button type="button" variant="outline" size="sm" disabled={busy()} onClick={() => void refresh()}>
+          {t("provider.refresh")}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy() || !snapshot()?.available}
+          onClick={() => void run(props.api.rotate)}
+        >
+          {t("provider.infinite.rotate")}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy() || !snapshot()?.available}
+          onClick={() => void run(props.api.checkIp)}
+        >
+          {t("provider.infinite.checkIp")}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy() || !snapshot()?.available}
+          onClick={() => void run(props.api.clearBurned)}
+        >
+          {t("provider.infinite.clearBurned")}
+        </Button>
+        <label>
+          <Text variant="caption">{t("provider.infinite.mode")}</Text>
+          <NativeSelect
+            value={snapshot()?.mode ?? "AUTO"}
+            disabled={busy() || !snapshot()?.available}
+            onChange={(event) => {
+              const mode = OPENCODE_INFINITE_MODES.find((candidate) => candidate === event.currentTarget.value);
+              if (mode) void run(() => props.api.setMode(mode));
+            }}
+          >
+            <For each={OPENCODE_INFINITE_MODES}>{(mode) => <option value={mode}>{mode}</option>}</For>
+          </NativeSelect>
+        </label>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy() || !snapshot()?.available}
+          onClick={() => void run(() => props.api.setAutoRoute(true))}
+        >
+          {t("provider.infinite.autoRouteOn")}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy() || !snapshot()?.available}
+          onClick={() => void run(() => props.api.setAutoRoute(false))}
+        >
+          {t("provider.infinite.autoRouteOff")}
+        </Button>
+      </div>
+      <Show when={error()}>
+        <Text role="alert">{error()}</Text>
+      </Show>
+      <Show when={snapshot() && !snapshot()?.available}>
+        <Text tone="muted" variant="caption">
+          {t("provider.infinite.unavailable")}
+        </Text>
+      </Show>
+      </section>
+    </Show>
   );
 }
 

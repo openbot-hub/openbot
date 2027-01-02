@@ -13,12 +13,21 @@ export function causeHelpers<E>(ErrorClass: CauseError<E>) {
   };
 }
 
-export async function runCauseEffect<A>(
-  operation: Effect.Effect<A, { readonly cause: unknown }>,
+export async function runCauseEffect<A, E>(
+  operation: Effect.Effect<A, E>,
   options?: { readonly signal: AbortSignal },
 ): Promise<A> {
   const result = await Effect.runPromise(Effect.result(operation), options);
-  if (Result.isFailure(result)) throw result.failure.cause;
+  if (Result.isFailure(result)) {
+    const failure = result.failure;
+
+    if (typeof failure === "object" && failure !== null && "cause" in failure) {
+      const cause = failure.cause;
+      if (cause !== undefined) throw cause;
+    }
+
+    throw failure;
+  }
   return result.success;
 }
 
