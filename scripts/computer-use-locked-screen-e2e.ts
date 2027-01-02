@@ -300,6 +300,32 @@ async function checkUnfinishedLaunches(client: LineClient): Promise<DynamicRecor
   return results;
 }
 
+const LOST_DISPLAY = "configure extended display failed: restore display 33 mirroring: 1001";
+const LOST_DISPLAY_TWICE = `agent_display: ${LOST_DISPLAY}; restoring display layout failed: ${LOST_DISPLAY}`;
+const DISPLAY_LIMIT = "agent_display: at most 8 virtual displays";
+const NO_DISPLAY_ADVICE = "No virtual display was added. Do not call agent_display create again now";
+
+async function checkLostDisplays(client: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, string, boolean]> = [
+    ["a virtual display that macOS refuses says how to continue", "agent_display", LOST_DISPLAY_TWICE, true],
+    ["one failed restore says it too", "agent_display", `agent_display: ${LOST_DISPLAY}`, true],
+    ["another virtual display failure keeps the driver answer", "agent_display", DISPLAY_LIMIT, false],
+    ["another tool with the same text keeps the driver answer", "set_window_frame", LOST_DISPLAY_TWICE, false],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, reason, advised] of cases) {
+    const answer = read(await client.call(tool, { action: "create", failed_display: reason }));
+    const [first = ""] = answer.texts;
+    assert.equal(answer.isError, true, `${name}: stays an error`);
+    assert.equal(first.startsWith(NO_DISPLAY_ADVICE), advised, `${name}: advice comes first`);
+    assert.ok(advised ? first.endsWith(`\nDriver message: ${reason}`) : first === reason, `${name}: driver text`);
+    assert.equal(answer.structured.message, first, `${name}: structured message`);
+    assert.ok(answer.texts.join("\n").length < CLIENT_COMPUTER_LIMITS.error, `${name}: fits a shared computer answer`);
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
 const STUDIO = "C:\\Apps\\studio.exe";
 const LISTED_STUDIO = { name: "Dynamo Studio", kind: "desktop", bundle_id: STUDIO, launch_path: STUDIO };
 
@@ -661,6 +687,7 @@ function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
     return incompleteTyping(tool, args.typed, args.unnamed !== true);
   if (tool === "list_apps") return { content: [text("1 app")], structuredContent: { apps: [LISTED_STUDIO] } };
   if (typeof args.failed_launch === "string") return { content: [text(args.failed_launch)], isError: true };
+  if (typeof args.failed_display === "string") return { content: [text(args.failed_display)], isError: true };
   if (tool === "launch_app") return launchResult(args);
   if (typeof tool === "string" && typeof args.disabled === "string") return disabledRefusal(tool, args.disabled);
   if (typeof tool === "string" && typeof args.prompt_owner === "string") return promptRefusal(tool, args.prompt_owner);
@@ -1298,6 +1325,7 @@ async function main(): Promise<void> {
     await Effect.runPromise(macTap.listen({ upstream: address("driver"), tap: address("mac-tap") }));
     const macClient = new LineClient(address("mac-tap"));
     clients.push(macClient);
+    results.push(...(await checkLostDisplays(macClient)));
     results.push(
       ...(await checkFinderFolders(macClient, linuxClient, work, opened, () => {
         openFails = true;
