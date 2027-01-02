@@ -12,7 +12,7 @@ export const TELEGRAM_CALLBACK_PREFIXES = { accept: "a:", decline: "d:", stop: "
 export const TELEGRAM_DIRECT_THREAD = "dm";
 
 const GENERAL_TOPIC_ID = 1;
-export const TELEGRAM_GENERAL_THREAD = "t0";
+export const GENERAL_THREAD = "t0";
 
 const START_COMMAND = /^\/start(?:@[A-Za-z0-9_]{1,64})?\s+(\S+)$/u;
 
@@ -256,7 +256,7 @@ export function telegramPlacement(target: MessageTarget): {
 
 export function telegramThreadKey(target: MessageTarget): string {
   const threadKey = (target.replyThreadId ?? TELEGRAM_DIRECT_THREAD).split(":")[0] ?? TELEGRAM_DIRECT_THREAD;
-  return threadKey === `t${GENERAL_TOPIC_ID}` ? TELEGRAM_GENERAL_THREAD : threadKey;
+  return threadKey === `t${GENERAL_TOPIC_ID}` ? GENERAL_THREAD : threadKey;
 }
 
 function withoutMention(

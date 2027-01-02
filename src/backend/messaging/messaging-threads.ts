@@ -59,7 +59,6 @@ import {
   WhatsAppPostNeedsConfirmation,
   WhatsAppSentIds,
 } from "./messaging-types";
-import { TELEGRAM_GENERAL_THREAD, telegramThreadKey } from "./telegram/telegram-updates";
 
 export interface MessagingAnswerFile {
   name: string;
@@ -186,6 +185,7 @@ export interface MessagingOutbound {
     | {
         posted: true;
         placeId: string;
+        threadId: string | null;
         messageId: string;
         url?: string;
         skippedFiles?: string[];
@@ -195,6 +195,7 @@ export interface MessagingOutbound {
     | {
         posted: true;
         placeId: string;
+        threadId: string | null;
         messageId?: string;
         skippedFiles?: string[];
         skippedReasons?: Record<string, string>;
@@ -717,11 +718,11 @@ export class MessagingThreads {
       );
     if ("error" in answer) return openBotToolFailure(answer.error);
     if (call.tool !== "messaging_post" || !("posted" in answer)) return openBotToolResult(answer);
-    const { ping: _sentPing, placeId, ...result } = answer;
+    const { ping: _sentPing, placeId, threadId, ...result } = answer;
     this.#turnOrigins.get(turn.turnId)?.posts.push({ connectionId: record.connectionId, platformChannelId: placeId });
     const inAnsweredChat =
       (call.text !== "" || call.embeds.length > 0) &&
-      this.#answersIn(turn.turnId, record, { platformChannelId: placeId, replyThreadId: call.replyTo });
+      this.#answersIn(turn.turnId, record, placeId, [call.replyTo, threadId]);
     return openBotToolResult({
       ...result,
       ...(missedTags.size ? { notNotified: [...missedTags], notNotifiedReason: MISSED_TAGS_REASON } : {}),
@@ -729,17 +730,19 @@ export class MessagingThreads {
     });
   });
 
-  #answersIn(turnId: string, record: MessagingConnectionRecord, post: MessageTarget): boolean {
+  #answersIn(
+    turnId: string,
+    record: MessagingConnectionRecord,
+    placeId: string,
+    postedTo: readonly (string | null)[],
+  ): boolean {
     const origin = this.#turnOrigins.get(turnId)?.origin;
     const link = origin ? this.store.link(origin.linkId) : null;
     if (!origin || !link) return false;
-    if (link.connectionId !== record.connectionId || link.platformChannelId !== post.platformChannelId) return false;
+    if (link.connectionId !== record.connectionId || link.platformChannelId !== placeId) return false;
     const inForum = record.platform === "telegram" && /^t\d+$/u.test(link.threadKey);
     if (link.isDirect || (record.platform !== "slack" && !inForum)) return true;
-    if (post.replyThreadId === origin.platformMessageId) return true;
-    return inForum
-      ? telegramThreadKey({ ...post, replyThreadId: post.replyThreadId ?? TELEGRAM_GENERAL_THREAD }) === link.threadKey
-      : post.replyThreadId === link.threadKey;
+    return postedTo.includes(link.threadKey) || postedTo.includes(origin.platformMessageId);
   }
 
   #postChangeAskers(
