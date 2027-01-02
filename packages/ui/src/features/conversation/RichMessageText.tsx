@@ -21,6 +21,7 @@ import { createContext, createMemo, createSignal, createUniqueId, For, Show, unt
 import type { ComposerAgent, ComposerSkill, MessageCitation } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { GitHubMark } from "../settings/brand-marks";
 import { AnchoredTooltip } from "./AnchoredTooltip";
 import { AttachmentReferenceVisual } from "./AttachmentReference";
 import { LinkIcon } from "./ConversationIcons";
@@ -51,6 +52,8 @@ export interface RichMessageTextProps {
   linkFavicons?: boolean | undefined;
   remoteContent?: boolean | undefined;
 }
+
+const GITHUB_MARK_HOSTS: ReadonlySet<string> = new Set(["github.com", "www.github.com", "gist.github.com"]);
 
 const UNAVAILABLE_TAG_LABELS = {
   agent: "chat.tag.unavailableAgent",
@@ -419,6 +422,11 @@ export function MessageLink(props: {
   isolate?: boolean | undefined;
   onOpenLink: (url: string) => void;
 }) {
+  const showsGitHubMark = createMemo(() => props.favicon !== false && isGitHubLink(props.url));
+  const favicon = createMemo(() =>
+    props.favicon !== false && !showsGitHubMark() && !isMailLink(props.url) ? faviconUrl(props.url) : undefined,
+  );
+  const [loadedFavicon, setLoadedFavicon] = createSignal<string | null>(null);
   return (
     <a
       class="message-link"
@@ -433,16 +441,24 @@ export function MessageLink(props: {
       }}
     >
       <span class="message-link-icon" aria-hidden="true">
-        <LinkIcon />
-        <Show when={props.favicon !== false && !isMailLink(props.url)}>
-          <img
-            src={faviconUrl(props.url)}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            referrerpolicy="no-referrer"
-            onError={(event) => event.currentTarget.remove()}
-          />
+        <Show when={showsGitHubMark()}>
+          <GitHubMark class="size-[14px]" />
+        </Show>
+        <Show when={!showsGitHubMark() && loadedFavicon() !== favicon()}>
+          <LinkIcon />
+        </Show>
+        <Show when={favicon()}>
+          {(url) => (
+            <img
+              src={url()}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              referrerpolicy="no-referrer"
+              onLoad={() => setLoadedFavicon(url())}
+              onError={(event) => event.currentTarget.remove()}
+            />
+          )}
         </Show>
       </span>
       {props.children}
@@ -677,6 +693,10 @@ export function safeBrowserUrl(value: string): string | null {
 
 function isMailLink(value: string): boolean {
   return mailLinkAddress(value) !== null;
+}
+
+function isGitHubLink(value: string): boolean {
+  return GITHUB_MARK_HOSTS.has(new URL(value).hostname);
 }
 
 function faviconUrl(value: string): string {

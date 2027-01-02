@@ -2295,7 +2295,8 @@ Network traffic can also occur when:
   to the server, it uses the last setting that it received since the app started. The mobile app also keeps
   this setting over a restart, in its encrypted copy of the server. When the setting is on, the
   device that shows the chat loads these pictures, the site icon of each link (`/favicon.ico` on
-  the link's site), diagram pictures, and the content that pages load, from the addresses in the
+  the link's site, but not for a link to `github.com`, `www.github.com` or `gist.github.com`, which
+  shows a GitHub icon from the app), diagram pictures, and the content that pages load, from the addresses in the
   message, as a browser does. While the setting is off, the app makes no such request until a user
   clicks: a picture shows "Load picture", a diagram that names a picture shows "Load diagram", a
   link shows no site icon, an agent page or an HTML file preview shows without scripts and remote
