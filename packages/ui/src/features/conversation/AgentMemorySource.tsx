@@ -4,9 +4,10 @@ import {
   type AgentMemoryApp,
   type AgentMemoryChoice,
   type AgentMemorySourceSettings,
+  agentMemoryAppDefaultUrl,
+  agentMemoryAppSupportsCloud,
   agentMemoryAppSupportsSelfHosted,
   agentMemoryServerHostLabel,
-  HINDSIGHT_LOCAL_DEFAULT_URL,
   hindsightSingleBankUrl,
   isAgentMemoryApp,
   isAgentMemoryBankId,
@@ -99,7 +100,7 @@ export function AgentMemorySourceRows(props: {
     error: null,
     signingIn: null,
     mode: "cloud",
-    serverUrl: HINDSIGHT_LOCAL_DEFAULT_URL,
+    serverUrl: agentMemoryAppDefaultUrl("hindsight"),
     apiKey: "",
     removeApiKey: false,
     bankId: "",
@@ -131,7 +132,7 @@ export function AgentMemorySourceRows(props: {
         error: null,
         signingIn: null,
         mode: "cloud",
-        serverUrl: HINDSIGHT_LOCAL_DEFAULT_URL,
+        serverUrl: agentMemoryAppDefaultUrl("hindsight"),
         apiKey: "",
         removeApiKey: false,
         bankId: "",
@@ -171,11 +172,12 @@ export function AgentMemorySourceRows(props: {
     target !== null && agentMemoryAppSupportsSelfHosted(target) && props.api.connectSelfHosted !== undefined;
   function openConnectDialog(target: AgentMemoryApp) {
     const current = state.data?.memory === target ? state.data.account : null;
-    const local = supportsLocal(target) && current?.selfHosted === true;
+    const cloudSupported = agentMemoryAppSupportsCloud(target);
+    const local = supportsLocal(target) && (!cloudSupported || current?.selfHosted === true);
     setState((s) => {
       s.signingIn = target;
       s.mode = local ? "local" : "cloud";
-      s.serverUrl = local && current?.url ? current.url : HINDSIGHT_LOCAL_DEFAULT_URL;
+      s.serverUrl = local && current?.url ? current.url : agentMemoryAppDefaultUrl(target);
       s.apiKey = "";
       s.removeApiKey = false;
       s.bankId = local ? (current?.bankId ?? "") : "";
@@ -230,7 +232,7 @@ export function AgentMemorySourceRows(props: {
       });
       return;
     }
-    const singleBank = hindsightSingleBankUrl(url);
+    const singleBank = app === "hindsight" && hindsightSingleBankUrl(url);
     const bankId = singleBank ? "" : state.bankId.trim();
     if (bankId && !isAgentMemoryBankId(bankId)) {
       setState((s) => {
@@ -271,7 +273,7 @@ export function AgentMemorySourceRows(props: {
   async function signIn() {
     const app = state.signingIn;
     if (!app) return;
-    if (state.mode === "local" && supportsLocal(app)) {
+    if ((state.mode === "local" || !agentMemoryAppSupportsCloud(app)) && supportsLocal(app)) {
       await confirmLocal(app);
       return;
     }
@@ -356,10 +358,18 @@ export function AgentMemorySourceRows(props: {
         ? "agentSettings.memorySource.apiKeySavedPlaceholder"
         : "agentSettings.memorySource.apiKeyPlaceholder",
     );
+  const choices = () =>
+    AGENT_MEMORY_CHOICES.filter(
+      (choice) =>
+        !isAgentMemoryApp(choice) ||
+        agentMemoryAppSupportsCloud(choice) ||
+        supportsLocal(choice) ||
+        choice === state.data?.memory,
+    );
   return (
     <>
       <Select<AgentMemoryChoice>
-        options={[...AGENT_MEMORY_CHOICES]}
+        options={choices()}
         value={state.data?.memory ?? null}
         disabled={state.busy || !state.data}
         onChange={(next) => {
@@ -423,7 +433,14 @@ export function AgentMemorySourceRows(props: {
         onCancel={cancelSignIn}
         onConfirm={signIn}
       >
-        <Show when={supportsLocal(state.signingIn) && relay() === null}>
+        <Show
+          when={
+            supportsLocal(state.signingIn) &&
+            state.signingIn !== null &&
+            agentMemoryAppSupportsCloud(state.signingIn) &&
+            relay() === null
+          }
+        >
           <SlidingTabs.Root
             value={state.mode}
             onChange={(next) => {
@@ -450,7 +467,7 @@ export function AgentMemorySourceRows(props: {
               <Input
                 type="url"
                 value={state.serverUrl}
-                placeholder={HINDSIGHT_LOCAL_DEFAULT_URL}
+                placeholder={agentMemoryAppDefaultUrl(state.signingIn ?? "hindsight")}
                 autocomplete="off"
                 spellcheck={false}
                 disabled={state.busy}
@@ -495,7 +512,7 @@ export function AgentMemorySourceRows(props: {
                 <span>{t("agentSettings.memorySource.removeApiKey")}</span>
               </label>
             </Show>
-            <Show when={!hindsightSingleBankUrl(state.serverUrl)}>
+            <Show when={!(state.signingIn === "hindsight" && hindsightSingleBankUrl(state.serverUrl))}>
               <Field label={t("agentSettings.memorySource.bank")}>
                 <Input
                   value={state.bankId}

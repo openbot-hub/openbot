@@ -4,7 +4,7 @@ import type { McpServerConfig } from "./ipc-mcp-servers";
 import { mcpAccountFragment, mcpAccountUrl, withoutMcpAccountFragment } from "./mcp-accounts";
 import { isBoolean, isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
-export const AGENT_MEMORY_APPS = ["hindsight", "mem0"] as const;
+export const AGENT_MEMORY_APPS = ["hindsight", "mem0", "nowledge-mem"] as const;
 export type AgentMemoryApp = (typeof AGENT_MEMORY_APPS)[number];
 
 export const AGENT_MEMORY_CHOICES = ["openbot", "off", ...AGENT_MEMORY_APPS] as const;
@@ -13,13 +13,16 @@ export type AgentMemoryChoice = (typeof AGENT_MEMORY_CHOICES)[number];
 export const AGENT_MEMORY_APP_URLS: Readonly<Record<AgentMemoryApp, string>> = {
   hindsight: "https://api.hindsight.ai/mcp",
   mem0: "https://mcp.mem0.ai/mcp/",
+  "nowledge-mem": "http://127.0.0.1:14242/mcp",
 };
 
 export const HINDSIGHT_LOCAL_DEFAULT_URL = "http://localhost:8888/mcp";
+export const NOWLEDGE_MEM_LOCAL_DEFAULT_URL = "http://127.0.0.1:14242/mcp";
 
 export const AGENT_MEMORY_APP_NAMES: Readonly<Record<AgentMemoryApp, string>> = {
   hindsight: "Hindsight",
   mem0: "Mem0",
+  "nowledge-mem": "Nowledge Mem",
 };
 
 export const AGENT_MEMORY_BANK_ID_LIMIT = 128;
@@ -87,7 +90,7 @@ export function isAgentMemorySource(value: unknown): value is AgentMemorySource 
     Object.keys(value).every((key) => key === "app" || key === "mcpServerId" || key === "bankId") &&
     isAgentMemoryApp(value.app) &&
     isIdentifier(value.mcpServerId) &&
-    (value.bankId === undefined || (value.app === "hindsight" && isAgentMemoryBankId(value.bankId)))
+    (value.bankId === undefined || (agentMemoryAppSupportsBankId(value.app) && isAgentMemoryBankId(value.bankId)))
   );
 }
 
@@ -114,7 +117,19 @@ export function agentOpenBotMemoryActive(agent: {
 }
 
 export function agentMemoryAppSupportsSelfHosted(app: AgentMemoryApp): boolean {
-  return app === "hindsight";
+  return app === "hindsight" || app === "nowledge-mem";
+}
+
+export function agentMemoryAppSupportsCloud(app: AgentMemoryApp): boolean {
+  return app !== "nowledge-mem";
+}
+
+export function agentMemoryAppSupportsBankId(app: AgentMemoryApp): boolean {
+  return app === "hindsight" || app === "nowledge-mem";
+}
+
+export function agentMemoryAppDefaultUrl(app: AgentMemoryApp): string {
+  return app === "nowledge-mem" ? NOWLEDGE_MEM_LOCAL_DEFAULT_URL : HINDSIGHT_LOCAL_DEFAULT_URL;
 }
 
 export function isValidMemoryAppUrl(url: string): boolean {
@@ -163,7 +178,17 @@ export function agentMemoryAppConfig(
     envPassthrough: [],
     workingDirectory: "",
     url: mcpAccountUrl(baseUrl, agentMemoryAppAccountId(agentId)),
-    headers: apiKey ? [{ key: "Authorization", value: `Bearer ${apiKey}` }] : [],
+    headers: [
+      ...(app === "nowledge-mem"
+        ? [
+            { key: "APP", value: "OpenBot" },
+            { key: "X-Nmem-Space-Protocol", value: "exact-v1" },
+            { key: "X-Nmem-Tool-Set", value: "external-agent" },
+            { key: "X-Nowledge-Tool-Schema-Profile", value: "slim" },
+          ]
+        : []),
+      ...(apiKey ? [{ key: "Authorization", value: `Bearer ${apiKey}` }] : []),
+    ],
   };
 }
 
@@ -188,6 +213,9 @@ export function agentMemoryAppUsesSelfHosted(
   config: Pick<McpServerConfig, "url" | "headers">,
 ): boolean {
   if (!agentMemoryAppSupportsSelfHosted(app)) return false;
+  if (app === "nowledge-mem") {
+    return mcpAccountFragment(config.url) !== null && isValidMemoryAppUrl(withoutMcpAccountFragment(config.url));
+  }
   return (
     agentMemoryAppHasCustomUrl(app, config.url) ||
     (agentMemoryAppOwnsUrl(app, config.url) && agentMemoryAppHasAuthHeader(config))
@@ -249,7 +277,10 @@ export function parseUpdateAgentMemorySourceInput(value: unknown): UpdateAgentMe
     !isAgentMemoryChoice(value.memory) ||
     (value.mcpServerId !== undefined && !isIdentifier(value.mcpServerId)) ||
     isAgentMemoryApp(value.memory) !== (value.mcpServerId !== undefined) ||
-    (value.bankId !== undefined && (value.memory !== "hindsight" || !isAgentMemoryBankId(value.bankId)))
+    (value.bankId !== undefined &&
+      (!isAgentMemoryApp(value.memory) ||
+        !agentMemoryAppSupportsBankId(value.memory) ||
+        !isAgentMemoryBankId(value.bankId)))
   )
     throw new Error("Invalid memory source.");
   return {

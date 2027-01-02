@@ -29,8 +29,19 @@ const EXTERNAL_MEMORY_TOOLS: Readonly<
   Record<
     AgentMemoryApp,
     {
-      remember: (text: string, scope: string, singleBank: boolean) => ExternalMemoryCall;
-      search: (query: string, limit: number, scope: string, singleBank: boolean) => ExternalMemoryCall;
+      remember: (
+        text: string,
+        scope: string,
+        singleBank: boolean,
+        explicitSpace: string | undefined,
+      ) => ExternalMemoryCall;
+      search: (
+        query: string,
+        limit: number,
+        scope: string,
+        singleBank: boolean,
+        explicitSpace: string | undefined,
+      ) => ExternalMemoryCall;
     }
   >
 > = {
@@ -49,6 +60,16 @@ const EXTERNAL_MEMORY_TOOLS: Readonly<
     search: (query, limit, scope) => ({
       tool: "search_memories",
       arguments: { query, limit, filters: { AND: [{ user_id: scope }] } },
+    }),
+  },
+  "nowledge-mem": {
+    remember: (text, _scope, _singleBank, explicitSpace) => ({
+      tool: "memory_add",
+      arguments: explicitSpace ? { content: text, space_id: explicitSpace } : { content: text },
+    }),
+    search: (query, limit, _scope, _singleBank, explicitSpace) => ({
+      tool: "memory_search",
+      arguments: explicitSpace ? { query, limit, space_id: explicitSpace } : { query, limit },
     }),
   },
 };
@@ -88,12 +109,13 @@ function answerText(answer: unknown): string {
 function requestCall(request: ExternalMemoryRequest, serverUrl: string): ExternalMemoryCall | OpenBotToolResponse {
   const { params, agentId, source, redact } = request;
   const singleBank = source.app === "hindsight" && hindsightSingleBankUrl(serverUrl);
-  const scope = source.bankId ?? agentMemoryAppAccountId(agentId);
+  const explicitSpace = source.bankId;
+  const scope = explicitSpace ?? agentMemoryAppAccountId(agentId);
   const tools = EXTERNAL_MEMORY_TOOLS[source.app];
   if (params.tool === "search_memories") {
     const parsed = searchMemoriesArguments.safeParse(params.arguments);
     if (!parsed.success) return openBotToolFailure(sourceText("error.backend.memorySearchQuery"));
-    return tools.search(sentText(parsed.data.query, redact), parsed.data.limit ?? 5, scope, singleBank);
+    return tools.search(sentText(parsed.data.query, redact), parsed.data.limit ?? 5, scope, singleBank, explicitSpace);
   }
   const args = params.arguments;
   if (!isRecord(args) || !isString(args.text) || !args.text.trim())
@@ -102,7 +124,12 @@ function requestCall(request: ExternalMemoryRequest, serverUrl: string): Externa
     return openBotToolFailure(
       `Your memory is in ${AGENT_MEMORY_APP_NAMES[source.app]}, so a memoryId does not work here. Save the corrected fact without memoryId.`,
     );
-  return tools.remember(sentText(args.text.trim().slice(0, EXTERNAL_MEMORY_TEXT_LIMIT), redact), scope, singleBank);
+  return tools.remember(
+    sentText(args.text.trim().slice(0, EXTERNAL_MEMORY_TEXT_LIMIT), redact),
+    scope,
+    singleBank,
+    explicitSpace,
+  );
 }
 
 export const handleExternalMemoryTool = Effect.fn("ExternalMemory.handleTool")(function* (

@@ -11295,6 +11295,78 @@ try {
         isValidMemoryAppUrl("http://localhost:8888/mcp"),
       [localRemember, singleRemember, disabledRecall, externalToolCalls],
     );
+    const nowledgeCalls: Array<{ tool: string; args: unknown }> = [];
+    const nowledgeLocalConfig = agentMemoryAppConfig("nowledge-mem", "agent-ada");
+    const nowledgeRemoteConfig = agentMemoryAppConfig("nowledge-mem", "agent-ada", {
+      url: "https://mem.example.com/mcp",
+      apiKey: "nmem_test_token",
+    });
+    const runNowledgeTool = (
+      configs: Array<typeof nowledgeLocalConfig>,
+      source: { app: "nowledge-mem"; mcpServerId: string; bankId?: string },
+      tool: string,
+      args: { text?: string; query?: string },
+    ) =>
+      Effect.runPromise(
+        handleExternalMemoryTool({
+          params: {
+            threadId: "thread-1",
+            turnId: "turn-1",
+            callId: "call-1",
+            namespace: "openbot",
+            tool,
+            arguments: args,
+          },
+          agentId: "agent-ada",
+          source,
+          servers: {
+            list: () => configs,
+            signIns: () => [],
+            redact: (value) => value,
+            callTool: (_config, calledTool, calledArgs) => {
+              nowledgeCalls.push({ tool: calledTool, args: calledArgs });
+              return Effect.succeed({ result: { content: [{ type: "text", text: "ok" }] } });
+            },
+          },
+          redact: (value) => value,
+        }),
+      );
+    const nowledgeRememberDefault = await runNowledgeTool(
+      [nowledgeLocalConfig],
+      { app: "nowledge-mem", mcpServerId: nowledgeLocalConfig.id },
+      "remember",
+      { text: "Local default fact" },
+    );
+    const nowledgeRememberScoped = await runNowledgeTool(
+      [nowledgeRemoteConfig],
+      { app: "nowledge-mem", mcpServerId: nowledgeRemoteConfig.id, bankId: "research-space" },
+      "remember",
+      { text: "Scoped remote fact" },
+    );
+    const nowledgeSearchScoped = await runNowledgeTool(
+      [nowledgeRemoteConfig],
+      { app: "nowledge-mem", mcpServerId: nowledgeRemoteConfig.id, bankId: "research-space" },
+      "search_memories",
+      { query: "remote fact" },
+    );
+    check(
+      "external memory tools route Nowledge Mem local and HTTPS configs with exact headers, optional space_id, and no invented space slug",
+      nowledgeRememberDefault.success &&
+        nowledgeRememberScoped.success &&
+        nowledgeSearchScoped.success &&
+        nowledgeRemoteConfig.headers.some(
+          (header) => header.key === "Authorization" && header.value === "Bearer nmem_test_token",
+        ) &&
+        nowledgeLocalConfig.headers.some(
+          (header) => header.key === "X-Nmem-Space-Protocol" && header.value === "exact-v1",
+        ) &&
+        isDeepStrictEqual(nowledgeCalls, [
+          { tool: "memory_add", args: { content: "Local default fact" } },
+          { tool: "memory_add", args: { content: "Scoped remote fact", space_id: "research-space" } },
+          { tool: "memory_search", args: { query: "remote fact", limit: 5, space_id: "research-space" } },
+        ]),
+      [nowledgeRememberDefault, nowledgeRememberScoped, nowledgeSearchScoped, nowledgeCalls],
+    );
     const adminOff = await call("POST", AGENT_MEMORY_SOURCE_ROUTES.update, {
       token: adaToken,
       json: { agentId: "agent-ada", memory: "off" },

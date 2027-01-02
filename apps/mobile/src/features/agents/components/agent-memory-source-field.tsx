@@ -5,10 +5,12 @@ import {
   type AgentMemoryChoice,
   type AgentMemorySourceSettings,
   agentMemoryAppConfig,
+  agentMemoryAppDefaultUrl,
   agentMemoryAppServerId,
+  agentMemoryAppSupportsBankId,
+  agentMemoryAppSupportsCloud,
   agentMemoryAppSupportsSelfHosted,
   agentMemoryServerHostLabel,
-  HINDSIGHT_LOCAL_DEFAULT_URL,
   hindsightSingleBankUrl,
   isAgentMemoryApp,
   isAgentMemoryBankId,
@@ -45,7 +47,7 @@ function memorySourceInput(agentId: string, memory: AgentMemoryChoice, bankId?: 
         agentId,
         memory,
         mcpServerId: agentMemoryAppServerId(memory, agentId),
-        ...(memory === "hindsight" && bankId ? { bankId } : {}),
+        ...(agentMemoryAppSupportsBankId(memory) && bankId ? { bankId } : {}),
       }
     : { agentId, memory };
 }
@@ -64,7 +66,7 @@ export function AgentMemorySourceField(props: AgentHostFieldsProps) {
   const [editingLocal, setEditingLocal] = useState<AgentMemoryApp | null>(null);
   const [connectingLocal, setConnectingLocal] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
-  const [serverUrl, setServerUrl] = useState(HINDSIGHT_LOCAL_DEFAULT_URL);
+  const [serverUrl, setServerUrl] = useState(agentMemoryAppDefaultUrl("hindsight"));
   const [apiKey, setApiKey] = useState("");
   const [removeApiKey, setRemoveApiKey] = useState(false);
   const [bankId, setBankId] = useState("");
@@ -90,13 +92,17 @@ export function AgentMemorySourceField(props: AgentHostFieldsProps) {
   const supportsLocal = (app: AgentMemoryApp) => canSelfHosted && agentMemoryAppSupportsSelfHosted(app);
 
   const choices = AGENT_MEMORY_CHOICES.filter(
-    (choice) => !isAgentMemoryApp(choice) || canRelay || supportsLocal(choice) || choice === settings.memory,
+    (choice) =>
+      !isAgentMemoryApp(choice) ||
+      (canRelay && agentMemoryAppSupportsCloud(choice)) ||
+      supportsLocal(choice) ||
+      choice === settings.memory,
   );
 
   function openLocalEditor(app: AgentMemoryApp) {
     const existing = settings.memory === app ? settings.account : null;
     setEditingLocal(app);
-    setServerUrl(existing?.selfHosted && existing.url ? existing.url : HINDSIGHT_LOCAL_DEFAULT_URL);
+    setServerUrl(existing?.selfHosted && existing.url ? existing.url : agentMemoryAppDefaultUrl(app));
     setApiKey("");
     setRemoveApiKey(false);
     setBankId(existing?.selfHosted ? (existing.bankId ?? "") : "");
@@ -137,7 +143,7 @@ export function AgentMemorySourceField(props: AgentHostFieldsProps) {
       setLocalError(t("mobile.agent.memorySource.urlInvalid"));
       return;
     }
-    const singleBank = hindsightSingleBankUrl(trimmedUrl);
+    const singleBank = app === "hindsight" && hindsightSingleBankUrl(trimmedUrl);
     const trimmedBank = singleBank ? "" : bankId.trim();
     if (trimmedBank && !isAgentMemoryBankId(trimmedBank)) {
       setLocalError(t("mobile.agent.memorySource.bankInvalid"));
@@ -190,8 +196,9 @@ export function AgentMemorySourceField(props: AgentHostFieldsProps) {
   function confirmConnect(app: AgentMemoryApp) {
     if (busy) return;
     const allowLocal = supportsLocal(app);
-    if (!canRelay && !allowLocal) return;
-    if (allowLocal && !canRelay) {
+    const allowCloud = canRelay && agentMemoryAppSupportsCloud(app);
+    if (!allowCloud && !allowLocal) return;
+    if (allowLocal && !allowCloud) {
       openLocalEditor(app);
       return;
     }
@@ -290,7 +297,7 @@ export function AgentMemorySourceField(props: AgentHostFieldsProps) {
           <View className="gap-3 py-3">
             <SheetFormField
               label={t("mobile.agent.memorySource.serverAddress")}
-              placeholder={HINDSIGHT_LOCAL_DEFAULT_URL}
+              placeholder={agentMemoryAppDefaultUrl(editingLocal)}
               value={serverUrl}
               autoCapitalize="none"
               autoCorrect={false}
@@ -329,7 +336,7 @@ export function AgentMemorySourceField(props: AgentHostFieldsProps) {
                 />
               </SettingsRow>
             ) : null}
-            {!hindsightSingleBankUrl(serverUrl) ? (
+            {!(editingLocal === "hindsight" && hindsightSingleBankUrl(serverUrl)) ? (
               <SheetFormField
                 label={t("mobile.agent.memorySource.bank")}
                 placeholder={t("mobile.agent.memorySource.bankPlaceholder")}
@@ -351,7 +358,7 @@ export function AgentMemorySourceField(props: AgentHostFieldsProps) {
                 {connectingLocal ? t("mobile.agent.memorySource.connecting") : t("mobile.agent.memorySource.connect")}
               </Typography.Paragraph>
             </SettingsRow>
-            {canRelay ? (
+            {canRelay && agentMemoryAppSupportsCloud(editingLocal) ? (
               <SettingsRow disclosure={false} disabled={connectingLocal} onPress={() => void signIn(editingLocal)}>
                 <Typography.Paragraph>{t("mobile.agent.memorySource.useCloud")}</Typography.Paragraph>
               </SettingsRow>

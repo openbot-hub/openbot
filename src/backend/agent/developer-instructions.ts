@@ -1172,7 +1172,7 @@ function memoryInstructions(
   const skills = options.skillRevision
     ? "Keep reusable procedures in generic skills (no private data); revise failed/corrected local skills (local-skill-…) in-turn via openbot.revise_skill."
     : "Save generic skills only if asked; confirm before uninstalling shared skills.";
-  if (choice === "hindsight" || choice === "mem0") {
+  if (choice === "hindsight" || choice === "mem0" || choice === "nowledge-mem") {
     const name = AGENT_MEMORY_APP_NAMES[choice];
     return [
       `Memory is in ${name}: use openbot.search_memories and openbot.remember silently; list/forget/inclusion are managed in ${name}.`,
