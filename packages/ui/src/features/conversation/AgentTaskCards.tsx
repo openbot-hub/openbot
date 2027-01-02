@@ -18,7 +18,15 @@ import {
   type TaskRowView,
 } from "./TaskCard";
 
-export type AgentTaskState = "asked" | "working" | "asking" | "replied" | "failed" | "interrupted" | "stopped";
+export type AgentTaskState =
+  | "asked"
+  | "working"
+  | "asking"
+  | "unanswered"
+  | "replied"
+  | "failed"
+  | "interrupted"
+  | "stopped";
 
 export interface AgentTaskRow {
   id: string;
@@ -65,6 +73,7 @@ const ROW_STATE = {
   asked: "queued",
   working: "running",
   asking: "asking",
+  unanswered: "asking",
   replied: "completed",
   failed: "stopped",
   interrupted: "stopped",
@@ -75,6 +84,7 @@ const STATE_LABEL = {
   asked: "chat.waits.state.waiting",
   working: "chat.taskList.state.active",
   asking: "chat.waits.state.waiting",
+  unanswered: "chat.waits.state.waiting",
   replied: "chat.taskList.state.done",
   failed: "chat.awaiting.state.failed",
   interrupted: "chat.awaiting.state.interrupted",
@@ -127,7 +137,7 @@ export function createAgentTaskCards(input: AgentTaskCardsInput): AgentTaskCards
     if (row.wait) return label(row);
     if (row.channel && row.workerIds?.length) return row.workerIds.map(name).join(", ");
     if (row.state === "working") return preview(row.progress) || label(row);
-    if (row.state === "replied" || row.state === "asking")
+    if (row.state === "replied" || ROW_STATE[row.state] === "asking")
       return preview(row.result && replyResult(row.result)) || label(row);
     return label(row);
   };
@@ -149,7 +159,9 @@ export function createAgentTaskCards(input: AgentTaskCardsInput): AgentTaskCards
         ? t("channel.tasks.finished", { count })
         : card.rows.some(isActive)
           ? t("channel.tasks.running", { count })
-          : t("channel.stoppedTask.count", { count: count - finished });
+          : card.rows.some((row) => row.state === "unanswered")
+            ? t(STATE_LABEL.unanswered)
+            : t("channel.stoppedTask.count", { count: count - finished });
     return {
       title,
       agentIds: card.rows.flatMap((row): readonly (string | null)[] => row.workerIds ?? [row.agentId]),
@@ -185,7 +197,7 @@ export function createAgentTaskCards(input: AgentTaskCardsInput): AgentTaskCards
         {...summary(props.card)}
         id={props.card.id}
         anchorId={props.card.anchorId}
-        startsOpen={props.card.rows.some(isActive)}
+        startsOpen={props.card.rows.some((row) => isActive(row) || row.state === "unanswered")}
         views={views}
         rows={rows()}
         describe={describe}
