@@ -21,6 +21,14 @@ import { shownFailureDetail } from "./acp-flavor";
 import { chineseAcceptedEfforts, contextOverflowText, endpointConnectionFailure } from "./acp-flavor-opencode";
 import { CONTEXT_COMPACTION_THRESHOLD } from "./agent/context-compaction";
 import { withoutTurnContext } from "./agent/developer-instructions";
+import {
+  DEFAULT_EXECUTION_BUDGET,
+  ExecutionBudget,
+  type ExecutionBudgetLimits,
+  type ExecutionBudgetSnapshot,
+  executionBudgetFailure,
+  piUsageDelta,
+} from "./agent/execution-budget";
 import { secretElicitationField } from "./agent/prompts";
 import { isContextTooSmallFailure, isModelServerContextFull, isPiCompactionNoOp } from "./agent/provider-diagnostics";
 import { waitForSuccessfulProcess } from "./agent/provider-status";
@@ -335,6 +343,7 @@ function exceedsWindow(usage: typeof PiContextUsage.Type): boolean {
 
 export interface PiProviderOptions {
   requestTimeoutMs?: number;
+  executionBudget?: ExecutionBudgetLimits;
   confine?: (target: SpawnTarget) => SpawnTarget;
   extraEnv?: () => Record<string, string>;
   keyProvider?: { id: KeyOnlyProviderId; apiKey: () => string | null };
@@ -382,8 +391,10 @@ interface PiTurn {
   overflowed: boolean;
   stalled: string | null;
   repeating: boolean;
+  budgetStopped: boolean;
   textWatch: RunawayRepetitionWatch;
   thinkingWatch: RunawayRepetitionWatch;
+  budget: ExecutionBudget;
   unprompted: boolean;
 }
 interface PiThread {
@@ -1650,8 +1661,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       overflowed: false,
       stalled: null,
       repeating: false,
+      budgetStopped: false,
       textWatch: new RunawayRepetitionWatch(),
       thinkingWatch: new RunawayRepetitionWatch(),
+      budget: new ExecutionBudget(this.options.executionBudget ?? DEFAULT_EXECUTION_BUDGET),
       unprompted,
     };
     thread.turn = turn;
@@ -1682,7 +1695,10 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       const silentFor = Date.now() - turn.lastActivityAt;
       if (silentFor < PI_TURN_STALL_MS || turn.openTools.size > 0 || turn.waitingOnUser > 0 || turn.compaction) {
         const untilLimit = silentFor < PI_TURN_STALL_MS ? PI_TURN_STALL_MS - silentFor : PI_TURN_STALL_MS;
-        const asleep = yield* sleepMeasuringSystemSleep(Math.min(untilLimit, compactionLeft, PI_STALL_CHECK_MS));
+        const asleep = yield* sleepMeasuringSystemSleep(
+          Math.min(untilLimit, compactionLeft, PI_STALL_CHECK_MS, turn.budget.remainingMs()),
+        );
+        if (turn.budget.snapshot().stop === "time") return yield* this.#stopAtExecutionBudget(thread, turn);
         turn.lastActivityAt = skipSystemSleep(turn.lastActivityAt, asleep);
         if (turn.compaction) turn.compaction.startedAt = skipSystemSleep(turn.compaction.startedAt, asleep);
         continue;
@@ -1754,6 +1770,23 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       onNone: () => false,
       onSome: (queue) => getArray(queue, "steering").length + getArray(queue, "followUp").length === 0,
     });
+  });
+
+  readonly #stopAtExecutionBudget = Effect.fn("PiAgentClient.stopAtExecutionBudget")(function* (
+    this: PiAgentClient,
+    thread: PiThread,
+    turn: PiTurn,
+    checked?: ExecutionBudgetSnapshot,
+  ) {
+    if (thread.turn !== turn || turn.finishing || turn.stopped) return;
+    const snapshot = checked ?? turn.budget.snapshot();
+    if (snapshot.stop === null) return;
+    turn.budgetStopped = true;
+    turn.stalled = executionBudgetFailure(agentProviderName(this.provider), snapshot);
+    this.emit("diagnostic", `Pi reached the ${snapshot.stop} execution budget; ending turn ${turn.id}.`);
+    yield* thread.rpc.request({ type: "clear_queue" }).pipe(Effect.ignore);
+    yield* thread.rpc.request({ type: "abort" }).pipe(Effect.ignore);
+    yield* this.#finish(thread, "failed", turn.stalled, "turn_limit");
   });
 
   readonly #stopRepetition = Effect.fn("PiAgentClient.stopRepetition")(function* (
@@ -2039,11 +2072,15 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
       const message = getRecord(record, "message");
       if (getString(message, "role") !== "assistant") return;
       this.#observeCacheWrite(thread.id, getRecord(message, "usage"));
+      const usage = piUsageDelta(getRecord(message, "usage"));
       const id = `${turn.id}:message:${turn.messageIndex++}`;
       turn.textWatch = new RunawayRepetitionWatch();
       turn.thinkingWatch = new RunawayRepetitionWatch();
       for (const key of turn.items.keys()) if (key.startsWith(`${id}:`)) turn.items.delete(key);
       const stop = getString(message, "stopReason");
+      turn.budget.step();
+      const check = turn.budget.usage(usage.inputTokens, usage.costUsd);
+      if (stop !== "error") this.#background(this.#stopAtExecutionBudget(thread, turn, check));
       const toolsWillRun = stop !== "error" && stop !== "aborted";
       if (toolsWillRun && thread.compactedSizeUnread) this.#background(this.#readCompactedSize(thread, turn));
       turn.cutShort = stop === "length";
@@ -2154,7 +2191,9 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
         willRetry: false,
         ...(causeCode ? { causeCode } : {}),
         ...(causeCode === "permission" && turn.providerForbidden ? { httpStatus: 403 } : {}),
-        ...(turn.repeating ? { stoppedBy: "openbot", openBotStop: "repetition" } : {}),
+        ...(turn.repeating || turn.budgetStopped
+          ? { stoppedBy: "openbot", openBotStop: turn.budgetStopped ? "executionBudget" : "repetition" }
+          : {}),
       });
     yield* thread.rpc.request({ type: "get_session_stats" }, 2_000).pipe(
       Effect.flatMap((stats) => {

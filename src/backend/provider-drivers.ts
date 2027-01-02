@@ -173,6 +173,7 @@ import {
   readOpenCodeGoUsage,
   readOpenCodeMediaProviders,
   readOpenCodeRefusal,
+  readOpenCodeSessionCost,
   readOpenCodeStoredKey,
   readOpenCodeStoredSecrets,
   readOpenCodeTruncatedReplyTokens,
@@ -1405,6 +1406,8 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
           Effect.runSync(
             readOpenCodeTurnUsage(sessionId, sinceMs, { ...process.env, ...context.agentEnvironment?.() }),
           ),
+        storedSessionCost: (sessionId) =>
+          Effect.runSync(readOpenCodeSessionCost(sessionId, { ...process.env, ...context.agentEnvironment?.() })),
         savedKeyShadowed: () => {
           if (!openCodeLoadsPlugins(cli.version) || savedGoKeyPlugin(cli, context)) return false;
           const ownKey = Effect.runSync(

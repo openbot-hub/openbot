@@ -10630,6 +10630,7 @@ const ENDED_TASK_REPORT_REASON_LIMIT = 2_000;
 
 function openBotStopOf(params: unknown, causeCode: CauseCode): OpenBotStop {
   if (isRecord(params) && params.openBotStop === "repetition") return "repetition";
+  if (isRecord(params) && params.openBotStop === "executionBudget") return "executionBudget";
   return causeCode === "turn_limit" ? "toolLoop" : "stalled";
 }
 

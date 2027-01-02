@@ -150,6 +150,14 @@ export const messages = defineMessages("error.agent", {
     "{provider} repeated the same step many times, so OpenBot stopped this turn. Send the message again, or choose another model.",
   "error.agent.repetitionStopped":
     "{provider} wrote the same text again and again, so OpenBot stopped this turn. Send the message again, or choose another model.",
+  "error.agent.executionBudgetSteps":
+    "{provider} used {limit} model or tool steps in this turn, so OpenBot stopped it. Send a new message to continue.",
+  "error.agent.executionBudgetInput":
+    "{provider} used {limit} input tokens in this turn, so OpenBot stopped it. Send a new message to continue.",
+  "error.agent.executionBudgetCost":
+    "{provider} used USD {limit} in reported model costs for this turn, so OpenBot stopped it. Send a new message to continue.",
+  "error.agent.executionBudgetTime":
+    "{provider} reached its {minutes}-minute execution limit, so OpenBot stopped this turn. Send a new message to continue.",
   "error.agent.answerCutOff":
     "The agent stopped before it finished its answer, so the answer is not complete. Send the message again.",
   "error.agent.routineProviderStopped":

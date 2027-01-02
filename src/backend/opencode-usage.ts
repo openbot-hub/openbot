@@ -558,6 +558,20 @@ function decodeSubagentRows(rows: readonly unknown[]): OpenCodeSubagentUsage[] {
   );
 }
 
+export const readOpenCodeSessionCost = Effect.fn("OpenCode.readSessionCost")(function* (
+  sessionId: string,
+  env: NodeJS.ProcessEnv,
+) {
+  const databasePath = openCodeDatabasePath(env);
+  if (!databasePath || !existsSync(databasePath)) return null;
+  const row = yield* Effect.try({
+    try: () =>
+      readOpenCodeDatabase(databasePath, (database) => database.prepare(SESSION_TREE_COST_QUERY).get(sessionId)),
+    catch: (cause) => new OpenCodeUsageFailed({ cause }),
+  }).pipe(Effect.orElseSucceed(() => undefined));
+  return typeof row?.cost === "number" && Number.isFinite(row.cost) ? row.cost : null;
+});
+
 export const readOpenCodeTurnUsage = Effect.fn("OpenCode.readTurnUsage")(function* (
   sessionId: string,
   sinceMs: number,

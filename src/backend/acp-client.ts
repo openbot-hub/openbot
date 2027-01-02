@@ -106,6 +106,13 @@ import {
   SESSION_RELOAD_NOTE,
   withoutTurnContext,
 } from "./agent/developer-instructions";
+import {
+  DEFAULT_EXECUTION_BUDGET,
+  ExecutionBudget,
+  type ExecutionBudgetLimits,
+  executionBudgetFailure,
+  openCodeUsageDelta,
+} from "./agent/execution-budget";
 import type { GeneratedMediaKind } from "./agent/image-generation";
 import { damagedPictureNote, type ImageFitter } from "./agent/image-reader";
 import { readableToolName } from "./agent/mcp-asker";
@@ -735,6 +742,8 @@ interface AcpTurn {
   stepsCountedAtCall: Map<string, number>;
   repeatedTexts: Map<AcpTextKind, { key: string; count: number }>;
   toolFailures: AcpToolFailures | null;
+  budget: ExecutionBudget;
+  budgetStopped: boolean;
   quietNoUpdate: boolean;
   channelResultPosted: boolean;
   stopped: boolean;
@@ -1181,6 +1190,8 @@ export interface AcpProviderOptions {
   failedReplies?: (sessionId: string, callIds: readonly string[], sinceMs: number) => number | null;
   storedTurnUsage?: (sessionId: string, sinceMs: number) => AcpStoredTurnUsage | null;
   storedSessionTotals?: (sessionId: string) => AcpSessionTotals | null;
+  storedSessionCost?: (sessionId: string) => number | null;
+  executionBudget?: ExecutionBudgetLimits;
   savedKeyShadowed?: () => boolean;
   redactValues?: () => readonly string[];
   profileGeneration?: boolean;
@@ -5123,6 +5134,12 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       stepsCountedAtCall: new Map(),
       repeatedTexts: new Map(),
       toolFailures: null,
+      budget: new ExecutionBudget(
+        this.options.executionBudget ?? DEFAULT_EXECUTION_BUDGET,
+        Date.now,
+        this.options.storedSessionCost?.(thread.id) ?? null,
+      ),
+      budgetStopped: false,
       quietNoUpdate: false,
       channelResultPosted: false,
       stopped: false,
@@ -7115,8 +7132,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         if (replyEnds) this.#noteReplyEnd(thread, active);
       }
       const cost = update.cost;
-      if (active && cost?.currency === "USD" && Number.isFinite(cost.amount) && cost.amount >= 0)
+      if (active && cost?.currency === "USD" && Number.isFinite(cost.amount) && cost.amount >= 0) {
         active.reportedCost = cost.amount;
+        this.#checkExecutionBudget(thread, active);
+      }
       const dropped = thread.contextUsed !== null && update.used < thread.contextUsed * ACP_COMPACTION_CONTEXT_RATIO;
       if (active && awaitsCompaction(active) && (!dropped || update.used === 0)) {
         active.compactionTokens = update.used;
@@ -8297,6 +8316,28 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const repeated =
       repeatsSteps(turn.recentSteps) ?? (this.#keepsFailingTool(thread, turn) ? "error.agent.toolLoopStopped" : null);
     if (repeated) this.#stopRepeatingTurn(thread, turn, repeated);
+    this.#checkExecutionBudget(thread, turn, true);
+  }
+
+  #checkExecutionBudget(thread: AcpThread, turn: AcpTurn, step = false): void {
+    if (turn.stopped || turn.stoppedByOpenBot || turn.completing) return;
+    if (step) turn.budget.step();
+    const stored = this.options.storedTurnUsage?.(thread.id, Math.floor(turn.startedAt * 1_000)) ?? null;
+    const check = turn.budget.totals(
+      stored ? openCodeUsageDelta(stored.usage) : turn.budget.snapshot().inputTokens,
+      turn.budget.sessionCost(stored?.sessionCost ?? turn.reportedCost),
+    );
+    if (check.stop === null) return;
+    turn.budgetStopped = true;
+    turn.failureCause = "turn_limit";
+    turn.stoppedByOpenBot = true;
+    this.emit("diagnostic", `${this.#label} reached the ${check.stop} execution budget; ending turn ${turn.id}.`);
+    Effect.runFork(
+      Effect.gen({ self: this }, function* () {
+        yield* this.#cancelSession(thread).pipe(Effect.ignore);
+        yield* this.#abandonTurn(thread, turn, "failed", executionBudgetFailure(this.#label, check));
+      }).pipe(Effect.forkIn(this.#scope)),
+    );
   }
 
   #keepsFailingTool(thread: AcpThread, turn: AcpTurn): boolean {
@@ -8421,11 +8462,17 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     let answeredAt = 0;
     let checkedAt = 0;
     while (thread.activeTurn === turn && !turn.completing && !turn.stopped) {
+      if (turn.budget.remainingMs() === 0) {
+        this.#checkExecutionBudget(thread, turn);
+        return;
+      }
       const limit = this.#turnStallLimit(thread);
       if (this.#flavor.promptOpenForBackgroundTasks) {
         const silentFor = Date.now() - Math.max(turn.lastActivityAt, answeredAt);
         if (silentFor < limit) {
-          const asleep = yield* sleepMeasuringSystemSleep(Math.min(limit - silentFor, ACP_STALL_CHECK_MS));
+          const asleep = yield* sleepMeasuringSystemSleep(
+            Math.min(limit - silentFor, ACP_STALL_CHECK_MS, turn.budget.remainingMs()),
+          );
           turn.lastActivityAt = skipSystemSleep(turn.lastActivityAt, asleep);
           if (answeredAt > 0) answeredAt = skipSystemSleep(answeredAt, asleep);
           continue;
@@ -8442,7 +8489,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         const checkIn = this.#endpointCheckIn(turn, endpoint, checkedAt);
         if (checkIn > 0 || !endpoint?.answers) {
           const asleep = yield* sleepMeasuringSystemSleep(
-            Math.min(silenceLimit - silentFor, limit, checkIn, ACP_STALL_CHECK_MS),
+            Math.min(silenceLimit - silentFor, limit, checkIn, ACP_STALL_CHECK_MS, turn.budget.remainingMs()),
           );
           turn.lastActivityAt = skipSystemSleep(turn.lastActivityAt, asleep);
           if (checkedAt > 0) checkedAt = skipSystemSleep(checkedAt, asleep);
@@ -9614,6 +9661,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           causeCode,
           ...this.#flavor.limitRetryAfter?.(error),
           ...(turn.stoppedByOpenBot ? { stoppedBy: "openbot" } : {}),
+          ...(turn.budgetStopped ? { openBotStop: "executionBudget" } : {}),
           ...(turn.answerCut ? { answerCut: true } : {}),
           ...(this.#stalledWithoutWork(turn) ? { silentWithoutWork: true } : {}),
           ...(turn.accountLink ? { link: turn.accountLink } : {}),
