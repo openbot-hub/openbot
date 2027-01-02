@@ -4,7 +4,7 @@ import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from "node:
 import { basename } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { playableMediaKind } from "@openbot/contracts/attachment-files";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import { canAdministerServer } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES, WORKSPACE_FILE_EXACT_PATH_QUERY } from "@openbot/contracts/team-api-routes";
@@ -140,8 +140,7 @@ export async function routeFiles(
     const file = hostFileFromBody(await readJson(request));
     if (file.kind === "workspace" && hiddenAgentIds.has(file.agentId))
       throw new HttpError(404, sourceText("error.team.agentNotFound"));
-    const { path, name, size } = await resolveHostFile(context, agents, file);
-    if (size > ATTACHMENT_LIMITS.fileBytes) throw new HttpError(413, sourceText("error.team.fileOverOneGb"));
+    const { path, name } = await resolveHostFile(context, agents, file);
     const metadata = await stat(path);
     return json(200, { name, size: metadata.size, version: fileVersion(metadata) });
   }
@@ -210,7 +209,6 @@ async function sendHostFile(
   const version = searchParams.get(FILE_VERSION_QUERY);
   if (range === "invalid" || (range && !version)) throw new HttpError(400, "The file range is invalid.");
   const file = await resolveHostFile(context, agents, target);
-  if (file.size > ATTACHMENT_LIMITS.fileBytes) throw new HttpError(413, sourceText("error.team.fileOverOneGb"));
   return sendFile(
     context.response,
     file.path,

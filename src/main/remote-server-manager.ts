@@ -14,7 +14,7 @@ import {
   type StudioHistoryInput,
   type StudioHistoryResult,
 } from "@openbot/contracts/game-studio";
-import { PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
+import { PAGE_FILE_LIMIT, RELAY_FILE_BYTES } from "@openbot/contracts/input-limits";
 import { type InviteLinkOptions, type InviteLinkPayload, parseInviteUrl } from "@openbot/contracts/invite-links";
 import type {
   AgentEvent,
@@ -264,7 +264,7 @@ import {
 } from "./remote-conversation-decoding";
 import { decodeRemoteDesktopSetupFromHost, decodeRemoteDesktopTestFromHost } from "./remote-desktop-setup-decoding";
 import { decodeRemoteDesktopSession } from "./remote-device-decoding";
-import { saveRangesTo, sendFileInParts } from "./remote-file-parts";
+import { RelayFileTooLarge, resumePart, saveRangesTo, sendFileInParts } from "./remote-file-parts";
 import { isPlayableFileName, RemoteFileStreams } from "./remote-file-streams";
 import { acceptEmpty, decodeComputerActivityReply, decodeVoid, type ResponseDecoder } from "./remote-host-decoding";
 import { type RemotePicture, RemotePictureCache } from "./remote-picture-cache";
@@ -418,10 +418,17 @@ export interface DevelopmentRemoteServerConnection {
   role?: TeamRole | undefined;
 }
 
+interface TransferStop {
+  stop: Deferred.Deferred<never, RemoteWorkflowError>;
+  ended: Deferred.Deferred<void>;
+}
+
 const REMOTE_DUPLICATION_TIMEOUT_MS = TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS;
 const REMOTE_DESKTOP_SESSION_HTTP_TIMEOUT_MS = 60_000;
 const ATTACHMENT_POSTER_TIMEOUT_MS = 60_000;
 export const AGENT_IMPORT_UPLOAD_TIMEOUT_MS = TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS;
+const UPLOAD_ABORT_TIMEOUT_MS = 15_000;
+const QUIT_TRANSFER_STOP_MS = 5_000;
 const INSTANCE_TRANSFER_PART_TIMEOUT_MS = 3 * 60_000;
 const INSTANCE_TRANSFER_PART_IDLE_MS = 90_000;
 const HOST_RESTART_RETRY_MS = 30 * 60_000;
@@ -470,7 +477,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #noPreview = new Set<string>();
   readonly #pictures: RemotePictureCache;
   readonly #pictureDownloads = new Map<string, Deferred.Deferred<RemotePicture, RemoteWorkflowError>>();
-  readonly #attachmentStops = new Map<string, Set<Deferred.Deferred<never, RemoteWorkflowError>>>();
+  readonly #transferStops = new Map<string, Set<TransferStop>>();
+  readonly #largeDrafts = new Set<string>();
   readonly #localLevels: LocalNotificationLevels | null;
   readonly #syncedLevels = new Map<string, AgentNotificationLevelsSnapshot>();
   readonly #localRules: LocalNotificationRules | null;
@@ -2447,9 +2455,39 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           cause: new Error(sourceText("error.attachment.tooMany", { limit: RELEASED_MESSAGE_ATTACHMENTS })),
         }),
       );
-    return this.#owned(RemoteRequest.use((service) => service.request(serverId, path, decoder, init))).pipe(
+    const largeDrafts = this.#largeDraftsIn(init.body);
+    const timed =
+      init.timeoutMs === undefined && largeDrafts.length > 0
+        ? { ...init, timeoutMs: AGENT_IMPORT_UPLOAD_TIMEOUT_MS }
+        : init;
+    return this.#owned(RemoteRequest.use((service) => service.request(serverId, path, decoder, timed))).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          for (const draftId of largeDrafts) this.#largeDrafts.delete(draftId);
+        }),
+      ),
       Effect.withSpan("RemoteManager.request"),
     );
+  }
+
+  #largeDraftsIn(body: unknown): string[] {
+    if (this.#largeDrafts.size === 0 || body === undefined) return [];
+    const text = JSON.stringify(body);
+    return [...this.#largeDrafts].filter((draftId) => text.includes(draftId));
+  }
+
+  #checkTransfer(serverId: string, remainingBytes: number): Effect.Effect<void, RemoteWorkflowError> {
+    return Effect.suspend(() => {
+      if (!this.#store.find(serverId))
+        return Effect.fail(
+          new RemoteWorkflowError({
+            cause: new RemoteRequestError(404, sourceText("error.remote.serverNotFound")),
+          }),
+        );
+      return this.connectionPath(serverId) === "relay" && remainingBytes > RELAY_FILE_BYTES
+        ? Effect.fail(new RemoteWorkflowError({ cause: new RelayFileTooLarge() }))
+        : Effect.void;
+    });
   }
 
   readonly duplicateAgent = Effect.fn("RemoteManager.duplicateAgent")(
@@ -2935,21 +2973,27 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     ): Effect.fn.Return<DraftAttachment, RemoteWorkflowError, RemoteRequest> {
       const server = yield* remoteDecode(() => this.#store.require(serverId));
       const progress = requestId === undefined ? undefined : this.#importProgress(serverId, requestId);
+      yield* this.#checkTransfer(serverId, file.size);
       const upload = yield* this.request(serverId, ATTACHMENT_UPLOAD_PARTS_ROUTES.begin, decodeAttachmentUpload, {
         method: "POST",
         body: { name: file.name, size: file.size },
       });
-      return yield* sendFileInParts(
+      const sendParts = sendFileInParts(
         { path: file.path, size: file.size, partBytes: upload.partBytes },
         (part, bytes, onProgress) =>
-          this.#sendPart(
-            server,
-            new URL(attachmentUploadPartPath(upload.uploadId, part.index, part.sha256), server.apiUrl),
-            bytes,
-            onProgress,
+          this.#checkTransfer(serverId, file.size - part.index * upload.partBytes).pipe(
+            Effect.andThen(
+              this.#sendPart(
+                server,
+                new URL(attachmentUploadPartPath(upload.uploadId, part.index, part.sha256), server.apiUrl),
+                bytes,
+                onProgress,
+              ),
+            ),
           ),
         progress,
-      ).pipe(
+      );
+      const finish = this.#checkTransfer(serverId, 0).pipe(
         Effect.andThen(
           this.request(serverId, ATTACHMENT_UPLOAD_PARTS_ROUTES.finish, decodeDraftAttachment, {
             method: "POST",
@@ -2957,18 +3001,26 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
             timeoutMs: AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
           }),
         ),
+      );
+      const draft = yield* this.#checkTransfer(serverId, file.size).pipe(
+        Effect.andThen(sendParts),
+        Effect.andThen(resumePart(finish)),
         Effect.onError(() =>
-          this.request(serverId, ATTACHMENT_UPLOAD_PARTS_ROUTES.abort, decodeVoid, {
+          this.request(serverId, ATTACHMENT_UPLOAD_PARTS_ROUTES.abort, acceptEmpty, {
             method: "POST",
             body: { uploadId: upload.uploadId },
+            timeoutMs: this.#stopping ? QUIT_TRANSFER_STOP_MS : UPLOAD_ABORT_TIMEOUT_MS,
           }).pipe(Effect.ignore),
         ),
       );
+      this.#largeDrafts.add(draft.id);
+      return draft;
     },
     (operation) => this.#owned(operation).pipe(Effect.mapError(stoppedUploadError)),
   ).bind(this);
 
   finishAttachmentDraft(serverId: string, draftId: string, fileId?: string): void {
+    this.#largeDrafts.delete(draftId);
     this.#attachments.finishDraft(serverId, draftId, fileId);
   }
 
@@ -3421,12 +3473,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
                 name: contentDispositionFileName(response.headers.get("content-disposition"), attachmentId),
                 mimeType: response.headers.get("content-type") ?? "application/octet-stream",
               };
-            }).pipe((download) => (stoppable ? this.#stoppable(server.id, attachmentId, download) : download)),
+            }).pipe((download) => (stoppable ? this.stoppable(server.id, attachmentId, download) : download)),
           ),
         preview,
         queued,
       );
-      return yield* stoppable ? this.#stoppable(server.id, attachmentId, load) : load;
+      return yield* stoppable ? this.stoppable(server.id, attachmentId, load) : load;
     },
     (operation) => this.#owned(operation),
   ).bind(this);
@@ -3455,8 +3507,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     ): Effect.fn.Return<void, RemoteWorkflowError, RemoteRequest> {
       const progress = this.#attachmentProgress(serverId, attachmentId, size);
       const read = (range: AttachmentByteRange, partProgress: RemoteFileProgress) =>
-        this.#readRange(serverId, attachmentRangePath(attachmentId, range), partProgress);
-      yield* this.#stoppable(
+        this.#checkTransfer(serverId, size - range.start).pipe(
+          Effect.andThen(this.#readRange(serverId, attachmentRangePath(attachmentId, range), partProgress)),
+        );
+      yield* this.stoppable(
         serverId,
         attachmentId,
         saveRangesTo(destination, size, read, (received, total) => progress.onProgress(received, total)),
@@ -3477,9 +3531,11 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       info: HostFileInfo,
       serverId: string,
     ): Effect.fn.Return<void, RemoteWorkflowError, RemoteRequest> {
-      yield* saveRangesTo(destination, info.size, (range, progress) =>
-        this.#readRange(serverId, hostFileRangePath(file, info.version, range), progress),
-      );
+      const read = (range: AttachmentByteRange, progress: RemoteFileProgress) =>
+        this.#checkTransfer(serverId, info.size - range.start).pipe(
+          Effect.andThen(this.#readRange(serverId, hostFileRangePath(file, info.version, range), progress)),
+        );
+      yield* this.stoppable(serverId, randomUUID(), saveRangesTo(destination, info.size, read));
     },
     (operation) => this.#owned(operation),
   ).bind(this);
@@ -3650,27 +3706,50 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     (operation) => this.#owned(operation),
   ).bind(this);
 
-  stopAttachmentDownload(attachmentId: string, serverId: string): void {
-    for (const stop of this.#attachmentStops.get(JSON.stringify([serverId, attachmentId])) ?? [])
-      Deferred.doneUnsafe(stop, Effect.fail(new RemoteWorkflowError({ cause: new AttachmentDownloadStopped() })));
+  stopTransfer(transferId: string, serverId: string): void {
+    this.#stopTransfers(JSON.stringify([serverId, transferId]), new AttachmentDownloadStopped());
   }
 
-  #stoppable<A>(
-    serverId: string,
-    attachmentId: string,
-    download: Effect.Effect<A, RemoteWorkflowError, RemoteRequest>,
-  ): Effect.Effect<A, RemoteWorkflowError, RemoteRequest> {
+  #stopTransfers(key: string, cause: Error): void {
+    for (const { stop } of this.#transferStops.get(key) ?? [])
+      Deferred.doneUnsafe(stop, Effect.fail(new RemoteWorkflowError({ cause })));
+  }
+
+  #stopAllTransfers() {
     return Effect.suspend(() => {
-      const key = JSON.stringify([serverId, attachmentId]);
-      const stop = Deferred.makeUnsafe<never, RemoteWorkflowError>();
-      const stops = this.#attachmentStops.get(key) ?? new Set();
-      stops.add(stop);
-      this.#attachmentStops.set(key, stops);
-      return Effect.raceFirst(download, Deferred.await(stop)).pipe(
+      const transfers = [...this.#transferStops.values()].flatMap((stops) => [...stops]);
+      for (const key of [...this.#transferStops.keys()])
+        this.#stopTransfers(key, new Error(sourceText("error.remote.connectionCancelled")));
+      return Effect.forEach(transfers, ({ ended }) => Deferred.await(ended), {
+        concurrency: "unbounded",
+        discard: true,
+      }).pipe(Effect.timeoutOption(QUIT_TRANSFER_STOP_MS));
+    });
+  }
+
+  stoppable<A, E, R>(
+    serverId: string,
+    transferId: string,
+    transfer: Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, E | RemoteWorkflowError, R> {
+    return Effect.suspend(() => {
+      if (this.#stopping)
+        return Effect.fail(
+          new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.connectionCancelled")) }),
+        );
+      const key = JSON.stringify([serverId, transferId]);
+      const entry: TransferStop = { stop: Deferred.makeUnsafe(), ended: Deferred.makeUnsafe() };
+      const stops = this.#transferStops.get(key) ?? new Set();
+      stops.add(entry);
+      this.#transferStops.set(key, stops);
+      return Effect.raceFirst(
+        transfer.pipe(Effect.ensuring(Deferred.succeed(entry.ended, undefined))),
+        Deferred.await(entry.stop),
+      ).pipe(
         Effect.ensuring(
           Effect.sync(() => {
-            stops.delete(stop);
-            if (stops.size === 0 && this.#attachmentStops.get(key) === stops) this.#attachmentStops.delete(key);
+            stops.delete(entry);
+            if (stops.size === 0 && this.#transferStops.get(key) === stops) this.#transferStops.delete(key);
           }),
         ),
       );
@@ -3836,6 +3915,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     const done = Deferred.makeUnsafe<void, RemoteWorkflowError>();
     this.#stopping = done;
     return yield* Effect.gen({ self: this }, function* () {
+      yield* this.#stopAllTransfers();
       for (const serverId of [...this.#hostedStartAt.keys()]) this.#clearHostedStart(serverId);
       this.#hostPresence.stop();
       this.#focusUse.dispose();
@@ -3863,7 +3943,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   }).bind(this);
 
   hasActiveTransfers(): boolean {
-    return this.#webrtcTransport?.hasActiveTransfers() ?? false;
+    return this.#transferStops.size > 0 || (this.#webrtcTransport?.hasActiveTransfers() ?? false);
   }
 
   hasOpenViewer(): boolean {

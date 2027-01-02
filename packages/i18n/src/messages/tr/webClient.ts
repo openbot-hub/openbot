@@ -95,6 +95,8 @@ export const messages = {
   "webClient.error.incompatible":
     "Bu sunucu OpenBot web ile uyumlu değil. Sunucuyu güncelleyip bu sayfayı yeniden yükleyin.",
   "webClient.error.sendUnconfirmed": "Mesajın iletildiği doğrulanmadı. Yeniden göndermeden önce sayfayı yenileyin.",
+  "webClient.error.fileOverOneGb":
+    "Web uygulaması en fazla 1 GB dosya kabul eder. Daha büyük dosyalar için OpenBot masaüstü uygulamasını kullanın.",
   "webClient.error.fileType": "Bu dosya türünü eklemek için sunucuyu güncelleyin.",
   "webClient.error.uploadCancelled": "Ek yükleme iptal edildi.",
   "webClient.error.duplication": "Bu sunucu ajan çoğaltmayı desteklemiyor.",

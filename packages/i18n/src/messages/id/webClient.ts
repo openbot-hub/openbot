@@ -102,6 +102,8 @@ export const messages = {
   "webClient.error.incompatible":
     "Server ini tidak kompatibel dengan OpenBot web. Perbarui server dan muat ulang halaman ini.",
   "webClient.error.sendUnconfirmed": "Pengiriman pesan belum dikonfirmasi. Segarkan sebelum mengirim ulang.",
+  "webClient.error.fileOverOneGb":
+    "Aplikasi web menerima file hingga 1 GB. Untuk file yang lebih besar, gunakan aplikasi desktop OpenBot.",
   "webClient.error.fileType": "Perbarui server untuk melampirkan jenis file ini.",
   "webClient.error.uploadCancelled": "Pengunggahan lampiran dibatalkan.",
   "webClient.error.duplication": "Server ini tidak mendukung duplikasi agen.",

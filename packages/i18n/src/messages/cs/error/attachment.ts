@@ -27,9 +27,6 @@ export const messages = {
   "error.attachment.svgUnsupported":
     "Tento server nepodporuje přílohy SVG. Aktualizujte OpenBot na hostiteli a zkuste to znovu.",
   "error.attachment.previewTooLarge": "Soubor překračuje limit 100 MB.",
-  "error.attachment.fileOverOneGb": "Každý soubor může mít až 1 GB.",
-  "error.attachment.namedFileOverOneGb": "{name} je větší než 1 GB.",
-  "error.attachment.totalOverTwoGb": "Soubory jedné zprávy mohou mít dohromady až 2 GB.",
   "error.attachment.serverNoSpace": "Na serveru není dost volného místa na disku pro tento soubor.",
   "error.attachment.uploadClosed": "Nahrávání souboru se zastavilo. Zkuste to znovu.",
   "error.attachment.uploadPartInvalid": "Část souboru nedorazila správně. Zkuste to znovu.",

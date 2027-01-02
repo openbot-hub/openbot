@@ -320,9 +320,9 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   await pickedTarget.fill("");
   results.push("A copied file from disk survives its removal from the source draft.");
 
-  const refusedPath = resolve(out, "too-large.mov");
-  writeFileSync(refusedPath, "");
-  truncateSync(refusedPath, 1025 * 1024 * 1024);
+  const filmPath = resolve(out, "long-film.mov");
+  writeFileSync(filmPath, "");
+  truncateSync(filmPath, 1025 * 1024 * 1024);
   const refusedDraft = await freshDraft("Chief");
   await refusedDraft.fill("Look at my video");
   const picker = await page.context().newCDPSession(page);
@@ -330,8 +330,23 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
     expression: 'document.querySelector("input[data-openbot-attachment-picker]")',
   });
   assert(pickerInput.objectId);
-  await picker.send("DOM.setFileInputFiles", { files: [refusedPath], objectId: pickerInput.objectId });
-  await page.getByText("too-large.mov is larger than 1 GB.", { exact: true }).waitFor();
+  await picker.send("DOM.setFileInputFiles", { files: [filmPath], objectId: pickerInput.objectId });
+  const removeFilm = page.getByRole("button", { name: "Remove long-film.mov", exact: true });
+  await removeFilm.waitFor();
+  await page.waitForFunction(
+    () => document.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')?.disabled === false,
+  );
+  await capture("file-over-1gb");
+  await removeFilm.click();
+  await removeFilm.waitFor({ state: "detached" });
+  rmSync(filmPath);
+  results.push("A file over 1 GB on this computer goes into the message.");
+  await refusedDraft.evaluate((element) => {
+    const clipboard = new DataTransfer();
+    clipboard.items.add(new File([new Uint8Array(101 * 1024 * 1024)], "too-large.mov", { type: "video/quicktime" }));
+    element.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: clipboard }));
+  });
+  await page.getByText("too-large.mov is larger than the 100 MB limit.", { exact: true }).waitFor();
   const sendButton = page.getByRole("button", { name: "Send message", exact: true });
   assert.equal(await sendButton.isDisabled(), true);
   assert.equal(await page.getByRole("button", { name: "Retry too-large.mov", exact: true }).count(), 0);
@@ -341,8 +356,7 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
     () => document.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')?.disabled === false,
   );
   await refusedDraft.fill("");
-  rmSync(refusedPath);
-  results.push("A file over 1 GB shows its reason and holds Send until it is removed.");
+  results.push("A pasted file over 100 MB shows its reason and holds Send until it is removed.");
   await openAgent("Builder");
 
   const combined = await layout(destination);

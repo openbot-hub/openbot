@@ -101,6 +101,8 @@ export const messages = {
     "Deze server is niet compatibel met OpenBot web. Werk de server bij en laad deze pagina opnieuw.",
   "webClient.error.sendUnconfirmed":
     "De bezorging van het bericht is niet bevestigd. Vernieuw voordat je het opnieuw verstuurt.",
+  "webClient.error.fileOverOneGb":
+    "De webapp neemt bestanden tot 1 GB aan. Gebruik voor grotere bestanden de OpenBot-desktopapp.",
   "webClient.error.fileType": "Werk de server bij om dit bestandstype bij te voegen.",
   "webClient.error.uploadCancelled": "Het uploaden van de bijlage is geannuleerd.",
   "webClient.error.duplication": "Deze server ondersteunt het dupliceren van agents niet.",

@@ -1,4 +1,4 @@
-import { ATTACHMENT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
+import { LOADED_FILE_LIMITS, WEB_CLIENT_FILE_BYTES } from "@openbot/contracts/input-limits";
 import type { NearWalletDesktopApi } from "@openbot/contracts/ipc";
 import {
   type AgentEvent,
@@ -395,11 +395,9 @@ export function createWebConversationRuntime(
     }
     const generation = cancelGeneration;
     const takesParts = hasCapability(ATTACHMENT_UPLOAD_PARTS_CAPABILITY);
-    const fits = (file: File) => file.size <= (takesParts ? ATTACHMENT_LIMITS : LOADED_FILE_LIMITS).fileBytes;
+    const fits = (file: File) => file.size <= (takesParts ? WEB_CLIENT_FILE_BYTES : LOADED_FILE_LIMITS.fileBytes);
     const refusal = (file: File) =>
-      file.size > ATTACHMENT_LIMITS.fileBytes
-        ? t("error.attachment.namedFileOverOneGb", { name: file.name })
-        : t("error.remote.hostFileTooLarge");
+      file.size > WEB_CLIENT_FILE_BYTES ? t("webClient.error.fileOverOneGb") : t("error.remote.hostFileTooLarge");
     const imports = files.filter(fits).map((file) => ({ requestId: crypto.randomUUID(), files: [file] }));
     for (const item of imports) announceImport(item.requestId, serverId, item.files);
     for (const file of files) if (!fits(file)) refuseImport(serverId, [file], refusal(file));

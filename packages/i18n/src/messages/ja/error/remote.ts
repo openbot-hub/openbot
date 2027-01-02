@@ -119,6 +119,8 @@ export const messages = {
   "error.remote.malformedKnownEvent": "ホストが不正な形式の既知のイベントを返しました。",
   "error.remote.fileTransportIsStopped": "WebRTC ファイル転送は停止しています。",
   "error.remote.fileTooLarge": "ファイルが 100 MB を超えています。",
+  "error.remote.relayFileTooLarge":
+    "このサーバーへの接続は OpenBot リレーを経由しており、リレーで送れるファイルは最大 1 GB です。より大きいファイルには、サーバーと同じネットワークを使用してください。",
   "error.remote.hostFileTooLarge":
     "このサーバーが受け取れるファイルは 100 MB までです。より大きいファイルを送るには、サーバーの OpenBot を更新してください。",
   "error.remote.fileSetTooLarge": "転送中のファイルの合計が 250 MB を超えています。",

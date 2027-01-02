@@ -14,11 +14,12 @@ import {
   rename,
   rm,
   stat,
+  statfs,
   writeFile,
 } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative } from "node:path";
 import { attachmentMimeTypeForName, isSupportedAttachmentName } from "@openbot/contracts/attachment-files";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AttachmentDataInput,
   AttachmentKind,
@@ -43,11 +44,25 @@ function hasAsarArchiveSegment(path: string): boolean {
   return ASAR_ARCHIVE_SEGMENT.test(path);
 }
 
-function copyFileSafe(source: string, target: string, mode?: number): Promise<void> {
-  if (hasAsarArchiveSegment(source) || hasAsarArchiveSegment(target)) {
-    return fsPromisesWithoutAsarArchives.copyFile(source, target, mode);
+async function requireSpaceForLargeFile(target: string, size: number): Promise<void> {
+  if (size <= LOADED_FILE_LIMITS.fileBytes) return;
+  const { bavail, bsize } = await statfs(dirname(target));
+  if (bavail * bsize < size + FREE_SPACE_MARGIN_BYTES) throw new Error(sourceText("error.kind.storage"));
+}
+
+async function copyFileSafe(source: string, target: string, mode = 0): Promise<void> {
+  const copy =
+    hasAsarArchiveSegment(source) || hasAsarArchiveSegment(target) ? fsPromisesWithoutAsarArchives.copyFile : copyFile;
+  const { size } = await statSafe(source);
+  if (size > LOADED_FILE_LIMITS.fileBytes) {
+    const cloned = await copy(source, target, mode | constants.COPYFILE_FICLONE_FORCE).then(
+      () => true,
+      () => false,
+    );
+    if (cloned) return;
+    await requireSpaceForLargeFile(target, size);
   }
-  return copyFile(source, target, mode);
+  await copy(source, target, mode);
 }
 
 function openReadSafe(path: string): Promise<FileHandle> {
@@ -67,8 +82,7 @@ function realpathSafe(path: string): Promise<string> {
 }
 
 const MAX_ATTACHMENTS = INPUT_LIMITS.attachments;
-const MAX_FILE_BYTES = ATTACHMENT_LIMITS.fileBytes;
-const MAX_TOTAL_BYTES = ATTACHMENT_LIMITS.totalBytes;
+const FREE_SPACE_MARGIN_BYTES = 256 * 1024 * 1024;
 const TRANSFER_MANIFEST_FILE = ".openbot-transfer.json";
 const TRANSFER_MANIFEST_BYTES = 256 * 1024;
 const HELD_FILE_WAITS_MS: readonly number[] = [10, 50, 100, 250, 500, 1000, 1000];
@@ -328,7 +342,7 @@ export class AttachmentFiles {
 
     const prepared: StoredDraft[] = [];
     const preparedRoots: string[] = [];
-    let total = 0;
+    let loadedBytes = 0;
     let completed = false;
     return yield* Effect.gen({ self: this }, function* () {
       try {
@@ -344,22 +358,11 @@ export class AttachmentFiles {
           );
           yield* retryHeldFile(() => copyFileSafe(source.path, targetPath));
           const copied = yield* repairedCopyEffect(source.path, targetPath, name);
-          if (copied.size === 0 || copied.size > MAX_FILE_BYTES) {
+          if (copied.size === 0) {
             yield* attachmentCall(() => rm(targetDirectory, { recursive: true, force: true })).pipe(
               Effect.uninterruptible,
             );
-            throw new Error(
-              copied.size === 0
-                ? sourceText("error.attachment.emptyFile", { name })
-                : sourceText("error.attachment.namedFileOverOneGb", { name }),
-            );
-          }
-          total += copied.size;
-          if (total > MAX_TOTAL_BYTES) {
-            yield* attachmentCall(() => rm(targetDirectory, { recursive: true, force: true })).pipe(
-              Effect.uninterruptible,
-            );
-            throw new Error(sourceText("error.attachment.totalOverTwoGb"));
+            throw new Error(sourceText("error.attachment.emptyFile", { name }));
           }
           prepared.push({
             ...attachmentRecord(
@@ -380,8 +383,9 @@ export class AttachmentFiles {
           if (bytes.byteLength > LOADED_FILE_LIMITS.fileBytes) {
             throw new Error(sourceText("error.attachment.namedFileTooLarge", { name: item.name }));
           }
-          total += bytes.byteLength;
-          if (total > MAX_TOTAL_BYTES) throw new Error(sourceText("error.attachment.totalOverTwoGb"));
+          loadedBytes += bytes.byteLength;
+          if (loadedBytes > LOADED_FILE_LIMITS.totalBytes)
+            throw new Error(sourceText("error.attachment.totalTooLarge"));
           const id = randomUUID();
           const targetDirectory = join(this.#draftsRoot, id);
           preparedRoots.push(targetDirectory);
@@ -456,7 +460,6 @@ export class AttachmentFiles {
 
           const attachments: StoredAttachment[] = [];
           const batchStored: StoredAttachment[] = [];
-          let total = 0;
           for (const source of inspected) {
             const name = uniqueName(source.name, usedNames);
             const wantedName = fileNameOutsideAsarArchives(storageName(name));
@@ -467,10 +470,6 @@ export class AttachmentFiles {
             let expectedSource: StoredFile | null = null;
             if ((yield* this.supportsHardLinks()) && this.#hasCandidateSize(source.size, batchStored)) {
               expectedSource = yield* storedFileEffect(source.path);
-              if (expectedSource.size > MAX_FILE_BYTES)
-                throw new Error(sourceText("error.attachment.namedFileOverOneGb", { name }));
-              if (total + expectedSource.size > MAX_TOTAL_BYTES)
-                throw new Error(sourceText("error.attachment.totalOverTwoGb"));
               const candidates = this.#candidates(expectedSource.size, expectedSource.sha256, batchStored);
               if (candidates.length > 0) {
                 storedName = yield* linkTransferFileEffect(
@@ -495,11 +494,7 @@ export class AttachmentFiles {
               ).pipe(Effect.uninterruptible);
               targetPath = join(temporaryRoot, storedName);
               copied = yield* repairedCopyEffect(source.path, targetPath, name, expectedSource ?? undefined);
-              if (copied.size > MAX_FILE_BYTES)
-                throw new Error(sourceText("error.attachment.namedFileOverOneGb", { name }));
-              if (total + copied.size > MAX_TOTAL_BYTES) throw new Error(sourceText("error.attachment.totalOverTwoGb"));
             }
-            total += copied.size;
             const mimeType = yield* heifSafeFileMimeType(name, targetPath);
             const stored = attachmentRecord(
               id,
@@ -563,17 +558,10 @@ export class AttachmentFiles {
             return yield* attachmentFailure(
               new Error(sourceText("error.backend.attachmentNotFile", { path: source.path })),
             );
-          if (metadata.size > MAX_FILE_BYTES)
-            return yield* attachmentFailure(
-              new Error(sourceText("error.attachment.namedFileOverOneGb", { name: basename(source.path) })),
-            );
           return { ...source, size: metadata.size, savedName: yield* this.#savedName(source.path) };
         }),
       { concurrency: "unbounded" },
     );
-    const total = sources.reduce((sum, source) => sum + source.size, 0);
-    if (total > MAX_TOTAL_BYTES)
-      return yield* attachmentFailure(new Error(sourceText("error.attachment.totalOverTwoGb")));
 
     const usedNames = new Set<string>();
     const entries = sources.map((source) => {
@@ -595,7 +583,6 @@ export class AttachmentFiles {
       Effect.gen({ self: this }, function* () {
         try {
           const attachments: StoredGeneratedAttachment[] = [];
-          let copiedTotal = 0;
           for (const entry of entries) {
             yield* attachmentCall(() => mkdir(entry.generatedRoot, { recursive: true, mode: 0o700 })).pipe(
               Effect.uninterruptible,
@@ -605,10 +592,8 @@ export class AttachmentFiles {
               entry.source.size,
               entry.targetPath,
               entry.name,
-              MAX_TOTAL_BYTES - copiedTotal,
               attachments,
             );
-            copiedTotal += copied.size;
             const attachment: StoredGeneratedAttachment = {
               ...attachmentRecord(entry.id, entry.name, copied.size, entry.targetPath, copied.sha256),
               ...(input.ownerAgentId ? { ownerAgentId: input.ownerAgentId } : {}),
@@ -1090,11 +1075,10 @@ export class AttachmentFiles {
     expectedSize: number,
     targetPath: string,
     name: string,
-    remainingTotalBytes: number,
     batchStored: readonly StoredAttachment[],
   ): Effect.fn.Return<StoredFile, AttachmentOperationError> {
     if ((yield* this.supportsHardLinks()) && this.#hasCandidateSize(expectedSize, batchStored)) {
-      const hashed = yield* hashOpenedFileEffect(source, name, remainingTotalBytes);
+      const hashed = yield* hashOpenedFileEffect(source);
       const candidates = this.#candidates(hashed.size, hashed.sha256, batchStored);
       if (
         candidates.length > 0 &&
@@ -1110,7 +1094,7 @@ export class AttachmentFiles {
         return hashed;
       }
     }
-    return yield* verifiedCopyEffect(source, targetPath, name, remainingTotalBytes);
+    return yield* verifiedCopyEffect(source, targetPath, name);
   });
 }
 
@@ -1264,10 +1248,6 @@ const inspectSourceEffect = Effect.fn("Attachments.inspectSource")(function* (
   if (!metadata.isFile())
     return yield* attachmentFailure(
       new Error(sourceText("error.backend.attachmentNotRegularFile", { name: basename(path) })),
-    );
-  if (metadata.size > MAX_FILE_BYTES)
-    return yield* attachmentFailure(
-      new Error(sourceText("error.attachment.namedFileOverOneGb", { name: basename(path) })),
     );
   return { path, size: metadata.size };
 });
@@ -1479,7 +1459,7 @@ const repairedCopyEffect = Effect.fn("Attachments.repairedCopy")(function* (
   yield* attachmentCall(() => rm(targetPath, { force: true })).pipe(Effect.uninterruptible);
   const rewritten = yield* Effect.acquireUseRelease(
     attachmentCall(() => openReadSafe(sourcePath)),
-    (source) => verifiedCopyEffect(source, targetPath, name, MAX_TOTAL_BYTES),
+    (source) => verifiedCopyEffect(source, targetPath, name),
     (source) => attachmentCall(() => source.close()).pipe(Effect.orDie),
   );
   yield* attachmentCall(() => chmod(targetPath, mode));
@@ -1495,7 +1475,7 @@ const createWorkingCopyEffect = Effect.fn("Attachments.createWorkingCopy")(funct
   if (yield* attachmentCall(() => fileExists(targetPath))) return;
   const temporaryPath = join(folder, `.${randomUUID()}.tmp`);
   yield* Effect.gen(function* () {
-    yield* attachmentCall(() => copyFile(originalPath, temporaryPath, constants.COPYFILE_EXCL));
+    yield* attachmentCall(() => copyFileSafe(originalPath, temporaryPath, constants.COPYFILE_EXCL));
     yield* repairedCopyEffect(originalPath, temporaryPath, basename(targetPath));
     yield* attachmentCall(() => chmod(temporaryPath, 0o600));
     yield* attachmentCall(() => publishWithoutReplace(temporaryPath, targetPath));
@@ -1673,8 +1653,6 @@ const linkTransferFileEffect = Effect.fn("Attachments.linkTransferFile")(functio
 
 const hashOpenedFileEffect = Effect.fn("Attachments.hashOpenedFile")(function* (
   source: FileHandle,
-  name: string,
-  remainingTotalBytes: number,
 ): Effect.fn.Return<StoredFile, AttachmentOperationError> {
   const buffer = Buffer.allocUnsafe(64 * 1024);
   const hash = createHash("sha256");
@@ -1682,13 +1660,8 @@ const hashOpenedFileEffect = Effect.fn("Attachments.hashOpenedFile")(function* (
   for (;;) {
     const { bytesRead } = yield* attachmentCall(() => source.read(buffer, 0, buffer.byteLength, position));
     if (bytesRead === 0) return { size: position, sha256: hash.digest("hex") };
-    const nextPosition = position + bytesRead;
-    if (nextPosition > MAX_FILE_BYTES)
-      return yield* attachmentFailure(new Error(sourceText("error.attachment.namedFileOverOneGb", { name })));
-    if (nextPosition > remainingTotalBytes)
-      return yield* attachmentFailure(new Error(sourceText("error.attachment.totalOverTwoGb")));
     hash.update(buffer.subarray(0, bytesRead));
-    position = nextPosition;
+    position += bytesRead;
   }
 });
 
@@ -1696,9 +1669,9 @@ const verifiedCopyEffect = Effect.fn("Attachments.verifiedCopy")(function* (
   source: FileHandle,
   targetPath: string,
   name: string,
-  remainingTotalBytes: number,
 ): Effect.fn.Return<StoredFile, AttachmentOperationError> {
-  const expectedSha256 = yield* copyOpenedFileEffect(source, targetPath, name, remainingTotalBytes);
+  yield* attachmentCall(async () => requireSpaceForLargeFile(targetPath, (await source.stat()).size));
+  const expectedSha256 = yield* copyOpenedFileEffect(source, targetPath, name);
   const stored = yield* storedFileEffect(targetPath);
   if (stored.sha256 !== expectedSha256)
     return yield* attachmentFailure(new Error(sourceText("error.backend.attachmentCopyFailed", { name })));
@@ -1706,7 +1679,7 @@ const verifiedCopyEffect = Effect.fn("Attachments.verifiedCopy")(function* (
 });
 
 const copyOpenedFileEffect = Effect.fn("Attachments.copyOpenedFile")(
-  (source: FileHandle, targetPath: string, name: string, remainingTotalBytes: number) =>
+  (source: FileHandle, targetPath: string, name: string) =>
     Effect.acquireUseRelease(
       attachmentCall(() => open(targetPath, "wx", 0o600)),
       (target) =>
@@ -1717,11 +1690,6 @@ const copyOpenedFileEffect = Effect.fn("Attachments.copyOpenedFile")(
           for (;;) {
             const { bytesRead } = yield* attachmentCall(() => source.read(buffer, 0, buffer.byteLength, position));
             if (bytesRead === 0) return hash.digest("hex");
-            const nextPosition = position + bytesRead;
-            if (nextPosition > MAX_FILE_BYTES)
-              return yield* attachmentFailure(new Error(sourceText("error.attachment.namedFileOverOneGb", { name })));
-            if (nextPosition > remainingTotalBytes)
-              return yield* attachmentFailure(new Error(sourceText("error.attachment.totalOverTwoGb")));
             hash.update(buffer.subarray(0, bytesRead));
             let written = 0;
             while (written < bytesRead) {
@@ -1732,7 +1700,7 @@ const copyOpenedFileEffect = Effect.fn("Attachments.copyOpenedFile")(
                 return yield* attachmentFailure(new Error(sourceText("error.backend.attachmentCopyFailed", { name })));
               written += result.bytesWritten;
             }
-            position = nextPosition;
+            position += bytesRead;
           }
         }),
       (target) => attachmentCall(() => target.close()).pipe(Effect.orDie),

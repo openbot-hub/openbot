@@ -94,6 +94,7 @@ export const messages = {
   "webClient.error.connectionUnavailable": "การเชื่อมต่อเซิร์ฟเวอร์ไม่พร้อมใช้งาน",
   "webClient.error.incompatible": "เซิร์ฟเวอร์นี้ใช้กับ OpenBot เว็บไม่ได้ อัปเดตเซิร์ฟเวอร์แล้วโหลดหน้านี้ใหม่",
   "webClient.error.sendUnconfirmed": "ยังไม่ได้ยืนยันการส่งข้อความ รีเฟรชก่อนส่งอีกครั้ง",
+  "webClient.error.fileOverOneGb": "เว็บแอปรับไฟล์ได้สูงสุด 1 GB สำหรับไฟล์ที่ใหญ่กว่า ให้ใช้แอป OpenBot บนเดสก์ท็อป",
   "webClient.error.fileType": "อัปเดตเซิร์ฟเวอร์เพื่อแนบไฟล์ประเภทนี้",
   "webClient.error.uploadCancelled": "ยกเลิกการอัปโหลดไฟล์แนบแล้ว",
   "webClient.error.duplication": "เซิร์ฟเวอร์นี้ไม่รองรับการทำสำเนาเอเจนต์",

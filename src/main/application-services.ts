@@ -5077,13 +5077,16 @@ export async function createApplicationServices({
     () => serverTimezone.effective(),
     join(app.getPath("userData"), "agent-import-uploads"),
   );
-  const attachmentUploads = new AttachmentUploads(join(app.getPath("userData"), "attachment-uploads"), (path) =>
-    service.prepareImportedAttachments([path], [], { preserveOnRestart: true }).pipe(
-      Effect.mapError(({ cause }) => new ArchiveOperationError({ cause })),
-      Effect.flatMap(([attachment]) =>
-        attachment ? Effect.succeed(attachment) : archiveFailure(new Error("The attachment was not prepared.")),
+  const attachmentUploads = new AttachmentUploads(
+    join(app.getPath("userData"), "attachment-uploads"),
+    (path) =>
+      service.prepareImportedAttachments([path], [], { preserveOnRestart: true }).pipe(
+        Effect.mapError(({ cause }) => new ArchiveOperationError({ cause })),
+        Effect.flatMap(([attachment]) =>
+          attachment ? Effect.succeed(attachment) : archiveFailure(new Error("The attachment was not prepared.")),
+        ),
       ),
-    ),
+    (draftId) => service.discardDraftAttachment(draftId).pipe(Effect.ignore),
   );
   void startInBackground(runCauseEffect(attachmentUploads.prepareDirectory()));
   const hermesImport = new HermesImportService(

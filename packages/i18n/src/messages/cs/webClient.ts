@@ -103,6 +103,8 @@ export const messages = {
   "webClient.error.incompatible":
     "Tento server není kompatibilní s webovou aplikací OpenBot. Aktualizujte server a znovu načtěte tuto stránku.",
   "webClient.error.sendUnconfirmed": "Doručení zprávy není potvrzeno. Před dalším odesláním obnovte stránku.",
+  "webClient.error.fileOverOneGb":
+    "Webová aplikace přijímá soubory do 1 GB. Pro větší soubory použijte aplikaci OpenBot pro počítač.",
   "webClient.error.fileType": "Chcete-li přiložit tento typ souboru, aktualizujte server.",
   "webClient.error.uploadCancelled": "Nahrávání přílohy bylo zrušeno.",
   "webClient.error.duplication": "Tento server nepodporuje duplikování agentů.",

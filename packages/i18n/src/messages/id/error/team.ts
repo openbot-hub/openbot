@@ -208,7 +208,6 @@ export const messages = {
   "error.team.attachmentNotFound": "Lampiran tidak ditemukan.",
   "error.team.sharedFileTooLarge": "Ukuran file bersama melebihi batas 100 MB.",
   "error.team.workspaceFileTooLarge": "Ukuran file ruang kerja melebihi batas 100 MB.",
-  "error.team.fileOverOneGb": "File dari server boleh berukuran hingga 1 GB.",
   "error.team.attachmentNeedsParts": "File ini lebih dari 100 MB. Unduh di OpenBot terbaru di komputer.",
   "error.team.browserViewUnavailable": "Tampilan langsung browser tidak tersedia.",
   "error.team.browserSessionNotFound": "Sesi tampilan browser tidak ditemukan.",

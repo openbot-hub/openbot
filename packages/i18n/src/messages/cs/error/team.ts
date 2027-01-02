@@ -210,7 +210,6 @@ export const messages = {
   "error.team.attachmentNotFound": "Příloha nebyla nalezena.",
   "error.team.sharedFileTooLarge": "Sdílený soubor překračuje limit 100 MB.",
   "error.team.workspaceFileTooLarge": "Soubor pracovního prostoru překračuje limit 100 MB.",
-  "error.team.fileOverOneGb": "Soubor ze serveru může mít až 1 GB.",
   "error.team.attachmentNeedsParts": "Tento soubor má více než 100 MB. Stáhněte ho v nejnovějším OpenBotu na počítači.",
   "error.team.browserViewUnavailable": "Živý náhled prohlížeče není dostupný.",
   "error.team.browserSessionNotFound": "Relace náhledu prohlížeče nebyla nalezena.",

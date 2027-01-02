@@ -200,7 +200,6 @@ export const messages = {
   "error.team.attachmentNotFound": "لم يُعثر على المرفق.",
   "error.team.sharedFileTooLarge": "يتجاوز الملف المشترك حد 100 MB.",
   "error.team.workspaceFileTooLarge": "يتجاوز ملف مساحة العمل حد 100 MB.",
-  "error.team.fileOverOneGb": "يمكن أن يصل حجم الملف من الخادم إلى 1 غيغابايت.",
   "error.team.attachmentNeedsParts":
     "حجم هذا الملف أكبر من 100 ميغابايت. نزّله في أحدث إصدار من OpenBot على جهاز كمبيوتر.",
   "error.team.browserViewUnavailable": "العرض المباشر للمتصفح غير متاح.",

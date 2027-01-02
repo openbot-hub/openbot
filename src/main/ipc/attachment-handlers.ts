@@ -26,7 +26,7 @@ import {
   SVG_ATTACHMENT_EXTENSIONS,
   supportedAttachmentExtensions,
 } from "@openbot/contracts/attachment-files";
-import { ATTACHMENT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
+import { LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type DownloadAttachmentsInput,
   decodeFoundWorkspacePath,
@@ -113,6 +113,7 @@ import {
   parseEditSpreadsheetCell,
   parseFilePreviewPageUrl,
   parseImportAttachments,
+  parseImportRequestId,
   parseOpenAttachment,
   parseOpenSharedFile,
   parseOpenWorkspaceFile,
@@ -149,7 +150,8 @@ export interface AttachmentIpcDependencies {
     | "supportsCapability"
     | "request"
     | "downloadAttachment"
-    | "stopAttachmentDownload"
+    | "stopTransfer"
+    | "stoppable"
     | "downloadSharedFile"
     | "downloadWorkspaceFile"
     | "downloadPageFile"
@@ -287,6 +289,10 @@ export function attachmentIpcHandlers({
   return {
     attachmentImports: {
       importAttachments: importRoutes(parseImportAttachments, (input) => input),
+      cancelImport: scopedHandler(parseImportRequestId, {
+        local: async () => undefined,
+        remote: async (requestId, serverId) => remoteServers.stopTransfer(requestId, serverId),
+      }),
     },
     agentAttachments: {
       importAttachmentData: importRoutes(parseAttachmentData, (data) => ({ data, paths: [] })),
@@ -341,12 +347,7 @@ export function attachmentIpcHandlers({
       }),
       discardDraftAttachment: scopedHandler(parseAttachmentId, {
         local: (attachmentId) => runCauseEffect(service.discardDraftAttachment(attachmentId)),
-        remote: async (attachmentId, serverId) => {
-          await runCauseEffect(
-            remoteServers.request(serverId, TEAM_API_ROUTES.attachment(attachmentId), decodeVoid, { method: "DELETE" }),
-          );
-          remoteServers.finishAttachmentDraft(serverId, attachmentId);
-        },
+        remote: (attachmentId, serverId) => runCauseEffect(discardRemoteDraft(remoteServers, serverId, attachmentId)),
       }),
       downloadAttachments: payloadHandler(agentRequest(parseDownloadAttachments), async (scoped) => {
         const parsed = scoped.payload;
@@ -386,7 +387,7 @@ export function attachmentIpcHandlers({
       ),
       stopAttachmentDownload: scopedHandler(parseAttachmentId, {
         local: async () => undefined,
-        remote: async (attachmentId, serverId) => remoteServers.stopAttachmentDownload(attachmentId, serverId),
+        remote: async (attachmentId, serverId) => remoteServers.stopTransfer(attachmentId, serverId),
       }),
       openSharedFile: scopedHandler(parseOpenSharedFile, {
         local: async (parsed) => {
@@ -828,14 +829,11 @@ function totalSize(sizes: readonly number[]): number {
 }
 
 function assertUploadSizes(sizes: readonly number[], takesParts: boolean, dropBytes = 0): void {
-  const largest = Math.max(0, ...sizes);
-  const total = Math.max(totalSize(sizes), dropBytes);
-  if (largest > ATTACHMENT_LIMITS.fileBytes) throw new Error(sourceText("error.attachment.fileOverOneGb"));
-  if (!takesParts) {
-    if (largest > LOADED_FILE_LIMITS.fileBytes) throw new Error(sourceText("error.remote.hostFileTooLarge"));
-    if (total > LOADED_FILE_LIMITS.totalBytes) throw new Error(sourceText("error.attachment.totalTooLarge"));
-  }
-  if (total > ATTACHMENT_LIMITS.totalBytes) throw new Error(sourceText("error.attachment.totalOverTwoGb"));
+  if (takesParts) return;
+  if (Math.max(0, ...sizes) > LOADED_FILE_LIMITS.fileBytes)
+    throw new Error(sourceText("error.remote.hostFileTooLarge"));
+  if (Math.max(totalSize(sizes), dropBytes) > LOADED_FILE_LIMITS.totalBytes)
+    throw new Error(sourceText("error.attachment.totalTooLarge"));
 }
 
 const MIB = 1024 ** 2;
@@ -854,7 +852,23 @@ const uploadRemotePaths = (
   paths: string[],
 ) => uploadRemoteImports(remoteServers, serverId, { paths, data: [] });
 
-export const uploadRemoteImports = Effect.fn("AttachmentIpc.uploadRemoteImports")(function* (
+export const uploadRemoteImports = (
+  remoteServers: AttachmentIpcDependencies["remoteServers"],
+  serverId: string,
+  input: ImportAttachmentsInput,
+) =>
+  remoteServers.stoppable(serverId, input.requestId ?? randomUUID(), sendRemoteImports(remoteServers, serverId, input));
+
+const discardRemoteDraft = (
+  remoteServers: AttachmentIpcDependencies["remoteServers"],
+  serverId: string,
+  draftId: string,
+) =>
+  remoteServers
+    .request(serverId, TEAM_API_ROUTES.attachment(draftId), decodeVoid, { method: "DELETE" })
+    .pipe(Effect.andThen(Effect.sync(() => remoteServers.finishAttachmentDraft(serverId, draftId))));
+
+const sendRemoteImports = Effect.fn("AttachmentIpc.sendRemoteImports")(function* (
   remoteServers: AttachmentIpcDependencies["remoteServers"],
   serverId: string,
   input: ImportAttachmentsInput,
@@ -899,9 +913,23 @@ export const uploadRemoteImports = Effect.fn("AttachmentIpc.uploadRemoteImports"
       remoteServers.uploadAttachment(basename(item.name), item.mimeType, item.bytes, serverId, progressId),
     ),
   ];
-  return yield* Effect.forEach(sends, (send, index) => send.pipe(withUploadPermits(sizes[index] ?? 0)), {
-    concurrency: "unbounded",
-  });
+  const uploaded: string[] = [];
+  return yield* Effect.forEach(
+    sends,
+    (send, index) =>
+      send.pipe(
+        Effect.tap((draft) => Effect.sync(() => uploaded.push(draft.id))),
+        withUploadPermits(sizes[index] ?? 0),
+      ),
+    { concurrency: "unbounded" },
+  ).pipe(
+    Effect.onError(() =>
+      Effect.forEach(uploaded, (id) => discardRemoteDraft(remoteServers, serverId, id).pipe(Effect.ignore), {
+        concurrency: "unbounded",
+        discard: true,
+      }),
+    ),
+  );
 });
 
 function assertRemoteAttachmentCount(

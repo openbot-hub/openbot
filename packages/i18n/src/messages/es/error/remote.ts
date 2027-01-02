@@ -119,6 +119,8 @@ export const messages = {
   "error.remote.malformedKnownEvent": "El host devolvió un evento conocido con formato incorrecto.",
   "error.remote.fileTransportIsStopped": "El transporte de archivos WebRTC está detenido.",
   "error.remote.fileTooLarge": "El archivo supera los 100 MB.",
+  "error.remote.relayFileTooLarge":
+    "La conexión con este servidor pasa por el relé de OpenBot, que admite archivos de hasta 1 GB. Para archivos más grandes, usa la misma red que el servidor.",
   "error.remote.hostFileTooLarge":
     "Este servidor acepta archivos de hasta 100 MB. Actualiza OpenBot en el servidor para enviar archivos más grandes.",
   "error.remote.fileSetTooLarge": "El conjunto de archivos activo supera los 250 MB.",

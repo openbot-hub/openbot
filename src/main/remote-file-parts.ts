@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { type FileHandle, open, rename, rm } from "node:fs/promises";
+import { type FileHandle, open, rename, rm, statfs } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
   ATTACHMENT_RANGE_MAX_BYTES,
   type AttachmentByteRange,
 } from "@openbot/contracts/team-protocol/attachment-ranges-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect, Schedule } from "effect";
+import { Clock, Effect, Schedule } from "effect";
 import { readFully, sha256Hex, writeFully } from "./instance-transfer-chunks";
 import { RemoteProtocolError, RemoteRequestError } from "./remote-server-errors";
 import { type RemoteFileProgress, RemoteWorkflowError, remoteCall } from "./remote-service-effects";
@@ -15,12 +15,23 @@ import { isUploadStall } from "./team-webrtc-file-transfer";
 const PART_RETRIES = 3;
 export const STALLED_PART_RETRIES = 1;
 const PROGRESS_INTERVAL_MS = 200;
+const LOST_CONNECTION_MS = 15 * 60_000;
+const RELAY_WAIT_MS = 60_000;
+const LOST_CONNECTION_STATUSES = new Set([408, 429, 502, 503, 504]);
+const RESUME_SCHEDULE = Schedule.min([Schedule.exponential("1 second"), Schedule.spaced("15 seconds")]);
+
+export class RelayFileTooLarge extends Error {
+  constructor() {
+    super(sourceText("error.remote.relayFileTooLarge"));
+  }
+}
 
 function isRefusal(error: unknown): boolean {
   if (!(error instanceof RemoteWorkflowError)) return false;
   const { cause } = error;
   return (
     cause instanceof RemoteProtocolError ||
+    cause instanceof RelayFileTooLarge ||
     (cause instanceof RemoteRequestError &&
       cause.status >= 400 &&
       cause.status < 500 &&
@@ -43,6 +54,40 @@ export function retryPart<A, E, R>(part: Effect.Effect<A, E, R>, stallRetries = 
     }),
   );
 }
+
+export function resumePart<A, E, R>(part: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> {
+  return Effect.suspend(() => {
+    let answers = 0;
+    let lostSince: number | null = null;
+    let relaySince: number | null = null;
+    return part.pipe(
+      Effect.retry({
+        schedule: RESUME_SCHEDULE,
+        while: (error) =>
+          Effect.map(Clock.currentTimeMillis, (now) => {
+            const cause = error instanceof RemoteWorkflowError ? error.cause : error;
+            if (cause instanceof RelayFileTooLarge) {
+              relaySince ??= now;
+              return now - relaySince < RELAY_WAIT_MS;
+            }
+            if (isRefusal(error)) return false;
+            if (cause instanceof RemoteRequestError && !LOST_CONNECTION_STATUSES.has(cause.status))
+              return answers++ < PART_RETRIES;
+            lostSince ??= now;
+            return now - lostSince < LOST_CONNECTION_MS;
+          }),
+      }),
+    );
+  });
+}
+
+const requireSpace = (folder: string, size: number) =>
+  remoteCall(() => statfs(folder)).pipe(
+    Effect.filterOrFail(
+      ({ bavail, bsize }) => bavail * bsize >= size,
+      () => new RemoteWorkflowError({ cause: new Error(sourceText("error.kind.storage")) }),
+    ),
+  );
 
 export function progressReporter(size: number, report: ((sent: number, total: number) => void) | undefined) {
   let reported = -1;
@@ -86,11 +131,10 @@ export function sendFileInParts<R>(
       for (let position = 0; position < file.size; position += file.partBytes) {
         const length = Math.min(file.partBytes, file.size - position);
         const bytes = yield* remoteCall(() => readFully(handle, buffer, position, length));
-        yield* retryPart(
+        yield* resumePart(
           send({ index: position / file.partBytes, sha256: sha256Hex(bytes) }, bytes, (sent) =>
             report(position + Math.min(sent, length)),
           ),
-          STALLED_PART_RETRIES,
         );
         report(position + length, true);
       }
@@ -106,21 +150,23 @@ export function saveRangesTo<R>(
 ): Effect.Effect<void, RemoteWorkflowError, R> {
   return Effect.suspend(() => {
     const partial = join(dirname(destination), `.openbot-save-${randomUUID()}.tmp`);
-    return withFile(partial, "wx", (handle) =>
+    const save = withFile(partial, "wx", (handle) =>
       Effect.gen(function* () {
         const report = progressReporter(size, onProgress);
         report(0, true);
         for (let start = 0; start < size; start += ATTACHMENT_RANGE_MAX_BYTES) {
           const length = Math.min(ATTACHMENT_RANGE_MAX_BYTES, size - start);
           const progress = { size: length, onProgress: (received: number) => report(start + received) };
-          const bytes = yield* retryPart(
-            read({ start, length }, progress).pipe(
-              Effect.filterOrFail(
-                (part) => part.byteLength === length,
-                () => new RemoteWorkflowError({ cause: new Error(sourceText("error.attachment.uploadPartInvalid")) }),
-              ),
+          const part = read({ start, length }, progress).pipe(
+            Effect.filterOrFail(
+              (received) => received.byteLength === length,
+              () =>
+                new RemoteWorkflowError({
+                  cause: new RemoteRequestError(500, sourceText("error.attachment.uploadPartInvalid")),
+                }),
             ),
           );
+          const bytes = yield* start === 0 ? retryPart(part) : resumePart(part);
           yield* remoteCall(() => writeFully(handle, bytes, start));
           report(start + length, true);
         }
@@ -129,5 +175,6 @@ export function saveRangesTo<R>(
       Effect.andThen(remoteCall(() => rename(partial, destination))),
       Effect.onError(() => remoteCall(() => rm(partial, { force: true })).pipe(Effect.ignore)),
     );
+    return requireSpace(dirname(destination), size).pipe(Effect.andThen(save));
   });
 }

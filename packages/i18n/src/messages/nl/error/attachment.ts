@@ -26,9 +26,6 @@ export const messages = {
   "error.attachment.svgUnsupported":
     "Deze server ondersteunt geen SVG-bijlagen. Werk OpenBot bij op de host en probeer het opnieuw.",
   "error.attachment.previewTooLarge": "Het bestand is groter dan de limiet van 100 MB.",
-  "error.attachment.fileOverOneGb": "Elk bestand kan maximaal 1 GB zijn.",
-  "error.attachment.namedFileOverOneGb": "{name} is groter dan 1 GB.",
-  "error.attachment.totalOverTwoGb": "De bestanden van één bericht kunnen samen maximaal 2 GB zijn.",
   "error.attachment.serverNoSpace": "Er is niet genoeg vrije schijfruimte op de server voor dit bestand.",
   "error.attachment.uploadClosed": "Het uploaden van het bestand is gestopt. Probeer het opnieuw.",
   "error.attachment.uploadPartInvalid": "Een deel van het bestand is niet goed aangekomen. Probeer het opnieuw.",

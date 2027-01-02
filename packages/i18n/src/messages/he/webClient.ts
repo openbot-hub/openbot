@@ -90,6 +90,8 @@ export const messages = {
   "webClient.error.connectionUnavailable": "החיבור לשרת אינו זמין.",
   "webClient.error.incompatible": "השרת הזה אינו תואם ל-OpenBot באינטרנט. יש לעדכן את השרת ולטעון מחדש את הדף.",
   "webClient.error.sendUnconfirmed": "מסירת ההודעה לא אושרה. יש לרענן לפני שליחה חוזרת.",
+  "webClient.error.fileOverOneGb":
+    "אפליקציית האינטרנט מקבלת קבצים עד 1 GB. לקבצים גדולים יותר יש להשתמש באפליקציית OpenBot למחשב.",
   "webClient.error.fileType": "יש לעדכן את השרת כדי לצרף סוג קובץ זה.",
   "webClient.error.uploadCancelled": "העלאת הקובץ המצורף בוטלה.",
   "webClient.error.duplication": "השרת הזה לא תומך בשכפול סוכנים.",

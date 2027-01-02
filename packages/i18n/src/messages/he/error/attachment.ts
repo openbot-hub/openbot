@@ -24,9 +24,6 @@ export const messages = {
   "error.attachment.svgUnsupported":
     "השרת הזה אינו תומך בקבצים מצורפים מסוג SVG. יש לעדכן את OpenBot במארח ולנסות שוב.",
   "error.attachment.previewTooLarge": "הקובץ חורג ממגבלת 100 MB.",
-  "error.attachment.fileOverOneGb": "כל קובץ יכול להיות עד 1 GB.",
-  "error.attachment.namedFileOverOneGb": "{name} גדול מ-1 GB.",
-  "error.attachment.totalOverTwoGb": "הקבצים של הודעה אחת יכולים להיות יחד עד 2 GB.",
   "error.attachment.serverNoSpace": "אין מספיק מקום פנוי בדיסק של השרת לקובץ הזה.",
   "error.attachment.uploadClosed": "העלאת הקובץ נעצרה. נסו שוב.",
   "error.attachment.uploadPartInvalid": "חלק מהקובץ לא הגיע כראוי. נסו שוב.",

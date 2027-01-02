@@ -2495,6 +2495,7 @@ export const IPC_ENDPOINTS = {
   },
   attachmentImports: {
     importAttachments: scopedRequest<ImportAttachmentsInput, DraftAttachment[]>()("agent:import-attachments"),
+    cancelImport: scopedRequest<string, void>()("agent:cancel-attachment-import"),
     importProgress: event<AttachmentImportProgress>()("agent:attachment-import-progress"),
   },
   browser: {

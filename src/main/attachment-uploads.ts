@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, open, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { DraftAttachment } from "@openbot/contracts/ipc";
 import { ATTACHMENT_UPLOAD_PART_BYTES } from "@openbot/contracts/team-protocol/attachment-upload-parts-v1";
 import { sourceText } from "@openbot/i18n/source";
@@ -28,6 +28,8 @@ interface Upload {
 
 interface Finish {
   owner: string;
+  draftId: string | null;
+  aborted: boolean;
   result: Deferred.Deferred<DraftAttachment, ArchiveOperationError>;
 }
 
@@ -38,6 +40,12 @@ const partCount = (size: number) => Math.ceil(size / ATTACHMENT_UPLOAD_PART_BYTE
 const partLength = (size: number, index: number) =>
   Math.min(ATTACHMENT_UPLOAD_PART_BYTES, size - index * ATTACHMENT_UPLOAD_PART_BYTES);
 
+function receivedBytes({ received, size }: Upload): number {
+  let bytes = 0;
+  for (const index of received) bytes += partLength(size, index);
+  return bytes;
+}
+
 export class AttachmentUploads {
   readonly #uploads = new Map<string, Upload>();
   readonly #finishes = new Map<string, Finish>();
@@ -46,6 +54,7 @@ export class AttachmentUploads {
   constructor(
     private readonly directory: string,
     private readonly prepare: (path: string) => Effect.Effect<DraftAttachment, ArchiveOperationError>,
+    private readonly discard: (draftId: string) => Effect.Effect<void>,
   ) {}
 
   readonly begin = Effect.fn("AttachmentUploads.begin")(function* (
@@ -55,12 +64,13 @@ export class AttachmentUploads {
   ): Effect.fn.Return<{ uploadId: string; partBytes: number }, ArchiveOperationError> {
     if (input.size === 0)
       return yield* archiveFailure(new Error(sourceText("error.attachment.emptyFile", { name: input.name })));
-    if (input.size > ATTACHMENT_LIMITS.fileBytes)
-      return yield* archiveFailure(new Error(sourceText("error.attachment.namedFileOverOneGb", { name: input.name })));
     yield* this.prepareDirectory();
     const { freeBytes } = yield* diskSpace(this.directory);
-    const waiting = [...this.#uploads.values()].reduce((total, upload) => total + upload.size, 0);
-    if (freeBytes !== null && freeBytes < 2 * (waiting + input.size) + FREE_SPACE_MARGIN_BYTES)
+    const waiting = [...this.#uploads.values()].reduce(
+      (total, upload) => total + 2 * upload.size - receivedBytes(upload),
+      0,
+    );
+    if (freeBytes !== null && freeBytes < waiting + 2 * input.size + FREE_SPACE_MARGIN_BYTES)
       return yield* archiveFailure(new Error(sourceText("error.attachment.serverNoSpace")));
     const own = [...this.#uploads.values()].filter((upload) => upload.owner === owner);
     if (own.length >= INPUT_LIMITS.messageAttachments)
@@ -127,9 +137,7 @@ export class AttachmentUploads {
       Effect.uninterruptible,
     );
     upload.timer.refresh();
-    let receivedBytes = 0;
-    for (const index of upload.received) receivedBytes += partLength(upload.size, index);
-    return { receivedBytes };
+    return { receivedBytes: receivedBytes(upload) };
   }).bind(this);
 
   readonly finish = Effect.fn("AttachmentUploads.finish")(function* (
@@ -138,7 +146,7 @@ export class AttachmentUploads {
     owner: string,
   ): Effect.fn.Return<DraftAttachment, ArchiveOperationError> {
     const finished = this.#finishes.get(uploadId);
-    if (finished && finished.owner === owner) return yield* Deferred.await(finished.result);
+    if (finished && finished.owner === owner && !finished.aborted) return yield* Deferred.await(finished.result);
     const upload = yield* this.#own(uploadId, owner);
     if (upload.writing > 0) {
       upload.written ??= Deferred.makeUnsafe<void>();
@@ -148,17 +156,22 @@ export class AttachmentUploads {
     if (upload.received.size !== partCount(upload.size)) return yield* invalidPart();
     this.#uploads.delete(upload.id);
     clearTimeout(upload.timer);
-    const finish: Finish = { owner, result: Deferred.makeUnsafe() };
+    const finish: Finish = { owner, draftId: null, aborted: false, result: Deferred.makeUnsafe() };
     this.#finishes.set(upload.id, finish);
     const named = join(upload.folder, sanitizeName(upload.name));
     return yield* archiveCall(() => rename(upload.path, named)).pipe(
       Effect.andThen(this.prepare(named)),
       Effect.ensuring(this.#removeFolder(upload)),
       Effect.onExit((exit) =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
           Deferred.doneUnsafe(finish.result, exit);
-          if (Exit.isSuccess(exit)) setTimeout(() => this.#finishes.delete(upload.id), IDLE_TTL_MS).unref();
-          else this.#finishes.delete(upload.id);
+          if (Exit.isSuccess(exit) && !finish.aborted) {
+            finish.draftId = exit.value.id;
+            setTimeout(() => this.#finishes.delete(upload.id), IDLE_TTL_MS).unref();
+            return Effect.void;
+          }
+          this.#finishes.delete(upload.id);
+          return Exit.isSuccess(exit) ? this.discard(exit.value.id) : Effect.void;
         }),
       ),
       Effect.uninterruptible,
@@ -171,7 +184,13 @@ export class AttachmentUploads {
     owner: string,
   ) {
     const upload = this.#uploads.get(uploadId);
-    if (upload && upload.owner === owner) yield* this.#drop(upload);
+    if (upload && upload.owner === owner) return yield* this.#drop(upload);
+    const finish = this.#finishes.get(uploadId);
+    if (!finish || finish.owner !== owner || finish.aborted) return;
+    finish.aborted = true;
+    if (finish.draftId === null) return;
+    this.#finishes.delete(uploadId);
+    yield* this.discard(finish.draftId);
   }).bind(this);
 
   readonly prepareDirectory = Effect.fn("AttachmentUploads.prepareDirectory")(function* (this: AttachmentUploads) {

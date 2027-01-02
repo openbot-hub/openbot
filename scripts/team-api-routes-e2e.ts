@@ -34,7 +34,7 @@ import { defaultFollowUpPreferences } from "@openbot/contracts/follow-up-prefere
 import { GAME_STUDIO_PROFILE, type StudioShareInput } from "@openbot/contracts/game-studio";
 import type { StudioExploreHostInput, StudioExploreHostResult } from "@openbot/contracts/studio-explore";
 import type { StudioAppInput, StudioAppResult } from "@openbot/contracts/studio-apps";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type BuyHostedSiteSlotsInput,
   AGENT_TEMPLATE_LIMITS,
@@ -1528,6 +1528,8 @@ const transferUploads = join(root, "user-data", "instance-transfer-uploads");
 const attachmentParts = join(root, "user-data", "attachment-uploads");
 const largeFilePath = join(root, "large-file.bin");
 const largeFileBytes = LOADED_FILE_LIMITS.fileBytes + 3;
+const hugeFilePath = join(root, "huge-file.bin");
+const overOneGigabyte = 1024 ** 3 + 1;
 const partUploads: { path: string; sha256: string }[] = [];
 const checks: Check[] = [];
 const calls: RecordedCall[] = [];
@@ -1800,6 +1802,8 @@ const workspacePath = join(files, "notes.md");
 writeFileSync(largeFilePath, "");
 truncateSync(largeFilePath, largeFileBytes - 3);
 appendFileSync(largeFilePath, "end");
+writeFileSync(hugeFilePath, "");
+truncateSync(hugeFilePath, overOneGigabyte);
 const folderLinkName = "reports";
 mkdirSync(join(files, folderLinkName), { recursive: true });
 writeFileSync(workspacePath, "# workspace notes\n");
@@ -2736,7 +2740,7 @@ const fakeAgents: TeamApiAgents = {
         path === "big.bin"
           ? Effect.succeed({ path: largeFilePath, name: "big.bin", size: largeFileBytes })
           : path === "huge.bin"
-            ? Effect.succeed({ path: sharedPath, name: "huge.bin", size: ATTACHMENT_LIMITS.fileBytes + 1 })
+            ? Effect.succeed({ path: hugeFilePath, name: "huge.bin", size: overOneGigabyte })
           : resolveSharedFileOnDisk(files, path, options).pipe(
               Effect.mapError(
                 (failure) => new AgentLifecycleFailed({ operation: "resolveSharedFile", cause: failure.cause }),
@@ -3774,20 +3778,24 @@ const mailbox: TeamApiMailbox = {
     ),
 };
 
-const attachmentUploads = new AttachmentUploads(attachmentParts, (path) =>
-  Effect.sync(() => {
-    const bytes = readFileSync(path);
-    partUploads.push({ path, sha256: createHash("sha256").update(bytes).digest("hex") });
-    return {
-      id: `part-draft-${partUploads.length}`,
-      name: basename(path),
-      size: bytes.length,
-      kind: "file",
-      mimeType: "application/octet-stream",
-      previewKind: "none",
-      previewUrl: null,
-    };
-  }),
+const discardedPartDrafts: string[] = [];
+const attachmentUploads = new AttachmentUploads(
+  attachmentParts,
+  (path) =>
+    Effect.sync(() => {
+      const bytes = readFileSync(path);
+      partUploads.push({ path, sha256: createHash("sha256").update(bytes).digest("hex") });
+      return {
+        id: `part-draft-${partUploads.length}`,
+        name: basename(path),
+        size: bytes.length,
+        kind: "file",
+        mimeType: "application/octet-stream",
+        previewKind: "none",
+        previewUrl: null,
+      };
+    }),
+  (draftId) => Effect.sync(() => void discardedPartDrafts.push(draftId)),
 );
 
 const attachmentPreviews: TeamApiAttachmentPreviews = {
@@ -28694,22 +28702,29 @@ try {
       { expanded: true },
     );
     const noToken = await call("POST", routes.begin, { json: begin, capabilities });
-    const overLimit = await partsCall(bobToken, routes.begin, { ...begin, size: ATTACHMENT_LIMITS.fileBytes + 1 });
+    const noSpace = await partsCall(bobToken, routes.begin, { ...begin, size: Number.MAX_SAFE_INTEGER });
     const refused = [
-      overLimit,
+      noSpace,
       await partsCall(bobToken, routes.begin, { ...begin, size: 0 }),
       await partsCall(bobToken, routes.begin, { ...begin, size: 1.5 }),
       await partsCall(bobToken, routes.begin, { ...begin, name: "../film.mov" }),
       await partsCall(bobToken, routes.begin, { ...begin, name: ".." }),
     ];
     check(
-      "an upload in parts needs a session, a plain file name and a size of 1 byte to 1 GB",
+      "an upload in parts needs a session, a plain file name, a size of 1 byte or more and free space for the file",
       noToken.status === 401 &&
         refused.every((reply) => reply.status === 400) &&
-        errorIs(overLimit, 400, sourceText("error.attachment.namedFileOverOneGb", { name: begin.name })) &&
+        errorIs(noSpace, 400, sourceText("error.attachment.serverNoSpace")) &&
         folders().length === 0,
       [noToken, ...refused].map(summary),
     );
+
+    const large = await partsCall(bobToken, routes.begin, { ...begin, size: overOneGigabyte });
+    await partsCall(bobToken, routes.abort, { uploadId: String(field(large.body, "uploadId")) });
+    check("an upload in parts takes a file over 1 GB", large.status === 200 && folders().length === 0, [
+      summary(large),
+      folders(),
+    ]);
 
     const started = await partsCall(bobToken, routes.begin, begin);
     const uploadId = String(field(started.body, "uploadId"));
@@ -28756,6 +28771,21 @@ try {
       [last, early, first, repeated, otherFinish, finished, finishedAgain].map(summary),
     );
 
+    await partsCall(adaToken, routes.abort, { uploadId });
+    const keptDrafts = [...discardedPartDrafts];
+    const lateAbort = await partsCall(bobToken, routes.abort, { uploadId });
+    const repeatedAbort = await partsCall(bobToken, routes.abort, { uploadId });
+    const finishAfterAbort = await partsCall(bobToken, routes.finish, { uploadId });
+    check(
+      "a stop that arrives after the finish deletes the draft one time, and only for its owner",
+      keptDrafts.length === 0 &&
+        lateAbort.status === 200 &&
+        repeatedAbort.status === 200 &&
+        errorIs(finishAfterAbort, 400, sourceText("error.attachment.uploadClosed")) &&
+        isDeepStrictEqual(discardedPartDrafts, [field(finished.body, "id")]),
+      [keptDrafts, discardedPartDrafts, [lateAbort, repeatedAbort, finishAfterAbort].map(summary)],
+    );
+
     const stopped = String(field((await partsCall(bobToken, routes.begin, begin)).body, "uploadId"));
     const aborted = await partsCall(bobToken, routes.abort, { uploadId: stopped });
     const afterAbort = await sendPart(bobToken, stopped, 0, firstPart);
@@ -28790,7 +28820,11 @@ try {
     const restartParts = join(root, "user-data", "restart-uploads");
     mkdirSync(join(restartParts, "left-over"), { recursive: true });
     writeFileSync(join(restartParts, "left-over", "upload.part"), "left over");
-    const restarted = new AttachmentUploads(restartParts, () => Effect.die("no finish"));
+    const restarted = new AttachmentUploads(
+      restartParts,
+      () => Effect.die("no finish"),
+      () => Effect.die("no draft"),
+    );
     await runCauseEffect(restarted.prepareDirectory());
     const kept = await runCauseEffect(restarted.begin({ name: "film.mov", size: 1 }, bobId));
     await runCauseEffect(restarted.prepareDirectory());
@@ -29259,7 +29293,7 @@ try {
       token: bobToken,
       json: { kind: "shared", path: `${linkedFolderName}/linked.txt` },
     });
-    const tooBig = await call("POST", FILE_INFO_ROUTE, {
+    const huge = await call("POST", FILE_INFO_ROUTE, {
       ...use,
       token: bobToken,
       json: { kind: "shared", path: "huge.bin" },
@@ -29281,12 +29315,13 @@ try {
     );
     const malformed = await call("POST", FILE_INFO_ROUTE, { ...use, token: bobToken, json: { path: clipName } });
     check(
-      "file information: no session gets 401, a member does not leave the shared folder, a file over 1 GB gets 413, and a request with no kind gets 400",
+      "file information: no session gets 401, a member does not leave the shared folder, a file over 1 GB gives its size, and a request with no kind gets 400",
       noSession.status === 401 &&
         outside.status >= 400 &&
-        errorIs(tooBig, 413, sourceText("error.team.fileOverOneGb")) &&
+        huge.status === 200 &&
+        field(huge.body, "size") === overOneGigabyte &&
         malformed.status === 400,
-      [summary(noSession), summary(outside), summary(tooBig), summary(malformed)],
+      [summary(noSession), summary(outside), summary(huge), summary(malformed)],
     );
     rmSync(clipPath);
   }

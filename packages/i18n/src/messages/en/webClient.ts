@@ -99,6 +99,8 @@ export const messages = defineMessages("webClient", {
   "webClient.error.incompatible":
     "This server is not compatible with OpenBot web. Update the server and reload this page.",
   "webClient.error.sendUnconfirmed": "Message delivery is not confirmed. Refresh before sending it again.",
+  "webClient.error.fileOverOneGb":
+    "The web app takes files of up to 1 GB. Use the OpenBot desktop app for larger files.",
   "webClient.error.fileType": "Update the server to attach this file type.",
   "webClient.error.uploadCancelled": "The attachment upload was cancelled.",
   "webClient.error.duplication": "This server does not support agent duplication.",

@@ -160,6 +160,10 @@ export function parseAttachmentId(value: unknown): string {
   return requireString(value, "attachmentId", INPUT_LIMITS.identifier);
 }
 
+export function parseImportRequestId(value: unknown): string {
+  return requireString(value, "requestId", INPUT_LIMITS.identifier);
+}
+
 export function parsePreviewPageHtml(value: unknown): string {
   if (typeof value !== "string" || value.length > PAGE_FILE_LIMIT) throw new Error("Invalid preview page.");
   return value;

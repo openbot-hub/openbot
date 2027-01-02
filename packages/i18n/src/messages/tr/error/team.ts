@@ -199,7 +199,6 @@ export const messages = {
   "error.team.attachmentNotFound": "Böyle bir ek yok.",
   "error.team.sharedFileTooLarge": "Paylaşılan dosya 100 MB sınırından büyük.",
   "error.team.workspaceFileTooLarge": "Çalışma alanındaki dosya 100 MB sınırından büyük.",
-  "error.team.fileOverOneGb": "Sunucudaki bir dosya en fazla 1 GB olabilir.",
   "error.team.attachmentNeedsParts":
     "Bu dosya 100 MB’den büyük. Dosyayı bir bilgisayardaki en son OpenBot sürümünde indirin.",
   "error.team.browserViewUnavailable": "Canlı tarayıcı görünümüne şu anda erişilemiyor.",

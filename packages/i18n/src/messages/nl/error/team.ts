@@ -209,7 +209,6 @@ export const messages = {
   "error.team.attachmentNotFound": "Bijlage niet gevonden.",
   "error.team.sharedFileTooLarge": "Het gedeelde bestand is groter dan de limiet van 100 MB.",
   "error.team.workspaceFileTooLarge": "Het werkruimtebestand is groter dan de limiet van 100 MB.",
-  "error.team.fileOverOneGb": "Een bestand van de server kan maximaal 1 GB zijn.",
   "error.team.attachmentNeedsParts":
     "Dit bestand is groter dan 100 MB. Download het in de nieuwste OpenBot op een computer.",
   "error.team.browserViewUnavailable": "De live browserweergave is niet beschikbaar.",
