@@ -130,6 +130,7 @@ export function createSidebarScope(props: SidebarProps) {
     announceError,
     assignedSectionId,
     canPinDraggedSidebarItem: dragState.canPinDraggedSidebarItem,
+    chatKind,
     chatName,
     chatPinnedItems,
     draggedSidebarItem: dragState.draggedSidebarItem,

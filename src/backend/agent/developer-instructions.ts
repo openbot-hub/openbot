@@ -62,7 +62,7 @@ import {
 } from "./workspace-sandbox";
 
 const OPENBOT_FEATURES_HELP =
-  "OpenBot setup/features: call openbot.show_setting first (incl. Glide, Wisper, Read aloud, Dynamic Island, Agent dock, Proactivity, Mobile Connect, App Studio, Side questions, Hindsight/Mem0, Wrapped). OpenBot bugs: openbot.send_feedback (found_by=agent).";
+  "OpenBot setup/features: call openbot.show_setting first (incl. Glide, Wisper, Read aloud, Dynamic Island, Agent dock, Proactivity, Mobile Connect, App Studio, Side questions, Hindsight/Mem0, Wrapped). OpenBot bugs you/user find: openbot.send_feedback.";
 
 const OUTPUT_GUIDANCE =
   "Attach files you created via openbot.attach_files_to_response (not generated images). Use Markdown tables, mermaid, and chart blocks (skill: openbot-charts). UI/data: dashboard/dashboard_page, html_render, set_backdrop, home_screen_widget, openbot.list_tables (never shell-edit shared DB).";

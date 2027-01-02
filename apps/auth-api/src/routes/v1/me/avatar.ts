@@ -10,7 +10,7 @@ import { runApiResponse } from "../../../server/effect-runtime";
 import {
   apiError,
   authErrorResponse,
-  bearerToken,
+  bearerCredential,
   json,
   requestAuthService,
   requestAvatarBucket,
@@ -22,10 +22,10 @@ export const Route = createFileRoute("/v1/me/avatar")({
       PUT: ({ request }) =>
         runApiResponse(
           Effect.gen(function* () {
-            const token = bearerToken(request);
+            const token = bearerCredential(request);
             if (!token) return apiError(401, "unauthorized", "Sign in is required.");
             const service = requestAuthService();
-            const user = yield* service.authenticate(token);
+            const user = yield* service.authenticateCredential(token);
             if (!user) return apiError(401, "unauthorized", "The session is invalid.");
             const upload = yield* readAvatarUpload(request);
             return json(yield* storeAccountAvatar(service, requestAvatarBucket(), token, user, upload));
@@ -40,10 +40,10 @@ export const Route = createFileRoute("/v1/me/avatar")({
       DELETE: ({ request }) =>
         runApiResponse(
           Effect.gen(function* () {
-            const token = bearerToken(request);
+            const token = bearerCredential(request);
             if (!token) return apiError(401, "unauthorized", "Sign in is required.");
             const service = requestAuthService();
-            const user = yield* service.authenticate(token);
+            const user = yield* service.authenticateCredential(token);
             if (!user) return apiError(401, "unauthorized", "The session is invalid.");
             return json(yield* removeAccountAvatar(service, requestAvatarBucket(), token, user));
           }),

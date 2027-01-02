@@ -555,11 +555,11 @@ export class AuthService {
   readonly updateName = Effect.fn("AuthService.updateName")(
     function* (
       this: AuthService,
-      sessionToken: string,
+      credential: string,
       nameInput: string,
     ): Effect.fn.Return<AuthUser, AuthWorkflowFailure, AuthDependencies> {
       const dependencies = yield* AuthDependencies;
-      const user = yield* this.authenticate(sessionToken);
+      const user = yield* this.authenticateCredential(credential);
       if (!user) return yield* new AuthServiceError(401, "unauthorized", "The session is invalid.");
       const validation = validateProfileName(nameInput);
       if (validation.error) {
@@ -574,11 +574,8 @@ export class AuthService {
     (operation) => operation.pipe(Effect.mapError(authFailure), Effect.provide(this.#layer)),
   ).bind(this);
 
-  #authenticateCredential(credential: string, reads: SessionReads = "primary") {
-    return isAccessToken(credential)
-      ? this.authenticateAccessToken(credential, reads)
-      : this.authenticate(credential, reads);
-  }
+  readonly authenticateCredential = (credential: string, reads: SessionReads = "primary") =>
+    isAccessToken(credential) ? this.authenticateAccessToken(credential, reads) : this.authenticate(credential, reads);
 
   readonly updateAnalytics = Effect.fn("AuthService.updateAnalytics")(
     function* (
@@ -587,7 +584,7 @@ export class AuthService {
       answer: AnalyticsAnswer,
     ): Effect.fn.Return<AuthUser, AuthWorkflowFailure, AuthDependencies> {
       const dependencies = yield* AuthDependencies;
-      const user = yield* this.#authenticateCredential(credential);
+      const user = yield* this.authenticateCredential(credential);
       if (!user) return yield* new AuthServiceError(401, "unauthorized", "The session is invalid.");
       const now = dependencies.now();
       yield* this.#enforceRateLimit(`profile:user:${user.id}`, 20, now);
@@ -611,7 +608,7 @@ export class AuthService {
       credential: string,
     ): Effect.fn.Return<AnalyticsSetting, AuthWorkflowFailure, AuthDependencies> {
       const dependencies = yield* AuthDependencies;
-      const user = yield* this.#authenticateCredential(credential, "replica");
+      const user = yield* this.authenticateCredential(credential, "replica");
       if (!user) return yield* new AuthServiceError(401, "unauthorized", "The session is invalid.");
       const analytics = yield* dependencies.repository.readUserAnalytics(user.id, "replica");
       if (!analytics) return yield* new AuthServiceError(401, "unauthorized", "The session is invalid.");
@@ -627,7 +624,7 @@ export class AuthService {
       onByDefault: boolean | null,
     ): Effect.fn.Return<AnalyticsSetting, AuthWorkflowFailure, AuthDependencies> {
       const dependencies = yield* AuthDependencies;
-      const user = yield* this.#authenticateCredential(credential, "replica");
+      const user = yield* this.authenticateCredential(credential, "replica");
       if (!user) return yield* new AuthServiceError(401, "unauthorized", "The session is invalid.");
       const analytics = yield* dependencies.repository.readUserAnalytics(user.id, "replica");
       if (!analytics) return yield* new AuthServiceError(401, "unauthorized", "The session is invalid.");
@@ -643,11 +640,11 @@ export class AuthService {
   readonly updateChatColor = Effect.fn("AuthService.updateChatColor")(
     function* (
       this: AuthService,
-      sessionToken: string,
+      credential: string,
       chatColor: AvatarColor | null,
     ): Effect.fn.Return<AuthUser, AuthWorkflowFailure, AuthDependencies> {
       const dependencies = yield* AuthDependencies;
-      const user = yield* this.authenticate(sessionToken);
+      const user = yield* this.authenticateCredential(credential);
       if (!user) return yield* new AuthServiceError(401, "unauthorized", "The session is invalid.");
       const now = dependencies.now();
       yield* this.#enforceRateLimit(`profile:user:${user.id}`, 20, now);
@@ -687,12 +684,12 @@ export class AuthService {
   readonly updateAvatar = Effect.fn("AuthService.updateAvatar")(
     function* (
       this: AuthService,
-      sessionToken: string,
+      credential: string,
       avatarUrl: string | null,
       expectedAvatarUrl: string | null,
     ): Effect.fn.Return<AuthUser, AuthWorkflowFailure, AuthDependencies> {
       const dependencies = yield* AuthDependencies;
-      const user = yield* this.authenticate(sessionToken);
+      const user = yield* this.authenticateCredential(credential);
       if (!user) return yield* new AuthServiceError(401, "unauthorized", "The session is invalid.");
       const now = dependencies.now();
       yield* this.#enforceRateLimit(`avatar:user:${user.id}`, 20, now);

@@ -536,6 +536,13 @@ export const messages = {
   "marketplace.plugin.ticktick.prompt.today": "今天有哪些 TickTick 任務到期？",
   "marketplace.plugin.ticktick.prompt.capture": "把這些待辦事項新增到我的 TickTick 收集箱。",
   "marketplace.plugin.ticktick.prompt.week": "我上週完成了哪些 TickTick 任務？",
+  "marketplace.plugin.anydo.tagline": "任務、清單和日曆",
+  "marketplace.plugin.anydo.description":
+    "Any.do 讓助手搜尋和篩選任務，新增任務、子任務、清單、提醒和標籤，並處理工作區的看板和分區。助手還可以讀取、新增、更改和移除已連線到 Any.do 的日曆中的活動。每位使用者透過瀏覽器登入自己的 Any.do 帳戶，免費帳戶即可使用。助手會獲得讀寫權限，因此請在批准前檢查每項更改。",
+  "marketplace.plugin.anydo.app": "透過 Any.do 的 MCP 伺服器以瀏覽器登入處理任務、清單、看板和日曆活動。",
+  "marketplace.plugin.anydo.prompt.today": "今天有哪些 Any.do 任務到期？",
+  "marketplace.plugin.anydo.prompt.capture": "把這些待辦事項新增到我的 Any.do 任務。",
+  "marketplace.plugin.anydo.prompt.plan": "根據我的 Any.do 任務和日曆活動安排我的一天。",
   "marketplace.plugin.trello.tagline": "看板、清單和卡片",
   "marketplace.plugin.trello.description":
     "Trello 讓助手搜尋和讀取看板、清單、卡片、清單和評論，建立看板和卡片，移動清單和卡片，將卡片標記為完成，並新增清單、評論和標籤。助手還可以讀取和新增使用者 Trello 收件箱中的卡片，並讀取 Planner 中的日程，這些日程可能來自已連線的 Google 或 Outlook 日曆。每位使用者透過瀏覽器登入自己的 Trello 帳號，並在授權頁面上選擇工作區。助手在這些工作區中擁有與使用者相同的權限。助手可以歸檔卡片和清單，但伺服器無法永久刪除任何內容。",
@@ -859,6 +866,16 @@ export const messages = {
   "marketplace.plugin.blotato.prompt.draftThread": "根據這篇部落格文章起草一篇 LinkedIn 貼文。",
   "marketplace.plugin.blotato.prompt.schedule": "把這篇貼文定時在週二 9:00 發到我的 X 帳戶。",
   "marketplace.plugin.blotato.prompt.queue": "這週有哪些貼文已定時發布？",
+  "marketplace.plugin.brevo.tagline": "郵件、簡訊和 CRM",
+  "marketplace.plugin.brevo.description":
+    "Brevo 讓助手管理聯絡人和清單，準備郵件、簡訊和 WhatsApp 營銷活動，讀取活動報告，並更新 CRM 中的交易、公司和任務。透過瀏覽器登入你的 Brevo 帳戶，或貼上 Brevo 的 MCP 伺服器 API 金鑰。助手會獲得帳戶的完整讀寫權限，並且可以向你的聯絡人傳送訊息，因此請在批准前檢查每個營銷活動。",
+  "marketplace.plugin.brevo.app":
+    "透過 Brevo 的 MCP 伺服器以瀏覽器登入或 API 金鑰處理聯絡人、營銷活動、報告和 CRM 交易。",
+  "marketplace.plugin.brevo.prompt.campaignReport": "比較我最近五個 Brevo 營銷活動的開啟率和點選率。",
+  "marketplace.plugin.brevo.prompt.openDeals": "哪些 Brevo 交易仍未結束，處於哪個階段？",
+  "marketplace.plugin.brevo.prompt.draftCampaign": "起草一個關於我們新版本的 Brevo 郵件營銷活動，但不要傳送。",
+  "marketplace.plugin.brevo.hint.apiKey":
+    "在 Brevo 中，開啟 Account > SMTP & API > API Keys，並在開啟 Create MCP server API key 的情況下建立金鑰。",
   "marketplace.plugin.brex.tagline": "支出、卡片與帳單",
   "marketplace.plugin.brex.description":
     "Brex 讓助手可以在已登入使用者的帳戶中查詢支出、使用者、卡片、銀行交易和帳單。每位使用者透過瀏覽器登入自己的 Brex 帳戶。",

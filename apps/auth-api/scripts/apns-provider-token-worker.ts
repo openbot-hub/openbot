@@ -21,6 +21,32 @@ export class ClockedApnsProviderToken extends ApnsProviderToken {
     this.ctx.storage.kv.put(OFFSET_KEY, seconds);
   }
 
+  delayNextSign(ms: number): void {
+    const subtle = crypto.subtle;
+    const importKey = subtle.importKey.bind(subtle);
+    Object.defineProperty(subtle, "importKey", {
+      configurable: true,
+      value: async (...args: Parameters<typeof importKey>) => {
+        Object.defineProperty(subtle, "importKey", { configurable: true, value: importKey });
+        await new Promise((resolve) => setTimeout(resolve, ms));
+        return importKey(...args);
+      },
+    });
+  }
+
+  failNextSign(ms: number): void {
+    const subtle = crypto.subtle;
+    const importKey = subtle.importKey.bind(subtle);
+    Object.defineProperty(subtle, "importKey", {
+      configurable: true,
+      value: async () => {
+        Object.defineProperty(subtle, "importKey", { configurable: true, value: importKey });
+        await new Promise((resolve) => setTimeout(resolve, ms));
+        throw new Error("probe signing failure");
+      },
+    });
+  }
+
   rowsWritten(): number {
     return measuredRowsWritten(this.ctx);
   }
@@ -40,6 +66,8 @@ interface ProbeEnv extends WorkerBindings {
 export type ProbeRequest =
   | { op: "clock"; offsetSeconds: number }
   | { op: "send"; sender: string; object: "clocked" | "broken"; device: string }
+  | { op: "concurrent-refresh" }
+  | { op: "concurrent-refresh-fail" }
   | { op: "rows" };
 
 const clock = { offsetSeconds: 0 };
@@ -101,6 +129,40 @@ export default {
         return Response.json({ ok: true });
       case "send":
         return Response.json(await send(env, body));
+      case "concurrent-refresh": {
+        const stub = clockedStub(env);
+        const before = await stub.token(null);
+        if (!before) return Response.json({ before: null, refreshed: null, concurrent: null });
+        await stub.delayNextSign(100);
+        const [refreshed, concurrent] = await Promise.all([
+          stub.token(before.issuedAt),
+          new Promise((resolve) => setTimeout(resolve, 20)).then(() => stub.token(null)),
+        ]);
+        return Response.json({
+          before: before.issuedAt,
+          refreshed: refreshed?.issuedAt ?? null,
+          concurrent: concurrent?.issuedAt ?? null,
+          sameNewToken: refreshed !== null && concurrent !== null && refreshed.value === concurrent.value,
+          changedFromBefore: refreshed !== null && refreshed.value !== before.value,
+          concurrentReturnedRejected: concurrent !== null && concurrent.value === before.value,
+        });
+      }
+      case "concurrent-refresh-fail": {
+        const stub = clockedStub(env);
+        const before = await stub.token(null);
+        if (!before) return Response.json({ before: null, refreshed: null, concurrent: null });
+        await stub.failNextSign(100);
+        const [refreshed, concurrent] = await Promise.all([
+          stub.token(before.issuedAt),
+          new Promise((resolve) => setTimeout(resolve, 20)).then(() => stub.token(null)),
+        ]);
+        return Response.json({
+          before: before.issuedAt,
+          refreshed: refreshed?.issuedAt ?? null,
+          concurrent: concurrent?.issuedAt ?? null,
+          concurrentReturnedCurrent: concurrent !== null && concurrent.value === before.value,
+        });
+      }
       case "rows":
         return Response.json({ rowsWritten: await clockedStub(env).rowsWritten() });
     }

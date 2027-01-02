@@ -7,6 +7,7 @@ import {
   type WorkflowVersion,
 } from "@openbot/contracts/ipc";
 import type { WorkflowRunView } from "@openbot/ui/features/workflows/workflow-run-view";
+import { keepBuilderDrafts } from "./workflow-builder-drafts";
 
 export interface StoredWorkflow {
   detail: WorkflowDetail;
@@ -28,13 +29,16 @@ let cacheAccount: string | null = null;
 export function keepCachedWorkflows(accountId: string | null, keepServerIds: readonly string[] = []): void {
   if (accountId === null || accountId !== cacheAccount) {
     workflowCache.clear();
+    if (accountId === null || cacheAccount !== null) keepBuilderDrafts(() => false);
     cacheAccount = accountId;
     return;
   }
   const kept = new Set([LOCAL_SERVER_ID, ...keepServerIds]);
   for (const serverId of workflowCache.keys()) if (!kept.has(serverId)) workflowCache.delete(serverId);
+  keepBuilderDrafts((serverId) => kept.has(serverId));
 }
 
 export function deleteCachedWorkflows(serverId: string): void {
   workflowCache.delete(serverId);
+  keepBuilderDrafts((id) => id !== serverId);
 }

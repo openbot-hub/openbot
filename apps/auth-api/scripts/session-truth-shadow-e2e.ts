@@ -36,7 +36,7 @@ const HOUR_MS = 60 * 60_000;
 const PROBE_SOURCE = `import worker, { AccountLive } from "./index.js";
 export * from "./index.js";
 
-const emptyCounts = () => ({ d1Reads: 0, d1Writes: 0, objectCalls: 0, objectErrors: [], sql: [] });
+const emptyCounts = () => ({ d1Reads: 0, d1Writes: 0, objectCalls: 0, syncs: 0, objectErrors: [], sql: [] });
 let counts = emptyCounts();
 const broken = new Set();
 const unmarkable = new Set();
@@ -58,6 +58,7 @@ function countStatement(statement) {
 export class ProbeAccountLive extends MeasuredAccountLive {
   sessionTruthSync(snapshot) {
     this.probeStopped();
+    counts.syncs += 1;
     if (broken.has(this.probeKey)) throw new Error("The probe breaks this object.");
     return super.sessionTruthSync(snapshot);
   }
@@ -229,6 +230,7 @@ const SettleSchema = Schema.Struct({
   d1Reads: Schema.Number,
   d1Writes: Schema.Number,
   objectCalls: Schema.Number,
+  syncs: Schema.Number,
   objectErrors: Schema.Array(Schema.String),
   sql: Schema.Array(Schema.String),
 });
@@ -1376,6 +1378,38 @@ async function phaseObject(start: (stage: Stage, keepCache?: boolean) => Promise
       phoneCopies.every((found) => !found) &&
       phoneAfter.every((status) => status === 401),
     { ends: phoneEnds, copies: phoneCopies, after: phoneAfter },
+  );
+
+  const closed = await signIn(linking, "truth-closed@example.test");
+  const closedBefore = (await request(linking, "/v1/me", { token: closed.token })).status;
+  const closedScheduled = (await request(linking, "/v1/me/deletion", { method: "POST", token: closed.token })).status;
+  await d1(linking, `UPDATE users SET deletion_scheduled_at = 1 WHERE id = '${closed.userId}'`);
+  await scheduled(linking, FIVE_MINUTE_CRON);
+  const [closedRow] = await d1(linking, `SELECT deleted_at FROM users WHERE id = '${closed.userId}'`);
+  await settle(linking);
+  const closedFirst = await request(linking, "/v1/me", { token: closed.token });
+  const closedFirstCounts = await settle(linking);
+  const closedSecond = await request(linking, "/v1/me", { token: closed.token });
+  const closedSecondCounts = await settle(linking);
+  const closedState = await objectState(linking, closed.userId);
+  check(
+    "object: a closed account answers 401 without repair syncs on repeated requests",
+    closedBefore === 200 &&
+      closedScheduled === 200 &&
+      closedRow?.deleted_at != null &&
+      closedFirst.status === 401 &&
+      closedSecond.status === 401 &&
+      closedFirstCounts.syncs === 0 &&
+      closedSecondCounts.syncs === 0 &&
+      closedState.profile !== null,
+    {
+      before: closedBefore,
+      scheduled: closedScheduled,
+      deletedAt: closedRow?.deleted_at ?? null,
+      first: { status: closedFirst.status, syncs: closedFirstCounts.syncs },
+      second: { status: closedSecond.status, syncs: closedSecondCounts.syncs },
+      profile: closedState.profile ? { ...closedState.profile } : null,
+    },
   );
 
   const rollback = await start("rollback");

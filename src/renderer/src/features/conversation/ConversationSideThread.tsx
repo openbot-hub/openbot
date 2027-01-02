@@ -14,16 +14,17 @@ import { createEffect, createMemo, createProjection, createSignal, onSettled, Sh
 import { useShowAcpNotes } from "../../acp-notes-preference";
 import { actionToast } from "../../action-toast";
 import { useShowAgentSteps } from "../../agent-steps-preference";
-import { teammateThreadResults, threadAwaitingReplies, withThreadResults } from "../../awaiting-replies";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { usePlatform } from "../../platform";
 import { deviceQuoteShortcut, deviceSendShortcut } from "../../send-shortcut-preference";
+import { teammateThreadResults, withThreadResults } from "../../teammate-thread-results";
 import { desktopAgentError } from "../agents/agent-error-text";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { answerShownApproval, useCardPaymentApproval } from "./card-payment-approval";
 import { shownVisualReply } from "./chat-visual-url";
+import { createConversationAgentTasks } from "./conversation-agent-tasks";
 import { latestVisibleAgentMessageId } from "./conversation-read-state";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
@@ -45,6 +46,7 @@ import { useThreadSettingLinkCard } from "./SettingLinkChatCard";
 import { SideThreadModelPicker } from "./SideThreadModelPicker";
 import { composerUploadFiles } from "./stores/attachment-upload-store";
 import { createThreadQuestionCard } from "./ThreadQuestionCard";
+import { useThreadSuggestion } from "./thread-suggestion";
 import { linesUntilTrace } from "./turn-step-lines";
 import { createTurnAnswers, createTurnSteps, sameList } from "./turn-steps";
 import { createTurnStreamHold } from "./turn-stream-hold";
@@ -97,6 +99,9 @@ export function ConversationSideThread(props: {
     toggleSubagentPanel,
     typedPromptAnswersOf,
     memberAuthor,
+    otherAuthor,
+    toggleTeammateThread,
+    shownTeammateThread,
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
   const backdropAction = useMessageBackdropAction(conversationRuntime(view));
@@ -123,9 +128,6 @@ export function ConversationSideThread(props: {
   const thread = (): SideThread | undefined => threads()?.side.thread(props.threadId);
   const item = () =>
     (props.teammate ? threads()?.header.threads : threads()?.side.tabs)?.find((tab) => tab.id === props.threadId);
-  const awaiting = createMemo(() =>
-    threadAwaitingReplies(thread()?.task, view.namedAgents ?? view.agents, view.agentWaits, view.queue),
-  );
   const threadResults = createMemo(() => {
     const leadId = view.agent?.id;
     return props.teammate && leadId ? teammateThreadResults(props.threadId, leadId, view.messages, view.queue) : [];
@@ -159,6 +161,14 @@ export function ConversationSideThread(props: {
     { key: "id" },
   );
   const messages = () => (thread()?.channel?.rows ? channelMessages : projectedSourceMessages());
+  const threadSuggestion = useThreadSuggestion({
+    serverId: () => view.server?.id ?? LOCAL_SERVER_ID,
+    threadIds: () => {
+      const current = thread();
+      return current?.channel?.threadIds ?? (current ? [current.task.threadId] : []);
+    },
+    messages,
+  });
   const streamHeld = createTurnStreamHold(() => thread()?.task.activeTurnId);
   const showAcpNotes = useShowAcpNotes();
   const threadProvider = () => thread()?.task.model?.provider ?? agent()?.provider;
@@ -182,6 +192,15 @@ export function ConversationSideThread(props: {
     untrack(() => conversationRuntime(view).visualPage),
   );
   const stepLines = createMemo(() => linesUntilTrace(view.turnStepLines, messages(), thread()?.task.activeTurnId));
+  const agentTasks = createConversationAgentTasks({
+    props: view,
+    messages: shownMessages,
+    rows: shownMessages,
+    thread: () => thread()?.task,
+    openWaitingAgent,
+    toggleTeammateThread,
+    shownTeammateThread,
+  });
   const turnSteps = createTurnSteps({
     messages,
     lines: stepLines,
@@ -395,6 +414,7 @@ export function ConversationSideThread(props: {
             limit={threads()?.limit ?? 1}
             agent={current().agent}
             channel={channelChat(current().thread)}
+            otherAuthor={otherAuthor}
             agents={view.agents}
             namedAgents={view.namedAgents}
             canOpenAgent={view.canOpenAgent}
@@ -407,6 +427,8 @@ export function ConversationSideThread(props: {
             threads={forOwnThread(taggableThreads)}
             onOpenTag={openTaggedReference}
             draft={draft()?.text ?? ""}
+            suggestion={threadSuggestion.text()}
+            onDismissSuggestion={threadSuggestion.dismiss}
             draftAttachments={draft()?.attachments}
             rowAttachments={rowImages()}
             pendingImages={threadComposer.pendingImages(draftKey())}
@@ -439,8 +461,6 @@ export function ConversationSideThread(props: {
               fromThread(() => openThreadFile(kind, agentId, path, asWritten, cutPath))
             }
             onSelectAgent={view.onSelectAgent}
-            onOpenWaitingAgent={openWaitingAgent}
-            onOpenWaitingChannel={view.onOpenChannel}
             changeMarkerActions={forOwnThread(() => threadMarkerActions)}
             onPreview={(attachment) => fromThread(() => void previewAttachment(attachment))}
             onAttachmentAction={(attachment, action) => fromThread(() => attachmentAction(attachment, action))}
@@ -512,7 +532,7 @@ export function ConversationSideThread(props: {
             replyTo={replyTo()}
             onCancelReply={() => threadComposer.setReply(draftKey(), null)}
             queue={threadQueue.view(current().thread.task, draftKey(), queueTeammate())}
-            awaiting={awaiting()}
+            agentTasks={agentTasks}
             selectionActions={selectionActions(current().thread)}
             subagents={forOwnThread(() => ({ selectedId: shownSubagentId(), onOpen: toggleSubagentPanel }))}
           />

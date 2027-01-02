@@ -70,14 +70,16 @@ export const handleDataTool = Effect.fn("DataTools.handle")(function* (
   switch (tool) {
     case "list_tables": {
       const listed = yield* tables.list().pipe(Effect.mapError((cause) => new ToolOperationFailed({ cause })));
-      return listed.ok ? tableListResult(listed.value) : openBotToolFailure(listed.message);
+      return listed.ok ? tableListResult(listed.value) : openBotToolFailure(redactSecrets(listed.message));
     }
     case "delete_table": {
       const input = yield* toolStep(() => tableNameSchema.parse(args));
       const removed = yield* tables
         .remove(agentId, input.name)
         .pipe(Effect.mapError((cause) => new ToolOperationFailed({ cause })));
-      return removed.ok ? openBotToolResult({ deleted: removed.value }) : openBotToolFailure(removed.message);
+      return removed.ok
+        ? openBotToolResult({ deleted: removed.value })
+        : openBotToolFailure(redactSecrets(removed.message));
     }
     default: {
       const statement = yield* toolStep(() => dataStatementSchema.parse(args));
@@ -87,7 +89,7 @@ export const handleDataTool = Effect.fn("DataTools.handle")(function* (
         const written = yield* tables
           .execute(agentId, statement.sql, parameters.value)
           .pipe(Effect.mapError((cause) => new ToolOperationFailed({ cause })));
-        return written.ok ? openBotToolResult(written.value) : openBotToolFailure(written.message);
+        return written.ok ? openBotToolResult(written.value) : openBotToolFailure(redactSecrets(written.message));
       }
       const rows = yield* tables
         .query(statement.sql, parameters.value, QUERY_RESULT_BYTES)

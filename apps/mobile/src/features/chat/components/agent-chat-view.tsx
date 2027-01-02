@@ -29,7 +29,6 @@ import {
 } from "@/features/workspace/context/mobile-workspace-context";
 import { openTurnActivity } from "@/features/workspace/model/agent-activity";
 import { sameAgentsApartFromMessage } from "@/features/workspace/model/directory-agents";
-import { shownPromptSuggestion } from "@/features/workspace/model/prompt-suggestions";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import { hostAwaitsQuestion, questionPromptMessageId } from "@/features/workspace/model/thread-waits";
 import { currentText, useText } from "@/shared/lib/text";
@@ -63,6 +62,7 @@ import { useMessagePins } from "./use-message-pins";
 import { useOpenAgentTasks } from "./use-open-agent-tasks";
 import { useQuestionPrompt } from "./use-question-prompt";
 
+const NO_MESSAGES: never[] = [];
 const NO_MESSAGE_IDS: ReadonlySet<string> = new Set();
 const OPENING_MESSAGE_WAIT_MS = 2_000;
 const UNREAD_PLACE_WAIT_MS = 5_000;
@@ -257,12 +257,14 @@ export function MobileChatView({
     otherThread || (liveActivity?.turnId && tasks.some((task) => task.activeTurnId === liveActivity.turnId))
       ? undefined
       : liveActivity;
-  const promptSuggestion = shownPromptSuggestion(
-    usePromptSuggestion(agent.serverId, agent.id),
-    conversation,
-    Boolean(liveActivity),
+  const suggestionThreadIds = useMemo(() => (threadId ? [threadId] : []), [threadId]);
+  const suggestedPrompt = usePromptSuggestion(
+    agent.serverId,
+    suggestionThreadIds,
+    conversation?.messages ?? NO_MESSAGES,
   );
-  const clearPromptSuggestion = useClearPromptSuggestion(agent.serverId, agent.id);
+  const promptSuggestion = liveActivity || conversation?.activeTurnId ? null : suggestedPrompt;
+  const clearPromptSuggestion = useClearPromptSuggestion(agent.serverId, suggestionThreadIds);
   useEffect(() => clearPromptSuggestion, [clearPromptSuggestion]);
   const serverApprovals = useApprovalRequests(agent.serverId);
   const threadWaits = useThreadWaits(agent.serverId);

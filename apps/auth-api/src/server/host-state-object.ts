@@ -159,6 +159,8 @@ const SCHEMA = [
 const PRESENCE_SCHEMA =
   "CREATE TABLE IF NOT EXISTS host_presence (slot INTEGER PRIMARY KEY CHECK (slot = 1), offline_at INTEGER NOT NULL)";
 
+const PRESENCE_DUE_KEY = "host_presence_due_at";
+
 const OFFLINE_AT = "SELECT offline_at FROM host_presence WHERE slot = 1";
 
 const MARK_OFFLINE = `INSERT INTO host_presence(slot, offline_at) VALUES (1, ?)
@@ -169,7 +171,7 @@ const MARK_ONLINE = "DELETE FROM host_presence WHERE slot = 1";
 const GENERATION = "SELECT generation FROM host_state WHERE slot = 1";
 
 const SEED_GENERATION = `INSERT INTO host_state(slot, generation) VALUES (1, ?)
-ON CONFLICT(slot) DO UPDATE SET generation = MAX(host_state.generation, excluded.generation)`;
+ON CONFLICT(slot) DO UPDATE SET generation = excluded.generation WHERE host_state.generation < excluded.generation`;
 
 const INVALIDATE = `INSERT INTO host_state(slot, generation) VALUES (1, ?)
 ON CONFLICT(slot) DO UPDATE SET generation = MAX(host_state.generation + 1, excluded.generation)
@@ -245,6 +247,7 @@ export class HostState extends DurableObject<WorkerBindings> {
   #flushFailures = 0;
   #retryAt: number | null = null;
   #flushing: Promise<number> | null = null;
+  #forcing: Promise<number> | null = null;
   #checkedCredential: CheckedCredential | null = null;
   #pushesWaiting = 0;
   readonly #pushPermits = Semaphore.makeUnsafe(HOST_LIVE_PUSH_CONCURRENCY);
@@ -304,6 +307,7 @@ export class HostState extends DurableObject<WorkerBindings> {
     } satisfies HostLiveSocket);
     this.#hostId = hostId;
     this.#presenceDueAt = null;
+    this.ctx.storage.kv.delete(PRESENCE_DUE_KEY);
     this.#closeOldestHostSockets();
     if (credential && hostLivePushOn(this.env)) server.send(HOST_LIVE_PUSH_STATE);
     if (wasOffline) this.#markOnline(hostId);
@@ -433,31 +437,48 @@ export class HostState extends DurableObject<WorkerBindings> {
     const outboxDue = outboxDueAt !== null && outboxDueAt <= now;
     const authPushAt = this.#hostTables().authPush.dueAt();
     const authPushDue = authPushAt !== null && authPushAt <= now;
-    const presenceDue = this.#presenceDue(now, outboxDue || authPushDue);
-    if (authPushDue) await this.#hostTables().authPush.flush(this.env, now, this.authEventFetch());
-    if (outboxDue) await this.#flushOutbox(false);
-    if (presenceDue) await this.#presenceAlarm();
-    await this.#resetAlarm();
+    const otherDue = outboxDue || authPushDue;
+    try {
+      if (authPushDue) await this.#hostTables().authPush.flush(this.env, now, this.authEventFetch());
+      if (outboxDue) await this.#flushOutbox(false);
+      if (this.#presenceDue(Date.now(), otherDue)) await this.#presenceAlarm();
+    } finally {
+      await this.#resetAlarm();
+    }
   }
 
   #presenceAt(): number | null | undefined {
     if (this.#presenceDueAt !== undefined) return this.#presenceDueAt;
-    return this.#openHostSockets() > 0 || this.#isOffline() ? null : undefined;
+    if (this.#openHostSockets() > 0 || this.#isOffline()) return null;
+    const stored = this.ctx.storage.kv.get<number>(PRESENCE_DUE_KEY);
+    if (typeof stored === "number") {
+      this.#presenceDueAt = stored;
+      return stored;
+    }
+    return undefined;
   }
 
   #presenceDue(now: number, otherDue: boolean): boolean {
     const presenceAt = this.#presenceAt();
     if (presenceAt !== undefined) return presenceAt !== null && presenceAt <= now;
-    if (!otherDue) return true;
-    this.#presenceDueAt = now + HOST_LIVE_OFFLINE_DELAY_MS;
-    return false;
+    return !otherDue;
   }
 
   async #resetAlarm(): Promise<void> {
     const current = await this.ctx.storage.getAlarm();
-    const due = earliest(this.#outboxDueAt(), this.#hostTables().authPush.dueAt());
+    const outboxAt = this.#outboxDueAt();
+    const authPushAt = this.#hostTables().authPush.dueAt();
+    const due = earliest(outboxAt, authPushAt);
     const presenceAt = this.#presenceAt();
-    const known = presenceAt === undefined ? HostState.#possiblePresenceAlarm(current) : presenceAt;
+    const known =
+      presenceAt === undefined
+        ? current === outboxAt || current === authPushAt
+          ? null
+          : HostState.#possiblePresenceAlarm(current)
+        : presenceAt;
+    if (known !== null && due !== null && this.ctx.storage.kv.get<number>(PRESENCE_DUE_KEY) !== known) {
+      this.ctx.storage.kv.put(PRESENCE_DUE_KEY, known);
+    }
     const next = known === null ? due : due === null ? known : Math.min(due, known);
     if (next === null) {
       if (current !== null) await this.ctx.storage.deleteAlarm();
@@ -472,6 +493,7 @@ export class HostState extends DurableObject<WorkerBindings> {
 
   async #presenceAlarm(): Promise<void> {
     this.#presenceDueAt = null;
+    this.ctx.storage.kv.delete(PRESENCE_DUE_KEY);
     if (this.#openHostSockets() > 0 || this.#isOffline()) return;
     const hostId = this.#hostId ?? this.ctx.id.name;
     if (!hostId) return;
@@ -514,12 +536,29 @@ export class HostState extends DurableObject<WorkerBindings> {
   }
 
   #flushOutbox(force: boolean): Promise<number> {
+    if (force) {
+      if (this.#forcing) return this.#forcing;
+      const forcing = this.#runForceFlush().finally(() => {
+        this.#forcing = null;
+      });
+      this.#forcing = forcing;
+      return forcing;
+    }
     if (this.#flushing) return this.#flushing;
-    const flushing = this.#runFlush(force).finally(() => {
+    const flushing = this.#runFlush(false).finally(() => {
       this.#flushing = null;
     });
     this.#flushing = flushing;
     return flushing;
+  }
+
+  async #runForceFlush(): Promise<number> {
+    let total = 0;
+    while (true) {
+      const copied = await this.#runFlush(true);
+      total += copied;
+      if (copied === 0 || this.#hostTables().truth.pendingSummary().count === 0) return total;
+    }
   }
 
   async #runFlush(force: boolean): Promise<number> {

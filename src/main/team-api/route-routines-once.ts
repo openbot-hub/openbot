@@ -15,7 +15,7 @@ import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { readJson, requireAgentLevel, requireListedAgent } from "./request-helpers";
-import { requireVisibleChannel } from "./route-channels";
+import { requireChatLead, requireVisibleChannel } from "./route-channels";
 
 export type RoutinesOnceAgents = Pick<
   TeamApiAgents,
@@ -77,17 +77,21 @@ export async function routeRoutinesOnce(
     if (!channels || !capabilities.has(CHANNEL_CHATS_CAPABILITY))
       throw new HttpError(400, sourceText("error.team.channelsUnsupported"));
     const channelId = owner.id;
-    requireVisibleChannel(channels, channelId, canAdministerServer(member.role) ? new Set() : hiddenAgentIds);
+    const channelHidden = canAdministerServer(member.role) ? new Set<string>() : hiddenAgentIds;
+    requireVisibleChannel(channels, channelId, channelHidden);
     if (path === ROUTINES_ONCE_ROUTES.list)
       return json(200, { routines: agents.listChannelRoutines(channelId).filter((routine) => !isReleased(routine)) });
     if (path === ROUTINES_ONCE_ROUTES.create) {
       const input = parseCreateChannelRoutine({ ...fieldsOf(body), channelId });
+      requireChatLead(context, channels, channelId, channelHidden);
       requireOnce(input.schedule);
       return json(201, { routine: agents.createChannelRoutine(input) });
     }
+    const input = parseUpdateChannelRoutine({ ...fieldsOf(body), channelId, routineId: owner.routineId });
+    if (input.active !== false) requireChatLead(context, channels, channelId, channelHidden);
     return json(200, {
       routine: agents.updateChannelRoutine({
-        ...parseUpdateChannelRoutine({ ...fieldsOf(body), channelId, routineId: owner.routineId }),
+        ...input,
         ...timezoneOf(body),
       }),
     });

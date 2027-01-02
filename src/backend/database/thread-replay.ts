@@ -31,70 +31,70 @@ export class ThreadReplay {
 
   rebuildThreadProjection(threadId: string): ConversationSnapshot {
     const db = this.#core.connection;
-    const events = databaseRows(
-      db
-        .prepare(
-          `SELECT sequence, event_type, occurred_at, payload_json
-           FROM orchestration_events
-           WHERE aggregate_type = 'thread' AND aggregate_id = ? ORDER BY sequence`,
-        )
-        .all(threadId),
-    ).map(requiredEventRow);
-    const thread = decodeThreadAgentRow(
-      db.prepare("SELECT agent_id FROM projection_threads WHERE thread_id = ?").get(threadId),
-    );
-    if (!thread) throw new Error(`Unknown OpenBot thread: ${threadId}`);
+    return withTransaction(db, () => {
+      const events = databaseRows(
+        db
+          .prepare(
+            `SELECT sequence, event_type, occurred_at, payload_json
+             FROM orchestration_events
+             WHERE aggregate_type = 'thread' AND aggregate_id = ? ORDER BY sequence`,
+          )
+          .all(threadId),
+      ).map(requiredEventRow);
+      const thread = decodeThreadAgentRow(
+        db.prepare("SELECT agent_id FROM projection_threads WHERE thread_id = ?").get(threadId),
+      );
+      if (!thread) throw new Error(`Unknown OpenBot thread: ${threadId}`);
 
-    const fold = new ThreadMessageFold(thread.agent_id, threadId);
-    const sessions = new Map<string, ProviderSession & { sequence: number }>();
-    const summaries: Array<StoredThreadSummary & { sequence: number }> = [];
-    const turnSessions = new Map<string, string | null>();
-    for (const event of events) {
-      const payload = JSON.parse(event.payload_json);
-      const record = databaseRow(payload);
-      if (event.event_type === "provider-session.bound") {
-        const session = providerSessionValue(record);
-        if (session) {
-          for (const current of sessions.values()) current.state = "inactive";
-          sessions.set(session.id, { ...session, sequence: event.sequence });
+      const fold = new ThreadMessageFold(thread.agent_id, threadId);
+      const sessions = new Map<string, ProviderSession & { sequence: number }>();
+      const summaries: Array<StoredThreadSummary & { sequence: number }> = [];
+      const turnSessions = new Map<string, string | null>();
+      for (const event of events) {
+        const payload = JSON.parse(event.payload_json);
+        const record = databaseRow(payload);
+        if (event.event_type === "provider-session.bound") {
+          const session = providerSessionValue(record);
+          if (session) {
+            for (const current of sessions.values()) current.state = "inactive";
+            sessions.set(session.id, { ...session, sequence: event.sequence });
+          }
+        } else if (event.event_type === "provider-session.deactivated") {
+          const ids = Array.isArray(record?.sessionIds) ? record.sessionIds : [];
+          for (const id of ids) {
+            if (isString(id)) {
+              const session = sessions.get(id);
+              if (session) session.state = "inactive";
+            }
+          }
+        } else if (event.event_type === "provider-session.config-updated") {
+          const session = isString(record?.sessionId) ? sessions.get(record.sessionId) : null;
+          if (session) {
+            if (isString(record?.model)) session.model = record.model;
+            if (isString(record?.effort)) session.effort = record.effort;
+            session.sequence = event.sequence;
+          }
+        } else if (event.event_type === "thread.summary-created") {
+          const summary = summaryValue(record);
+          if (summary) summaries.push({ ...summary, sequence: event.sequence });
         }
-      } else if (event.event_type === "provider-session.deactivated") {
-        const ids = Array.isArray(record?.sessionIds) ? record.sessionIds : [];
-        for (const id of ids) {
-          if (isString(id)) {
-            const session = sessions.get(id);
-            if (session) session.state = "inactive";
+        const messages = threadEventMessages(record);
+        if (fold.apply(event.sequence, messages) === "snapshot" && messages.snapshot) {
+          for (const [turnId, sessionId] of turnProviderSessionIdsValue(record?.recovery)) {
+            turnSessions.set(turnId, sessionId);
+          }
+          const activeTurnId = messages.snapshot.activeTurnId;
+          if (activeTurnId && !turnSessions.has(activeTurnId)) {
+            const activeSession = [...sessions.values()].find((session) => session.state === "active");
+            turnSessions.set(activeTurnId, activeSession?.id ?? null);
           }
         }
-      } else if (event.event_type === "provider-session.config-updated") {
-        const session = isString(record?.sessionId) ? sessions.get(record.sessionId) : null;
-        if (session) {
-          if (isString(record?.model)) session.model = record.model;
-          if (isString(record?.effort)) session.effort = record.effort;
-          session.sequence = event.sequence;
-        }
-      } else if (event.event_type === "thread.summary-created") {
-        const summary = summaryValue(record);
-        if (summary) summaries.push({ ...summary, sequence: event.sequence });
       }
-      const messages = threadEventMessages(record);
-      if (fold.apply(event.sequence, messages) === "snapshot" && messages.snapshot) {
-        for (const [turnId, sessionId] of turnProviderSessionIdsValue(record?.recovery)) {
-          turnSessions.set(turnId, sessionId);
-        }
-        const activeTurnId = messages.snapshot.activeTurnId;
-        if (activeTurnId && !turnSessions.has(activeTurnId)) {
-          const activeSession = [...sessions.values()].find((session) => session.state === "active");
-          turnSessions.set(activeTurnId, activeSession?.id ?? null);
-        }
-      }
-    }
-    const latest = fold.latest;
-    const latestSequence = fold.latestSequence;
-    if (!latest) throw new Error(`Thread ${threadId} has no conversation events to replay.`);
-    latest.messages = withoutDeletedMessages(db, threadId, latest.messages);
+      const latest = fold.latest;
+      const latestSequence = fold.latestSequence;
+      if (!latest) throw new Error(`Thread ${threadId} has no conversation events to replay.`);
+      latest.messages = withoutDeletedMessages(db, threadId, latest.messages);
 
-    withTransaction(db, () => {
       db.prepare("DELETE FROM projection_thread_activities WHERE thread_id = ?").run(threadId);
       db.prepare("DELETE FROM projection_turns WHERE thread_id = ?").run(threadId);
       db.prepare("DELETE FROM projection_thread_messages WHERE thread_id = ?").run(threadId);
@@ -143,7 +143,7 @@ export class ThreadReplay {
         );
         for (const attachment of message.attachments ?? []) {
           db.prepare(`
-            INSERT INTO projection_attachments
+            INSERT OR REPLACE INTO projection_attachments
               (attachment_id, owner_kind, owner_id, name, path, metadata_json, created_at, last_event_sequence)
             VALUES (?, 'thread-message', ?, ?, '', ?, ?, ?)
           `).run(
@@ -247,8 +247,8 @@ export class ThreadReplay {
         `UPDATE projection_threads
          SET active_turn_id = ?, updated_at = ?, last_event_sequence = ? WHERE thread_id = ?`,
       ).run(latest.activeTurnId, new Date().toISOString(), latestSequence, threadId);
+      return this.#conversations.readConversation(thread.agent_id, threadId);
     });
-    return this.#conversations.readConversation(thread.agent_id, threadId);
   }
 }
 

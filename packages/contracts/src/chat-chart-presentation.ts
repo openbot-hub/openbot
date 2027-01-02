@@ -1,3 +1,4 @@
+import { MIN_VIOLIN_SAMPLES } from "./chart-violin";
 import type { ChatChartRow, ChatChartType } from "./chat-chart";
 
 type ChartMark = "bar" | "line" | "area";
@@ -6,7 +7,8 @@ type WaterfallStep = Readonly<{ from: number; to: number; total: boolean }>;
 type BoxPlot = Readonly<{ from: number; to: number; low: number; median: number; high: number }>;
 
 type ChartPlot =
-  | Readonly<{ kind: "lollipop" | "profit-loss" | "band" | "target" | "treemap" | "rings" | "radial" }>
+  | Readonly<{ kind: "lollipop" | "profit-loss" | "band" | "target" | "treemap" | "sunburst" | "rings" | "radial" }>
+  | Readonly<{ kind: "live" | "violin" | "map" | "globe" }>
   | Readonly<{ kind: "gap"; lowerIsBetter: boolean }>
   | Readonly<{ kind: "composed"; marks: readonly ChartMark[] }>
   | Readonly<{ kind: "waterfall"; intervals: readonly WaterfallStep[] }>
@@ -39,6 +41,7 @@ const MAX_LABEL = 60;
 const MAX_SYNC_ID = 48;
 const MAX_RINGS = 8;
 const MAX_RADIAL_BARS = 48;
+const PLAIN_PLOTS: ReadonlySet<ChartPlot["kind"]> = new Set(["lollipop", "profit-loss", "live", "map", "globe"]);
 export const TRUE_VALUE = /^(true|yes|1)$/iu;
 const OPTION =
   /^(variant|marks|target|range|marker|forecastAfter|trend|labels|brush|curve|better|sync)\s*:\s*([^,]*)$/iu;
@@ -82,20 +85,25 @@ function isMark(word: string): word is ChartMark {
   return word === "bar" || word === "line" || word === "area";
 }
 
+function hasViolinSamples(rows: readonly ChatChartRow[], count: number): boolean {
+  return Array.from({ length: count }, (_, index) => index + 1).every(
+    (column) => rows.filter((row) => typeof row[column] === "number").length >= MIN_VIOLIN_SAMPLES,
+  );
+}
+
 function chartPlot(data: ChartData, variant: string, marks: string, better: string): ChartPlot | undefined {
   const { rows, type } = data;
   const count = (rows[0]?.length ?? 1) - 1;
   if (type === "pie") {
     const shown = rows.filter(([, value]) => typeof value === "number" && value > 0);
-    return variant === "treemap" &&
-      shown.length > 0 &&
-      rows.every(([, value]) => typeof value !== "number" || value >= 0)
-      ? { kind: "treemap" }
-      : undefined;
+    if (shown.length === 0 || rows.some(([, value]) => typeof value === "number" && value < 0)) return undefined;
+    return variant === "treemap" || variant === "sunburst" ? { kind: variant } : undefined;
   }
   if (type !== "bar") {
     if (variant === "gap" && count === 2 && !data.stacked) return { kind: "gap", lowerIsBetter: better === "lower" };
     if (variant === "profit-loss" && count === 1) return { kind: "profit-loss" };
+    if (type === "line" && variant === "live") return { kind: "live" };
+    if (type === "line" && variant === "violin" && hasViolinSamples(rows, count)) return { kind: "violin" };
     if (
       type === "line" &&
       variant === "band" &&
@@ -110,6 +118,7 @@ function chartPlot(data: ChartData, variant: string, marks: string, better: stri
   }
   if (data.stacked) return undefined;
   if (variant === "lollipop") return { kind: "lollipop" };
+  if ((variant === "map" || variant === "globe") && count === 1) return { kind: variant };
   if (variant === "profit-loss" && count === 1) return { kind: "profit-loss" };
   if (variant === "target" && count === 2) return { kind: "target" };
   if (variant === "waterfall" && count === 2) return waterfall(rows);
@@ -199,7 +208,7 @@ export function chatChartPresentation(lines: readonly string[], data: ChartData)
     option("better").toLowerCase(),
   );
   if (data.type === "pie") return plot ? { plot } : {};
-  if (plot?.kind === "rings" || plot?.kind === "radial") return { plot };
+  if (plot?.kind === "rings" || plot?.kind === "radial" || plot?.kind === "violin") return { plot };
   const target = targetLine(option("target"));
   const range = targetRange(option("range"));
   const anchor =
@@ -207,7 +216,7 @@ export function chatChartPresentation(lines: readonly string[], data: ChartData)
   const forecastAfter = anchor !== undefined && anchor < data.rows.length - 1 ? anchor : undefined;
   const curve = option("curve").toLowerCase();
   const sync = option("sync").trim().slice(0, MAX_SYNC_ID);
-  const plain = !plot || plot.kind === "lollipop" || plot.kind === "profit-loss";
+  const plain = !plot || PLAIN_PLOTS.has(plot.kind);
   return {
     ...(plot && { plot }),
     ...(target && { target }),

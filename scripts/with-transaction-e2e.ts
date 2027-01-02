@@ -175,21 +175,67 @@ try {
   queue.effects = effects;
   assert.deepEqual(effects, ["inner:rollback", "middle:rollback", "kept:commit", "outer:commit"]);
 
-  await check("a failed rollback loses only its own writes", () => {
+  const rawOuterRollbackEffects: string[] = [];
+  const rawOuterRollback = await check(
+    "withDatabaseTransaction nested inside raw withTransaction defers commit and runs rollback on outer failure",
+    () =>
+      withTransaction(db(), () => {
+        write("raw-outer");
+        withDatabaseTransaction(
+          database,
+          () => write("nested-in-raw"),
+          () => void rawOuterRollbackEffects.push("nested:rollback"),
+          () => void rawOuterRollbackEffects.push("nested:commit"),
+        );
+        throw new ForcedFailure("forced raw outer failure");
+      }),
+    [],
+    /forced raw outer failure/,
+  );
+  rawOuterRollback.effects = rawOuterRollbackEffects;
+  assert.deepEqual(rawOuterRollbackEffects, ["nested:rollback"]);
+
+  const rawOuterCommitEffects: string[] = [];
+  const rawOuterCommit = await check(
+    "withDatabaseTransaction nested inside raw withTransaction runs commit only after outer commit",
+    () =>
+      withTransaction(db(), () => {
+        write("raw-outer");
+        withDatabaseTransaction(
+          database,
+          () => write("nested-in-raw"),
+          () => void rawOuterCommitEffects.push("nested:rollback"),
+          () => void rawOuterCommitEffects.push("nested:commit"),
+        );
+        assert.deepEqual(rawOuterCommitEffects, []);
+      }),
+    ["raw-outer", "nested-in-raw"],
+  );
+  rawOuterCommit.effects = rawOuterCommitEffects;
+  assert.deepEqual(rawOuterCommitEffects, ["nested:commit"]);
+
+  await check("a failed rollback loses only its own writes and still runs rollback callbacks", () => {
     const connection = db();
+    const rollbackRan: string[] = [];
     connection.exec = (sql) => {
       if (sql !== "ROLLBACK") return DatabaseSync.prototype.exec.call(connection, sql);
       Reflect.deleteProperty(connection, "exec");
       throw new ForcedFailure("forced rollback failure");
     };
     try {
-      withTransaction(connection, () => {
-        write("abandoned");
-        throw new ForcedFailure("forced failure");
-      });
+      withDatabaseTransaction(
+        database,
+        () => {
+          write("abandoned");
+          throw new ForcedFailure("forced failure");
+        },
+        () => void rollbackRan.push("rollback"),
+        () => void rollbackRan.push("commit"),
+      );
     } catch (error) {
       if (!(error instanceof ForcedFailure)) throw error;
     }
+    assert.deepEqual(rollbackRan, ["rollback"]);
     assert.equal(connection.isTransaction, true, "The failed rollback did not leave the transaction open.");
     write("after-without-helper");
     withTransaction(connection, () => write("after-with-helper"));

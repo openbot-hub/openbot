@@ -1097,6 +1097,7 @@ export function createWisperWindow(bounds: Rectangle, translate: AppTranslate): 
   window.setMovable(false);
   window.setIgnoreMouseEvents(true);
   window.webContents.setZoomFactor(1);
+  window.webContents.setBackgroundThrottling(false);
   return window;
 }
 

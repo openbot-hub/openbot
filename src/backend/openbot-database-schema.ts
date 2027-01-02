@@ -56,6 +56,10 @@ export function inspectOpenBotSchema(db: DatabaseSync): OpenBotSchemaInspection 
   };
 }
 
+export function assertSupportedOpenBotSchema(inspection: OpenBotSchemaInspection): void {
+  validateAppliedVersions(inspection.appliedVersions);
+}
+
 export function migrateOpenBotDatabase(db: DatabaseSync, options: OpenBotMigrationOptions = {}): void {
   if (applyOpenBotMigrations(db, options)) assertQuickCheck(db);
 }

@@ -9,7 +9,8 @@ import { SheetFormField } from "@/shared/components/sheet-form-field";
 import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
-import { aliceElevenLabsVoice, ElevenLabsError, listElevenLabsVoices } from "../model/elevenlabs";
+import { defaultElevenLabsVoice, ElevenLabsError, listElevenLabsVoices } from "../model/elevenlabs";
+import { isReplacementElevenLabsVoice } from "../model/elevenlabs-voice-replacements";
 import { useElevenLabsVoices } from "../model/elevenlabs-voices";
 import { saveElevenLabsKey, saveVoiceSettings, useVoiceSettings } from "../model/voice-settings";
 
@@ -48,7 +49,10 @@ export function ElevenLabsKeyScreen() {
       await saveElevenLabsKey(trimmed);
       useElevenLabsVoices.setState({ phase: "ready", voices, failure: null, reason: null });
       const chosen = useVoiceSettings.getState().elevenLabsVoice;
-      const kept = chosen && voices.some((voice) => voice.id === chosen.id) ? chosen : aliceElevenLabsVoice(voices);
+      const kept =
+        chosen && (isReplacementElevenLabsVoice(chosen.id) || voices.some((voice) => voice.id === chosen.id))
+          ? chosen
+          : defaultElevenLabsVoice(voices);
       await saveVoiceSettings(
         use === "recognition"
           ? { recognition: "elevenlabs", elevenLabsVoice: kept }

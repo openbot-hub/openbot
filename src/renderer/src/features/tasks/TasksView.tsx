@@ -61,6 +61,7 @@ import {
   withoutUploadingFiles,
 } from "../conversation/stores/composer-actions";
 import { createThreadQuestionCard } from "../conversation/ThreadQuestionCard";
+import { useThreadSuggestion } from "../conversation/thread-suggestion";
 import { linesUntilTrace, type TurnStepLines } from "../conversation/turn-step-lines";
 import { createTurnAnswers, createTurnSteps, sameList } from "../conversation/turn-steps";
 import { createTurnStreamHold } from "../conversation/turn-stream-hold";
@@ -129,6 +130,7 @@ interface TasksViewProps {
   onOpenInChat?: ((task: AgentTask) => void) | undefined;
   sendShortcut?: SendShortcut | undefined;
   ownChatColor?: AvatarColor | undefined;
+  isOwnSender?: ((senderId: string) => boolean) | undefined;
   responseStyle?: ResponseStyle | undefined;
   turnStepLines?: TurnStepLines | undefined;
 }
@@ -818,6 +820,14 @@ export function TasksView(props: TasksViewProps) {
         state.conversations[taskId]?.messages.filter((message) => message.questionPrompt?.resolution !== null) ?? [],
     );
     const messages = createProjectedAgentMessages(visibleMessages, () => task()?.agentId);
+    const threadSuggestion = useThreadSuggestion({
+      serverId: () => props.serverId,
+      threadIds: () => {
+        const current = hosted();
+        return current ? [current.threadId] : [];
+      },
+      messages,
+    });
     const streamHeld = createTurnStreamHold(() => hosted()?.activeTurnId);
     const showAcpNotes = useShowAcpNotes();
     const answerTexts = createTurnAnswers(messages);
@@ -928,12 +938,20 @@ export function TasksView(props: TasksViewProps) {
               agent={agent()}
               bubbleStyle={bubbleStyle()}
               ownChatColor={props.ownChatColor}
+              otherAuthor={(message) => {
+                const sender = message.author === "you" ? message.senderMember : undefined;
+                return sender && props.isOwnSender && !props.isOwnSender(sender.id)
+                  ? { kind: "member", name: sender.name, avatarSeed: sender.id }
+                  : undefined;
+              }}
               responseStyle={props.responseStyle}
               agents={props.agents}
               namedAgents={props.namedAgents}
               canOpenAgent={(agentId) => props.agents.some((agent) => agent.id === agentId)}
               messages={shownMessages()}
               draft={textOf(taskId)}
+              suggestion={threadSuggestion.text()}
+              onDismissSuggestion={threadSuggestion.dismiss}
               draftAttachments={filesOf(taskId)}
               rowAttachments={rowFilesOf(taskId)}
               failureText={props.failureText}

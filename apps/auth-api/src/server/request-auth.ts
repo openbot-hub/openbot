@@ -86,6 +86,7 @@ import {
   NearIntentsRelayError,
   nearIntentsRelayErrorResponse,
 } from "./near-intents-relay";
+import { d1OverloadedRecently } from "./observed-d1";
 import { Referrals } from "./referrals";
 import {
   deliverPendingRemoteAuthEvents,
@@ -247,6 +248,7 @@ export function requestCompanySignIn(): CompanySignInService {
     revokeMembership: (actorUserId, hostId, membershipId) =>
       remote().changeMembership(actorUserId, { hostId, membershipId, revoke: true }).pipe(Effect.asVoid),
     joinServer: (hostId, userId, options) => remote().joinByCompanySignIn(hostId, userId, options),
+    sessionCache: new SessionCache(bindings.DB, bindings.SESSION_FEED_SHARED),
     sessionTruth: sessionTruth(bindings, schedule),
   });
 }
@@ -454,7 +456,7 @@ export function nearIntentsErrorResponse(error: unknown): Response {
     return nearIntentsRelayErrorResponse(new NearIntentsRelayError(error.status, error.code, error.message));
   console.error("near-intents: the relay failed");
   return nearIntentsRelayErrorResponse(
-    new NearIntentsRelayError(503, "wallet_service_unavailable", "The crypto wallet service is not available."),
+    new NearIntentsRelayError(500, "wallet_service_unavailable", "The crypto wallet service is not available."),
   );
 }
 
@@ -472,7 +474,10 @@ export function requestBillingService(): BillingService | null {
 }
 
 export function requestCustomServerOffers(): CustomServerOffers {
-  return new CustomServerOffers({ database: requireWorkerBindings(env).DB, billing: requestBillingService() });
+  return new CustomServerOffers({
+    database: hostD1Rows(requireWorkerBindings(env)),
+    billing: requestBillingService(),
+  });
 }
 
 export function billingErrorResponse(error: unknown): Response {
@@ -518,7 +523,7 @@ function siteStorageUnavailableResponse(error: HostedSiteStorageError): Response
         reference,
       },
     },
-    503,
+    d1OverloadedRecently(Date.now()) ? 500 : 503,
   );
   response.headers.set("Retry-After", String(SITE_STORAGE_RETRY_AFTER_SECONDS));
   return response;
@@ -613,7 +618,7 @@ export const enforceFeedbackRateLimit = Effect.fn("GitHub.enforceFeedbackRateLim
         bindings.DB.prepare(DELETE_EARLIER_FEEDBACK_DAYS).bind(userId, day),
         bindings.DB.prepare(COUNT_FEEDBACK).bind(userId, day, FEEDBACK_DAILY_LIMIT),
       ]),
-    catch: unavailable,
+    catch: () => new GitHubInstallationTokensError(500, "feedback_unavailable", "Feedback is not available."),
   });
   if (!counted?.results.length) {
     return yield* new GitHubInstallationTokensError(
@@ -835,7 +840,7 @@ const seatPerson: SeatPerson = (ownerUserId, email) =>
     Effect.mapError(
       (error) =>
         new RemoteControlPlaneError(
-          error instanceof BillingError ? error.status : 503,
+          error instanceof BillingError ? error.status : 500,
           error instanceof BillingError ? error.code : "license_unavailable",
           error instanceof BillingError ? error.message : sourceText("error.billing.licenseUnavailable"),
         ),

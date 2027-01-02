@@ -13,7 +13,9 @@ export type FileUse =
 
 interface FileSource {
   sql: string;
+  recheckSql?: string;
   read: (row: DynamicRecord) => FileUse[];
+  recheck?: "all" | "updated";
 }
 
 export type FileMarks = readonly number[];
@@ -89,21 +91,37 @@ const SOURCES: readonly FileSource[] = [
             CASE WHEN kind = 'image' AND status = 'done' THEN output END AS result,
             input || ' ' || COALESCE(output, '') || COALESCE(settings_json, '') || COALESCE(sources_json, '') AS text
           FROM workflow_steps WHERE rowid > ? ORDER BY rowid`,
+    recheckSql: `SELECT rowid AS row_key, run_id, step_id,
+            CASE WHEN kind = 'image' AND status = 'done' THEN output END AS result,
+            input || ' ' || COALESCE(output, '') || COALESCE(settings_json, '') || COALESCE(sources_json, '') AS text
+          FROM workflow_steps WHERE rowid > ? OR updated_at >= ? ORDER BY rowid`,
     read: (row) => mentions(row, optionalStringColumn(row, "result")),
+    recheck: "updated",
   },
   {
     sql: `SELECT rowid AS row_key, NULL AS run_id, NULL AS step_id, fields_json AS text
           FROM workflow_nodes WHERE rowid > ? ORDER BY rowid`,
     read: (row) => mentions(row),
+    recheck: "all",
   },
 ];
 
-const NODES = SOURCES.length - 1;
-
 export const FILE_USE_START: FileMarks = SOURCES.map(() => 0);
 
-export function marksForRecheck(marks: FileMarks): FileMarks {
-  return marks.map((mark, source) => (source === NODES ? 0 : mark));
+export function recheckFileUses(db: DatabaseSync, from: FileMarks, updatedSince: string | null): FileUse[] {
+  const uses: FileUse[] = [];
+  for (const [source, { sql, recheckSql, read, recheck }] of SOURCES.entries()) {
+    const rows =
+      recheck === "updated" && updatedSince !== null && recheckSql
+        ? db.prepare(recheckSql).iterate(from[source] ?? 0, updatedSince)
+        : db.prepare(sql).iterate(recheck ? 0 : (from[source] ?? 0));
+    for (const value of rows) {
+      const row = databaseRow(value);
+      if (!row) continue;
+      uses.push(...read(row));
+    }
+  }
+  return uses;
 }
 
 export function fileUsePage(db: DatabaseSync, from: FileMarks, milliseconds = PAGE_MILLISECONDS): FileUsePage {

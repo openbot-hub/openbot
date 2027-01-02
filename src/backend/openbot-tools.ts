@@ -1069,20 +1069,23 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "send_feedback",
     description:
-      "Preview an OpenBot bug/idea in English for public GitHub submission (user approves; set found_by=agent for found bugs).",
+      "Preview an OpenBot bug/idea in English for public GitHub submission (user approves). For bugs you found, set found_by=agent and verification.",
     shape: {
       kind: z.enum(["bug", "idea"]),
       title: z.string().min(1).max(200),
-      text: z.string().min(1).max(1000).describe("Expected vs actual, or idea."),
-      details: z.string().min(1).max(1000).optional(),
+      text: z.string().min(1).max(1000).describe("Expected vs actual + exact error, or idea."),
+      details: z.string().min(1).max(1000).describe("Steps + last working version; idea: problem solved.").optional(),
       type: z.enum(FEATURE_REQUEST_TYPES).optional(),
       area: z.enum(BUG_REPORT_AREAS).optional(),
       severity: z.enum(BUG_REPORT_SEVERITIES).optional(),
-      occurrences: z.number().int().positive().optional(),
-      frequency: z.enum(BUG_REPORT_FREQUENCIES).optional(),
+      occurrences: z.number().int().positive().describe("Exact count; then omit frequency.").optional(),
+      frequency: z.enum(BUG_REPORT_FREQUENCIES).describe("Only if explicit.").optional(),
       regression: z.enum(BUG_REPORT_REGRESSIONS).optional(),
-      verification: z.enum(["observed", "reproduced", "at_risk", "external", "uncertain"]).optional(),
-      operation: z.string().max(80).optional(),
+      verification: z
+        .enum(["observed", "reproduced", "at_risk", "external", "uncertain"])
+        .describe("observed: direct mismatch; reproduced: after safe check; at_risk: crash or possible lost work.")
+        .optional(),
+      operation: z.string().max(80).describe("Exact failed OpenBot tool name.").optional(),
       found_by: z.enum(FEEDBACK_FINDERS).optional(),
       surface: z.enum(FEEDBACK_SURFACES).optional(),
       same_as: z.number().int().positive().optional(),

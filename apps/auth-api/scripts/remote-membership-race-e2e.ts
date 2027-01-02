@@ -1,6 +1,11 @@
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
+import { CompanySignInService } from "../src/server/company-sign-in";
+import { encodeBase64Url, sha256 } from "../src/server/crypto";
+import { DiscordAppService } from "../src/server/discord-app";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
+import { SlackAppService } from "../src/server/slack-app";
+import type { AuthUser } from "../src/server/types";
 import { createChecks, reportChecks } from "./e2e-checks";
 import { localD1 } from "./local-d1";
 import { ticketKeys } from "./test-keys";
@@ -323,11 +328,322 @@ async function removalWinsOverAConcurrentRoleChange() {
   );
 }
 
+async function ownerTransferDeleteHostAndOAuthOwnership() {
+  const host = await seed("host-transfer-guard");
+  const ownerId = `${host.hostId}-owner`;
+  const ownerUser: AuthUser = {
+    id: ownerId,
+    email: `${ownerId}@example.test`,
+    name: ownerId,
+    avatarUrl: null,
+    analyticsEnabled: null,
+    chatColor: null,
+  };
+  const newOwnerUser: AuthUser = {
+    id: host.adminA,
+    email: `${host.adminA}@example.test`,
+    name: host.adminA,
+    avatarUrl: null,
+    analyticsEnabled: null,
+    chatColor: null,
+  };
+  const scimToken = "obscim_transfer-guard";
+  const scimTokenHash = await Effect.runPromise(sha256(scimToken));
+  await d1.batch([
+    d1
+      .prepare(
+        `INSERT INTO company_sign_in_connections(
+           host_id, issuer, client_id, client_secret_ciphertext, enabled, updated_by_user_id, tested_at, scim_token_hash, created_at, updated_at
+         ) VALUES (?, 'https://idp.test', 'cid', 'sec', 1, ?, 1, ?, 1, 1)`,
+      )
+      .bind(host.hostId, ownerId, scimTokenHash),
+    d1
+      .prepare("INSERT INTO company_sign_in_domains(domain, host_id) VALUES ('transfer-guard.test', ?)")
+      .bind(host.hostId),
+    d1
+      .prepare(
+        "INSERT INTO telegram_link_codes(code_hash, bot_id, host_id, account_id, expires_at) VALUES ('tg-transfer-1', 'bot1', ?, ?, ?)",
+      )
+      .bind(host.hostId, ownerId, clock + HOUR),
+    d1
+      .prepare(
+        "INSERT INTO slack_workspace_routes(team_id, host_id, account_id, app_id, bot_user_id, connected_at) VALUES ('T-KEEP', ?, ?, 'A1', 'U1', 1)",
+      )
+      .bind(host.hostId, ownerId),
+  ]);
+  const keyPair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const hostPublicKey = encodeBase64Url(new Uint8Array(await crypto.subtle.exportKey("raw", keyPair.publicKey)));
+  const slack = new SlackAppService(
+    { DB: d1, SLACK_CLIENT_ID: "cid", SLACK_CLIENT_SECRET: "csec", SLACK_STATE_SECRET: "s".repeat(40) },
+    {
+      now: () => clock,
+      fetch: async () =>
+        Response.json({
+          ok: true,
+          token_type: "bot",
+          access_token: "xoxb-1",
+          bot_user_id: "U2",
+          app_id: "A2",
+          team: { id: "TLATE" },
+        }),
+    },
+  );
+  const discord = new DiscordAppService(
+    { DB: d1, DISCORD_CLIENT_ID: "cid", DISCORD_CLIENT_SECRET: "csec", DISCORD_STATE_SECRET: "d".repeat(40) },
+    {
+      now: () => clock,
+      fetch: async () => Response.json({ guild: { id: "9876543210", name: "Guild" } }),
+    },
+  );
+  const slackUrl = await Effect.runPromise(
+    slack.authorizeUrl(ownerUser, {
+      hostId: host.hostId,
+      hostNonce: "nonce-1234567890abcdef",
+      hostPublicKey,
+      redirectUri: "https://openbot.test/v2/slack/callback",
+    }),
+  );
+  const discordUrl = await Effect.runPromise(
+    discord.authorizeUrl(ownerUser, {
+      hostId: host.hostId,
+      hostNonce: "nonce-1234567890abcdef",
+      hostPublicKey,
+      redirectUri: "https://openbot.test/v2/discord/callback",
+    }),
+  );
+  const slackState = new URL(slackUrl).searchParams.get("state") ?? "";
+  const discordState = new URL(discordUrl).searchParams.get("state") ?? "";
+  const transfer = await Effect.runPromise(
+    plane.createOwnerTransfer(ownerUser, { hostId: host.hostId, email: newOwnerUser.email }),
+  );
+  await Effect.runPromise(plane.acceptOwnerTransfer(newOwnerUser, transfer.transferId));
+  await d1
+    .prepare("UPDATE company_sign_in_connections SET updated_by_user_id = ? WHERE host_id = ?")
+    .bind(ownerId, host.hostId)
+    .run();
+  const companySignIn = new CompanySignInService(
+    { DB: d1, COMPANY_SIGN_IN_SECRET: "a".repeat(64) },
+    { now: () => clock },
+  );
+  const scimConnection = await Effect.runPromise(companySignIn.scimConnection(scimToken));
+  const tgLeft = await d1
+    .prepare("SELECT COUNT(*) AS count FROM telegram_link_codes WHERE host_id = ?")
+    .bind(host.hostId)
+    .first<{ count: number }>();
+  check(
+    "transfer: SCIM acts as the new owner, also when the former owner saved the connection, and pending telegram_link_codes are deleted",
+    scimConnection.hostId === host.hostId && scimConnection.actorUserId === host.adminA && tgLeft?.count === 0,
+    { scimConnection, tgLeft },
+  );
+
+  const slackAfter = await outcome(
+    slack.complete({ code: "c1", state: slackState, redirectUri: "https://openbot.test/v2/slack/callback" }),
+  );
+  const discordAfter = await outcome(
+    discord.complete({ code: "c1", state: discordState, redirectUri: "https://openbot.test/v2/discord/callback" }),
+  );
+  const lateSlackRoute = await d1.prepare("SELECT team_id FROM slack_workspace_routes WHERE team_id = 'TLATE'").first();
+  const lateDiscordRoute = await d1
+    .prepare("SELECT guild_id FROM discord_guild_routes WHERE guild_id = '9876543210'")
+    .first();
+  check(
+    "oauth: Slack and Discord callbacks reject a state from a former owner with 403 forbidden and write no routes",
+    slackAfter.status === 403 &&
+      slackAfter.code === "forbidden" &&
+      discordAfter.status === 403 &&
+      discordAfter.code === "forbidden" &&
+      lateSlackRoute === null &&
+      lateDiscordRoute === null,
+    { slackAfter, discordAfter, lateSlackRoute, lateDiscordRoute },
+  );
+
+  await Effect.runPromise(plane.createOwnerTransfer(newOwnerUser, { hostId: host.hostId, email: ownerUser.email }));
+  const eventsBeforeFormerDelete = await host.events();
+  await Effect.runPromise(plane.deleteHost(ownerId, host.hostId, true));
+  await Effect.runPromise(plane.deleteHost(ownerId, host.hostId, false));
+  const eventsAfterFormerDelete = await host.events();
+  const remainingMembers = await d1
+    .prepare("SELECT COUNT(*) AS count FROM remote_memberships WHERE host_id = ? AND status = 'active'")
+    .bind(host.hostId)
+    .first<{ count: number }>();
+  const keptRoute = await d1
+    .prepare("SELECT team_id FROM slack_workspace_routes WHERE team_id = 'T-KEEP' AND host_id = ?")
+    .bind(host.hostId)
+    .first();
+  check(
+    "deleteHost: former owner cannot delete memberships, routes, or queue events after ownership transfer",
+    eventsAfterFormerDelete === eventsBeforeFormerDelete && (remainingMembers?.count ?? 0) >= 2 && keptRoute !== null,
+    { eventsBeforeFormerDelete, eventsAfterFormerDelete, remainingMembers, keptRoute },
+  );
+
+  const pendingAfterFormerDelete = await d1
+    .prepare("SELECT COUNT(*) AS count FROM remote_owner_transfers WHERE host_id = ? AND status = 'pending'")
+    .bind(host.hostId)
+    .first<{ count: number }>();
+  check(
+    "deleteHost: a former owner cannot cancel the pending transfer of the new owner",
+    pendingAfterFormerDelete?.count === 1,
+    pendingAfterFormerDelete,
+  );
+
+  const retained = await seed("host-retain-cleanup");
+  const recipientId = `${(await seed("host-transfer-recipient")).hostId}-owner`;
+  const recipientEvents = async () =>
+    Number(
+      (
+        await d1
+          .prepare(
+            `SELECT COUNT(*) AS count FROM remote_auth_events
+              WHERE json_extract(payload, '$.type') = 'account-servers-changed'
+                AND json_extract(payload, '$.userId') = ?`,
+          )
+          .bind(recipientId)
+          .first()
+      )?.count,
+    );
+  const retainedOwnerId = `${retained.hostId}-owner`;
+  const retainedOwner: AuthUser = {
+    id: retainedOwnerId,
+    email: `${retainedOwnerId}@example.test`,
+    name: retainedOwnerId,
+    avatarUrl: null,
+    analyticsEnabled: null,
+    chatColor: null,
+  };
+  await d1.batch([
+    d1
+      .prepare(
+        "INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at) VALUES ('ds-retain', ?, 'dh-retain', ?, 1, 1)",
+      )
+      .bind(retainedOwnerId, clock + HOUR),
+    d1
+      .prepare(
+        "INSERT INTO mobile_connect_links(link_hash, user_id, desktop_session_id, host_id, host_fingerprint, created_at) VALUES ('ml-retain', ?, 'ds-retain', ?, 'fp-retain', 1)",
+      )
+      .bind(retainedOwnerId, retained.hostId),
+    d1
+      .prepare(
+        `INSERT INTO company_sign_in_connections(
+           host_id, issuer, client_id, client_secret_ciphertext, enabled, updated_by_user_id, tested_at, created_at, updated_at
+         ) VALUES (?, 'https://idp-retain.test', 'cid', 'sec', 1, ?, 1, 1, 1)`,
+      )
+      .bind(retained.hostId, retainedOwnerId),
+    d1
+      .prepare("INSERT INTO company_sign_in_domains(domain, host_id) VALUES ('retain-cleanup.test', ?)")
+      .bind(retained.hostId),
+  ]);
+  await Effect.runPromise(
+    plane.createOwnerTransfer(retainedOwner, { hostId: retained.hostId, email: `${recipientId}@example.test` }),
+  );
+  const recipientEventsBefore = await recipientEvents();
+  await Effect.runPromise(plane.deleteHost(retainedOwnerId, retained.hostId, true));
+  const recipientEventsAfter = await recipientEvents();
+  check(
+    "deleteHost: the recipient of a pending transfer gets one account-servers-changed event",
+    recipientEventsAfter - recipientEventsBefore === 1,
+    { recipientEventsBefore, recipientEventsAfter },
+  );
+  const pendingTransfer = await d1
+    .prepare("SELECT status FROM remote_owner_transfers WHERE host_id = ?")
+    .bind(retained.hostId)
+    .first<{ status: string }>();
+  const retainedDomain = await d1
+    .prepare("SELECT domain FROM company_sign_in_domains WHERE host_id = ?")
+    .bind(retained.hostId)
+    .first();
+  const retainedMobileLink = await d1
+    .prepare("SELECT link_hash FROM mobile_connect_links WHERE host_id = ?")
+    .bind(retained.hostId)
+    .first();
+  check(
+    "deleteHost(retainIdentity=true): cancels pending transfers and removes company sign-in domains and mobile connect links",
+    pendingTransfer?.status === "cancelled" && retainedDomain === null && retainedMobileLink === null,
+    { pendingTransfer, retainedDomain, retainedMobileLink },
+  );
+}
+
+async function acceptInviteConcurrentRevokedMembershipAndRevokedSelfLeave() {
+  const host = await seed("host-invite-race");
+  const ownerId = `${host.hostId}-owner`;
+  const memberUserId = `${host.hostId}-member`;
+  const joinerId = `${host.hostId}-joiner`;
+  await d1
+    .prepare(
+      "INSERT INTO users(id, identity_key, email, name, avatar_url, created_at, updated_at) VALUES (?, ?, ?, ?, NULL, ?, ?)",
+    )
+    .bind(joinerId, `email:${joinerId}@example.test`, `${joinerId}@example.test`, joinerId, clock, clock)
+    .run();
+  await Effect.runPromise(
+    plane.changeMembership(ownerId, { hostId: host.hostId, membershipId: host.memberId, revoke: true }),
+  );
+  const eventsBeforeSelfLeave = await host.events();
+  tick();
+  const selfLeave = await outcome(
+    plane.changeMembership(memberUserId, { hostId: host.hostId, membershipId: host.memberId, revoke: true }),
+  );
+  const eventsAfterSelfLeave = await host.events();
+  check(
+    "revoked self-leave: already-revoked member calling revoke on own membership queues no new auth events",
+    selfLeave.code === null && eventsAfterSelfLeave === eventsBeforeSelfLeave,
+    { selfLeave, eventsBeforeSelfLeave, eventsAfterSelfLeave },
+  );
+
+  tick();
+  const ownerUser: AuthUser = {
+    id: ownerId,
+    email: `${ownerId}@example.test`,
+    name: ownerId,
+    avatarUrl: null,
+    analyticsEnabled: null,
+    chatColor: null,
+  };
+  const joinerUser: AuthUser = {
+    id: joinerId,
+    email: `${joinerId}@example.test`,
+    name: joinerId,
+    avatarUrl: null,
+    analyticsEnabled: null,
+    chatColor: null,
+  };
+  const invite = await Effect.runPromise(
+    plane.createInvite(ownerUser, { hostId: host.hostId, role: "member", permanent: false }),
+  );
+  interleave.beforeNextBatch(async () => {
+    await d1
+      .prepare(
+        `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, removed_at, created_at, updated_at)
+         VALUES ('prior-revoked-id', ?, ?, 'member', 'revoked', ?, 1, 1)`,
+      )
+      .bind(host.hostId, joinerId, clock - 5_000)
+      .run();
+  });
+  tick();
+  const accepted = await outcome(plane.acceptInvite(joinerUser, invite.token));
+  const joinerRow = await d1
+    .prepare("SELECT membership_id, status FROM remote_memberships WHERE host_id = ? AND user_id = ?")
+    .bind(host.hostId, joinerId)
+    .first<{ membership_id: string; status: string }>();
+  const inviteRow = await d1
+    .prepare("SELECT used_at FROM remote_invites WHERE invite_id = ?")
+    .bind(invite.inviteId)
+    .first<{ used_at: number | null }>();
+  check(
+    "invite race: concurrent revoked membership with a different ID reactivates cleanly and consumes the single-use invite",
+    accepted.code === null &&
+      joinerRow?.membership_id === "prior-revoked-id" &&
+      joinerRow.status === "active" &&
+      inviteRow?.used_at !== null,
+    { accepted, joinerRow, inviteRow },
+  );
+}
+
 const scenarios = [
   staleRoleChangeCannotBringBackARemovedMember,
   roleChangeWithNoRaceSucceeds,
   twoRemovalsBothSucceed,
   removalWinsOverAConcurrentRoleChange,
+  ownerTransferDeleteHostAndOAuthOwnership,
+  acceptInviteConcurrentRevokedMembershipAndRevokedSelfLeave,
 ];
 try {
   for (const scenario of scenarios) {

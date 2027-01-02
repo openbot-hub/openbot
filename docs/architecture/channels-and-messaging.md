@@ -560,9 +560,38 @@ A joined server has the setting with the optional `channel-parallel-limit-v1` ca
 The same person sets the automatic assignments per root request for one channel in Channel
 settings > Handoffs per request (8, 16, 32 or 64; command `set-assignment-limit`, stored as
 `assignmentLimit`, 1 to 64 on the wire, capability `channel-assignment-limit-v1`). The next
-handoff reads the new limit; a stopped task stays stopped until a person continues it. **Continue
-for longer** on the stopped-task card saves a higher limit for the channel and then continues the
+handoff reads the new limit. The limit is a review step, not a stop: at each multiple of it, `assign`
+refuses one time and tells the owner of the root task to look at the work before it gives out more
+(`#limitReviews`). The refusal tells another member to finish, so that the owner decides. After the
+review the owner can give out more work. At `CHANNEL_ASSIGNMENT_LIMIT_MAX` (64) the run pauses with
+`CHANNEL_ASSIGNMENT_LIMIT_ERROR`, and the person decides one time for the whole request. A run that an
+older version stopped at a lower limit stays stopped until a person continues it. **Continue
+for longer** on the task card saves a higher limit for the channel and then continues the
 tasks that the limit stopped (#4857).
+
+The member that gives out a task is responsible for it (`channel-handed-work.ts`):
+
+- **A subtask stops.** A subtask that fails, or that pauses because its member is not available or
+  its result is unknown (`CHANNEL_OWNER_PAUSE_KEYS`), no longer holds its parent (`endedForOwner`). The
+  waiting parent starts again, and its assignment text lists the stopped subtasks with the reasons
+  (`stoppedPartsText`). The owner gives the work out again, does it, or finishes without it. When the
+  parent completes, its open stopped subtasks are cancelled. No failure notification goes to the
+  person while the parent is active (`ownerHandlesStop`). A stop by a person is not in this group: that
+  subtask waits for the person.
+- **A subtask has a question.** A question of a subtask does not go to the person
+  (`ChannelService.askOwner`). This includes the question tool of a provider (Codex, Claude, ACP forms) and
+  a plain confirm card of `ask_ui`: the tool reply tells the member that its question went to the owner
+  (`AttentionRegistry.#handedToOwner`, `questionOwner`). It becomes a question task for the owner of the parent task: a reply task
+  with the request id prefix `channel-reply-question-`. The member continues when the answer is there. A
+  member can ask `CHANNEL_QUESTION_LIMIT` (3) questions in one task. When the owner asks a question while
+  it answers, the question goes one level up. Only the owner of the root task asks the person.
+- **What always goes to the person:** approvals, questions that ask for a secret, payments, a card that
+  shows what to approve (`showsWhatToApprove`: a preview, a danger or hold button, or a privileged action),
+  and a provider form with no text field, because a fixed choice cannot carry the note to the member and app
+  approvals use such forms. A question also goes to the person when the owner of the parent task cannot
+  take work.
+
+An update starts no old stopped work: a parent starts again only when one of its subtasks changes.
 The limit and **Stop** pause only the queued, running and waiting subtasks: a
 subtask that had already failed or paused keeps its state and its own reason. **Continue** and
 **Reassign** on a parent task skip a subtask, with its own subtasks, that a person's follow-up replaced
@@ -573,8 +602,7 @@ subtask, also after the request is complete (`withoutReplacedChannelTasks`). The
 task depends on it. The host uses the same rule when a person deletes a message and when messages
 expire, so a replaced subtask that no person can see does not hold its request message.
 
-A failed subtask holds its parent until a person continues it or the parent's agent replaces it. When
-an agent calls `channel_assign` while its task waits for a failed subtask, the host refuses the call
+When an agent calls `channel_assign` while its task waits for a failed subtask, the host refuses the call
 one time in that turn and lists the failed subtasks with their reasons. The agent calls again with
 `replacesTaskIds`. The host cancels each named subtask with its own open subtasks, and puts the new
 subtask in its place in the `dependencies` of the parent and of each other open task. An empty list
@@ -696,9 +724,11 @@ with `accepted: false`, a run of another owner, the run of the caller's own task
 and a run that a task of another open run depends on, which would then wait for ever. A person can
 stop those runs with the channel controls. The cancel goes through the command queue, keeps a
 receipt for a retried call and writes one `channel-change` note. The `cancel` command of the
-channel controls still accepts only a stopped or failed run. On desktop, each row of the
-waiting-for-subtasks list above the composer has Stop, which sends the `stop` command for that
-subtask. Its stopped-task card then offers Continue, Reassign and Cancel.
+channel controls still accepts only a stopped or failed run. On desktop, the side panel of a
+subtask in the task card has Stop, which sends the `stop` command for that subtask. The stopped task
+then offers Continue, Reassign and Cancel. A channel has no waiting-for-replies list above the
+composer. Only tasks that need the person, or that wait for a retry, show there, and only when their
+message is not loaded. Running work does not show there.
 
 Members can reply to each other (#4847). `channel_reply` takes the id of a message of another member
 and a short text (`CHANNEL_REPLY_CHARACTERS`). It posts the text in the shared chat as a reply to
@@ -711,7 +741,8 @@ reply message (`capture`, and `channel_result`). Text that the caller writes aft
 same turn folds into the steps of that turn, as text after `channel_result` does: models wrote "I
 will report back" there, and the note showed after the answer. `channel-replies.ts`
 finds a reply task by its request id prefix (`channel-reply-`), so the change adds no stored field,
-no migration and no Team API field. A person's message that resumes a reply task gives it a new
+no migration and no Team API field. A question task (`isChannelQuestionTask`) uses the same form, but it
+does not count for the reply limit. A person's message that resumes a reply task gives it a new
 request, so it becomes an ordinary task with the default expected result and answers that person. A
 request allows `CHANNEL_REPLY_LIMIT` (2) member replies, counted from the reply tasks of each root
 task of that request, whoever writes them: one message to two members shares one limit. A reply
@@ -1084,7 +1115,18 @@ the capability only when its channel service is connected. When a host does not 
 client, a `channels-changed` event of the open channel reads the list and the page; an event of
 another channel reads only the list. The six channels the reader left last keep their page, so a
 visit shows it at once while the read brings it up to date; a change in such a channel drops its page.
-A stopped-task card names the owner and the start of the request, so several cards differ (#5413). For a run that the assignment limit stopped, the card compares the reason with `CHANNEL_ASSIGNMENT_LIMIT_ERROR` and shows the number of handoffs (`assignmentCount` of the root task). Saved tasks and every host version keep that exact English. The mobile app still shows the English reason. The account API and Signal service add no channel storage or routing.
+On desktop and in the web client, the tasks of a request show in one card (`ChannelTaskCard`,
+`buildTaskCards`) below the message of the agent that gave them out, or below the request when that agent
+wrote nothing. The card has the form of the subagents card. Its header shows the pictures of the members,
+the number of tasks and how many are done. Each row shows the state, the picture of the member, the
+instruction and one line: the last step, "Asks <owner>", "<owner> decides" or the reason of a stop. A row opens
+the task in the side panel, with the full instruction, the questions and answers, and Stop, Continue, Reassign and
+Cancel. Buttons show in the card only when the person must act. A long list shows 5 rows first. While
+tasks run and the card is out of view, a bar at the top of the chat shows the same header (`TaskDock`); a
+click goes back to the card. Stopped tasks whose message is not loaded show above the message box. During
+**Continue all**, the card updates at most two times per second. `channelStopsForOwner` finds the stopped
+subtasks that an agent handles; the phone app leaves them out of its list. On a host with an older version, a stopped
+subtask holds its parent, so the card and the phone show it as work for the person. For a run that the assignment limit stopped, the reason text compares the reason with `CHANNEL_ASSIGNMENT_LIMIT_ERROR` and shows the number of handoffs (`assignmentCount` of the root task). Saved tasks and every host version keep that exact English. The mobile app still shows the English reason. The account API and Signal service add no channel storage or routing.
 
 Mobile shows channels only on a host that advertises `channel-chats-v1`, and Delete and Restore only
 with `channel-delete-v1`, and Cancel task only with `channel-task-cancel-v1`. It uses the same host channel IDs and commands. The host database stores

@@ -908,6 +908,30 @@ try {
     assert.match(await execute("B", "CREATE VIEW b_view AS SELECT body FROM notes"), /new views/);
     assert.match(await execute("A", "CREATE VIEW a_view AS SELECT body FROM notes"), /new views/);
     assert.match(await execute("A", "CREATE TEMP VIEW a_temp_view AS SELECT body FROM notes"), /new views/);
+    assert.match(await execute("A", "CREATE TEMP TABLE b_table (id INTEGER PRIMARY KEY)"), /temporary tables/);
+    assert.match(await execute("A", "CREATE TABLE temp.x (id INTEGER PRIMARY KEY)"), /temporary tables/);
+    assert.match(await execute("A", "CREATE TABLE temp.x AS SELECT 1 AS id"), /temporary tables/);
+    assert.match(await execute("A", "CREATE TABLE temp.notes (id INTEGER PRIMARY KEY)"), /temporary tables/);
+    assert.match(await execute("A", "CREATE VIRTUAL TABLE temp.vt USING fts5(a)"), /temporary tables/);
+    assert.equal(await execute("A", "CREATE TABLE temp_check_normal (id INTEGER PRIMARY KEY)"), "ok");
+    assert.equal(await execute("A", "DROP TABLE temp_check_normal"), "ok");
+    assert.match(await execute("A", "WITH replace AS (SELECT 1) DELETE FROM notes"), /no WHERE clause/);
+    assert.match(await execute("A", "WITH replace AS (SELECT 1) SELECT * FROM notes"), /Use query_data/);
+    assert.match(await execute("A", "DELETE FROM notes\0 WHERE true"), /NUL/);
+    assert.match(await execute("A", "DELETE FROM notes --\0\n WHERE id = 1"), /NUL/);
+    assert.match(await execute("A", "DELETE FROM notes /*\0*/ WHERE id = 1"), /NUL/);
+    assert.match(await execute("A", "INSERT INTO notes (body) VALUES ('a\0b')"), /NUL/);
+    const nulStringQuery = await Effect.runPromise(tables.query("SELECT 'a\0b' FROM notes", []));
+    assert.equal(nulStringQuery.ok, false);
+    assert.match(nulStringQuery.ok ? "" : nulStringQuery.message, /NUL/);
+    const notesAfterNul = await Effect.runPromise(tables.query("SELECT count(*) FROM notes", []));
+    assert.ok(notesAfterNul.ok && notesAfterNul.value.rows[0]?.[0] === 2);
+    const toolSecret = "sk-data-tool-secret-7741";
+    registerSecretValue(toolSecret);
+    const deleteToolError = await Effect.runPromise(
+      handleDataTool("delete_table", { name: `missing_${toolSecret}` }, "A", tables),
+    );
+    assert.equal(JSON.stringify(deleteToolError).includes(toolSecret), false);
     const joined = await Effect.runPromise(
       tables.query("SELECT count(*) FROM notes JOIN b_table ON b_table.id = notes.id", []),
     );

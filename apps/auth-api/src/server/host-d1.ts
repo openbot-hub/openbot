@@ -5,7 +5,7 @@ import { d1SplitMain, d1SplitMode, positiveSetting } from "./d1-split-mode";
 import { type CachedSplitTruth, splitPopTruthCache } from "./d1-split-pop-cache";
 import { d1SplitSettledReads } from "./d1-split-reads";
 import { HOST_D1, hostD1QueryTables } from "./host-d1-tables";
-import { d1Source, primaryD1, withD1FailureObserver } from "./observed-d1";
+import { d1Source, observedD1, primaryD1, withD1FailureObserver } from "./observed-d1";
 import { truthAddBackHostD1Mode } from "./truth-add-back-cuts";
 import type { WorkerBindings } from "./types";
 
@@ -190,7 +190,7 @@ export async function resolveHostD1Truth(
     }
   }
   try {
-    const row = await readStateRow(key, mode, options?.fresh === true);
+    const row = await readStateRow(observedD1(split), mode, options?.fresh === true);
     const truth: HostD1Truth = row?.truth === HOST_D1.prefix ? "host" : "main";
     const ttl = isSettledTruth(mode, row) ? SETTLED_TRUTH_TTL_MS : TRUTH_TTL_MS;
     const entry: CachedTruth = { truth, at: Date.now(), ttl };

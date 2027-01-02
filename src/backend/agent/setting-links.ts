@@ -1449,7 +1449,7 @@ const SERVER_PLACES: readonly ServerPlaceEntry[] = [
     title: "Suggest the next message",
     section: PROVIDERS_SECTION,
     place: `On a computer (also in a browser at openbot.run/app): ${SERVER_SETTINGS} > Providers > the provider, such as Claude or ChatGPT > Suggestions > Suggest the next message. On the phone app: Server settings > Providers > the provider > Suggest the next message.`,
-    about: `Only the owner or an admin; a member asks the owner. On, the default: after an agent replies in its main chat, the empty message field can show a suggested next message in gray. Tab puts it in the field on a computer, and a space on the phone. A suggestion does not show after each reply. Each suggestion uses one more short model request. It is one switch for the whole server: the user changes it once, on the page of any of these providers, and it applies to all of them: ${PROMPT_SUGGESTION_PROVIDERS.map(agentProviderName).join(", ")}.`,
+    about: `Only the owner or an admin; a member asks the owner. On, the default: after an agent replies in its main chat, in a thread or in a channel, the empty message field can show a suggested next message in gray. Tab puts it in the field on a computer, and a space on the phone. A suggestion does not show after each reply. Each suggestion uses one more short model request. It is one switch for the whole server: the user changes it once, on the page of any of these providers, and it applies to all of them: ${PROMPT_SUGGESTION_PROVIDERS.map(agentProviderName).join(", ")}.`,
     words: ["suggest reply prompt composer gray grey text tab", ...TYPING_HELP_WORDS].join(" "),
     matchesQuery: asksAboutNextMessage,
     shownBesideOthers: true,

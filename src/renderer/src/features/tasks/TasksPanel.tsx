@@ -8,6 +8,7 @@ import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { deviceSendShortcut } from "../../send-shortcut-preference";
 import { useTurns } from "../../turns";
+import { useDockReader } from "../agent-dock/agent-dock-presentation";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { agentErrorForServer } from "../agents/agent-error-text";
@@ -49,6 +50,7 @@ export function TasksPanel(props: TasksPanelProps) {
   const { card: nearPaymentCard } = useNearPaymentApproval(() => nearWalletApi(server(), undefined));
   const { card: cardPaymentCard } = useCardPaymentApproval(server, () => undefined);
   const tabs = useAgentThreads();
+  const { isOwnSender } = useDockReader();
   const { selectAgent } = useNavigation();
   const platform = usePlatform();
   const responseStyle = createServerResponseStyle(
@@ -82,6 +84,7 @@ export function TasksPanel(props: TasksPanelProps) {
     <TasksView
       {...props}
       source={desktopTasksSource()}
+      isOwnSender={isOwnSender}
       failureText={(text) => (props.serverId === LOCAL_SERVER_ID ? text : agentErrorForServer(text, server()))}
       agents={agentList()}
       namedAgents={allProfiles()}

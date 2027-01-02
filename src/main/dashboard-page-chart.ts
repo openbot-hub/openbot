@@ -1,4 +1,19 @@
+import { type CountryValues, countryValues } from "@openbot/charts/world-countries";
+import {
+  countryCenter,
+  isPointCountry,
+  isRegion,
+  labelPlace,
+  placePoint,
+  regionProjection,
+  shapeWriter,
+  worldLands,
+  worldProjection,
+} from "@openbot/charts/world-map";
+import { worldScale } from "@openbot/charts/world-scale";
+import { type SunburstNode, sunburstNodes } from "@openbot/contracts/chart-sunburst";
 import { insetTreemapBox, type TreemapBox, treemapBoxes, treemapGroups } from "@openbot/contracts/chart-treemap";
+import { violinSummaries } from "@openbot/contracts/chart-violin";
 import {
   CHAT_CHART_MAX_SERIES,
   type ChatChartCell,
@@ -19,6 +34,13 @@ const MAX_X_LABELS = 12;
 const HORIZONTAL_ROW = 26;
 const TREEMAP_HEIGHT = 320;
 const MAX_HORIZONTAL_LABEL = 160;
+const MAP_HEIGHT = 400;
+const MAP_LABEL_HEIGHT = 12;
+const MAP_LISTED_COUNTRIES = 8;
+const SUNBURST_SIZE = 360;
+const SUNBURST_HOLE = 62;
+const SUNBURST_LABEL_HEIGHT = 13;
+const VIOLIN_MAX_HALF_WIDTH = 56;
 
 export const STATIC_CHART_STYLE = `
 .figure { margin: 0; position: relative; font-variant-numeric: tabular-nums; }
@@ -52,6 +74,14 @@ export const STATIC_CHART_STYLE = `
 .figure .cell { fill: var(--c); }
 .figure .cell-name { fill: var(--ink); font-weight: 600; }
 .figure .cell-value { fill: var(--ink); fill-opacity: 0.8; }
+.figure .slice { fill: var(--c); stroke: var(--card); stroke-width: 1.5; }
+.figure .slice-name { fill: var(--ink); font-weight: 500; }
+.figure .land { fill: var(--muted-foreground); fill-opacity: 0.16; stroke: var(--card); stroke-width: 0.6; }
+.figure .country { fill: var(--c); stroke: var(--card); stroke-width: 0.6; }
+.figure .country-value { fill: var(--ink); font-weight: 600; stroke: var(--card); stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
+.figure .violin { fill: var(--c); fill-opacity: 0.24; stroke: var(--c); stroke-width: 1.5; }
+.figure .middle { stroke: var(--c); stroke-width: 7; stroke-linecap: round; }
+.figure .median { fill: var(--card); stroke: var(--c); stroke-width: 2; }
 .figure .whisker { fill: none; stroke: var(--c); stroke-width: 1.5; }
 .figure .box { fill: var(--c); fill-opacity: 0.2; stroke: var(--c); }
 .figure .area { fill: var(--c); fill-opacity: 0.14; }
@@ -67,7 +97,10 @@ export const STATIC_CHART_STYLE = `
 .legend b { color: var(--ink); font-weight: 600; margin-inline-start: auto; padding-inline-start: 12px; }
 .pie { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; }
 .pie svg { width: 200px; max-width: 100%; flex: none; }
+.pie.sunburst svg { width: 360px; }
 .pie .legend { flex: 0 1 360px; flex-direction: column; flex-wrap: nowrap; margin: 0; }
+.legend.places { gap: 6px 22px; }
+.legend.places b { margin: 0; padding: 0; }
 .chart-data { position: absolute; inset-block-start: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 600px) {
   .chart-art.scaled { display: none; }
@@ -674,6 +707,151 @@ function treemapChart(spec: ChatChartSpec): string {
   return `${svgOpen(TREEMAP_HEIGHT)}${shapes.join("")}</svg>`;
 }
 
+function sectorPath(from: number, to: number, inner: number, outer: number): string {
+  const center = SUNBURST_SIZE / 2;
+  if (to - from > 0.9999) {
+    const circle = (radius: number) =>
+      `M${center - radius} ${center}a${radius} ${radius} 0 1 1 ${radius * 2} 0a${radius} ${radius} 0 1 1 ${-radius * 2} 0Z`;
+    return circle(outer) + circle(inner);
+  }
+  const point = (share: number, radius: number) => {
+    const angle = (share - 0.25) * Math.PI * 2;
+    return `${round(center + radius * Math.cos(angle))} ${round(center + radius * Math.sin(angle))}`;
+  };
+  const large = to - from > 0.5 ? 1 : 0;
+  return `M${point(from, outer)}A${round(outer)} ${round(outer)} 0 ${large} 1 ${point(to, outer)}L${point(to, inner)}A${round(inner)} ${round(inner)} 0 ${large} 0 ${point(from, inner)}Z`;
+}
+
+function sectorLabel(node: SunburstNode, inner: number, ring: number): string {
+  const middle = inner + ring / 2;
+  const arc = (node.to - node.from) * Math.PI * 2 * middle;
+  if (arc < SUNBURST_LABEL_HEIGHT) return "";
+  const along = Math.min(arc - 10, Math.sqrt(8 * middle * Math.max(0, ring / 2 - SUNBURST_LABEL_HEIGHT / 2)));
+  const isRadial = along < labelWidth([node.label]) && ring - 8 > along;
+  const name = shortenLabel(node.label, isRadial ? ring - 8 : along);
+  if (name === "" || (name !== node.label && Array.from(name).length < 5)) return "";
+  const angle = ((node.from + node.to) / 2 - 0.25) * 360;
+  const radians = (angle * Math.PI) / 180;
+  const center = SUNBURST_SIZE / 2;
+  const turn = isRadial ? angle : angle + 90;
+  const upright = (turn + 450) % 360 >= 180 ? turn + 180 : turn;
+  const place = `${round(center + middle * Math.cos(radians))} ${round(center + middle * Math.sin(radians))}`;
+  return `<text class="slice-name" transform="translate(${place}) rotate(${round(upright)})" dy="0.32em" text-anchor="middle">${escapeText(name)}</text>`;
+}
+
+function sunburstChart(spec: ChatChartSpec): string | null {
+  const nodes = sunburstNodes(spec.rows);
+  const roots = nodes.filter((node) => node.depth === 1);
+  const total = roots.reduce((sum, node) => sum + node.value, 0);
+  if (total <= 0) return null;
+  const center = SUNBURST_SIZE / 2;
+  const levels = Math.max(...nodes.map((node) => node.depth));
+  const ring = Math.min(SUNBURST_HOLE, (center - SUNBURST_HOLE - 2) / levels);
+  const amount = (value: number) => {
+    const share = Math.round((value / total) * 1000) / 10;
+    return `${withUnit(fullNumber.format(value), spec.unit)} · ${share}%`;
+  };
+  const inner = (node: SunburstNode) => SUNBURST_HOLE + (node.depth - 1) * ring;
+  const slices = nodes.map(
+    (node) =>
+      `<path class="slice ${seriesClass(node.root)}" fill-rule="evenodd" fill-opacity="${round(0.7 - (node.depth - 1) * 0.2)}" d="${sectorPath(node.from, node.to, inner(node), inner(node) + ring)}">${tooltip(`${node.path}: ${amount(node.value)}`)}</path>`,
+  );
+  const labels = nodes.map((node) => sectorLabel(node, inner(node), ring));
+  const unit =
+    spec.unit === ""
+      ? ""
+      : `<text x="${center}" y="${center + 20}" text-anchor="middle">${escapeText(spec.unit)}</text>`;
+  const svg = `<svg viewBox="0 0 ${SUNBURST_SIZE} ${SUNBURST_SIZE}" aria-hidden="true">${slices.join("")}${labels.join("")}<text class="total" x="${center}" y="${center}" dy="0.32em" text-anchor="middle">${escapeText(compactNumber.format(total))}</text>${unit}</svg>`;
+  const items = roots.map(
+    (node) =>
+      `<li class="${seriesClass(node.root)}"><i></i>${escapeText(node.label)}<b>${escapeText(amount(node.value))}</b></li>`,
+  );
+  return `<div class="pie sunburst">${svg}<ul class="legend">${items.join("")}</ul></div>`;
+}
+
+function violinChart(spec: ChatChartSpec): string {
+  const groups = violinSummaries(spec.columns, spec.rows);
+  const scale = valueScale(
+    groups.flatMap((group) => group.outline.map((point) => point.value)),
+    false,
+  );
+  const left = plotLeft(scale, spec.unit);
+  const right = WIDTH - 12;
+  const band = (right - left) / groups.length;
+  const half = Math.min(VIOLIN_MAX_HALF_WIDTH, band * 0.34);
+  const y = (value: number) => PAD_TOP + PLOT_HEIGHT - ((value - scale.min) / (scale.max - scale.min)) * PLOT_HEIGHT;
+  const amount = (value: number) => withUnit(fullNumber.format(Number(value.toPrecision(4))), spec.unit);
+  const shapes = groups.map((group, index) => {
+    const x = round(left + band * (index + 0.5));
+    const median = round(y(group.median));
+    const side = (direction: number) =>
+      group.outline.map((point) => `${round(x + direction * point.width * half)} ${round(y(point.value))}`);
+    const tip = tooltip(`${group.label}: ${amount(group.median)} (${amount(group.from)} – ${amount(group.to)})`);
+    const outline = `M${side(1).join("L")}L${side(-1).toReversed().join("L")}Z`;
+    const name = escapeText(shortenLabel(group.label, band - 8));
+    return `<g class="${seriesClass(group.column)}">${tip}<path class="violin" d="${outline}"/><path class="middle" d="M${x} ${round(y(group.from))}V${round(y(group.to))}"/><circle class="median" cx="${x}" cy="${median}" r="4.5"/><text class="value" x="${round(x + half + 5)}" y="${median}" dy="0.32em">${escapeText(compactNumber.format(group.median))}</text><text x="${x}" y="${PAD_TOP + PLOT_HEIGHT + 18}" text-anchor="middle">${name}</text></g>`;
+  });
+  return `${svgOpen(PAD_TOP + PLOT_HEIGHT + PAD_BOTTOM)}${yAxis(scale, left, right, y, spec.unit)}${shapes.join("")}</svg>`;
+}
+
+function mapChart(spec: ChatChartSpec, values: CountryValues): string {
+  const frame = { width: WIDTH, height: MAP_HEIGHT };
+  const codes = values.known.map((entry) => entry.code);
+  const projection = isRegion(codes) ? regionProjection(codes, frame) : worldProjection(frame);
+  projection.clipExtent([
+    [0, 0],
+    [WIDTH, MAP_HEIGHT],
+  ]);
+  const write = shapeWriter(projection, 1);
+  const scale = worldScale(values.known, "var(--chart-1)");
+  const diverges = scale.low < 0;
+  const amount = (value: number) => withUnit(fullNumber.format(value), spec.unit);
+  const paint = (value: number) => {
+    const share = scale.position(value);
+    const strength = diverges ? Math.sqrt(Math.abs(share * 2 - 1)) : share;
+    const color = diverges ? (value < 0 ? "decrease" : "increase") : "s1";
+    return `class="country ${color}" fill-opacity="${(0.24 + 0.7 * strength).toFixed(2)}"`;
+  };
+  const byCode = new Map(values.known.map((entry) => [entry.code, entry]));
+  const empty: string[] = [];
+  const shapes: string[] = [];
+  for (const land of worldLands()) {
+    const shape = write(land.shape);
+    const entry = land.code ? byCode.get(land.code) : undefined;
+    if (!entry) empty.push(shape);
+    else if (shape !== "") {
+      const tip = tooltip(`${entry.label}: ${amount(entry.value)}`);
+      shapes.push(`<path ${paint(entry.value)} d="${shape}">${tip}</path>`);
+    }
+  }
+  for (const entry of values.known) {
+    const center = isPointCountry(entry.code) ? countryCenter(entry.code) : undefined;
+    const point = center ? placePoint(projection, center) : null;
+    if (point) {
+      const tip = tooltip(`${entry.label}: ${amount(entry.value)}`);
+      shapes.push(
+        `<circle ${paint(entry.value)} cx="${round(point[0])}" cy="${round(point[1])}" r="4">${tip}</circle>`,
+      );
+    }
+    const text = compactNumber.format(entry.value);
+    const place = labelPlace(projection, entry.code, labelWidth([text]), MAP_LABEL_HEIGHT);
+    if (place)
+      shapes.push(
+        `<text class="country-value" x="${round(place[0])}" y="${round(place[1])}" dy="0.32em" text-anchor="middle">${escapeText(text)}</text>`,
+      );
+  }
+  const missing = new Set(values.unknown);
+  const unplaced = spec.rows.flatMap((row) => {
+    const label = cellText(row[0]).trim();
+    const value = numberCell(row[1]);
+    return value !== null && missing.has(label) ? [{ label, value }] : [];
+  });
+  const items = [...values.known.slice(0, MAP_LISTED_COUNTRIES), ...unplaced].map(
+    (entry) => `<li>${escapeText(entry.label)}<b>${escapeText(amount(entry.value))}</b></li>`,
+  );
+  return `${svgOpen(MAP_HEIGHT)}<path class="land" d="${empty.join("")}"/>${shapes.join("")}</svg><ul class="legend places">${items.join("")}</ul>`;
+}
+
 function funnelChart(spec: ChatChartSpec): string {
   const steps = spec.rows.map((row) => ({ label: cellText(row[0]), value: Math.max(numberCell(row[1]) ?? 0, 0) }));
   const max = Math.max(1, ...steps.map((step) => step.value));
@@ -776,6 +954,9 @@ function chartArt(spec: ChatChartSpec): string | null {
     return null;
   if (spec.unit.length > 16 || (spec.type === "pie" && spec.unit.length > 10)) return null;
   if ((spec.type === "pie" || spec.type === "funnel") && numbers.some((value) => value < 0)) return null;
+  if (spec.plot?.kind === "violin") return violinChart(spec);
+  const countries = spec.plot?.kind === "map" || spec.plot?.kind === "globe" ? countryValues(spec.rows) : undefined;
+  if (countries) return mapChart(spec, countries);
   if (spec.type === "bar" || spec.type === "line" || spec.type === "area" || spec.type === "funnel") {
     const widest = labelWidth(spec.rows.map((row) => cellText(row[0])));
     if (widest > MAX_HORIZONTAL_LABEL - 8) return null;
@@ -794,6 +975,7 @@ function chartArt(spec: ChatChartSpec): string | null {
         ? horizontalBars(spec)
         : verticalBars(spec);
     case "pie":
+      if (spec.plot?.kind === "sunburst") return sunburstChart(spec);
       return spec.plot?.kind === "treemap" ? treemapChart(spec) : pieChart(spec);
     case "funnel":
       return funnelChart(spec);
@@ -809,7 +991,10 @@ function chartArt(spec: ChatChartSpec): string | null {
 function chartBody(spec: ChatChartSpec, forecastLabel: string): string {
   const art = chartArt(spec);
   if (art === null) return dataTable(spec, forecastLabel);
-  const scaled = spec.type === "pie" && spec.plot?.kind !== "treemap" ? "" : " scaled";
+  const keepsSize =
+    spec.plot?.kind === "violin" ||
+    (spec.type === "pie" && spec.plot?.kind !== "treemap" && spec.plot?.kind !== "sunburst");
+  const scaled = keepsSize ? "" : " scaled";
   return `<div class="chart-art${scaled}">${art}</div><div class="chart-data">${dataTable(spec, forecastLabel)}</div>`;
 }
 

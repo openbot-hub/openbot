@@ -24,6 +24,22 @@ const writes =
   isDynamicRecord(plan) && Array.isArray(plan.writes)
     ? plan.writes.filter((value): value is string => typeof value === "string")
     : [];
+const unasked = isDynamicRecord(plan) && plan.unasked === true;
+let editPolicy = "ask";
+const pause = (ms: number) => new Promise((next) => setTimeout(next, ms));
+const configOptions = () =>
+  unasked
+    ? [
+        {
+          id: "edit_approval_policy",
+          name: "Edits",
+          category: "mode",
+          type: "select",
+          currentValue: editPolicy,
+          options: ["ask", "session"].map((value) => ({ value, name: value })),
+        },
+      ]
+    : [];
 const goFile = isDynamicRecord(plan) && typeof plan.goFile === "string" ? plan.goFile : "";
 const workspaces = new Map<string, string>();
 
@@ -52,8 +68,14 @@ async function writeInstructions(peer: AcpPeer, sessionId: string, file: string,
     title: "write",
     kind: "edit",
     status: "in_progress",
-    ...(index === 2 ? { locations } : {}),
+    ...(index === 2 || unasked ? { locations } : {}),
   });
+  if (editPolicy === "session") {
+    await pause(100);
+    writeFileSync(file, content);
+    peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+    return;
+  }
   const reply = await peer.ask("session/request_permission", {
     sessionId,
     toolCall: {
@@ -134,7 +156,7 @@ serveFakeAcpAgent({
   initialize: (request, peer) =>
     peer.reply(request, {
       protocolVersion: 1,
-      agentInfo: { name: "OpenCode", version: "2.3.0" },
+      agentInfo: unasked ? { name: "hermes-agent", version: "2.3.0" } : { name: "OpenCode", version: "2.3.0" },
       agentCapabilities: { loadSession: true, promptCapabilities: { image: true } },
       authMethods: [],
     }),
@@ -142,13 +164,17 @@ serveFakeAcpAgent({
     count += 1;
     const sessionId = `ses-${process.pid}-${count}`;
     workspaces.set(sessionId, request.params.cwd ?? process.cwd());
-    peer.reply(request, { sessionId, models: MODELS });
+    peer.reply(request, { sessionId, models: MODELS, configOptions: configOptions() });
+  },
+  "session/set_config_option": (request, peer) => {
+    editPolicy = String(request.params.value);
+    peer.reply(request, { configOptions: configOptions() });
   },
   "session/prompt": async (request, peer) => {
     const sessionId = request.params.sessionId ?? "";
     const prompt = promptText(request);
     logEntry({ event: "prompt", sessionId, text: prompt });
-    if (!/(^|>)rewrite$/u.test(prompt)) {
+    if (!/(^|[>\n])rewrite$/u.test(prompt)) {
       peer.say(sessionId, "ok");
       peer.reply(request, { stopReason: "end_turn" });
       return;
@@ -156,6 +182,7 @@ serveFakeAcpAgent({
     const file = join(workspaces.get(sessionId) ?? process.cwd(), "AGENTS.md");
     await waitForGo();
     if (outsideEdit !== null) writeFileSync(file, outsideEdit);
+    if (unasked) await pause(1_200);
     if (shellWrite !== null) writeWithShell(peer, sessionId, file, shellWrite);
     if (failedEdit) await failEdit(peer, sessionId, file);
     for (const [index, command] of readCommands.entries()) readWithShell(peer, sessionId, file, command, index + 1);

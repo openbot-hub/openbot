@@ -1,0 +1,57 @@
+.openbot-chart-violin-group {
+  transition: opacity var(--openbot-duration-normal) var(--openbot-ease-out);
+}
+
+.openbot-chart-violin-group.is-dimmed {
+  opacity: 0.35;
+}
+
+.openbot-chart-violin-body {
+  fill-opacity: 0.26;
+  stroke-width: 1.5;
+  transition: fill-opacity var(--openbot-duration-normal) var(--openbot-ease-out);
+}
+
+.openbot-chart-violin-body.is-active {
+  fill-opacity: 0.14;
+}
+
+.openbot-chart-violin-median {
+  fill: var(--chart-foreground);
+  stroke: var(--chart-surface, var(--openbot-bg-canvas));
+  stroke-width: 2;
+}
+
+.openbot-chart-violin-sample {
+  fill-opacity: 0.75;
+}
+
+.openbot-chart-violin-label {
+  transition: color var(--openbot-duration-fast) var(--openbot-ease-out);
+}
+
+.openbot-chart-violin-label.is-active {
+  color: var(--chart-foreground);
+}
+
+.openbot-chart-violin-shape.is-intro {
+  animation: openbot-chart-grow-x 760ms var(--openbot-ease-out) backwards;
+}
+
+.openbot-chart-violin-middle.is-intro {
+  animation: openbot-chart-fade-in 320ms var(--openbot-ease-out) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .openbot-chart-violin
+    :is(
+      .openbot-chart-violin-shape,
+      .openbot-chart-violin-middle,
+      .openbot-chart-violin-group,
+      .openbot-chart-violin-body,
+      .openbot-chart-violin-label
+    ) {
+    animation: none;
+    transition: none;
+  }
+}

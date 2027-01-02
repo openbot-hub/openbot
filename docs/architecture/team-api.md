@@ -146,7 +146,12 @@ and after 5 minutes in all cases (`REMOTE_REQUEST_MAX_WAIT_MILLISECONDS`). A sen
 channel sends no bytes for 60 s (`CHANNEL_STALL_MS`), as on the web and mobile peer
 (`CHANNEL_DRAIN_IDLE_MS`), so a host keeps a slow client. A connection on a TURN relay restarts ICE 60 s, 3 minutes
 and 9 minutes after it found the relay, to find a direct path; these restarts stop while 3 or fewer
-of the 10 restarts are left. The desktop client's WebRTC page does the same for its TURN connections.
+of the 10 restarts are left. The desktop client's WebRTC page does the same for its TURN connections. On an
+`online` event, this page renews its Signal socket. It restarts ICE only when the signed-in link gave no
+new packets 1 s after Signal is ready (`NETWORK_CHANGE_CHECK_MS`), or changed its candidate pair. The
+main process sends an `event-ack` when the socket opens, so an idle link also gives packets. A TURN link
+restarts at once while more than 3 of the 10 restarts are left. The limit stays, because Chromium keeps
+the UDP sockets of earlier ICE generations until the connection closes.
 A failed search keeps the relay, and a direct path that loses packets is not replaced. A failed
 attempt is retried after 0.5, 1.2, 2.7 and 4.8 s, each with
 up to 20 % more, then the recovery waits 15 s before the next 5 attempts (`REMOTE_RETRY_DELAYS_MS`,

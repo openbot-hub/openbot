@@ -91,6 +91,7 @@ export class BillingCopyStore {
   readonly #storage: DurableObjectStorage;
   #exists: boolean | null = null;
   #confirmedAt = 0;
+  #staleFloor: number | null = null;
 
   constructor(storage: DurableObjectStorage) {
     this.#storage = storage;
@@ -118,7 +119,11 @@ export class BillingCopyStore {
       if (snapshot.readAt === knownAt)
         return sameWallet(walletOf(row), snapshot.wallet) ? "older" : this.#unsure(knownAt);
     }
-    const staleAt = row?.stale_at != null && row.stale_at >= snapshot.readAt ? row.stale_at : null;
+    const staleFloor =
+      row?.stale_at != null && this.#staleFloor !== null
+        ? Math.max(row.stale_at, this.#staleFloor)
+        : (row?.stale_at ?? this.#staleFloor);
+    const staleAt = staleFloor !== null && staleFloor >= snapshot.readAt ? staleFloor : null;
     const unchanged = row !== null && staleAt === row.stale_at && sameWallet(walletOf(row), snapshot.wallet);
     if (row !== null && unchanged && snapshot.readAt - row.read_at < READ_AT_REFRESH_MS) {
       this.#confirmedAt = snapshot.readAt;
@@ -158,6 +163,7 @@ export class BillingCopyStore {
   }
 
   markStale(at: number): void {
+    if (this.#staleFloor === null || at > this.#staleFloor) this.#staleFloor = at;
     if (this.#tableExists()) this.#storage.sql.exec(MARK_STALE, at);
   }
 }

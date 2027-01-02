@@ -1,9 +1,8 @@
-import type { ChatChartView } from "@openbot/contracts/chat-chart";
 import { For, Show } from "solid-js";
 import { Button } from "./button";
 
 export function ChartViewTabs(props: {
-  views: readonly ChatChartView[] | undefined;
+  views: readonly Readonly<{ label: string }>[] | undefined;
   selected: number;
   label: string;
   onSelect: (index: number) => void;

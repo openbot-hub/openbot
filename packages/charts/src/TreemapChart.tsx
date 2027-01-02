@@ -20,6 +20,7 @@ import { estimateLabelWidth } from "./chart-scales";
 import { createElementSize } from "./chart-size";
 import type { ChartValueFormat } from "./chart-types";
 import { entityColor } from "./radial-rows";
+import "./chart-head.css";
 import "./treemap-chart.css";
 
 const HEADER_HEIGHT = 32;
@@ -246,8 +247,8 @@ export function TreemapChart(props: TreemapChartProps) {
 
   return (
     <figure class={["openbot-chart openbot-chart-treemap", { "is-moving": moving(), "is-open": !!opened() }]}>
-      <div class="openbot-chart-treemap-header">
-        <div class="openbot-chart-treemap-path">
+      <div class="openbot-chart-head">
+        <div class="openbot-chart-head-path">
           <Show when={opened()} fallback={<span>{props.labelHeader}</span>}>
             {(group) => (
               <>
@@ -255,14 +256,14 @@ export function TreemapChart(props: TreemapChartProps) {
                   {t("chart.treemap.all")}
                 </Button>
                 <span aria-hidden="true">/</span>
-                <span class="openbot-chart-treemap-place">{group().label}</span>
+                <span class="openbot-chart-head-place">{group().label}</span>
               </>
             )}
           </Show>
         </div>
-        <div class="openbot-chart-treemap-total">
+        <div class="openbot-chart-head-total">
           <Show when={opened()}>
-            {(group) => <span class="openbot-chart-treemap-share">{formatShare(group().value / total())}</span>}
+            {(group) => <span class="openbot-chart-head-share">{formatShare(group().value / total())}</span>}
           </Show>
           <span>{t("chart.radial.total")}</span>
           <strong>

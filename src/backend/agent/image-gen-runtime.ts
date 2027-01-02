@@ -1,6 +1,7 @@
 import type { ImageSize } from "@openbot/contracts/image-size";
 import {
   type AttachmentSummary,
+  type ConversationSnapshot,
   type ImageGenerationInfo,
   imageAspectRatioOf,
   imagePixelSizeText,
@@ -227,10 +228,11 @@ export class ImageGenRuntime {
 
     const savedPath = getString(item, "saved_path");
     const result = kind === "image" ? getString(item, "result") : null;
+    let publishedSnapshot: ConversationSnapshot | null = null;
     yield* Effect.gen({ self: this }, function* () {
       let attachment: AttachmentSummary;
       let size: ImageSize | null = null;
-      const storeBytes = Effect.gen({ self: this }, function* () {
+      const stageBytes = Effect.gen({ self: this }, function* () {
         if (!result)
           return yield* new GeneratedImageFailed({
             cause: new Error(generationNoMediaText(kind)),
@@ -238,7 +240,7 @@ export class ImageGenRuntime {
         const bytes = yield* imageStep(() => decodeGeneratedImage(result));
         size = imageSizeOfBytes(bytes);
         return yield* this.#mailbox
-          .storeGeneratedAttachment({
+          .stageGenerated({
             bytes,
             name: "generated-image.png",
             mimeType: "image/png",
@@ -250,7 +252,7 @@ export class ImageGenRuntime {
       if (savedPath) {
         const saved = yield* Effect.result(
           this.#mailbox
-            .storeGeneratedAttachment({
+            .stageGenerated({
               sourcePath: savedPath,
               kind,
               name: kind === "video" ? generatedVideoName(savedPath, prompt) : generatedImageName(savedPath),
@@ -264,34 +266,57 @@ export class ImageGenRuntime {
           if (kind === "image") size = yield* readImageHeaderSize(savedPath).pipe(Effect.orElseSucceed(() => null));
         } else {
           if (!result) return yield* saved.failure;
-          attachment = yield* storeBytes;
+          attachment = yield* stageBytes;
         }
-      } else attachment = yield* storeBytes;
-      yield* imageStep(() => {
-        if (operation.interrupted) {
-          const interruptedSnapshot = this.#conversation.ensureSnapshot(agentId, threadId);
-          const interruptedMessage = interruptedSnapshot.messages.find((candidate) => candidate.id === item.id);
-          const interruptedMedia = interruptedMessage ? generatedMediaInfo(interruptedMessage) : null;
-          if (interruptedMessage && interruptedMedia) {
-            interruptedMessage.status = "interrupted";
-            interruptedMedia.info.error ??= generationInterruptedText(kind);
-            this.#conversation.emitConversation(interruptedSnapshot);
+      } else attachment = yield* stageBytes;
+      const keepInLibrary = (attachmentId: string) =>
+        imageStep(() =>
+          this.#mailbox.persistGeneratedAttachmentsWith([attachmentId], "attachment.generated", () => {}),
+        ).pipe(Effect.catch(() => this.#mailbox.discardStagedGeneratedAttachments([attachmentId]).pipe(Effect.ignore)));
+      const latestSnapshot = this.#conversation.ensureSnapshot(agentId, threadId);
+      const latestMessage = latestSnapshot.messages.find((candidate) => candidate.id === item.id);
+      const latestMedia = latestMessage ? generatedMediaInfo(latestMessage) : null;
+      if (!latestMessage || !latestMedia) {
+        yield* keepInLibrary(attachment.id);
+        return;
+      }
+      const previousAttachments = latestMessage.attachments;
+      const previousStatus = latestMessage.status;
+      const previousError = latestMedia.info.error;
+      const previousResolution = latestMessage.imageGeneration?.resolution;
+      const previousAspectRatio = latestMessage.imageGeneration?.aspectRatio;
+      const persisted = yield* Effect.result(
+        imageStep(() => {
+          latestMessage.attachments = [attachment];
+          latestMessage.status = "completed";
+          delete latestMedia.info.error;
+          if (size && latestMessage.imageGeneration) {
+            latestMessage.imageGeneration.resolution = imagePixelSizeText(size);
+            latestMessage.imageGeneration.aspectRatio = imageAspectRatioOf(size);
           }
-          return;
+          const next = this.#mailbox.persistGeneratedAttachmentsWithConversation(
+            latestSnapshot,
+            "response.attachments-added",
+            { turnId, messageId: latestMessage.id, attachmentCount: 1 },
+            [attachment.id],
+          );
+          latestSnapshot.revision = next.revision;
+        }),
+      );
+      if (Result.isFailure(persisted)) {
+        if (previousAttachments === undefined) delete latestMessage.attachments;
+        else latestMessage.attachments = previousAttachments;
+        latestMessage.status = previousStatus;
+        if (previousError === undefined) delete latestMedia.info.error;
+        else latestMedia.info.error = previousError;
+        if (latestMessage.imageGeneration) {
+          if (previousResolution !== undefined) latestMessage.imageGeneration.resolution = previousResolution;
+          if (previousAspectRatio !== undefined) latestMessage.imageGeneration.aspectRatio = previousAspectRatio;
         }
-        const latestSnapshot = this.#conversation.ensureSnapshot(agentId, threadId);
-        const latestMessage = latestSnapshot.messages.find((candidate) => candidate.id === item.id);
-        const latestMedia = latestMessage ? generatedMediaInfo(latestMessage) : null;
-        if (!latestMessage || !latestMedia) return;
-        latestMessage.attachments = [attachment];
-        latestMessage.status = "completed";
-        delete latestMedia.info.error;
-        if (size && latestMessage.imageGeneration) {
-          latestMessage.imageGeneration.resolution = imagePixelSizeText(size);
-          latestMessage.imageGeneration.aspectRatio = imageAspectRatioOf(size);
-        }
-        this.#conversation.emitConversation(latestSnapshot);
-      });
+        yield* keepInLibrary(attachment.id);
+        return yield* persisted.failure;
+      }
+      publishedSnapshot = latestSnapshot;
     }).pipe(
       Effect.catch((failure) =>
         Effect.sync(() => {
@@ -306,6 +331,7 @@ export class ImageGenRuntime {
         }),
       ),
     );
+    if (publishedSnapshot) this.#conversation.publishConversation(publishedSnapshot);
   }, Effect.uninterruptible);
 }
 

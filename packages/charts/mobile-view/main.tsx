@@ -1,7 +1,7 @@
 import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2";
 import { type ChatChartSpec, parseChatChart } from "@openbot/contracts/chat-chart";
 import { filterDashboardChart } from "@openbot/contracts/dashboard-filters";
-import { type DashboardFilter, decodeDashboardFilters } from "@openbot/contracts/ipc";
+import { type DashboardFilter, decodeDashboardFilters } from "@openbot/contracts/ipc-dashboard";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TRANSLATED_LOCALES, type TranslatedLocale } from "@openbot/i18n";
 import { TextProvider } from "@openbot/ui/text";

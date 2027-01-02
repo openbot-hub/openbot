@@ -1,5 +1,5 @@
 import type { AgentMessage } from "@openbot/ui/data";
-import type { TeammateThreads } from "../../awaiting-replies";
+import type { TeammateThreads } from "../../teammate-thread-results";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
 import { createMissingThreadListLoading } from "../agents/agent-thread-attention";
 import type { ConversationThreads } from "../conversation/conversation-types";
@@ -10,15 +10,12 @@ export function teammateThreads(input: {
   tasks: AgentTasks;
   tabs: AgentThreadTabsState;
   waits: ThreadWaits;
-  canChat: (agentId: string) => boolean;
   threads: (agentId: string) => ConversationThreads | undefined;
 }): TeammateThreads {
-  const { tasks, tabs, waits, canChat, threads } = input;
+  const { tasks, tabs, waits, threads } = input;
   return {
     task: (agentId, taskId) => tasks.snapshot(agentId)?.tasks.find((task) => task.id === taskId),
     waitsFor: (task) => taskWaitsFor(task, waits),
-    canStop: canChat,
-    stop: (agentId, taskId) => void tasks.stopTask(agentId, taskId),
     threads,
     loaded: (agentId) => tasks.snapshot(agentId) !== undefined,
     hold: tabs.hold,

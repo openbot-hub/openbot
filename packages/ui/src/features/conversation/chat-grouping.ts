@@ -179,6 +179,13 @@ export function groupedMessageIds(message: AgentMessage | undefined): string | u
   return message?.actionMarker ? markerMessageIds(message.actionMarker) : undefined;
 }
 
+export function rowMessageIds(message: AgentMessage): readonly string[] {
+  const marker = message.actionMarker;
+  const grouped =
+    marker && markerMessageIds(marker.kind === "activity-group" ? { ...marker, expanded: false } : marker);
+  return [...new Set([message.id, ...(grouped?.split(" ") ?? [])])];
+}
+
 function markerMessageIds(marker: ChatActionMarkerModel): string | undefined {
   if (marker.kind === "agent-message-group") return marker.messages.map((entry) => entry.id).join(" ");
   if (marker.kind === "routine-run-group" || marker.kind === "routine-run-cards")

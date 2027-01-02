@@ -45,6 +45,10 @@ import {
 import { addRecipientThreads } from "@openbot/contracts/team-protocol/teammate-threads-v1";
 import { addUiBlockAdminActions } from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
 import { addUiBlockArchiveThreads } from "@openbot/contracts/team-protocol/ui-block-archive-threads-v1";
+import { addUiBlockAutoAnswers } from "@openbot/contracts/team-protocol/ui-block-auto-answer-v1";
+import { addUiBlockHealthRequests } from "@openbot/contracts/team-protocol/ui-block-health-v1";
+import { addUiBlockLocationRequests } from "@openbot/contracts/team-protocol/ui-block-location-v1";
+import { addUiBlockVaultRequests } from "@openbot/contracts/team-protocol/ui-block-vault-v1";
 import {
   type TeamProtocolV1CurrentEventControl,
   toWireTeamProtocolV1ClientEvent,
@@ -396,6 +400,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
     options.bridge.on("disconnected", this.#onDisconnected);
     options.bridge.on("data", developmentLink(this.#onData, half, options.developmentDownlinkKbps ?? 0));
     options.bridge.on("progress", this.#onProgress);
+    options.bridge.on("signalOpen", this.#onSignalOpen);
     options.bridge.on("path", this.#onPath);
     options.bridge.on("error", this.#onError);
     for (const [event, listener] of this.#signalMilestones) options.bridge.on(event, listener);
@@ -980,6 +985,10 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           addPromptAnsweringAgents(body, wire.body);
           addPromptTeammateMarks(body, wire.body);
           addRecipientThreads(body, wire.body);
+          addUiBlockAutoAnswers(body, wire.body);
+          addUiBlockVaultRequests(body, wire.body);
+          addUiBlockLocationRequests(body, wire.body);
+          addUiBlockHealthRequests(body, wire.body);
           addUiBlockAdminActions(body, wire.body);
           addUiBlockArchiveThreads(body, wire.body);
           addReplySteps(body, wire.body);
@@ -1234,6 +1243,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
       this.#options.bridge.off("disconnected", this.#onDisconnected);
       this.#options.bridge.off("data", this.#onData);
       this.#options.bridge.off("progress", this.#onProgress);
+      this.#options.bridge.off("signalOpen", this.#onSignalOpen);
       this.#options.bridge.off("path", this.#onPath);
       this.#options.bridge.off("error", this.#onError);
       for (const [event, listener] of this.#signalMilestones) this.#options.bridge.off(event, listener);
@@ -2253,6 +2263,10 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
             addPromptAnsweringAgents(decoded.event, frame.payload);
             addPromptTeammateMarks(decoded.event, frame.payload);
             addRecipientThreads(decoded.event, frame.payload);
+            addUiBlockAutoAnswers(decoded.event, frame.payload);
+            addUiBlockVaultRequests(decoded.event, frame.payload);
+            addUiBlockLocationRequests(decoded.event, frame.payload);
+            addUiBlockHealthRequests(decoded.event, frame.payload);
             addUiBlockAdminActions(decoded.event, frame.payload);
             addUiBlockArchiveThreads(decoded.event, frame.payload);
             addReplySteps(decoded.event, frame.payload);
@@ -2318,6 +2332,9 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
   readonly #onPath = (hostId: string, path: "p2p" | "relay"): void => {
     if (!this.#active.has(hostId)) return;
     this.emit("path", hostId, path);
+  };
+  readonly #onSignalOpen = (hostId: string): void => {
+    if (this.#active.get(hostId)?.connected) this.#sendEventAck(hostId);
   };
   readonly #onProgress = (hostId: string): void => {
     if (this.#active.get(hostId)?.connected !== true) return;

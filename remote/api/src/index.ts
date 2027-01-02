@@ -472,6 +472,7 @@ const signal = new SignalService(
     fork: (work) => void signalRuntime.runFork(work),
     isEntry: () => entry.isEntry,
     homeWatch: config.signalId !== null,
+    webhookFloorSecret: config.sessionSecret,
   },
 );
 const tlsPaths =

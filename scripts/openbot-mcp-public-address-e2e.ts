@@ -467,6 +467,16 @@ try {
       wrong: (await post(url, { Authorization: `Bearer ${randomBytes(32).toString("base64url")}` })).status,
       local: (await post(url, { Authorization: `Bearer ${localKey}` })).status,
       browser: (await post(url, { ...auth, Origin: "https://example.org" })).status,
+      browserGet: (await fetch(url, { headers: { ...auth, Origin: "https://example.org" } })).status,
+      browserDelete: (await fetch(url, { method: "DELETE", headers: { ...auth, Origin: "https://example.org" } }))
+        .status,
+      browserOptions: (await fetch(url, { method: "OPTIONS", headers: { Origin: "https://example.org" } })).status,
+      browserBadRoute: (
+        await fetch(`${new URL(url).origin}${MCP_RELAY_PATH}/bad..id`, {
+          method: "POST",
+          headers: { Origin: "https://example.org" },
+        })
+      ).status,
       notJson: (await post(url, { ...auth, "Content-Type": "text/plain" })).status,
       malformed: (await post(url, auth, "[")).status,
       large: (await post(url, auth, `"${"x".repeat(513 * 1024)}"`)).status,
@@ -478,6 +488,10 @@ try {
       wrong: 401,
       local: 401,
       browser: 403,
+      browserGet: 403,
+      browserDelete: 403,
+      browserOptions: 403,
+      browserBadRoute: 403,
       notJson: 415,
       malformed: 400,
       large: 413,

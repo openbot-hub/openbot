@@ -64,26 +64,27 @@ export function createWebMarketplaceCalls(
 ): MarketplaceCalls {
   const catalog = createMarketplaceCatalog(accountFetch);
   const relay = webMcpRelay(undefined, () => hostSignIn.hostedReturn());
-  const hostTabs = new Map<string, string | null>();
+  const hostTabs = new Map<string, { serverId: string; tabId: string | null }>();
 
   async function signInOnHostTab(serverId: string, config: McpServerConfig): Promise<McpTestResult> {
     if (!hostSignIn.canAdminister()) return { toolCount: 0, error: sourceText("error.mcp.signInPageOnServer") };
     if (!hostSignIn.hostTab()) return { toolCount: 0, error: sourceText("error.mcp.signInOnHost") };
     const url = config.url;
     await runTeamRequest(startMcpSignIn(request(serverId), { config }));
-    hostTabs.set(url, null);
+    const entry: { serverId: string; tabId: string | null } = { serverId, tabId: null };
+    hostTabs.set(url, entry);
     try {
       while (true) {
         const status = await runTeamRequest(mcpSignInStatus(request(serverId), { url }));
         if (status.result) return status.result;
-        hostTabs.set(url, status.tabId);
+        entry.tabId = status.tabId;
         await new Promise((resolve) => setTimeout(resolve, HOST_SIGN_IN_POLL_MS));
       }
     } catch (error) {
       void runTeamRequest(cancelMcpSignIn(request(serverId), { url })).catch(() => undefined);
       throw error;
     } finally {
-      hostTabs.delete(url);
+      if (hostTabs.get(url) === entry) hostTabs.delete(url);
     }
   }
   return {
@@ -129,7 +130,10 @@ export function createWebMarketplaceCalls(
         return result ?? signInOnHostTab(serverId, config);
       },
       cancelMcpSignIn: async (input, serverId) => {
-        await runTeamRequest(cancelMcpSignIn(request(serverId), input));
+        if (relay.cancel(input.url)) return;
+        const hostTab = hostTabs.get(input.url);
+        if (!hostTab && !hostSignIn.hostTab()) return;
+        await runTeamRequest(cancelMcpSignIn(request(hostTab?.serverId ?? serverId), input));
       },
     },
     t3Code: {
@@ -153,7 +157,7 @@ export function createWebMarketplaceCalls(
       page: async (url) => relay.page(url),
       open: async (url) => relay.open(url),
       paste: (url, address) => relay.paste(url, address),
-      hostTab: async (url) => hostTabs.get(url) ?? null,
+      hostTab: async (url) => hostTabs.get(url)?.tabId ?? null,
     },
     addAgent: async (input, serverId) => {
       if (!serverId) throw new Error(noAgentInstall());

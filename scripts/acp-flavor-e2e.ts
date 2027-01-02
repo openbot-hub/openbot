@@ -626,6 +626,161 @@ async function runHermesLateReply(
   }
 }
 
+interface HermesEditApproval {
+  name: string;
+  steps: string[];
+  replies: string[];
+}
+
+const HERMES_EDIT_APPROVALS: readonly {
+  name: string;
+  provider?: "acp";
+  flavor?: AcpFlavor;
+  env?: Readonly<Record<string, string>>;
+  lostTurn?: true;
+  accepts: readonly (boolean | undefined)[];
+  switchOff?: "idle" | "while the turn opens" | "while the session opens again" | "during the turn";
+  steps: readonly string[];
+  replies?: readonly string[];
+}[] = [
+  ...[
+    { name: "built-in" },
+    { name: "custom", provider: "acp" as const, flavor: customAgentFlavor("hermes") },
+    { name: "wrapper", provider: "acp" as const, flavor: customAgentFlavor("my-agent") },
+  ].map((agent) => ({
+    ...agent,
+    accepts: [false, true, true, undefined, false, false],
+    steps: ["prompt ask", "set session", ...Array(3).fill("prompt session"), "set ask", "prompt ask", "prompt ask"],
+  })),
+  {
+    name: "without the choice",
+    env: { FAKE_EDIT_APPROVAL: "none" },
+    accepts: [true, false],
+    steps: ["prompt ask", "prompt ask"],
+  },
+  {
+    name: "own choice of the user",
+    env: { FAKE_EDIT_POLICY: "workspace_session" },
+    accepts: [false],
+    steps: ["prompt workspace_session"],
+  },
+  {
+    name: "refuses to stop asking",
+    env: { FAKE_REFUSED_POLICY: "session" },
+    accepts: [true],
+    steps: ["refused session", "prompt ask"],
+  },
+  {
+    name: "refuses to ask again",
+    env: { FAKE_EDIT_POLICY: "session", FAKE_REFUSED_POLICY: "ask" },
+    accepts: [false],
+    steps: ["refused ask"],
+    replies: ["The setting was refused."],
+  },
+  {
+    name: "busy with its own turn",
+    env: { FAKE_EDIT_POLICY: "session", FAKE_BUSY_SETS: "2" },
+    accepts: [false],
+    steps: ["refused ask", "refused ask", "set ask", "prompt ask"],
+  },
+  {
+    name: "after a lost turn",
+    env: { FAKE_EDIT_POLICY: "session" },
+    lostTurn: true,
+    accepts: [false],
+    steps: ["refused ask", "set ask", "prompt ask"],
+  },
+  {
+    name: "auto-approve goes off between turns",
+    accepts: [true],
+    switchOff: "idle",
+    steps: ["set session", "prompt session", "set ask"],
+  },
+  {
+    name: "auto-approve goes off while a turn opens",
+    env: { FAKE_SET_MS: "500" },
+    accepts: [true, true],
+    switchOff: "while the turn opens",
+    steps: ["set session", "set ask", "prompt ask", "set session", "prompt session"],
+  },
+  {
+    name: "auto-approve goes off while a session opens again",
+    accepts: [true, true],
+    switchOff: "while the session opens again",
+    steps: ["set session", "prompt session", "load session", "set ask", "prompt ask"],
+  },
+  {
+    name: "auto-approve goes off during a turn",
+    accepts: [true],
+    switchOff: "during the turn",
+    steps: ["set session", "prompt session", "set ask"],
+  },
+];
+
+async function runHermesEditApproval(
+  directory: string,
+  workspace: string,
+  agent: (typeof HERMES_EDIT_APPROVALS)[number],
+): Promise<HermesEditApproval> {
+  const executable = join(directory, "bin", "hermes");
+  const log = join(directory, "log.jsonl");
+  await installFakeAgent(executable, "hermes-edit-approval", {
+    FAKE_LOG: log,
+    ...(agent.lostTurn ? { FAKE_LOST_TURN: join(directory, "discarded") } : {}),
+    ...agent.env,
+  });
+  const client = new AcpAgentClient({ executable, version: "1.1.3", source: "managed" }, 20_000, {
+    provider: agent.provider ?? "hermes",
+    flavor: agent.flavor ?? HERMES_ACP_FLAVOR,
+    argv: ["acp"],
+    env: {},
+    label: HERMES_LABEL,
+    signInMessage: "Sign in to the fake Hermes.",
+  });
+  const entries = () => readJsonl<{ event: string; text: string }>(log);
+  const steps = async () =>
+    (await entries()).filter(({ event }) => event !== "end").map(({ event, text }) => `${event} ${text}`);
+  try {
+    client.start();
+    const thread = await startThread(client, { cwd: workspace });
+    const replies: string[] = [];
+    const switchStep = {
+      idle: null,
+      "while the turn opens": { turn: 0, after: "set session" },
+      "while the session opens again": { turn: 1, after: "load session" },
+      "during the turn": { turn: 0, after: "prompt session" },
+    }[agent.switchOff ?? "idle"];
+    for (const [index, accepts] of agent.accepts.entries()) {
+      let accepted = accepts === true;
+      if (agent.switchOff === "while the session opens again" && index === 1)
+        await runCauseEffect(client.releaseIdleThreads());
+      const turn = runTurn(client, thread, {
+        text: agent.switchOff === "during the turn" ? "HOLD" : "hello",
+        timeoutMs: 15_000,
+        ...(accepts === undefined ? {} : { acceptsEdits: () => accepted }),
+      }).then(
+        ({ reply }) => replies.push(reply),
+        (error: unknown) => replies.push(error instanceof Error ? error.message : String(error)),
+      );
+      if (switchStep?.turn === index) {
+        await waitForProvider("the turn to start", async () => (await steps()).includes(switchStep.after));
+        accepted = false;
+        client.askBeforeEdits(() => true);
+      }
+      await turn;
+    }
+    if (agent.switchOff === "idle") client.askBeforeEdits(() => true);
+    if (agent.switchOff === "idle" || agent.switchOff === "during the turn") {
+      await waitForProvider("Hermes to ask again", async () => (await steps()).includes("set ask"));
+      const order = (await entries()).map(({ event, text }) => `${event} ${text}`);
+      assert.ok(order.indexOf("end session") < order.indexOf("set ask"), `${agent.name}: Hermes ends its turn first.`);
+    }
+    return { name: agent.name, steps: await steps(), replies };
+  } finally {
+    await stopClients([client]);
+  }
+}
+
 const HERMES_DELETE_PREFIXES: Readonly<Record<string, string>> = {
   "built-in": "sessions delete local-",
   custom: "--profile acp sessions delete local-",
@@ -868,6 +1023,7 @@ interface Report {
   resentAnswers: { command: string; prompt: string; answers: string[] }[];
   hermesUnlistedModels: HermesUnlistedModel[];
   hermesLateReplies: HermesLateReply[];
+  hermesEditApprovals: HermesEditApproval[];
   hermesHelperSessions: HermesHelperSessions[];
   relayPlanContinuation: RelayPlanContinuation | null;
   cursorPlanContinuation: RelayPlanContinuation | null;
@@ -1277,6 +1433,7 @@ const report: Report = {
   resentAnswers: [],
   hermesUnlistedModels: [],
   hermesLateReplies: [],
+  hermesEditApprovals: [],
   hermesHelperSessions: [],
   noWorkNotices: [],
   relayPlanContinuation: null,
@@ -1656,6 +1813,18 @@ try {
       customAgentFlavor("hermes").sessionDeleteCommand?.argv(argv, "local-1"),
       [...profile, "sessions", "delete", "local-1", "--yes"],
       `hermes ${argv.join(" ")}: the delete uses the profile of the agent.`,
+    );
+
+  report.hermesEditApprovals = await Promise.all(
+    HERMES_EDIT_APPROVALS.map((agent, index) =>
+      runHermesEditApproval(join(root, `hermes-edits-${index}`), workspace, agent),
+    ),
+  );
+  for (const [index, { name, accepts, steps, replies }] of HERMES_EDIT_APPROVALS.entries())
+    assert.deepEqual(
+      report.hermesEditApprovals[index],
+      { name, steps, replies: replies ?? accepts.map(() => "PONG") },
+      `Hermes ${name}: it edits without a question only while OpenBot accepts the edits itself.`,
     );
 
   report.hermesLateReplies = await Promise.all(

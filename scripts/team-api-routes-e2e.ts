@@ -311,6 +311,10 @@ import {
   AGENT_THREAD_FILES_CAPABILITY,
   AGENT_THREAD_FILES_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-thread-files-v1";
+import {
+  AGENT_THREAD_BRANCHES_CAPABILITY,
+  AGENT_THREAD_BRANCHES_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-thread-branches-v1";
 import { AGENT_THREAD_NAMING_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-naming-v1";
 import {
   AGENT_THREAD_PAGES_CAPABILITY,
@@ -987,6 +991,10 @@ import {
 } from "@openbot/contracts/team-protocol/routine-run-place-v1";
 import { ROUTINE_THREAD_TURN_CAPABILITY } from "@openbot/contracts/team-protocol/routine-thread-turn-v1";
 import { ROUTINES_ONCE_CAPABILITY, ROUTINES_ONCE_ROUTES } from "@openbot/contracts/team-protocol/routines-once-v1";
+import {
+  SIDEBAR_FOLDERS_CAPABILITY,
+  SIDEBAR_FOLDERS_ROUTES,
+} from "@openbot/contracts/team-protocol/sidebar-folders-v1";
 import {
   GLIDE_CAPABILITY,
   GLIDE_SPEED_CAPABILITY,
@@ -3695,7 +3703,33 @@ const fakeAgentTasks: TeamApiAgentTasks = {
     ];
   },
   markTaskRead: unused("markTaskRead"),
-  branchTask: unused("branchTask"),
+  branchTask: ({ agentId, taskId, messageId }) =>
+    Effect.succeed({
+      id: "task-branch-1",
+      agentId,
+      threadId: "thread-branch-1",
+      origin: "user",
+      title: "Branched",
+      state: "queued",
+      outcome: null,
+      hold: "sign-in",
+      activeTurnId: null,
+      progress: null,
+      error: null,
+      queuedMessages: [],
+      naming: true,
+      errorLink: "https://example.com/branch-err",
+      model: { provider: "codex", model: "gpt-5.4", reasoningEffort: "medium" },
+      branch: {
+        sourceTaskId: taskId,
+        sourceTitle: null,
+        sourceMessageId: messageId,
+        throughMessageId: messageId,
+      },
+      createdAt: "2027-01-01T00:00:00.000Z",
+      updatedAt: "2027-01-01T00:00:00.000Z",
+      closedAt: null,
+    }),
   setTaskModel: ({ taskId, model }) => {
     if (taskId !== "task-model") throw new AgentSettingsRefused(sourceText("error.backend.threadNotFound"));
     threadModel = model;
@@ -36861,6 +36895,153 @@ try {
         ]) &&
         old.events.length === 0,
       { events, old: old.events },
+    );
+  }
+
+  {
+    const channels = channelService;
+    const channelPort = channelHost?.port;
+    assert.ok(channels && channelPort, "The channel host does not run.");
+    const onChannels = { base: `http://127.0.0.1:${channelPort}` };
+    const leadChannel = channels.store.create("channel-once-lead-check", {
+      name: "lead-check",
+      title: "",
+      instructions: "",
+      members: [{ agentId: "agent-ada" }],
+      leadAgentId: "agent-ada",
+    });
+    channels.store.update(leadChannel);
+
+    accessLevels = { revision: 900, everyone: { "agent-ada": "view" }, roles: [] };
+    const pinListView = await call("POST", MESSAGE_PINS_ROUTES.list, {
+      token: bobToken,
+      capabilities: [MESSAGE_PINS_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V9,
+      json: { agentId: "agent-ada" },
+    });
+    const pinThreadView = await call("POST", MESSAGE_PINS_ROUTES.readThread, {
+      token: bobToken,
+      capabilities: [MESSAGE_PINS_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V9,
+      json: { agentId: "agent-ada", taskId: "task-1", messageId: "message-old", limit: 20 },
+    });
+    const pinSetView = await call("POST", MESSAGE_PINS_ROUTES.set, {
+      token: bobToken,
+      capabilities: [MESSAGE_PINS_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V9,
+      json: { agentId: "agent-ada", taskId: null, messageId: "message-2", pinned: true },
+    });
+    const onceLeadCreateView = await call("POST", ROUTINES_ONCE_ROUTES.create, {
+      token: bobToken,
+      ...onChannels,
+      capabilities: [ROUTINES_ONCE_CAPABILITY, CHANNEL_CHATS_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V9,
+      json: {
+        owner: { kind: "channel", id: "channel-once-lead-check" },
+        name: "Lead check",
+        instruction: "run",
+        active: true,
+        timezone: "UTC",
+        schedule: { kind: "once", date: "2027-02-01", time: "10:00" },
+      },
+    });
+    const onceLeadUpdateView = await call("POST", ROUTINES_ONCE_ROUTES.update, {
+      token: bobToken,
+      ...onChannels,
+      capabilities: [ROUTINES_ONCE_CAPABILITY, CHANNEL_CHATS_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V9,
+      json: {
+        owner: { kind: "channel", id: "channel-once-lead-check" },
+        id: "channel-routine-once",
+        active: true,
+      },
+    });
+    const sidebarFolderView = await call("POST", SIDEBAR_FOLDERS_ROUTES.actions, {
+      token: bobToken,
+      capabilities: [SIDEBAR_FOLDERS_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V9,
+      json: { type: "move-agent", agentId: "agent-ada", sectionId: null, beforeAgentId: null },
+    });
+
+    accessLevels = { revision: 901, everyone: { "agent-ada": "none" }, roles: [] };
+    const deleteHiddenChannel = await call("POST", MESSAGE_DELETE_ROUTES.channel, {
+      token: bobToken,
+      ...onChannels,
+      capabilities: [MESSAGE_DELETE_CAPABILITY, CHANNEL_CHATS_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V9,
+      json: { channelId: "channel-once-lead-check", messageId: "message-1" },
+    });
+    accessLevels = { revision: 902, everyone: {}, roles: [] };
+
+    const branchLegacy = await call("POST", AGENT_THREAD_BRANCHES_ROUTES.branch, {
+      token: owner.sessionToken,
+      capabilities: [AGENT_THREAD_BRANCHES_CAPABILITY],
+      protocol: TEAM_PROTOCOL_V9,
+      json: { agentId: "agent-ada", taskId: null, messageId: "message-1", requestId: "req-branch-legacy" },
+    });
+    const branchCurrent = await call("POST", AGENT_THREAD_BRANCHES_ROUTES.branch, {
+      token: owner.sessionToken,
+      capabilities: [
+        AGENT_THREAD_BRANCHES_CAPABILITY,
+        QUEUE_HOLD_SIGN_IN_CAPABILITY,
+        AGENT_THREAD_NAMING_CAPABILITY,
+        AGENT_ERROR_LINK_CAPABILITY,
+        THREAD_MODELS_CAPABILITY,
+      ],
+      protocol: TEAM_PROTOCOL_V10,
+      json: { agentId: "agent-ada", taskId: null, messageId: "message-1", requestId: "req-branch-current" },
+    });
+
+    check(
+      "a view-only member reads message pins and pinned threads, is refused on channel once-routine writes for a view-only lead and on sidebar-folder writes, cannot delete messages in a hidden channel, and thread branches shape task fields by client capabilities",
+      pinListView.status === 200 &&
+        pinThreadView.status === 200 &&
+        errorIs(pinSetView, 403, sourceText("error.team.agentViewOnly")) &&
+        errorIs(onceLeadCreateView, 403, sourceText("error.team.agentViewOnly")) &&
+        errorIs(onceLeadUpdateView, 403, sourceText("error.team.agentViewOnly")) &&
+        errorIs(sidebarFolderView, 403, sourceText("error.team.agentViewOnly")) &&
+        errorIs(deleteHiddenChannel, 404, sourceText("error.backend.channelNotFound")) &&
+        branchLegacy.status === 200 &&
+        field(branchLegacy.body, "hold") === "agent-busy" &&
+        field(branchLegacy.body, "naming") === undefined &&
+        field(branchLegacy.body, "errorLink") === undefined &&
+        field(branchLegacy.body, "model") === undefined &&
+        branchCurrent.status === 200 &&
+        field(branchCurrent.body, "hold") === "sign-in" &&
+        field(branchCurrent.body, "naming") === true &&
+        field(branchCurrent.body, "errorLink") === "https://example.com/branch-err" &&
+        field(branchCurrent.body, "model", "model") === "gpt-5.4",
+      [
+        summary(pinListView),
+        summary(pinThreadView),
+        summary(pinSetView),
+        summary(onceLeadCreateView),
+        summary(onceLeadUpdateView),
+        summary(sidebarFolderView),
+        summary(deleteHiddenChannel),
+        summary(branchLegacy),
+        summary(branchCurrent),
+      ],
+    );
+
+    const deletesBefore = callsOf("deleteAgent").length;
+    const updatesBefore = callsOf("updateAgent").length;
+    const delStatusOwner = await call("DELETE", TEAM_API_ROUTES.agents.status, { token: owner.sessionToken });
+    const delStatusMember = await call("DELETE", TEAM_API_ROUTES.agents.status, { token: bobToken });
+    const patchModelsOwner = await call("PATCH", TEAM_API_ROUTES.agents.models, {
+      token: owner.sessionToken,
+      json: { name: "Hijacked" },
+    });
+    const getProfileGen = await call("GET", TEAM_API_ROUTES.agents.generateProfile, { token: bobToken });
+    check(
+      "wrong HTTP methods on static /v1/agents/* routes return 404 without mutating agents",
+      delStatusOwner.status === 404 &&
+        delStatusMember.status === 404 &&
+        patchModelsOwner.status === 404 &&
+        getProfileGen.status === 404 &&
+        callsOf("deleteAgent").length === deletesBefore &&
+        callsOf("updateAgent").length === updatesBefore,
+      [summary(delStatusOwner), summary(delStatusMember), summary(patchModelsOwner), summary(getProfileGen)],
     );
   }
   check(

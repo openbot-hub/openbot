@@ -636,6 +636,14 @@ export const messages = {
   "marketplace.plugin.ticktick.prompt.today": "Welche TickTick-Aufgaben sind heute fällig?",
   "marketplace.plugin.ticktick.prompt.capture": "Füge diese Aufgabenpunkte meinem TickTick-Eingang hinzu.",
   "marketplace.plugin.ticktick.prompt.week": "Welche TickTick-Aufgaben habe ich letzte Woche erledigt?",
+  "marketplace.plugin.anydo.tagline": "Aufgaben, Listen und Kalender",
+  "marketplace.plugin.anydo.description":
+    "Mit Any.do können Agenten Aufgaben suchen und filtern, Aufgaben, Unteraufgaben, Listen, Erinnerungen und Tags hinzufügen und mit Boards und Abschnitten in Workspaces arbeiten. Agenten können auch Termine in den mit Any.do verbundenen Kalendern lesen, hinzufügen, ändern und entfernen. Jeder Nutzer meldet sich im Browser bei seinem eigenen Any.do-Konto an, ein kostenloses Konto genügt. Agenten erhalten Lese- und Schreibzugriff, also prüfe jede Änderung, bevor du sie genehmigst.",
+  "marketplace.plugin.anydo.app":
+    "Aufgaben, Listen, Boards und Kalendertermine über den MCP-Server von Any.do mit Anmeldung im Browser.",
+  "marketplace.plugin.anydo.prompt.today": "Welche Any.do-Aufgaben sind heute fällig?",
+  "marketplace.plugin.anydo.prompt.capture": "Füge diese Aktionspunkte zu meinen Any.do-Aufgaben hinzu.",
+  "marketplace.plugin.anydo.prompt.plan": "Plane meinen Tag anhand meiner Any.do-Aufgaben und Kalendertermine.",
   "marketplace.plugin.trello.tagline": "Boards, Listen und Karten",
   "marketplace.plugin.trello.description":
     "Mit Trello durchsuchen und lesen Agenten Boards, Listen, Karten, Checklisten und Kommentare, erstellen Boards und Karten, verschieben Listen und Karten, markieren Karten als erledigt und fügen Checklisten, Kommentare und Labels hinzu. Agenten können auch Karten im Trello-Eingang des Nutzers lesen und hinzufügen und Planner-Termine lesen, die aus einem verbundenen Google- oder Outlook-Kalender kommen können. Jeder Nutzer meldet sich im Browser bei seinem eigenen Trello-Konto an und wählt die Workspaces auf einer Zustimmungsseite. Agenten haben in diesen Workspaces dieselben Rechte wie der Nutzer. Sie können Karten und Listen archivieren, aber der Server kann nichts endgültig löschen.",
@@ -1055,6 +1063,18 @@ export const messages = {
   "marketplace.plugin.blotato.prompt.draftThread": "Entwirf aus diesem Blogartikel einen LinkedIn-Beitrag.",
   "marketplace.plugin.blotato.prompt.schedule": "Plane diesen Beitrag für Dienstag um 9:00 Uhr auf meinem X-Konto ein.",
   "marketplace.plugin.blotato.prompt.queue": "Welche Beiträge sind für diese Woche geplant?",
+  "marketplace.plugin.brevo.tagline": "E-Mail, SMS und CRM",
+  "marketplace.plugin.brevo.description":
+    "Mit Brevo können Agenten Kontakte und Listen verwalten, E-Mail-, SMS- und WhatsApp-Kampagnen vorbereiten, Kampagnenberichte lesen und Deals, Unternehmen und Aufgaben im CRM aktualisieren. Melde dich im Browser bei deinem Brevo-Konto an oder füge einen API-Schlüssel für den MCP-Server aus Brevo ein. Agenten erhalten vollen Lese- und Schreibzugriff auf das Konto und können Nachrichten an deine Kontakte senden, also prüfe jede Kampagne, bevor du sie genehmigst.",
+  "marketplace.plugin.brevo.app":
+    "Kontakte, Kampagnen, Berichte und CRM-Deals über den MCP-Server von Brevo mit Anmeldung im Browser oder API-Schlüssel.",
+  "marketplace.plugin.brevo.prompt.campaignReport":
+    "Vergleiche die Öffnungs- und Klickraten meiner letzten fünf Brevo-Kampagnen.",
+  "marketplace.plugin.brevo.prompt.openDeals": "Welche Brevo-Deals sind noch offen, und in welcher Phase?",
+  "marketplace.plugin.brevo.prompt.draftCampaign":
+    "Entwirf eine Brevo-E-Mail-Kampagne über unser neues Release, aber sende sie nicht.",
+  "marketplace.plugin.brevo.hint.apiKey":
+    "Öffne in Brevo Account > SMTP & API > API Keys und erstelle einen Schlüssel mit aktivierter Option Create MCP server API key.",
   "marketplace.plugin.brex.tagline": "Ausgaben, Karten und Rechnungen",
   "marketplace.plugin.brex.description":
     "Mit Brex können Agenten Ausgaben, Nutzer, Karten, Banktransaktionen und Rechnungen im Konto der angemeldeten Person nachschlagen. Jede Person meldet sich im Browser bei ihrem eigenen Brex-Konto an.",

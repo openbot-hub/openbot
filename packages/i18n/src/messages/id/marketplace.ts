@@ -624,6 +624,14 @@ export const messages = {
   "marketplace.plugin.ticktick.prompt.today": "Tugas TickTick apa saja yang jatuh tempo hari ini?",
   "marketplace.plugin.ticktick.prompt.capture": "Tambahkan tindak lanjut ini ke Kotak Masuk TickTick saya.",
   "marketplace.plugin.ticktick.prompt.week": "Tugas TickTick apa saja yang saya selesaikan minggu lalu?",
+  "marketplace.plugin.anydo.tagline": "Tugas, daftar, dan kalender",
+  "marketplace.plugin.anydo.description":
+    "Any.do memungkinkan agen mencari dan memfilter tugas, menambahkan tugas, subtugas, daftar, pengingat, dan tag, serta bekerja dengan papan dan bagian di ruang kerja. Agen juga dapat membaca, menambahkan, mengubah, dan menghapus acara di kalender yang terhubung ke Any.do. Setiap pengguna masuk ke akun Any.do miliknya sendiri melalui browser, dan akun gratis sudah cukup. Agen mendapat akses baca dan tulis, jadi tinjau setiap perubahan sebelum Anda menyetujuinya.",
+  "marketplace.plugin.anydo.app":
+    "Tugas, daftar, papan, dan acara kalender melalui server MCP Any.do dengan proses masuk di browser.",
+  "marketplace.plugin.anydo.prompt.today": "Tugas Any.do apa saja yang jatuh tempo hari ini?",
+  "marketplace.plugin.anydo.prompt.capture": "Tambahkan tindak lanjut ini ke tugas Any.do saya.",
+  "marketplace.plugin.anydo.prompt.plan": "Rencanakan hari saya dari tugas dan acara kalender Any.do saya.",
   "marketplace.plugin.trello.tagline": "Papan, daftar, dan kartu",
   "marketplace.plugin.trello.description":
     "Trello memungkinkan agen mencari dan membaca papan, daftar, kartu, daftar periksa, dan komentar, membuat papan dan kartu, memindahkan daftar dan kartu, menandai kartu selesai, serta menambahkan daftar periksa, komentar, dan label. Agen juga dapat membaca dan menambahkan kartu di Kotak Masuk Trello pengguna serta membaca acara Planner yang bisa berasal dari kalender Google atau Outlook yang terhubung. Setiap pengguna masuk ke akun Trello sendiri melalui browser dan memilih ruang kerja di layar persetujuan. Agen mendapat izin yang sama dengan pengguna di ruang kerja tersebut. Agen dapat mengarsipkan kartu dan daftar, tetapi server tidak dapat menghapus apa pun secara permanen.",
@@ -1032,6 +1040,18 @@ export const messages = {
   "marketplace.plugin.blotato.prompt.draftThread": "Buat draf postingan LinkedIn dari artikel blog ini.",
   "marketplace.plugin.blotato.prompt.schedule": "Jadwalkan postingan ini untuk hari Selasa pukul 9.00 di akun X saya.",
   "marketplace.plugin.blotato.prompt.queue": "Postingan apa saja yang dijadwalkan untuk minggu ini?",
+  "marketplace.plugin.brevo.tagline": "Email, SMS, dan CRM",
+  "marketplace.plugin.brevo.description":
+    "Brevo memungkinkan agen mengelola kontak dan daftar, menyiapkan kampanye email, SMS, dan WhatsApp, membaca laporan kampanye, serta memperbarui transaksi, perusahaan, dan tugas CRM. Masuk ke akun Brevo Anda melalui browser, atau tempelkan kunci API server MCP dari Brevo. Agen mendapat akses baca dan tulis penuh ke akun dan dapat mengirim pesan ke kontak Anda, jadi tinjau setiap kampanye sebelum Anda menyetujuinya.",
+  "marketplace.plugin.brevo.app":
+    "Kontak, kampanye, laporan, dan transaksi CRM melalui server MCP Brevo dengan proses masuk di browser atau kunci API.",
+  "marketplace.plugin.brevo.prompt.campaignReport":
+    "Bandingkan rasio buka dan klik dari lima kampanye Brevo terakhir saya.",
+  "marketplace.plugin.brevo.prompt.openDeals": "Transaksi Brevo mana yang masih terbuka, dan di tahap mana?",
+  "marketplace.plugin.brevo.prompt.draftCampaign":
+    "Buat draf kampanye email Brevo tentang rilis baru kami, tetapi jangan kirim.",
+  "marketplace.plugin.brevo.hint.apiKey":
+    "Di Brevo, buka Account > SMTP & API > API Keys, lalu buat kunci dengan opsi Create MCP server API key aktif.",
   "marketplace.plugin.brex.tagline": "Pengeluaran, kartu, dan tagihan",
   "marketplace.plugin.brex.description":
     "Brex memungkinkan agen mencari pengeluaran, pengguna, kartu, transaksi perbankan, dan tagihan di akun pengguna yang sedang masuk. Setiap pengguna masuk ke akun Brex sendiri melalui browser.",

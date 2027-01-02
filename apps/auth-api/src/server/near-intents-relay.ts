@@ -1,5 +1,6 @@
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Effect, Schema } from "effect";
+import { d1FailureClass } from "./observed-d1";
 
 const NEAR_INTENTS_RELAY_PREFIX = "/v1/near";
 const DEFAULT_UPSTREAM = "https://api.agentsonintents.com";
@@ -72,8 +73,8 @@ export function nearIntentsRelayErrorResponse(error: NearIntentsRelayError): Res
   );
 }
 
-const unavailable = () =>
-  new NearIntentsRelayError(503, "wallet_service_unavailable", "The crypto wallet service is not available.");
+const unavailable = (status: 500 | 503 = 503) =>
+  new NearIntentsRelayError(status, "wallet_service_unavailable", "The crypto wallet service is not available.");
 const notFound = () =>
   new NearIntentsRelayError(404, "wallet_not_found", "This wallet does not belong to this account.");
 const invalidRequest = () => new NearIntentsRelayError(400, "invalid_request", "The wallet request is not valid.");
@@ -88,7 +89,7 @@ function relayIo<A>(operation: () => Promise<A>): Effect.Effect<A, NearIntentsRe
     try: operation,
     catch: (cause) => {
       console.error("near-intents: a relay step failed", cause instanceof Error ? cause.name : typeof cause);
-      return unavailable();
+      return unavailable(d1FailureClass(cause) === "overloaded" ? 500 : 503);
     },
   });
 }

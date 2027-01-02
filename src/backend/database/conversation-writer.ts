@@ -40,7 +40,7 @@ import {
   keepNewMessagesAfterStored,
   type MessageOrderInputs,
   messageOrderInputs,
-  ROLE_RANK_SQL,
+  ORDER_INPUTS_SQL,
   readOrderInputs,
   refreshChangedOrder,
   refreshThreadOrder,
@@ -412,7 +412,13 @@ export class ConversationWriter {
     const stored = storedMessageKey(this.#core, threadId, message.id);
     const sameKey = stored !== null && hasStoredKey(stored, message);
     const skipOrderRefresh =
-      sameKey && stored.keyed === 1 && message.author === "assistant" && !message.steered && !message.exchange;
+      sameKey &&
+      stored.keyed === 1 &&
+      stored.steered === 0 &&
+      stored.has_exchange === 0 &&
+      message.author === "assistant" &&
+      !message.steered &&
+      !message.exchange;
     const orderBefore = skipOrderRefresh ? null : readOrderInputs(txDb, threadId, [message.id]);
     if (sameKey) {
       this.#core
@@ -653,7 +659,7 @@ export class ConversationWriter {
         const orderAfter = new Map<string, MessageOrderInputs>();
         const findOrdinal = this.#core.statement(
           `SELECT ordinal, message_json, NULLIF(turn_id, '') AS turn, created_at, group_id IS NOT NULL AS keyed,
-                  created_at || char(0) || ordinal || char(0) || (${ROLE_RANK_SQL}) || char(0) || (${STEERED_SQL}) AS inputs
+                  ${ORDER_INPUTS_SQL} AS inputs
            FROM projection_thread_messages WHERE thread_id = ? AND message_id = ?`,
         );
         const nextOrdinal = this.#core.statement(
@@ -1066,7 +1072,8 @@ function storedMessageKey(core: DatabaseCore, threadId: string, messageId: strin
   return databaseRow(
     core
       .statement(
-        `SELECT ordinal, turn_id, author, item_type, created_at, group_id IS NOT NULL AS keyed
+        `SELECT ordinal, turn_id, author, item_type, created_at, group_id IS NOT NULL AS keyed,
+           ${STEERED_SQL} AS steered, json_extract(message_json, '$.exchange.direction') IS NOT NULL AS has_exchange
          FROM projection_thread_messages
          WHERE thread_id = ? AND message_id = ?`,
       )

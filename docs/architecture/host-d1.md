@@ -1061,7 +1061,6 @@ also use `HOST_DB`, see [Blockers for `write` mode](#blockers-for-write-mode) an
 
 Write-mode blockers outside these paths:
 
-- `billing-service.ts` (`#syncCustomServer`, which writes `custom_server_offers` on the main D1).
 - `remote-control-plane.ts` (`deleteHost` through `removeHost`, see
   [Host removal and owner change](#host-removal-and-owner-change)).
 - `startSession` (`#startOrderedSession`): in `write` mode, a revoke that runs after the second main

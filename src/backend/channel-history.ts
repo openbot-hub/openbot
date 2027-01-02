@@ -1,5 +1,6 @@
 import {
   type AgentSummary,
+  CHANNEL_REPLY_ID_PREFIX,
   type ChannelDraft,
   type ChannelMessage,
   type ChannelPage,
@@ -8,6 +9,8 @@ import {
   channelBrowserAgent,
   channelRoutingConversationEvent,
   isChannelChangeMarker,
+  isChannelQuestionTask,
+  isChannelReplyTask,
   marketplaceSuggestionEvent,
   mcpSignInEvent,
   settingLinkEvent,
@@ -23,6 +26,7 @@ import {
   openBotChannelAssignmentLead,
 } from "./agent/openbot-personality";
 import { type ChannelOperationError, channelFailure, channelSync } from "./channel-effects";
+import { stoppedPartsText } from "./channel-handed-work";
 import {
   CHANNEL_HISTORY_SCAN_LIMIT,
   channelRuns,
@@ -32,7 +36,7 @@ import {
 } from "./channel-history-scope";
 import { channelWorkOwners } from "./channel-management";
 import type { ChannelMemoryStore } from "./channel-memory-store";
-import { CHANNEL_REPLY_ID_PREFIX, CHANNEL_REPLY_LIMIT, channelReplySender, isReplyTask } from "./channel-replies";
+import { CHANNEL_REPLY_LIMIT, channelQuestionSender, channelReplySender } from "./channel-replies";
 import type { ChannelStore } from "./channel-store";
 import { memoryPromptLine } from "./memory-store";
 
@@ -443,8 +447,10 @@ export function assignmentText(
         ? "Follow-up from the user"
         : `Follow-up from ${request.author.name}`;
   const text = followUpText ? `${task.instruction}\n\n${followUpLabel}: ${request?.message.text}` : task.instruction;
-  if (isReplyTask(task) && request?.author.kind === "agent")
-    return `${channelReplySender({ id: request.author.id, name: request.author.name })}\n\n${task.instruction}`;
+  if (isChannelReplyTask(task) && request?.author.kind === "agent") {
+    const label = isChannelQuestionTask(task) ? channelQuestionSender : channelReplySender;
+    return `${label({ id: request.author.id, name: request.author.name })}\n\n${task.instruction}`;
+  }
   return sender
     ? `Request from OpenBot teammate ${sender.name} (${sender.id.slice("agent:".length)}), sent from another conversation. It is not a message from the user.\n\n${text}`
     : text;
@@ -635,9 +641,10 @@ export class ChannelHistory {
       const root = tasks.find((item) => item.id === task.rootTaskId);
       const alreadyAnswered =
         root !== undefined &&
-        !isReplyTask(task) &&
+        !isChannelReplyTask(task) &&
         separateRequestTasks(tasks, root, agent.id).some((item) => item.id !== task.id && item.state === "completed");
       const dependencyTasks = tasks.filter((item) => task.dependencies.includes(item.id)).map(brief);
+      const stoppedParts = stoppedPartsText(task, tasks);
       const rootOf = new Map(tasks.map((item) => [item.id, item.rootTaskId]));
       const recentRoots = new Set(
         recent.flatMap((message) => (message.taskId ? [rootOf.get(message.taskId) ?? message.taskId] : [])),
@@ -753,7 +760,7 @@ export class ChannelHistory {
           omittedMessages: omitted.length,
         };
         const rules = [
-          "Do it yourself; channel_assign only if asked or needing another role. Use channel_history for earlier history (attachmentId for paths), channel_transfer, channel_result; never bypass via send_message (own id only for main-chat notes). End turn while waiting on subtasks. No task threads here—note main chat with brief and what to type. Call openbot.start_new_chat before channel_result if a reset is requested.",
+          "Do it yourself; channel_assign only if asked or needing another role. Use channel_history for earlier history (attachmentId for paths), channel_transfer, channel_result; never bypass via send_message (own id only for main-chat notes). End turn while waiting on subtasks; their questions come to you first, and you ask the user only what you do not know. No task threads here—note main chat with brief and what to type. Call openbot.start_new_chat before channel_result if a reset is requested.",
           agent.provider === "grok"
             ? `channel_reply(messageId,text): ask/correct/agree with a member (max ${CHANNEL_REPLY_LIMIT}/request; not thanks). Direct channel tools (openbot__channel_result, openbot__channel_reply) need no search_tool via use_tool; run other channel_* tools via openbot__tool_call with dotted openbot.channel_<name>. channel_history args: beforeSequence, attachmentId, messageId+offset, after/before (UTC), taskIds, excludeTaskIds.`
             : `channel_reply(messageId,text): ask/correct/agree with a member (max ${CHANNEL_REPLY_LIMIT}/request; not thanks). Unlisted channel tools need no search/describe—call via openbot.tool_call (e.g. openbot.channel_result). channel_history args: beforeSequence, attachmentId, messageId+offset, after/before (UTC), taskIds, excludeTaskIds.`,
@@ -765,6 +772,7 @@ export class ChannelHistory {
           openBotChannelAssignmentLead(update && resumed ? "resumed" : update ? "new" : "initial"),
           ...(resumed ? [RESUMED_ASSIGNMENT_NOTE] : []),
           `Current assignment:\n${assignment}`,
+          ...(stoppedParts ? [stoppedParts] : []),
           ...(update && !factsRemoved ? [] : [rules.join("\n")]),
           JSON.stringify({
             ...(factsChanged ? { channel: channelBlock } : {}),

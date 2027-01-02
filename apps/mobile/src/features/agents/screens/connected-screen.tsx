@@ -119,6 +119,7 @@ import { setHomeSearchUnavailable } from "@/features/search/model/home-search-re
 import { useAppDrawer, useServerSwitching } from "@/features/servers/components/app-drawer-shell";
 import { PlanLimitsHeaderButton } from "@/features/servers/components/plan-limits-header-button";
 import { usePlanLimits } from "@/features/servers/model/plan-limits";
+import { useAgentAccessLevels } from "@/features/servers/model/use-server-roles";
 import { saveChatOrderPreference, useChatOrderPreference } from "@/features/settings/model/chat-order";
 import { useMutedAgentIds } from "@/features/settings/model/notification-levels";
 import { ConnectionHeaderStatus } from "@/features/workspace/components/connection-header-status";
@@ -843,6 +844,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   });
   const pinCount = pinnedAgentIds.length + pinnedChannelIds.length;
   const editableLayout = activeServerOnline ? sidebarLayout : null;
+  const agentAccess = useAgentAccessLevels(serverId);
+  const agentAccessRef = useRef(agentAccess);
+  agentAccessRef.current = agentAccess;
   const dragScreen = useMemo<ChatDragScreen>(
     () => ({
       items,
@@ -854,6 +858,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       ],
       collapsedSectionIds,
       drops: editableLayout === null ? "none" : sidebarChatOrderSortsSections(chatOrder) ? "folders" : "positions",
+      canMoveChat: (chat) => chat.kind !== "agent" || agentAccessRef.current.level(chat.id) !== "view",
       canPin: canAddChatPin(pinCount),
       scrollInsets: { top: headerHeight, bottom: insets.bottom + HOME_SEARCH_HEIGHT },
       beginScroll: () => {
@@ -923,27 +928,25 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
         ? [{ id: "deleted-chats", title: t("mobile.app.route.deletedChannels"), image: "trash" } satisfies MenuAction]
         : []),
     ];
+    const addActions: MenuAction[] = [
+      ...(hasSelectedServer
+        ? [{ id: "add-agent", title: t("mobile.agent.home.addAgent"), image: "plus.circle" } satisfies MenuAction]
+        : []),
+      ...(sidebar?.layout
+        ? [
+            {
+              id: "add-section",
+              title: t("mobile.agent.sectionForm.newTitle"),
+              image: "folder.badge.plus",
+            } satisfies MenuAction,
+          ]
+        : []),
+      ...(channels.supported
+        ? [{ id: "add-channel", title: t("mobile.agent.home.newChannel"), image: "number" } satisfies MenuAction]
+        : []),
+    ];
     return [
-      {
-        id: "add",
-        title: "",
-        displayInline: true,
-        subactions: [
-          { id: "add-agent", title: t("mobile.agent.home.addAgent"), image: "plus.circle" } satisfies MenuAction,
-          ...(sidebar?.layout
-            ? [
-                {
-                  id: "add-section",
-                  title: t("mobile.agent.sectionForm.newTitle"),
-                  image: "folder.badge.plus",
-                } satisfies MenuAction,
-              ]
-            : []),
-          ...(channels.supported
-            ? [{ id: "add-channel", title: t("mobile.agent.home.newChannel"), image: "number" } satisfies MenuAction]
-            : []),
-        ],
-      },
+      ...(addActions.length > 0 ? [{ id: "add", title: "", displayInline: true, subactions: addActions }] : []),
       ...(chatActions.length > 0 ? [{ id: "chats", title: "", displayInline: true, subactions: chatActions }] : []),
     ];
   }, [
@@ -1001,22 +1004,24 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
           </HeaderGlass>
         )
       ) : null}
-      <MenuView
-        actions={optionsActions}
-        onPressAction={(event) => onPressOption(event.nativeEvent.event)}
-        style={{ height: 48, width: 48 }}
-      >
-        <View
-          accessibilityLabel={t("mobile.agent.home.chatOptions")}
-          accessibilityRole="button"
-          accessible
-          className="size-12 items-center justify-center"
+      {optionsActions.length > 0 ? (
+        <MenuView
+          actions={optionsActions}
+          onPressAction={(event) => onPressOption(event.nativeEvent.event)}
+          style={{ height: 48, width: 48 }}
         >
-          <HeaderGlass glass={buttonGlass}>
-            {isAndroid ? <EllipsisVertical color={iconColor} size={22} /> : <Ellipsis color={iconColor} size={22} />}
-          </HeaderGlass>
-        </View>
-      </MenuView>
+          <View
+            accessibilityLabel={t("mobile.agent.home.chatOptions")}
+            accessibilityRole="button"
+            accessible
+            className="size-12 items-center justify-center"
+          >
+            <HeaderGlass glass={buttonGlass}>
+              {isAndroid ? <EllipsisVertical color={iconColor} size={22} /> : <Ellipsis color={iconColor} size={22} />}
+            </HeaderGlass>
+          </View>
+        </MenuView>
+      ) : null}
     </View>
   );
 
@@ -1401,12 +1406,14 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
               icon="ellipsis"
               accessibilityLabel={t("mobile.agent.home.chatOptions")}
               separateBackground
-              hidden={search.open}
+              hidden={search.open || optionsActions.length === 0}
             >
               <Stack.Toolbar.Menu inline>
-                <Stack.Toolbar.MenuAction icon="plus.circle" onPress={() => openFromMenu("/add-agent")}>
-                  {t("mobile.agent.home.addAgent")}
-                </Stack.Toolbar.MenuAction>
+                {hasSelectedServer ? (
+                  <Stack.Toolbar.MenuAction icon="plus.circle" onPress={() => openFromMenu("/add-agent")}>
+                    {t("mobile.agent.home.addAgent")}
+                  </Stack.Toolbar.MenuAction>
+                ) : null}
                 {sidebar?.layout ? (
                   <Stack.Toolbar.MenuAction
                     icon="folder.badge.plus"

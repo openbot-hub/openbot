@@ -273,7 +273,7 @@ function teammatePairKey(askerAgentId: string, requesterAgentId: string): string
   return `${askerAgentId}\n${requesterAgentId}`;
 }
 
-function questionText(questions: readonly AgentPromptQuestion[]): string {
+export function questionText(questions: readonly AgentPromptQuestion[]): string {
   return questions
     .map((asked, index) =>
       [
