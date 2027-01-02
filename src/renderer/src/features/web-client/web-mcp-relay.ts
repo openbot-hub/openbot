@@ -44,7 +44,7 @@ export interface WebMcpRelay {
   page: (url: string) => McpSignInRelayPage | null;
   open: (url: string) => void;
   paste: (url: string, address: string) => Promise<void>;
-  cancel: (url: string) => void;
+  cancel: (url: string) => boolean;
 }
 
 export function webMcpRelay(
@@ -192,7 +192,12 @@ export function webMcpRelay(
       wait.receive(query);
       return Promise.resolve();
     },
-    cancel: (url) => cancels.get(url)?.(),
+    cancel: (url) => {
+      const cancel = cancels.get(url);
+      if (!cancel) return false;
+      cancel();
+      return true;
+    },
   };
 }
 
