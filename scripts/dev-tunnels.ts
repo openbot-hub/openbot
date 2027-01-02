@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger } from "@openbot/logging";
 
+import { stopGroupWhenSupervisorExits } from "./dev-automation/supervisor-guard";
 import { developmentChildEnvironment } from "./development-environment";
 
 const logger = createOpenBotLogger("dev-tunnel");
@@ -29,29 +30,33 @@ export function signalTunnelUrl(origin: string): string {
 export async function attachTailscale(specs: TunnelledSpec[]): Promise<() => void> {
   const command = existsSync(TAILSCALE_MAC_APP) ? TAILSCALE_MAC_APP : "tailscale";
   const host = await readTailscaleHost(command);
-  const close = await attachMobileTunnels(specs, "--tailscale", (port, tunnels) =>
-    openTunnelProcess(tunnels, {
-      command,
-      args: ["serve", `--https=${port}`, `http://127.0.0.1:${port}`],
-      name: "Tailscale",
-      port,
-      missing: TAILSCALE_MISSING,
-      readUrl: (output) => (output.includes(TAILSCALE_READY) ? `https://${host}:${port}` : undefined),
-    }),
-  );
+  let previous = Promise.resolve("");
+  const openInSequence: OpenTunnel = (port, tunnels) => {
+    previous = previous.then(() =>
+      openTunnelProcess(tunnels, {
+        command,
+        args: ["serve", `--https=${port}`, `http://127.0.0.1:${port}`],
+        name: "Tailscale",
+        port,
+        missing: TAILSCALE_MISSING,
+        readUrl: (output) => (output.includes(TAILSCALE_READY) ? `https://${host}:${port}` : undefined),
+      }),
+    );
+    return previous;
+  };
+  const close = await attachMobileTunnels(specs, "--tailscale", openInSequence);
   for (const spec of specs) if (spec.name === "api") spec.env.OPENBOT_DEV_GUARD_FORWARDED = "true";
   logger.info("In the app, open Settings > Mobile Connect and scan the code with a phone on the same tailnet.");
   return close;
 }
 
 async function readTailscaleHost(command: string): Promise<string> {
-  const { stdout } = await runCommand(command, ["status", "--json"], { env: tunnelEnvironment() }).catch(
-    (error: unknown) => {
-      throw new Error(
-        isDynamicRecord(error) && error.code === "ENOENT" ? TAILSCALE_MISSING : "Tailscale does not reply. Start it.",
-      );
-    },
-  );
+  const { stdout } = await runCommand(command, ["status", "--json", "--peers=false"], {
+    env: tunnelEnvironment(),
+  }).catch((error: unknown) => {
+    if (isDynamicRecord(error) && error.code === "ENOENT") throw new Error(TAILSCALE_MISSING);
+    throw new Error(`Tailscale does not reply. Start it.\n${error instanceof Error ? error.message : ""}`.trim());
+  });
   const status = JSON.parse(stdout);
   if (!isDynamicRecord(status) || status.BackendState !== "Running") {
     throw new Error("Tailscale is not connected. Open Tailscale, sign in and connect.");
@@ -129,10 +134,18 @@ function openTunnelProcess(
   tunnels: ChildProcess[],
   { command, args, name, port, missing, readUrl }: TunnelProcess,
 ): Promise<string> {
-  const tunnel = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], env: tunnelEnvironment() });
+  const tunnel = spawn(command, args, {
+    stdio: ["ignore", "pipe", "pipe"],
+    env: tunnelEnvironment(),
+    detached: process.platform !== "win32",
+  });
   tunnels.push(tunnel);
+  stopGroupWhenSupervisorExits(tunnel.pid, (error) =>
+    logger.warn(`${name} will keep port ${port} open if this script is killed:`, error.message),
+  );
   return new Promise((resolve, reject) => {
     let output = "";
+    let opened = false;
     const timer = setTimeout(
       () => fail(new Error(`${name} did not open a tunnel to port ${port}.\n${output.trim()}`)),
       TUNNEL_TIMEOUT_MS,
@@ -141,6 +154,7 @@ function openTunnelProcess(
       output = (output + chunk.toString()).slice(-8_192);
       const url = readUrl(output);
       if (!url) return;
+      opened = true;
       clearTimeout(timer);
       tunnel.stdout?.off("data", read);
       tunnel.stderr?.off("data", read);
@@ -155,8 +169,10 @@ function openTunnelProcess(
     tunnel.stdout?.on("data", read);
     tunnel.stderr?.on("data", read);
     tunnel.once("error", () => fail(new Error(missing)));
-    tunnel.once("close", (code) =>
-      fail(new Error(`${name} stopped with code ${code ?? "unknown"}.\n${output.trim()}`)),
-    );
+    tunnel.once("close", (code) => {
+      if (!opened) fail(new Error(`${name} stopped with code ${code ?? "unknown"}.\n${output.trim()}`));
+      else if (!tunnel.killed)
+        logger.warn(`${name} stopped. Port ${port} has no outside address now. Start the dev stack again.`);
+    });
   });
 }

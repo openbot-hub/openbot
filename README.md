@@ -624,23 +624,6 @@ Signal socket closes with code 1006 again and again.
 Production mobile analytics setup and required OpenPanel credentials are documented in
 [OpenBot Mobile](apps/mobile/README.md#openpanel-product-analytics).
 
-#### Use a phone over Tailscale
-
-`bun run dev --tailscale` runs the account API, Signal and the desktop app on this computer, and gives
-the phone a private HTTPS address on your tailnet. It uses no OpenBot account service.
-
-1. Install [Tailscale](https://tailscale.com/download) on this computer and on the phone, and sign in to
-   the same tailnet.
-2. Turn on MagicDNS and HTTPS certificates in the [Tailscale DNS settings](https://login.tailscale.com/admin/dns).
-   The certificate puts the `ts.net` name of this computer in public certificate logs.
-3. Run `bun run dev --tailscale`.
-4. In the app, open **Settings > Mobile Connect** and scan the code with the phone.
-
-The account API and Signal listen only on this computer, and Tailscale forwards to them. Other devices on the
-tailnet reach only the account API paths that the phone uses, not the development sign-in. The address
-contains the ports of the stack. It stays the same after a restart when the ports are the same; if a port
-changes, pair the phone again. The addresses close when the stack stops.
-
 `mobile:go:tunnel` exposes only the Expo development server. It does not expose the local account
 API, Signal, or TURN. A phone on 5G cannot use the default LAN addresses. For a test across networks,
 use a VPN that connects both devices, or provide HTTPS and WSS endpoints that forward to this dev
@@ -685,6 +668,23 @@ persistent `~/OpenBot/Agents/<agent-id>` workspace and also receives `~/OpenBot/
 and filesystem work in both locations runs without OpenBot adding another permission boundary.
 Because these modes are intentionally unrestricted, they also permit host access outside those
 directories when the provider and operating system allow it.
+
+#### Use a phone over Tailscale
+
+`bun run dev --tailscale` runs the account API, Signal and the desktop app on this computer, and gives
+the phone a private HTTPS address on your tailnet. It uses no OpenBot account service.
+
+1. Install [Tailscale](https://tailscale.com/download) on this computer and on the phone, and sign in to
+   the same tailnet.
+2. Turn on MagicDNS and HTTPS certificates in the [Tailscale DNS settings](https://login.tailscale.com/admin/dns).
+   The certificate puts the `ts.net` name of this computer in public certificate logs.
+3. Run `bun run dev --tailscale`.
+4. In the app, open **Settings > Mobile Connect** and scan the code with the phone.
+
+The account API and Signal listen only on this computer, and Tailscale forwards to them. Other devices on the
+tailnet reach only the account API paths that the phone uses, not the development sign-in. The address
+contains the ports of the stack. It stays the same after a restart when the ports are the same; if a port
+changes, pair the phone again. The addresses close when the stack stops.
 
 ### macOS remote desktop permissions
 
