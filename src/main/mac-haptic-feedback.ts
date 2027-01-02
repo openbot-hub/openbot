@@ -1,8 +1,8 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { DOCKLESS_APPKIT } from "./mac-dockless-script";
 
 const HAPTIC_THROTTLE_MS = 300;
-const HAPTIC_SCRIPT = `
-ObjC.import("AppKit");
+const HAPTIC_SCRIPT = `${DOCKLESS_APPKIT}
 ObjC.import("Foundation");
 
 const input = $.NSFileHandle.fileHandleWithStandardInput;
