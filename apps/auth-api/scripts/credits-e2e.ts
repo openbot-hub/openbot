@@ -17,6 +17,7 @@ import {
 } from "@openbot/contracts/credits";
 import { Effect } from "effect";
 import { createAccountAnalytics } from "../src/server/account-analytics";
+import { type BillingCopyNamespace, billingWalletCopy } from "../src/server/billing-copy";
 import { licenseHolders } from "../src/server/billing-entitlement";
 import { BillingError, type BillingOperationError } from "../src/server/billing-errors";
 import { BillingSales } from "../src/server/billing-sales";
@@ -45,6 +46,7 @@ import { CustomServerOffers } from "../src/server/custom-server-offers";
 import { forgetHostD1Truth, type HostD1ModeBindings, hostD1Rows, withHostD1Truth } from "../src/server/host-d1";
 import { createHostedBilling } from "../src/server/hosted-billing";
 import { assignSeat, preferredSeat, removeSeat, sweepLicenseSeats } from "../src/server/license-seats";
+import { observedD1 } from "../src/server/observed-d1";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
 import { SalesAnalyticsDelivery } from "../src/server/sales-analytics-delivery";
 import { EARLY_START_METADATA } from "../src/server/stripe-client";
@@ -2986,11 +2988,104 @@ async function customServerSplitHostRouting() {
   host.close();
 }
 
+async function billingCopySplitAndOverload() {
+  const main = migrated("migrations");
+  const billing = migrated("migrations-billing");
+  const now = Date.now();
+  main
+    .prepare("INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (?, ?, ?, 'Owner', 1, 1)")
+    .run(OWNER.id, `email:${OWNER.email}`, OWNER.email);
+  main
+    .prepare(
+      `INSERT INTO credit_grants(
+         grant_id, user_id, credits_tenths, remaining_tenths, source, scope, starts_at, expires_at, created_at
+       ) VALUES ('g-copy-split', ?, 500, 500, 'purchase', 'all', 0, ?, 1)`,
+    )
+    .run(OWNER.id, now + 30 * 86_400_000);
+  billing.exec("UPDATE billing_d1_state SET truth = 'main', closed = 0, reverse = 0 WHERE id = 1");
+  const missingObject: BillingCopyNamespace = {
+    idFromName: (name: string) => ({
+      name,
+      toString: () => name,
+      equals: (other: DurableObjectId) => other.toString() === name,
+    }),
+    get: () => ({
+      billingCopyRead: async () => ({ state: "missing" as const, readAt: null, wallet: null }),
+      billingCopySync: async () => "written" as const,
+      billingCopyStale: async () => undefined,
+    }),
+  };
+  const splitCopy = billingWalletCopy(
+    {
+      DB: sqliteD1(main),
+      BILLING_DB: sqliteD1(billing),
+      BILLING_D1_MODE: "write",
+      BILLING_OBJECT_MODE: "read",
+      ACCOUNT_LIVE: missingObject,
+    },
+    () => undefined,
+  );
+  const splitWallet = splitCopy
+    ? await Effect.runPromise(splitCopy.read(OWNER.id, now, Effect.fail(new BillingError(500, "unused", "unused"))))
+    : null;
+  check(
+    "billingWalletCopy reads DB via billingD1 when BILLING_D1_MODE is write before cutover",
+    splitWallet?.expiring_tenths === 500,
+    splitWallet,
+  );
+
+  const mainD1 = sqliteD1(main);
+  const failOverload = () => Promise.reject(new Error("D1_ERROR: D1 DB is overloaded"));
+  const failingPrepare = (source: Pick<D1Database, "prepare">) => (query: string) => {
+    const wrap = (stmt: D1PreparedStatement): D1PreparedStatement => ({
+      bind: (...values) => wrap(stmt.bind(...values)),
+      first: failOverload,
+      run: failOverload,
+      all: failOverload,
+      raw: failOverload,
+    });
+    return wrap(source.prepare(query));
+  };
+  const overloadedSource: D1Database = {
+    prepare: failingPrepare(mainD1),
+    batch: failOverload,
+    exec: (query) => mainD1.exec(query),
+    withSession: (constraint) => {
+      const session = mainD1.withSession(constraint);
+      return { prepare: failingPrepare(session), batch: failOverload, getBookmark: () => session.getBookmark() };
+    },
+    dump: () => mainD1.dump(),
+  };
+  const overloadCopy = billingWalletCopy(
+    {
+      DB: observedD1(overloadedSource),
+      BILLING_OBJECT_MODE: "read",
+      ACCOUNT_LIVE: missingObject,
+    },
+    () => undefined,
+  );
+  const overloadResult = overloadCopy
+    ? await Effect.runPromise(
+        Effect.result(overloadCopy.read(OWNER.id, now, Effect.fail(new BillingError(500, "unused", "unused")))),
+      )
+    : null;
+  check(
+    "billingWalletCopy returns 500 instead of 503 on D1 overload",
+    overloadResult?._tag === "Failure" &&
+      overloadResult.failure instanceof BillingError &&
+      overloadResult.failure.status === 500,
+    overloadResult,
+  );
+  main.close();
+  billing.close();
+}
+
 let completed = false;
 let passed = false;
 try {
   await hostWalletAccess();
   await customServerSplitHostRouting();
+  await billingCopySplitAndOverload();
   await personalCreditAccess();
   await walletsAndTransfers();
   await holdsAndSpending();
