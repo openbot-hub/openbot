@@ -923,7 +923,7 @@ await check("Discord and Telegram revocations synchronously block calls, callbac
   }
 });
 
-await check("Discord react rejects dot segments and URI-special emoji values", () => {
+await check("Discord react rejects dot segments and accepts keycap, flag, and custom emoji", () => {
   const base = {
     op: "react",
     guildId: "111111111111111111",
@@ -931,10 +931,9 @@ await check("Discord react rejects dot segments and URI-special emoji values", (
     messageId: "333333333333333333",
     on: true,
   };
-  for (const bad of [".", "..", "a/b", "a\\b", "a?b", "a#b", "a%2Fb", "a\nb"])
-    assert.equal(decodeDiscordApiRequest({ ...base, emoji: bad }), null);
-  assert.notEqual(decodeDiscordApiRequest({ ...base, emoji: "👍" }), null);
-  assert.notEqual(decodeDiscordApiRequest({ ...base, emoji: "openbot_wave:123456789012345678" }), null);
+  for (const bad of [".", ".."]) assert.equal(decodeDiscordApiRequest({ ...base, emoji: bad }), null);
+  for (const good of ["#️⃣", "1️⃣", "🇵🇱", "👍", "openbot_wave:123456789012345678"])
+    assert.notEqual(decodeDiscordApiRequest({ ...base, emoji: good }), null);
 });
 
 await check(

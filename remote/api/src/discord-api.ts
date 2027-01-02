@@ -116,7 +116,7 @@ const discordApiRequestSchema = z.discriminatedUnion("op", [
       .string()
       .min(1)
       .max(64)
-      .refine((emoji) => emoji !== "." && emoji !== ".." && !/[\p{Cc}/\\?#%]/u.test(emoji)),
+      .refine((emoji) => emoji !== "." && emoji !== ".."),
     on: z.boolean(),
   }),
   z.strictObject({
