@@ -140,11 +140,10 @@ import {
   turnContextDigest,
 } from "./turn-context";
 import {
-  AGENT_INSTRUCTIONS_FILE_BYTES,
   missingInstructionFileNames,
   type PromptInstructionsFile,
   promptInstructionsFile,
-  SESSION_INSTRUCTIONS_CHARACTERS,
+  SESSION_INSTRUCTIONS_LIMIT,
 } from "./workspace-instructions";
 import {
   agentWriteAreas,
@@ -2146,7 +2145,7 @@ export class ThreadLifecycle {
         ...codexPromptSettings(own.read),
         ...CODEX_UNFIT_PLUGINS_OFF,
         ...(route.keepsHostedWebSearch ? {} : CODEX_HOSTED_WEB_SEARCH_OFF),
-        project_doc_max_bytes: AGENT_INSTRUCTIONS_FILE_BYTES,
+        project_doc_max_bytes: SESSION_INSTRUCTIONS_LIMIT,
         mcp_optional_startup_grace_ms: CODEX_MCP_STARTUP_GRACE_MS,
         "features.code_mode.direct_only_tool_namespaces": [
           ...CODEX_DIRECT_ONLY_NAMESPACES,
@@ -2822,7 +2821,7 @@ export class ThreadLifecycle {
       client.provider === "claude" && enforced
         ? []
         : agentProviderDescriptor(client.provider).workspaceInstructionFiles;
-    const file = yield* promptInstructionsFile(agent.workspacePath, read, SESSION_INSTRUCTIONS_CHARACTERS);
+    const file = yield* promptInstructionsFile(agent.workspacePath, read, SESSION_INSTRUCTIONS_LIMIT);
     const sent = file && !file.readByCli ? file : null;
     const cliReadsProjectFiles = client.provider === "claude" && !enforced;
     const missing = cliReadsProjectFiles ? yield* missingInstructionFileNames(agent.workspacePath) : [];

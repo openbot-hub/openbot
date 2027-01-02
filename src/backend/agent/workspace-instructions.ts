@@ -121,9 +121,7 @@ export interface PromptInstructionsFile {
   digest?: string;
 }
 
-export const AGENT_INSTRUCTIONS_FILE_BYTES = INPUT_LIMITS.agentInstructionsFile * 4;
-
-export const SESSION_INSTRUCTIONS_CHARACTERS = AGENT_INSTRUCTIONS_FILE_BYTES;
+export const SESSION_INSTRUCTIONS_LIMIT = INPUT_LIMITS.agentInstructionsFile * 4;
 
 const cliReadsFile = Effect.fn("WorkspaceInstructions.cliReads")(function* (
   workspace: string,
@@ -182,7 +180,7 @@ export const latestInstructionsFile = Effect.fn("WorkspaceInstructions.latest")(
   cliReads: readonly AgentInstructionFileName[],
   lastRead: InstructionsFileContent | null,
 ): Effect.fn.Return<InstructionsFileContent | null | undefined> {
-  const file = yield* promptInstructionsFile(workspace, cliReads, SESSION_INSTRUCTIONS_CHARACTERS);
+  const file = yield* promptInstructionsFile(workspace, cliReads, SESSION_INSTRUCTIONS_LIMIT);
   if (file && cliReads.includes(file.fileName)) return undefined;
   if (file) return file.readByCli && lastRead === null ? null : file;
   if (yield* entryMissing(workspace)) return lastRead;
