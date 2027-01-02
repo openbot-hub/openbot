@@ -146,7 +146,6 @@ const googleAppsReceiptClaimsSchema = z.object({
 });
 const githubRouteClaimsSchema = z.object({
   hid: identifierSchema,
-  exp: z.number().int().nonnegative(),
   repositories: githubRouteRepositoriesSchema,
 });
 const telegramRouteClaimsSchema = z.object({
@@ -487,7 +486,6 @@ export class RemoteTokenService {
       aud: string;
       exp: number;
       routes?: IngressResumeRoutes;
-      githubExpiresAt?: number;
     },
   ): string {
     const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
@@ -666,7 +664,7 @@ export class RemoteTokenService {
         const claims = yield* tokenDecode(() => githubRouteClaimsSchema.parse(payload));
         if (claims.hid !== hostId)
           return yield* new RemoteTokenError({ message: "The GitHub route belongs to another host." });
-        return { repositories: claims.repositories satisfies GitHubRouteRepository[], expiresAt: claims.exp };
+        return { repositories: claims.repositories satisfies GitHubRouteRepository[] };
       }),
   );
 
@@ -746,27 +744,18 @@ export class RemoteTokenService {
   );
 
   readonly issueIngressResumeToken = Effect.fn("RemoteTokens.issueIngressResumeToken")(
-    (
-      claims: RemoteTicketClaims,
-      routes: IngressResumeRoutes,
-      nowSeconds = Math.floor(Date.now() / 1_000),
-      githubExpiresAt?: number,
-    ) =>
+    (claims: RemoteTicketClaims, routes: IngressResumeRoutes, nowSeconds = Math.floor(Date.now() / 1_000)) =>
       tokenDecode(() => {
-        const capped =
-          routes.github !== undefined && githubExpiresAt !== undefined
-            ? Math.min(claims.sessionExpiresAt, nowSeconds + INGRESS_RESUME_TTL_SECONDS, githubExpiresAt)
-            : Math.min(claims.sessionExpiresAt, nowSeconds + INGRESS_RESUME_TTL_SECONDS);
+        const expiresAt = Math.min(claims.sessionExpiresAt, nowSeconds + INGRESS_RESUME_TTL_SECONDS);
         const token = this.#signHs256Jwt({
           ...sessionClaims(claims),
           routes,
-          ...(routes.github !== undefined && githubExpiresAt !== undefined ? { githubExpiresAt } : {}),
           jti: randomUUID(),
           iat: nowSeconds,
           aud: INGRESS_RESUME_AUDIENCE,
-          exp: capped,
+          exp: expiresAt,
         });
-        return { token, expiresAt: capped };
+        return { token, expiresAt };
       }),
   );
 
@@ -776,17 +765,7 @@ export class RemoteTokenService {
         const payload = this.#verifyHs256Jwt(token, INGRESS_RESUME_AUDIENCE, now, ["exp", "iat", "jti"]);
         const claims = decodeTicketClaims(payload, now, this.#signalId, INGRESS_RESUME_AUDIENCE);
         const routes = ingressResumeRoutesSchema.parse(payload.routes);
-        const rawGithubExp = payload.githubExpiresAt;
-        const nowSeconds = Math.floor(now.getTime() / 1_000);
-        let githubExpiresAt: number | undefined;
-        if (rawGithubExp !== undefined) {
-          if (typeof rawGithubExp !== "number" || !Number.isSafeInteger(rawGithubExp) || rawGithubExp < 0)
-            throw new Error("Invalid GitHub route expiration.");
-          githubExpiresAt = rawGithubExp;
-        }
-        if (routes.github !== undefined && (githubExpiresAt === undefined || githubExpiresAt <= nowSeconds))
-          throw new JwtExpiredError("GitHub route expired.");
-        return { claims, routes, ...(githubExpiresAt !== undefined ? { githubExpiresAt } : {}) };
+        return { claims, routes };
       }),
   );
 
