@@ -327,6 +327,10 @@ export class CuaDriverRuntime {
     this.#tap.releaseAgent(agentId);
   }
 
+  resetComputerUseFoldState(agentId: string): void {
+    this.#tap.resetFoldState(agentId);
+  }
+
   computerUseAddress(agentId: string): string | null {
     return this.mcpServerForProviders() === null ? null : this.#tap.addressFor(agentId);
   }

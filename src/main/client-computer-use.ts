@@ -3,7 +3,7 @@ import { type DynamicRecord, isDynamicRecord, isString, isValueArray } from "@op
 import { CLIENT_COMPUTER_LIMITS, type ClientComputerResult } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { Effect, Semaphore } from "effect";
 import { ClientComputerFailed } from "../backend/agent/client-computer-tools";
-import { HIDDEN_TOOLS, windowReadOf } from "./cua-driver-action-tap";
+import { compactCuaTool, HIDDEN_TOOLS, windowReadOf } from "./cua-driver-action-tap";
 import { type CuaDriverAnswer, CuaDriverDaemonClient, CuaDriverNoAnswer } from "./cua-driver-daemon-client";
 import type { CuaDriverFailure } from "./cua-driver-effects";
 
@@ -70,6 +70,7 @@ export interface RemoteComputerUseDriver {
   turnEnded(tapId: string, threadId: string): void;
   stopAgent(tapId: string): Effect.Effect<void>;
   releaseAgent?(tapId: string): void;
+  resetFoldState?(tapId: string): void;
   encodeImage(data: Buffer): ComputerUseImage | null;
 }
 
@@ -198,6 +199,7 @@ export class RemoteComputerUse {
   }
 
   finishActions(tapId: string): void {
+    this.#driver.resetFoldState?.(tapId);
     const session = this.#sessions.get(tapId);
     if (!session) return;
     clearTimeout(session.idle);
@@ -252,7 +254,7 @@ export class RemoteComputerUse {
         }
         const found = tools.find((entry) => entry.name === tool);
         if (!found) return Effect.fail(failed(`No Computer Use tool has the name "${tool}". Call computer_tools.`));
-        return Effect.succeed({ text: cappedText(JSON.stringify(found)), image: null });
+        return Effect.succeed({ text: cappedText(JSON.stringify(compactCuaTool(found))), image: null });
       }),
       Effect.ensuring(Effect.sync(() => Effect.runFork(tool === null ? warmedClose(reader) : closed(reader)))),
     );

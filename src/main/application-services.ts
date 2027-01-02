@@ -3416,6 +3416,7 @@ export async function createApplicationServices({
     turnEnded: (tapId, threadId) => cuaDriver.agentTurnEnded(tapId, threadId),
     stopAgent: (tapId) => cuaDriver.stopAgentComputerUse(tapId),
     releaseAgent: (tapId) => cuaDriver.releaseComputerUseAgent(tapId),
+    resetFoldState: (tapId) => cuaDriver.resetComputerUseFoldState(tapId),
     encodeImage: encodeComputerUseImage,
   });
   const computerUseHighlightLabel = (agentId: string): { agent?: ComputerUseHighlightAgent } => {
@@ -4674,6 +4675,9 @@ export async function createApplicationServices({
       computerUseDisplayAwake.turnEnded();
       cuaDriver.agentTurnEnded(event.agentId, event.threadId);
     }
+  });
+  service.on("contextCompaction", (report) => {
+    if (report.status === "completed") cuaDriver.resetComputerUseFoldState(report.agentId);
   });
   if (!setupState.completed || service.enabledMcpServers().length > 0)
     Effect.runFork(providerRuntimes.ensureToolRuntimes());
