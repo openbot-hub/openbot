@@ -511,8 +511,10 @@ export const messages = {
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "단축키로 이 컴퓨터의 모든 앱에 음성을 받아적어요.",
   "settings.wisper.enable.title": "Wisper 켜기",
-  "settings.wisper.enable.description":
-    "어디서나 말하기 키를 누르거나 길게 눌러 음성을 텍스트로 바꾸고 커서 위치에 붙여넣어요.",
+  "settings.wisper.enable.holdDescription":
+    "어느 앱에서나 말하는 동안 말하기 키를 누르고 있다가 놓으면 커서 위치에 텍스트를 붙여넣어요.",
+  "settings.wisper.enable.toggleDescription":
+    "어느 앱에서나 말하기 키를 눌러 시작하고, 다시 누르면 커서 위치에 텍스트를 붙여넣어요.",
   "settings.wisper.talkKey.title": "말하기 키",
   "settings.wisper.talkKey.description": "모든 앱에서 Wisper를 시작하는 전역 키 조합이에요.",
   "settings.wisper.mode.title": "실행 방식",
@@ -552,6 +554,7 @@ export const messages = {
   "settings.wisper.keepInClipboard.description": "이전 내용을 복원하지 않고 받아쓴 텍스트를 클립보드에 남겨둬요.",
   "settings.wisper.pill.sec": "초",
   "settings.wisper.pill.wpm": "wpm",
+  "settings.wisper.holdHint": "말하는 동안 키를 누르고 계세요",
   "settings.wisper.error.microphone": "마이크에 접근할 수 없어요.",
   "settings.wisper.error.accessibility": "텍스트를 붙여넣으려면 손쉬운 사용을 허용해 주세요.",
   "settings.wisper.error.pasteFailed": "활성 앱에 붙여넣지 못했어요.",

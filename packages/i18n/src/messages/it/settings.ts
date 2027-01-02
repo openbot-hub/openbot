@@ -561,8 +561,10 @@ export const messages = {
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Detta testo in qualsiasi app su questo computer con una scorciatoia.",
   "settings.wisper.enable.title": "Attiva Wisper",
-  "settings.wisper.enable.description":
-    "Tieni premuto o premi il tasto per parlare ovunque per trascrivere la voce e incollarla al cursore.",
+  "settings.wisper.enable.holdDescription":
+    "Tieni premuto il tasto per parlare in qualsiasi app mentre parli e rilascialo per incollare il testo al cursore.",
+  "settings.wisper.enable.toggleDescription":
+    "Premi il tasto per parlare in qualsiasi app per iniziare e premilo di nuovo per incollare il testo al cursore.",
   "settings.wisper.talkKey.title": "Tasto per parlare",
   "settings.wisper.talkKey.description": "Combinazione globale che avvia Wisper in qualsiasi app.",
   "settings.wisper.mode.title": "Modalità di attivazione",
@@ -605,6 +607,7 @@ export const messages = {
     "Lascia il testo dettato negli appunti invece di ripristinare quanto copiato prima.",
   "settings.wisper.pill.sec": "sec",
   "settings.wisper.pill.wpm": "ppm",
+  "settings.wisper.holdHint": "Tieni premuti i tasti mentre parli",
   "settings.wisper.error.microphone": "Impossibile accedere al microfono.",
   "settings.wisper.error.accessibility": "Consenti Accessibilità per incollare il testo.",
   "settings.wisper.error.pasteFailed": "Impossibile incollare nell'app attiva.",

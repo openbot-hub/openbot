@@ -118,7 +118,8 @@ export type WisperStateEvent =
       bottomInset?: number;
     }
   | { kind: "start"; id: number; overlayStyle: WisperOverlayStyle; mode: WisperMode; bottomInset?: number }
-  | { kind: "stop"; id: number }
+  | { kind: "stop"; id: number; short: boolean }
+  | { kind: "hint"; id: number; overlayStyle: WisperOverlayStyle; bottomInset?: number }
   | { kind: "cancel"; id: number }
   | { kind: "suspend"; suspended: boolean };
 
@@ -149,7 +150,17 @@ export function isWisperStateEvent(value: unknown): value is WisperStateEvent {
       isOneOf(WISPER_MODES, value.mode)
     );
   }
-  if (value.kind === "stop" || value.kind === "cancel") {
+  if (value.kind === "stop") {
+    return Object.keys(value).length === 3 && isWisperSessionId(value.id) && isBoolean(value.short);
+  }
+  if (value.kind === "hint") {
+    return (
+      hasValidOptionalInset(value, 3) &&
+      isWisperSessionId(value.id) &&
+      isOneOf(WISPER_OVERLAY_STYLES, value.overlayStyle)
+    );
+  }
+  if (value.kind === "cancel") {
     return Object.keys(value).length === 2 && isWisperSessionId(value.id);
   }
   if (value.kind === "suspend") {

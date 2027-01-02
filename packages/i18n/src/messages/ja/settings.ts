@@ -518,8 +518,10 @@ export const messages = {
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "ショートカットでこのコンピュータ上のどのアプリにも音声入力できます。",
   "settings.wisper.enable.title": "Wisperを有効にする",
-  "settings.wisper.enable.description":
-    "どのアプリでもトークキーを押すか長押しして音声を文字起こしし、カーソル位置に貼り付けます。",
+  "settings.wisper.enable.holdDescription":
+    "どのアプリでも、話している間トークキーを押し続け、離すとカーソル位置にテキストを貼り付けます。",
+  "settings.wisper.enable.toggleDescription":
+    "どのアプリでも、トークキーを押すと開始し、もう一度押すとカーソル位置にテキストを貼り付けます。",
   "settings.wisper.talkKey.title": "トークキー",
   "settings.wisper.talkKey.description": "どのアプリでもWisperを開始するグローバルキーの組み合わせです。",
   "settings.wisper.mode.title": "起動モード",
@@ -560,6 +562,7 @@ export const messages = {
     "以前の内容を復元せず、音声入力したテキストをクリップボードに残します。",
   "settings.wisper.pill.sec": "秒",
   "settings.wisper.pill.wpm": "wpm",
+  "settings.wisper.holdHint": "話している間キーを押し続けてください",
   "settings.wisper.error.microphone": "マイクにアクセスできませんでした。",
   "settings.wisper.error.accessibility": "貼り付けるにはアクセシビリティを許可してください。",
   "settings.wisper.error.pasteFailed": "アクティブなアプリに貼り付けできませんでした。",

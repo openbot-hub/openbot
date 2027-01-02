@@ -542,8 +542,10 @@ export const messages = {
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Dicteer tekst in elke app op deze computer met een sneltoets.",
   "settings.wisper.enable.title": "Wisper inschakelen",
-  "settings.wisper.enable.description":
-    "Houd de spreektoets overal ingedrukt of druk erop om je stem te transcriberen en bij de cursor te plakken.",
+  "settings.wisper.enable.holdDescription":
+    "Houd de spreektoets in een willekeurige app ingedrukt terwijl je spreekt en laat los om de tekst bij de cursor te plakken.",
+  "settings.wisper.enable.toggleDescription":
+    "Druk in een willekeurige app op de spreektoets om te starten en druk nog een keer om de tekst bij de cursor te plakken.",
   "settings.wisper.talkKey.title": "Spreektoets",
   "settings.wisper.talkKey.description": "Globale toetscombinatie die Wisper in elke app start.",
   "settings.wisper.mode.title": "Activatiemodus",
@@ -587,6 +589,7 @@ export const messages = {
     "Laat de gedicteerde tekst op je klembord staan in plaats van het vorige te herstellen.",
   "settings.wisper.pill.sec": "sec",
   "settings.wisper.pill.wpm": "wpm",
+  "settings.wisper.holdHint": "Houd de toetsen ingedrukt",
   "settings.wisper.error.microphone": "Geen toegang tot de microfoon.",
   "settings.wisper.error.accessibility": "Sta Toegankelijkheid toe om tekst te plakken.",
   "settings.wisper.error.pasteFailed": "Plakken in de actieve app is mislukt.",

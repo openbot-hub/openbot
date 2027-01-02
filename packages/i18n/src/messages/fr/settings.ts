@@ -569,8 +569,10 @@ export const messages = {
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Dictez du texte dans n'importe quelle app sur cet ordinateur avec un raccourci.",
   "settings.wisper.enable.title": "Activer Wisper",
-  "settings.wisper.enable.description":
-    "Maintenez ou appuyez sur la touche pour parler afin de transcrire votre voix et la coller au curseur.",
+  "settings.wisper.enable.holdDescription":
+    "Maintenez la touche pour parler dans n’importe quelle application pendant que vous parlez, puis relâchez-la pour coller le texte au curseur.",
+  "settings.wisper.enable.toggleDescription":
+    "Appuyez sur la touche pour parler dans n’importe quelle application pour démarrer, puis appuyez à nouveau pour coller le texte au curseur.",
   "settings.wisper.talkKey.title": "Touche pour parler",
   "settings.wisper.talkKey.description": "Combinaison globale qui lance Wisper dans toute application.",
   "settings.wisper.mode.title": "Mode d'activation",
@@ -614,6 +616,7 @@ export const messages = {
     "Laisse le texte dicté dans le presse-papiers au lieu de restaurer son contenu précédent.",
   "settings.wisper.pill.sec": "s",
   "settings.wisper.pill.wpm": "mpm",
+  "settings.wisper.holdHint": "Maintenez les touches en parlant",
   "settings.wisper.error.microphone": "Impossible d'accéder au microphone.",
   "settings.wisper.error.accessibility": "Autorisez l'Accessibilité pour coller le texte.",
   "settings.wisper.error.pasteFailed": "Impossible de coller dans l'app active.",

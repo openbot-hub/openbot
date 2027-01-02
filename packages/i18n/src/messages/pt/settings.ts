@@ -558,8 +558,10 @@ export const messages = {
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Dite texto em qualquer aplicativo neste computador com um atalho.",
   "settings.wisper.enable.title": "Ativar Wisper",
-  "settings.wisper.enable.description":
-    "Segure ou pressione a tecla para falar em qualquer lugar para transcrever sua voz e colar no cursor.",
+  "settings.wisper.enable.holdDescription":
+    "Segure a tecla para falar em qualquer aplicativo enquanto fala e solte para colar o texto no cursor.",
+  "settings.wisper.enable.toggleDescription":
+    "Pressione a tecla para falar em qualquer aplicativo para começar e pressione de novo para colar o texto no cursor.",
   "settings.wisper.talkKey.title": "Tecla para falar",
   "settings.wisper.talkKey.description": "Combinação global de teclas que inicia o Wisper em qualquer aplicativo.",
   "settings.wisper.mode.title": "Modo de ativação",
@@ -602,6 +604,7 @@ export const messages = {
     "Mantém o texto ditado na área de transferência em vez de restaurar o conteúdo anterior.",
   "settings.wisper.pill.sec": "seg",
   "settings.wisper.pill.wpm": "ppm",
+  "settings.wisper.holdHint": "Segure as teclas enquanto fala",
   "settings.wisper.error.microphone": "Não foi possível acessar o microfone.",
   "settings.wisper.error.accessibility": "Permita Acessibilidade para colar texto.",
   "settings.wisper.error.pasteFailed": "Não foi possível colar no aplicativo ativo.",

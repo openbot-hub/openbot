@@ -575,8 +575,10 @@ export const messages = {
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Diktujte text do jakékoli aplikace na tomto počítači pomocí zkratky.",
   "settings.wisper.enable.title": "Zapnout Wisper",
-  "settings.wisper.enable.description":
-    "Podržte nebo stiskněte klávesu pro mluvení kdekoli pro přepis hlasu a vložení na pozici kurzoru.",
+  "settings.wisper.enable.holdDescription":
+    "V jakékoli aplikaci držte při mluvení klávesu pro mluvení. Po uvolnění se text vloží na pozici kurzoru.",
+  "settings.wisper.enable.toggleDescription":
+    "V jakékoli aplikaci stiskněte klávesu pro mluvení a začněte. Dalším stisknutím vložíte text na pozici kurzoru.",
   "settings.wisper.talkKey.title": "Klávesa pro mluvení",
   "settings.wisper.talkKey.description": "Globální kombinace kláves, která spustí Wisper v jakékoli aplikaci.",
   "settings.wisper.mode.title": "Režim aktivace",
@@ -619,6 +621,7 @@ export const messages = {
     "Nechat nadiktovaný text ve schránce místo obnovení dříve zkopírovaného obsahu.",
   "settings.wisper.pill.sec": "s",
   "settings.wisper.pill.wpm": "sl/min",
+  "settings.wisper.holdHint": "Při mluvení držte klávesy",
   "settings.wisper.error.microphone": "Nepodařilo se získat přístup k mikrofonu.",
   "settings.wisper.error.accessibility": "Pro vkládání textu povolte Zpřístupnění.",
   "settings.wisper.error.pasteFailed": "Text se nepodařilo vložit do aktivní aplikace.",

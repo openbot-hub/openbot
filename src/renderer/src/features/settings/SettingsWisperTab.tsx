@@ -96,6 +96,11 @@ const MODE_LABEL = {
   toggle: "settings.wisper.mode.toggle",
 } as const satisfies Record<WisperMode, AppTextKey>;
 
+const ENABLE_DESCRIPTION = {
+  hold: "settings.wisper.enable.holdDescription",
+  toggle: "settings.wisper.enable.toggleDescription",
+} as const satisfies Record<WisperMode, AppTextKey>;
+
 const STYLE_LABEL = {
   full: "settings.wisper.overlayStyle.full",
   minimal: "settings.wisper.overlayStyle.minimal",
@@ -521,7 +526,7 @@ export function SettingsWisperTab(props: {
               desktopAnalytics.track("wisper_settings_action", { setting: "enabled", on: enabled });
             }}
             label={t("settings.wisper.enable.title")}
-            description={t("settings.wisper.enable.description")}
+            description={t(ENABLE_DESCRIPTION[wisperMode(modeValue())])}
           />
           <Item data-settings-row="settings.wisper.talkKey.title" class="settings-modal-row">
             <ItemContent>

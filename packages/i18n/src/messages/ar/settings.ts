@@ -590,8 +590,10 @@ export const messages = {
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "أملِ النص في أي تطبيق على هذا الحاسوب باستخدام اختصار.",
   "settings.wisper.enable.title": "تفعيل Wisper",
-  "settings.wisper.enable.description":
-    "اضغط مع الاستمرار أو اضغط على مفتاح التحدث في أي مكان لتحويل صوتك إلى نص ولصقه عند المؤشر.",
+  "settings.wisper.enable.holdDescription":
+    "اضغط مع الاستمرار على مفتاح التحدث في أي تطبيق أثناء التحدث، ثم اتركه للصق النص عند المؤشر.",
+  "settings.wisper.enable.toggleDescription":
+    "اضغط على مفتاح التحدث في أي تطبيق للبدء، ثم اضغط عليه مرة أخرى للصق النص عند المؤشر.",
   "settings.wisper.talkKey.title": "مفتاح التحدث",
   "settings.wisper.talkKey.description": "اختصار عام يبدأ Wisper في أي تطبيق.",
   "settings.wisper.mode.title": "وضع التفعيل",
@@ -629,6 +631,7 @@ export const messages = {
   "settings.wisper.keepInClipboard.description": "اترك النص المُملى في الحافظة بدلاً من استعادة ما كان منسوخاً قبل ذلك.",
   "settings.wisper.pill.sec": "ث",
   "settings.wisper.pill.wpm": "ك/د",
+  "settings.wisper.holdHint": "استمر في الضغط أثناء التحدث",
   "settings.wisper.error.microphone": "تعذّر الوصول إلى الميكروفون.",
   "settings.wisper.error.accessibility": "اسمح بإذن تسهيلات الاستخدام للصق النص.",
   "settings.wisper.error.pasteFailed": "تعذّر اللصق في التطبيق النشط.",

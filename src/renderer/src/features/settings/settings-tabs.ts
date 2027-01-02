@@ -403,7 +403,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
     icon: Mic,
     group: "settings.sections.group.thisComputer",
     rows: [
-      { titleKey: "settings.wisper.enable.title", descriptionKey: "settings.wisper.enable.description" },
+      { titleKey: "settings.wisper.enable.title", descriptionKey: "settings.tab.wisper.description" },
       { titleKey: "settings.wisper.talkKey.title", descriptionKey: "settings.wisper.talkKey.description" },
       { titleKey: "settings.wisper.mode.title", descriptionKey: "settings.wisper.mode.description" },
       { titleKey: "settings.wisper.inputDevice.title", descriptionKey: "settings.wisper.inputDevice.description" },

@@ -562,8 +562,10 @@ export const messages = {
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Dicta texto en cualquier app de este equipo con un atajo.",
   "settings.wisper.enable.title": "Activar Wisper",
-  "settings.wisper.enable.description":
-    "Mantén o pulsa la tecla para hablar en cualquier lugar para transcribir tu voz y pegarla en el cursor.",
+  "settings.wisper.enable.holdDescription":
+    "Mantén pulsada la tecla para hablar en cualquier app mientras hablas y suéltala para pegar el texto en el cursor.",
+  "settings.wisper.enable.toggleDescription":
+    "Pulsa la tecla para hablar en cualquier app para empezar y púlsala otra vez para pegar el texto en el cursor.",
   "settings.wisper.talkKey.title": "Tecla para hablar",
   "settings.wisper.talkKey.description": "Combinación global que inicia Wisper en cualquier app.",
   "settings.wisper.mode.title": "Modo de activación",
@@ -605,6 +607,7 @@ export const messages = {
     "Deja el texto dictado en el portapapeles en lugar de restaurar lo copiado antes.",
   "settings.wisper.pill.sec": "seg",
   "settings.wisper.pill.wpm": "ppm",
+  "settings.wisper.holdHint": "Mantén las teclas mientras hablas",
   "settings.wisper.error.microphone": "No se pudo acceder al micrófono.",
   "settings.wisper.error.accessibility": "Permite Accesibilidad para pegar texto.",
   "settings.wisper.error.pasteFailed": "No se pudo pegar en la app activa.",
