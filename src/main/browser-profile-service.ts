@@ -22,6 +22,7 @@ import {
   type UpdateBrowserProfileInput,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
+import { replaceSecretValueGroup } from "@openbot/logging";
 import { Effect, Schema, Semaphore } from "effect";
 import type { AgentService } from "../backend/agent-service";
 import type { BrowserHost } from "../backend/browser-host";
@@ -56,7 +57,7 @@ export interface BrowserProfileServiceDependencies {
     | "everyProfileComputer"
     | "setEveryProfileComputer"
   >;
-  cipher: Pick<SecretStorageCipher, "canPersist" | "encrypt">;
+  cipher: Pick<SecretStorageCipher, "canPersist" | "encrypt"> & Partial<Pick<SecretStorageCipher, "decrypt">>;
   agents: Pick<AgentService, "listAgents" | "updateAgent">;
   browser: Pick<
     BrowserHost,
@@ -132,6 +133,32 @@ export function createBrowserProfileService({
   computerOnline = () => false,
   onChanged,
 }: BrowserProfileServiceDependencies): BrowserProfileService {
+  const knownPasswords = new Map<string, string>();
+  function syncProxySecrets(): void {
+    const values: string[] = [];
+    let listed: ReturnType<typeof proxies.list>;
+    try {
+      listed = proxies.list();
+    } catch {
+      return;
+    }
+    for (const proxy of listed) {
+      if (proxy.kind !== "address" || !proxy.hasPassword) continue;
+      if (cipher.decrypt) {
+        const encrypted = proxies.password(proxy.id);
+        if (!encrypted) continue;
+        try {
+          const decrypted = cipher.decrypt(Buffer.from(encrypted));
+          if (decrypted) values.push(decrypted);
+        } catch {}
+      } else {
+        const remembered = knownPasswords.get(proxy.id);
+        if (remembered) values.push(remembered);
+      }
+    }
+    replaceSecretValueGroup("browser-proxies", [{ values, allowShort: true, onlyBeforePublish: true }]);
+  }
+  syncProxySecrets();
   function requireAgent(agentId: string): AgentSummary {
     const agent = agents.listAgents().find((candidate) => candidate.id === agentId);
     if (!agent) throw new AgentNotFoundError(sourceText("error.team.agentNotFound"));
@@ -270,8 +297,18 @@ export function createBrowserProfileService({
         username,
         password: password === null ? keptPassword : cipher.encrypt(password),
       };
-      if (existing === undefined) return { id: proxies.create(row), changed: false };
+      if (existing === undefined) {
+        const id = proxies.create(row);
+        if (!cipher.decrypt && password !== null) knownPasswords.set(id, password);
+        syncProxySecrets();
+        return { id, changed: false };
+      }
       proxies.update(existing.id, row);
+      if (!cipher.decrypt) {
+        if (password !== null) knownPasswords.set(existing.id, password);
+        else if (keptPassword === null) knownPasswords.delete(existing.id);
+      }
+      syncProxySecrets();
       return { id: existing.id, changed: true };
     });
     if (saved.changed) {
@@ -337,6 +374,8 @@ export function createBrowserProfileService({
       if (users.length !== seen.length || users.some((profileId) => !seen.includes(profileId)))
         throw new BrowserProfileRejectedError(sourceText("error.backend.browserProxyChanged"));
       proxies.delete(proxyId);
+      knownPasswords.delete(proxyId);
+      syncProxySecrets();
       return users;
     });
     browser.forgetProxyFailure(proxyId);
