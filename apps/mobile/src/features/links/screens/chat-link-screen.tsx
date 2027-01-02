@@ -1,7 +1,7 @@
 import type { ChatLink } from "@openbot/contracts/chat-links";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Spinner } from "heroui-native";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { whenUnlocked } from "@/features/app-lock/model/app-lock";
@@ -60,10 +60,16 @@ function LinkedChat({ link }: { link: ChatLink }) {
   const agentListed = useMobileWorkspaceSelector((workspace) =>
     workspace.agents.some((agent) => agent.id === link.agentId && agent.serverId === link.serverId),
   );
+  const alreadyOpen = useMobileWorkspaceSelector(
+    ({ activeServer }) => activeServer.id === link.serverId && activeServer.state === "online",
+  );
   const serverKnown = server !== undefined;
+  const selected = useRef(false);
   useEffect(() => {
-    if (serverKnown) selectServer(link.serverId);
-  }, [serverKnown, link.serverId, selectServer]);
+    if (!serverKnown || selected.current) return;
+    selected.current = true;
+    if (!alreadyOpen) selectServer(link.serverId);
+  }, [serverKnown, alreadyOpen, link.serverId, selectServer]);
   const ready = serverKnown && (agentListed || server.state === "online");
   useFocusEffect(
     useCallback(() => {

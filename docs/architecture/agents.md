@@ -4373,8 +4373,9 @@ agent.
 - The phone app gets an `openbot://chat/...` link from the OS (`+native-intent.tsx`, `incoming-links.ts`).
   `ChatLinkScreen` selects the server and opens the chat or the thread when the phone has a saved copy of
   the agent or the server is online. When the phone is signed out, the link opens after sign-in. The phone
-  refuses the server ID `local`, because it cannot know which computer made the link. It does not open the
-  `https://openbot.run/app?chat=...` form in the app.
+  refuses the server ID `local`, because it cannot know which computer made the link. A tap on an
+  `https://openbot.run/app?chat=...` link in a chat, on a dashboard or in an HTML preview opens the same screen
+  (`open-chat-link.ts`), and Back returns to the page of the link. From other apps, this form opens the browser.
 
 ## Agent templates
 
