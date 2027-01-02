@@ -746,6 +746,26 @@ async function runSide(side: SideName): Promise<SideResult> {
       },
     );
 
+    const twoBadStarts: ProbeResult[] = [];
+    for (const hostId of outageHosts) twoBadStarts.push(await start("owner", hostId));
+    const twoBadIds = outageHosts.slice(0, 2);
+    await d1(
+      `CREATE TRIGGER ${COPY_FAIL_TRIGGER} BEFORE INSERT ON remote_sessions WHEN NEW.host_id IN ('${twoBadIds[0]}','${twoBadIds[1]}') BEGIN SELECT RAISE(ABORT, 'bad row'); END`,
+    );
+    const twoBadCopy = await call(OBJECT, { op: "alarm-copy", hostIds: outageHosts });
+    await d1(`DROP TRIGGER ${COPY_FAIL_TRIGGER}`);
+    const twoBadPending = twoBadCopy.alarm?.hosts.map((host) => host.pending.count) ?? [];
+    for (const hostId of twoBadIds) await call(OBJECT, { op: "flush", hostId });
+    check(
+      "batch cut: two failing hosts in a 6-host sink window do not delay the 4 healthy hosts",
+      false,
+      twoBadStarts.every((started) => started.ok) &&
+        twoBadPending.length === outageHosts.length &&
+        twoBadPending.slice(0, 2).every((count) => count === 1) &&
+        twoBadPending.slice(2).every((count) => count === 0),
+      { bad: twoBadIds, pending: twoBadPending, sink: twoBadCopy.alarm?.sink },
+    );
+
     const usedAt = Date.now();
     const activityCopy = await call(OBJECT, { op: "activity-copy", userIds: ACTIVITY_USERS, usedAt });
     const activityRows = await lastUsed([...ACTIVITY_USERS, ACTIVITY_RETRY, ACTIVITY_NEIGHBOR]);

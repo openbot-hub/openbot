@@ -8,7 +8,6 @@ import { d1FailureClass, observedD1, withD1FailureObserver } from "./observed-d1
 import type { WorkerBindings } from "./types";
 
 const HOST_COPY_WINDOW_ROWS = 1_000;
-const ISOLATION_FAILURES_LIMIT = 2;
 
 interface Waiting<Row, Result> {
   readonly rows: readonly Row[];
@@ -20,9 +19,8 @@ interface BatchAttempt<Result> {
   readonly stopIsolation: boolean;
 }
 
-function isDatabaseWideFailure(error: unknown): boolean {
-  const failure = d1FailureClass(error);
-  return failure === "overloaded" || failure === "network" || failure === "schema";
+function isOverloaded(error: unknown): boolean {
+  return d1FailureClass(error) === "overloaded";
 }
 
 async function isolateWindow<Row, Result>(
@@ -32,7 +30,6 @@ async function isolateWindow<Row, Result>(
   run: (slice: readonly Waiting<Row, Result>[]) => Promise<BatchAttempt<Result>>,
 ): Promise<void> {
   let stopped = false;
-  let isolatedFailures = 0;
 
   const failAll = (slice: readonly Waiting<Row, Result>[]) => {
     for (const copy of slice) copy.done(failed);
@@ -51,10 +48,6 @@ async function isolateWindow<Row, Result>(
     }
     if (tried.stopIsolation || slice.length <= 1) {
       if (tried.stopIsolation) stopped = true;
-      else {
-        isolatedFailures += 1;
-        if (isolatedFailures >= ISOLATION_FAILURES_LIMIT) stopped = true;
-      }
       for (const [index, copy] of slice.entries()) copy.done(tried.results?.[index] ?? failed);
       return;
     }
@@ -140,7 +133,7 @@ export class HostCopySink extends DurableObject<WorkerBindings> {
     try {
       const results = await withD1FailureObserver(
         (error) => {
-          if (isDatabaseWideFailure(error)) stopIsolation = true;
+          if (isOverloaded(error)) stopIsolation = true;
         },
         () =>
           withHostD1Truth(this.env, () =>
@@ -149,7 +142,7 @@ export class HostCopySink extends DurableObject<WorkerBindings> {
       );
       return { results, stopIsolation };
     } catch (error) {
-      if (isDatabaseWideFailure(error)) stopIsolation = true;
+      if (isOverloaded(error)) stopIsolation = true;
       return { results: null, stopIsolation };
     }
   }
@@ -171,7 +164,7 @@ export class HostCopySink extends DurableObject<WorkerBindings> {
     let stopIsolation = false;
     const copied = await withD1FailureObserver(
       (error) => {
-        if (isDatabaseWideFailure(error)) stopIsolation = true;
+        if (isOverloaded(error)) stopIsolation = true;
       },
       () =>
         copyActivity(
