@@ -61,10 +61,13 @@ export function createRemoteFileSender<E, R>(
   hasParallelLanes: () => boolean = () => false,
 ) {
   const pending = new Map<string, PendingUpload>();
+  const uploads = new Map<string, Deferred.Deferred<never, FileTransferError>>();
   let generation = 0;
   let appActive = true;
   const uploadTurn = Semaphore.makeUnsafe(1);
   const sendFrame = (data: string | ArrayBuffer) => send(data).pipe(Effect.mapError(fileTransferError));
+  const sendCancel = (transferId: string) =>
+    sendFrame(encodeTeamProtocolV2Frame({ version: 2, type: "file-cancel", transferId, reason: "Cancelled" }));
   const transfer = Effect.fnUntraced(function* (
     input: RemoteFileUploadSource,
     onProgress?: (sent: number, total: number) => void,
@@ -180,6 +183,7 @@ export function createRemoteFileSender<E, R>(
       yield* Deferred.await(delivered);
       return transferId;
     }).pipe(
+      Effect.onInterrupt(() => Effect.forkDetach(Effect.ignore(sendCancel(transferId)))),
       Effect.ensuring(
         Effect.sync(() => {
           clientRuntime.clearTimeout(timer);
@@ -191,8 +195,15 @@ export function createRemoteFileSender<E, R>(
   const upload = Effect.fn("RemoteFileSender.upload")(function* (
     input: RemoteFileUploadSource,
     onProgress?: (sent: number, total: number) => void,
+    uploadId?: string,
   ) {
-    return yield* uploadTurn.withPermits(1)(transfer(input, onProgress));
+    const turn = uploadTurn.withPermits(1)(transfer(input, onProgress));
+    if (uploadId === undefined) return yield* turn;
+    const stopped = Deferred.makeUnsafe<never, FileTransferError>();
+    uploads.set(uploadId, stopped);
+    return yield* Effect.raceFirst(turn, Deferred.await(stopped)).pipe(
+      Effect.ensuring(Effect.sync(() => uploads.delete(uploadId))),
+    );
   });
   const bytesDigest = Effect.fnUntraced(function* (bytes: Uint8Array<ArrayBuffer>) {
     if (reader?.digestBytes) {
@@ -243,12 +254,20 @@ export function createRemoteFileSender<E, R>(
     for (const [transferId, transfer] of pending) {
       transfer.error = new FileTransferError({ message: sourceText("error.remote.uploadCancelled") });
       transfer.reject(transfer.error);
-      yield* sendFrame(encodeTeamProtocolV2Frame({ version: 2, type: "file-cancel", transferId, reason: "Cancelled" }));
+      yield* sendCancel(transferId);
     }
   });
   return {
     upload,
     cancelUpload,
+    stopUpload(uploadId: string) {
+      const stopped = uploads.get(uploadId);
+      if (!stopped) return;
+      Deferred.doneUnsafe(
+        stopped,
+        Effect.fail(new FileTransferError({ message: sourceText("error.remote.uploadCancelled") })),
+      );
+    },
     setActive(active: boolean) {
       if (appActive === active) return;
       appActive = active;

@@ -832,6 +832,7 @@ export function createRemoteTeamPeer(
       await runPeerEffect(sendPayload(state, "desktop", data));
     },
     cancelUpload: () => runPeerEffect(files.cancelUpload()),
+    stopUpload: (commandId: string) => files.stopUpload(commandId),
     cancelDownload: (file: string) => {
       for (const queued of queuedDownloads)
         if (queued.file === file)
@@ -1335,6 +1336,7 @@ export function createRemoteTeamPeer(
                   ).catch(() => undefined);
                 },
               },
+          command.id,
         );
         const state = peer;
         const response = yield* state &&
@@ -3108,6 +3110,7 @@ export function createRemoteTeamPeer(
     timeoutMs = REQUEST_TIMEOUT_MS,
     largeDownload?: RemoteLargeDownload,
     download?: RemoteDownloadWatch,
+    uploadId?: string,
   ): Effect.Effect<PeerResponse, RemotePeerError | FileTransferError, RemotePeerIO> {
     let capabilitiesRequired = false;
     return Effect.fn("RemotePeer.request")(function* () {
@@ -3141,7 +3144,7 @@ export function createRemoteTeamPeer(
             );
       const stopDownloadWatch = download ? downloads.watch(download.size, download.onProgress, requestId) : null;
       return yield* Effect.gen(function* () {
-        const bodyTransferId = upload ? yield* files.upload(upload, delivery?.queued) : null;
+        const bodyTransferId = upload ? yield* files.upload(upload, delivery?.queued, uploadId) : null;
         if (peer !== state || !isPeerOnline(state))
           return yield* new RemotePeerError({ message: sourceText("error.remote.attachmentConnectionChanged") });
         const sideRoute = teamSideRouteCodec(path);
@@ -3338,7 +3341,17 @@ export function createRemoteTeamPeer(
           () => capabilitiesRequired && peer === state,
           () => {
             state.capabilityListAcknowledged = null;
-            return requestEffect(method, path, body, upload, onUploadProgress, timeoutMs, largeDownload, download);
+            return requestEffect(
+              method,
+              path,
+              body,
+              upload,
+              onUploadProgress,
+              timeoutMs,
+              largeDownload,
+              download,
+              uploadId,
+            );
           },
         ),
       );

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID, webcrypto } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { TextDecoder as NodeTextDecoder } from "node:util";
@@ -39,7 +39,9 @@ import {
   TEAM_PROTOCOL_V2_CHANNELS,
 } from "@openbot/contracts/team-protocol/webrtc-framing";
 import { sourceText } from "@openbot/i18n/source";
+import type { RemoteFileUpload } from "@openbot/team-client/remote-peer";
 import {
+  discardAttachmentDraft,
   listAgentTasks,
   listAgentThreadBranches,
   type TeamApiRequest,
@@ -82,6 +84,7 @@ const NATIVE_BURST_BYTES = 256 * 1024;
 const LARGE_FILE_BYTES = 32 * 1024 * 1024;
 const FULL_QUEUE_BYTES = 3 * 1024 * 1024;
 const DRAIN_LIMIT_MS = 60_000;
+const CANCEL_LIMIT_MS = 2_000;
 const DOWNLOAD_BYTES = [2, 61_441, 3 * 1024 * 1024 + 1, LARGE_FILE_BYTES];
 const HOST_MESSAGE_BYTES = 256 * 1024;
 const MULTI_PART_BYTES = 1024 * 1024;
@@ -91,7 +94,7 @@ const FILES_DONE = new Error("The file steps are complete.");
 const nativeEvents = new EventEmitter();
 nativeEvents.setMaxListeners(0);
 const nativeChannels = new Map<string, NativeChannel>();
-const nativeQueue = { peakFileBytes: 0, holdFiles: false };
+const nativeQueue = { fileBytes: 0, peakFileBytes: 0, holdFiles: false };
 
 class NativeChannel {
   readonly tag = randomUUID();
@@ -137,6 +140,7 @@ class NativeChannel {
       changed();
     }
     this.drain();
+    if (this.isFiles) nativeQueue.fileBytes = this.waiting;
   }
 
   private get isFiles() {
@@ -983,13 +987,16 @@ function isDecoderModule(value: unknown): value is {
 interface PhoneOutbox {
   load(): Promise<void>;
   subscribe(listener: () => void): () => void;
-  snapshot(): { messages: readonly { state: string }[] };
+  snapshot(): { messages: readonly { clientMessageId: string; state: string; returned: boolean }[] };
   setOnline(serverIds: ReadonlySet<string>): void;
   add(
     target: { kind: "agent"; serverId: string; agentId: string },
-    input: { text: string; replyToMessageId: null; files: readonly never[] },
-  ): unknown;
+    input: { text: string; replyToMessageId: null; files: readonly PhoneUpload[] },
+  ): { clientMessageId: string };
+  cancelUpload(clientMessageId: string): void;
 }
+
+type PhoneUpload = RemoteFileUpload & { id: string; size: number };
 
 type CreatePhoneOutbox = new (options: {
   storage: null;
@@ -997,7 +1004,12 @@ type CreatePhoneOutbox = new (options: {
   describeError: (error: unknown) => string;
   deliver: (
     message: { text: string; clientMessageId: string },
-    delivery: { beforeStore: (repeatSafe: boolean) => Promise<void> },
+    delivery: {
+      beforeStore: (repeatSafe: boolean) => Promise<void>;
+      files: readonly PhoneUpload[];
+      signal: AbortSignal;
+      uploaded: readonly string[];
+    },
   ) => Promise<{ messageId: string }>;
 }) => PhoneOutbox;
 
@@ -1340,6 +1352,131 @@ try {
     } finally {
       nativeQueue.holdFiles = false;
       Object.assign(globalThis, { setTimeout: realSetTimeout, clearTimeout: realClearTimeout });
+    }
+  });
+
+  await step("Cancel only the chosen upload at once, also when the file channel is stopped", async () => {
+    const outboxModule = await import(join(MOBILE, "features", "chat", "model", "outbox-store.ts"));
+    if (!isOutboxModule(outboxModule)) throw new Error("outbox-store.ts has no OutboxStore.");
+    const { uploadChatAttachments } = await import(
+      join(MOBILE, "features", "chat", "model", "upload-chat-attachments.ts")
+    );
+    const { withUploadSignal } = await import(join(MOBILE, "features", "workspace", "model", "upload-cancels.ts"));
+    const updates = phoneLog.updates.length;
+    const stored = new Map<string, string[]>();
+    const discarded: string[] = [];
+    const started = new Set<string>();
+    const store = new outboxModule.OutboxStore({
+      storage: null,
+      randomId: randomUUID,
+      describeError: String,
+      deliver: (message, delivery) =>
+        uploadChatAttachments(delivery.files, {
+          signal: delivery.signal,
+          uploaded: delivery.uploaded,
+          upload: (file: PhoneUpload) => {
+            started.add(message.text);
+            changed();
+            return Effect.runPromise(
+              uploadAttachmentDraft(transport.client.request, withUploadSignal(file, delivery.signal)).pipe(
+                Effect.mapError(({ cause }) => cause),
+              ),
+            );
+          },
+          discard: async (id: string) => {
+            await Effect.runPromise(discardAttachmentDraft(transport.client.request, id));
+            discarded.push(id);
+            changed();
+          },
+          send: async (ids: string[]) => {
+            stored.set(message.text, ids);
+            return { messageId: message.text };
+          },
+        }),
+    });
+    store.subscribe(changed);
+    const add = (text: string, size: number, large: boolean) => {
+      const bytes = new Uint8Array(randomBytes(size));
+      const ref = `file:///${text}.bin`;
+      if (large) PhoneFile.contents.set(ref, bytes);
+      const file = {
+        id: text,
+        name: `${text}.bin`,
+        mimeType: "application/octet-stream",
+        size,
+        base64: large ? "" : Buffer.from(bytes).toString("base64"),
+        ...(large ? { maxBytes: size, file: { ref, size } } : {}),
+      };
+      const { clientMessageId } = store.add(
+        { kind: "agent", serverId, agentId: text },
+        { text, replyToMessageId: null, files: [file] },
+      );
+      return { clientMessageId, bytes };
+    };
+    const message = (id: string) => store.snapshot().messages.find((item) => item.clientMessageId === id);
+    const cancel = async (id: string) => {
+      const started = performance.now();
+      store.cancelUpload(id);
+      await until(() => message(id)?.state !== "sending");
+      const ms = Math.round(performance.now() - started);
+      assert.equal(message(id)?.returned, true, "The cancelled message did not return to the composer.");
+      assert.ok(ms < CANCEL_LIMIT_MS, `The cancel took ${ms} ms.`);
+      return ms;
+    };
+    const link = [...links.values()].findLast((item) => item.open);
+    assert.ok(link);
+    try {
+      await store.load();
+      store.setOnline(new Set([serverId]));
+      nativeQueue.peakFileBytes = 0;
+      const stopped = add("stopped", LARGE_FILE_BYTES, true);
+      await until(() => nativeQueue.peakFileBytes > FULL_QUEUE_BYTES);
+      nativeQueue.holdFiles = true;
+      let queuedBytes: number;
+      do {
+        queuedBytes = nativeQueue.fileBytes;
+        await loadAgents();
+      } while (nativeQueue.fileBytes !== queuedBytes);
+      const waiting = add("waiting", MULTI_PART_BYTES, false);
+      const next = add("next", MULTI_PART_BYTES * 2, false);
+      await until(() => started.has("waiting") && started.has("next"));
+      await loadAgents();
+      const uploads = hostWire.requests.length;
+      const waitingMs = await cancel(waiting.clientMessageId);
+      assert.equal(message(stopped.clientMessageId)?.state, "sending", "The cancel stopped another upload.");
+      const stoppedMs = await cancel(stopped.clientMessageId);
+      assert.equal(message(next.clientMessageId)?.state, "sending", "The cancel stopped another upload.");
+      nativeQueue.holdFiles = false;
+      await until(() => stored.has("next"));
+      const [nextId] = stored.get("next") ?? [];
+      assert.ok(nextId);
+      const saved = await runCauseEffect(mailbox.draftFile(nextId));
+      assert.ok(saved);
+      assert.deepEqual(new Uint8Array(await readFile(saved.path)), next.bytes, "The next file is different.");
+
+      link.holdPath = `${TEAM_API_ROUTES.attachments}?${new URLSearchParams({ name: "late.bin", mime: "application/octet-stream" })}`;
+      const late = add("late", MULTI_PART_BYTES, false);
+      await until(() => link.held.length === 1);
+      const lateMs = await cancel(late.clientMessageId);
+      link.release();
+      await until(() => discarded.length === 1);
+      const [lateId] = discarded;
+      assert.ok(lateId);
+      assert.equal(await runCauseEffect(mailbox.draftFile(lateId)), null, "The host kept the cancelled file.");
+      assert.deepEqual([...stored.keys()], ["next"], "A cancelled message was sent.");
+      const posted = hostWire.requests.slice(uploads).filter(({ method }) => method === "POST");
+      assert.deepEqual(
+        posted.map(({ path }) => new URLSearchParams(path.split("?")[1]).get("name")),
+        ["next.bin", "late.bin"],
+        "A cancelled file was uploaded.",
+      );
+      assert.equal(phoneLog.updates.length, updates, "The connection changed.");
+      return { waitingMs, stoppedMs, lateMs };
+    } finally {
+      nativeQueue.holdFiles = false;
+      link.release();
+      store.setOnline(new Set());
+      PhoneFile.contents.delete("file:///stopped.bin");
     }
   });
 

@@ -32,7 +32,7 @@ import { supportLog, supportLogUrl } from "@/features/support/model/support-log"
 import { LargeFileRefusal } from "@/features/workspace/model/large-file-refusal";
 import { InactiveRequestError, RefusedActionError } from "@/features/workspace/model/pending-approvals";
 import { referencedError } from "@/features/workspace/model/referenced-error";
-import { uploadCancelled } from "@/features/workspace/model/upload-cancels";
+import { uploadSignal } from "@/features/workspace/model/upload-cancels";
 import { readFileBase64Part } from "@/shared/lib/read-file-base64";
 import { currentText } from "@/shared/lib/text";
 
@@ -101,17 +101,13 @@ function savedTo(result: RemoteTeamCommandResult, uri: string) {
   return result.ok && isDynamicRecord(file) && file.ref === uri;
 }
 
-export function createTeamFileTransfers(cancelUpload: () => void) {
+export function createTeamFileTransfers(stopUpload: (commandId: string) => void) {
   const uploadListeners = new Map<string, (fraction: number) => void>();
   const downloadListeners = new Map<string, (received: number, total: number) => void>();
   const uploadFiles = new Map<string, number>();
   const downloadFiles = new Set<string>();
   const uploadFile = (ref: string) => {
     if (!uploadFiles.has(ref)) throw new Error("The file is not part of an upload.");
-    if (uploadCancelled(ref)) {
-      cancelUpload();
-      throw new Error("The upload was cancelled.");
-    }
     return new File(ref);
   };
   const savedPart = (ref: string) => {
@@ -133,13 +129,29 @@ export function createTeamFileTransfers(cancelUpload: () => void) {
       onDownloadProgress?: (received: number, total: number) => void,
     ): Promise<RemoteTeamCommandResult> {
       const id = command.id;
-      const fileRef = command.type === "request" ? command.upload?.file?.ref : undefined;
+      const upload = command.type === "request" ? command.upload : undefined;
+      const fileRef = upload?.file?.ref;
+      const signal = upload && uploadSignal(upload);
       const saved = command.type === "request" ? command.largeDownload : undefined;
       const savedFile = saved?.file;
-      if (!onUploadProgress && !onDownloadProgress && !fileRef && !savedFile) return send(command);
+      if (signal?.aborted) return Promise.reject(new Error(sourceText("error.remote.uploadCancelled")));
+      if (!onUploadProgress && !onDownloadProgress && !fileRef && !savedFile && !signal) return send(command);
       if (onUploadProgress) uploadListeners.set(id, onUploadProgress);
       if (onDownloadProgress) downloadListeners.set(id, onDownloadProgress);
       if (fileRef) uploadFiles.set(fileRef, (uploadFiles.get(fileRef) ?? 0) + 1);
+      let readsFile = fileRef !== undefined;
+      const releaseFile = () => {
+        if (!fileRef || !readsFile) return;
+        readsFile = false;
+        const count = (uploadFiles.get(fileRef) ?? 1) - 1;
+        if (count > 0) uploadFiles.set(fileRef, count);
+        else uploadFiles.delete(fileRef);
+      };
+      const stop = () => {
+        releaseFile();
+        stopUpload(id);
+      };
+      signal?.addEventListener("abort", stop);
       if (savedFile) downloadFiles.add(savedFile);
       const sent =
         saved && savedFile
@@ -161,10 +173,8 @@ export function createTeamFileTransfers(cancelUpload: () => void) {
         uploadListeners.delete(id);
         downloadListeners.delete(id);
         if (savedFile) downloadFiles.delete(savedFile);
-        if (!fileRef) return;
-        const count = (uploadFiles.get(fileRef) ?? 1) - 1;
-        if (count > 0) uploadFiles.set(fileRef, count);
-        else uploadFiles.delete(fileRef);
+        signal?.removeEventListener("abort", stop);
+        releaseFile();
       });
     },
     actions: {

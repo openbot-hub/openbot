@@ -147,9 +147,9 @@ export const RemoteTeamTransport = memo(
     }, []);
 
     const transfers = useRef<ReturnType<typeof createTeamFileTransfers> | null>(null);
-    transfers.current ??= createTeamFileTransfers(() => {
-      const cancelUpload = bridge.current?.cancelUpload;
-      if (typeof cancelUpload === "function") cancelUpload(null);
+    transfers.current ??= createTeamFileTransfers((commandId) => {
+      const stopUpload = bridge.current?.stopUpload;
+      if (typeof stopUpload === "function") stopUpload(commandId);
     });
     const fileTransfers = transfers.current;
     const enqueue = useCallback(

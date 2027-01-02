@@ -1,22 +1,13 @@
 import type { RemoteFileUpload } from "@openbot/team-client/remote-peer";
 
-const checks = new Map<string, () => boolean>();
+const signals = new WeakMap<RemoteFileUpload, AbortSignal>();
 
-export async function withUploadCancel<T>(
-  input: RemoteFileUpload,
-  cancelled: () => boolean,
-  upload: () => Promise<T>,
-): Promise<T> {
-  const ref = input.file?.ref;
-  if (!ref) return upload();
-  checks.set(ref, cancelled);
-  try {
-    return await upload();
-  } finally {
-    if (checks.get(ref) === cancelled) checks.delete(ref);
-  }
+export function withUploadSignal<T extends RemoteFileUpload>(input: T, signal: AbortSignal): T {
+  const upload = { ...input };
+  signals.set(upload, signal);
+  return upload;
 }
 
-export function uploadCancelled(ref: string): boolean {
-  return checks.get(ref)?.() === true;
+export function uploadSignal(upload: RemoteFileUpload): AbortSignal | undefined {
+  return signals.get(upload);
 }

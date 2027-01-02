@@ -23,7 +23,7 @@ import {
   useMobileWorkspaceSelector,
 } from "@/features/workspace/context/mobile-workspace-context";
 import { useOwnsConnections } from "@/features/workspace/model/connection-owner";
-import { withUploadCancel } from "@/features/workspace/model/upload-cancels";
+import { withUploadSignal } from "@/features/workspace/model/upload-cancels";
 import type { MobileWorkspaceContextValue } from "@/features/workspace/model/workspace-types";
 import { currentText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
@@ -152,7 +152,7 @@ async function deliverOutboxMessage(
 ): Promise<OutboxDeliveryResult> {
   const { target } = message;
   const control = {
-    cancelled: delivery.cancelled,
+    signal: delivery.signal,
     progress: delivery.progress,
     fileProgress: delivery.fileProgress,
     uploaded: delivery.uploaded,
@@ -163,8 +163,11 @@ async function deliverOutboxMessage(
     const messageId = await uploadChatAttachments(delivery.files, {
       ...control,
       upload: (file, onProgress) =>
-        withUploadCancel(file, delivery.cancelled, () =>
-          workspace.uploadAttachment(target.agentId, file, target.serverId, onProgress),
+        workspace.uploadAttachment(
+          target.agentId,
+          withUploadSignal(file, delivery.signal),
+          target.serverId,
+          onProgress,
         ),
       discard: (id) => workspace.discardAttachment(target.agentId, id, target.serverId),
       send: async (ids) => {
@@ -187,7 +190,8 @@ async function deliverOutboxMessage(
   const { channelStore } = workspace;
   await uploadChatAttachments(delivery.files, {
     ...control,
-    upload: (file, onProgress) => channelStore.upload(target.serverId, file, onProgress),
+    upload: (file, onProgress) =>
+      channelStore.upload(target.serverId, withUploadSignal(file, delivery.signal), onProgress),
     discard: (id) => channelStore.discard(target.serverId, id),
     send: async (ids) => {
       await delivery.beforeStore(true);

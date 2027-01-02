@@ -142,9 +142,7 @@ export function createNativeTeamTransport(
   const signalHomesFrom = signalHomesGeneration();
   let knownSignalHome = signalHomeOf(hostId);
 
-  const transfers = createTeamFileTransfers(() => {
-    void peer.cancelUpload().catch(() => undefined);
-  });
+  const transfers = createTeamFileTransfers((commandId) => peer.stopUpload(commandId));
 
   const sharedActions: Omit<RemoteTeamPeerActions, "getBootstrap" | "endSession"> = {
     onConnectionUpdate: async (update) => {

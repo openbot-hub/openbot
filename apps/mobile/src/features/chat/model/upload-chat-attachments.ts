@@ -23,7 +23,7 @@ export async function uploadChatAttachments<T extends RemoteFileUpload, R = stri
     upload: (file: T, onProgress: (fraction: number) => void) => Promise<{ id: string }>;
     discard: (id: string) => Promise<void>;
     send: (ids: string[]) => Promise<R>;
-    cancelled?: () => boolean;
+    signal?: AbortSignal;
     progress?: (completed: number) => void;
     fileProgress?: (fraction: number) => void;
     uploaded?: readonly string[];
@@ -36,26 +36,46 @@ export async function uploadChatAttachments<T extends RemoteFileUpload, R = stri
   try {
     actions.progress?.(ids.length);
     for (const file of files.slice(ids.length)) {
-      if (actions.cancelled?.()) throw new ChatUploadCancelledError();
+      if (actions.signal?.aborted) throw new ChatUploadCancelledError();
       actions.fileProgress?.(0);
-      ids.push((await actions.upload(file, (fraction) => actions.fileProgress?.(fraction))).id);
+      const upload = actions.upload(file, (fraction) => actions.fileProgress?.(fraction));
+      ids.push((await untilCancelled(upload, actions)).id);
       actions.progress?.(ids.length);
     }
-    if (actions.cancelled?.()) throw new ChatUploadCancelledError();
+    if (actions.signal?.aborted) throw new ChatUploadCancelledError();
     sending = true;
     return await actions.send(ids);
   } catch (error) {
-    const cancelled = error instanceof ChatUploadCancelledError || actions.cancelled?.() === true;
-    if (!sending && !cancelled && actions.keepUploaded) {
+    if (actions.signal?.aborted) {
+      void Promise.allSettled(ids.map(actions.discard));
+      throw new ChatUploadCancelledError();
+    }
+    if (!sending && actions.keepUploaded) {
       actions.keepUploaded(ids);
       throw error;
     }
     await Promise.allSettled(ids.map(actions.discard));
-    if (actions.cancelled?.()) throw new ChatUploadCancelledError();
     if (sending && reused.length && mayBeGoneDraft(error))
       return uploadChatAttachments(files, { ...actions, uploaded: [] });
     throw error;
   }
+}
+
+function untilCancelled(
+  upload: Promise<{ id: string }>,
+  { signal, discard }: { signal?: AbortSignal; discard: (id: string) => Promise<void> },
+): Promise<{ id: string }> {
+  if (!signal) return upload;
+  return new Promise((resolve, reject) => {
+    const cancel = () => reject(new ChatUploadCancelledError());
+    signal.addEventListener("abort", cancel);
+    upload
+      .then((uploaded) => {
+        if (signal.aborted) void discard(uploaded.id).catch(() => undefined);
+        else resolve(uploaded);
+      }, reject)
+      .finally(() => signal.removeEventListener("abort", cancel));
+  });
 }
 
 export function retainConfirmedAttachments(

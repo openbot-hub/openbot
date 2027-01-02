@@ -26,7 +26,7 @@ export interface OutboxStorage {
 
 export interface OutboxDelivery {
   files: ChatAttachment[];
-  cancelled: () => boolean;
+  signal: AbortSignal;
   progress: (completed: number) => void;
   fileProgress: (fraction: number) => void;
   beforeStore: (repeatSafe: boolean) => Promise<void>;
@@ -91,7 +91,7 @@ export class OutboxStore {
   private readonly uploads = new Map<string, OutboxUpload>();
   private readonly keptUploads = new Map<string, readonly string[]>();
   private storing: ReadonlySet<string> = new Set();
-  private readonly cancelRequests = new Set<string>();
+  private readonly uploadAborts = new Map<string, AbortController>();
   private readonly holds = new Set<string>();
   private readonly notSentAttempts = new Map<string, number>();
   private readonly failedUploads = new Map<string, number>();
@@ -329,9 +329,9 @@ export class OutboxStore {
   cancelUpload(clientMessageId: string): void {
     const upload = this.uploads.get(clientMessageId);
     if (!upload) return;
-    this.cancelRequests.add(clientMessageId);
     this.uploads.set(clientMessageId, { ...upload, cancelling: true });
     this.publish();
+    this.uploadAborts.get(clientMessageId)?.abort();
   }
 
   settle(clientMessageIds: readonly string[]): void {
@@ -476,7 +476,8 @@ export class OutboxStore {
     }
     const sending = this.update(clientMessageId, { state: "sending", error: null });
     if (!sending) return;
-    this.cancelRequests.delete(clientMessageId);
+    const abort = new AbortController();
+    this.uploadAborts.set(clientMessageId, abort);
     if (sending.files.length)
       this.setUpload(clientMessageId, {
         completed: this.keptUploads.get(clientMessageId)?.length ?? 0,
@@ -495,7 +496,7 @@ export class OutboxStore {
         keepUploaded: (ids) => {
           if (ids.length) this.keptUploads.set(clientMessageId, ids);
         },
-        cancelled: () => this.cancelRequests.has(clientMessageId),
+        signal: abort.signal,
         progress: (completed) => this.patchUpload(clientMessageId, { completed, current: 0 }),
         fileProgress: (current) => this.patchUpload(clientMessageId, { current }),
         beforeStore: async (repeatSafe) => {
@@ -516,7 +517,7 @@ export class OutboxStore {
       if (kept > completedBefore) this.failedUploads.delete(clientMessageId);
       const lostPart = upload !== undefined && (upload.current > 0 || upload.completed > kept);
       this.finishUpload(clientMessageId);
-      this.fail(clientMessageId, error, lostPart);
+      this.fail(clientMessageId, abort.signal.aborted ? new ChatUploadCancelledError() : error, lostPart);
       return;
     }
     this.finishUpload(clientMessageId);
@@ -540,8 +541,7 @@ export class OutboxStore {
   private fail(clientMessageId: string, error: unknown, lostPart = false): void {
     const message = this.find(clientMessageId);
     if (!message) return;
-    if (error instanceof ChatUploadCancelledError || this.cancelRequests.has(clientMessageId)) {
-      this.cancelRequests.delete(clientMessageId);
+    if (error instanceof ChatUploadCancelledError) {
       this.update(clientMessageId, { state: "failed", error: null, returned: true });
     } else if (error instanceof OutboxRepeatUnsafeError || !outboxRetrySafe(message, Date.now())) {
       this.update(clientMessageId, { state: "failed", repeatSafe: false, error: null });
@@ -607,6 +607,7 @@ export class OutboxStore {
   }
 
   private finishUpload(clientMessageId: string): void {
+    this.uploadAborts.delete(clientMessageId);
     const uploading = this.uploads.delete(clientMessageId);
     const storing = this.storing.has(clientMessageId);
     if (storing) this.storing = new Set([...this.storing].filter((id) => id !== clientMessageId));
