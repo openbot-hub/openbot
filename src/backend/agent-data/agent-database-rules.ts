@@ -8,7 +8,6 @@ interface ScannedStatement {
   words: string[];
   topTokens: TopToken[];
   hasTrailingStatement: boolean;
-  hasNullByte: boolean;
   unterminated: boolean;
   placeholders: number | null;
 }
@@ -53,7 +52,6 @@ function scanStatement(sql: string): ScannedStatement {
       words: [],
       topTokens: [],
       hasTrailingStatement: false,
-      hasNullByte: true,
       unterminated: false,
       placeholders: null,
     };
@@ -91,15 +89,13 @@ function scanStatement(sql: string): ScannedStatement {
     }
     if (character === "/" && sql[index + 1] === "*") {
       const end = sql.indexOf("*/", index + 2);
-      if (end === -1)
-        return { words, topTokens, hasTrailingStatement, hasNullByte: false, unterminated: true, placeholders: null };
+      if (end === -1) return { words, topTokens, hasTrailingStatement, unterminated: true, placeholders: null };
       index = end + 2;
       continue;
     }
     if ((character === "x" || character === "X") && sql[index + 1] === "'") {
       const end = sql.indexOf("'", index + 2);
-      if (end === -1)
-        return { words, topTokens, hasTrailingStatement, hasNullByte: false, unterminated: true, placeholders: null };
+      if (end === -1) return { words, topTokens, hasTrailingStatement, unterminated: true, placeholders: null };
       see(OTHER);
       if (depth === 0) topTokens.push({ kind: "other" });
       index = end + 1;
@@ -109,8 +105,7 @@ function scanStatement(sql: string): ScannedStatement {
       index += 1;
       for (;;) {
         const end = sql.indexOf(character, index);
-        if (end === -1)
-          return { words, topTokens, hasTrailingStatement, hasNullByte: false, unterminated: true, placeholders: null };
+        if (end === -1) return { words, topTokens, hasTrailingStatement, unterminated: true, placeholders: null };
         if (sql[end + 1] === character) {
           index = end + 2;
           continue;
@@ -124,8 +119,7 @@ function scanStatement(sql: string): ScannedStatement {
     }
     if (character === "[") {
       const end = sql.indexOf("]", index + 1);
-      if (end === -1)
-        return { words, topTokens, hasTrailingStatement, hasNullByte: false, unterminated: true, placeholders: null };
+      if (end === -1) return { words, topTokens, hasTrailingStatement, unterminated: true, placeholders: null };
       see(OTHER);
       if (depth === 0) topTokens.push({ kind: "other" });
       index = end + 1;
@@ -174,7 +168,7 @@ function scanStatement(sql: string): ScannedStatement {
     index += 1;
   }
 
-  return { words, topTokens, hasTrailingStatement, hasNullByte: false, unterminated: false, placeholders };
+  return { words, topTokens, hasTrailingStatement, unterminated: false, placeholders };
 }
 
 function isWord(token: TopToken | undefined, value: string): boolean {
@@ -328,8 +322,7 @@ function matchPlaceholders(
   parameters: AgentDatabaseParameter[],
 ): AgentDatabaseCheck<AgentDatabaseParameter[]> {
   const scanned = scanStatement(sql);
-  const expected =
-    scanned.hasNullByte || scanned.unterminated || scanned.hasTrailingStatement ? null : scanned.placeholders;
+  const expected = scanned.unterminated || scanned.hasTrailingStatement ? null : scanned.placeholders;
   if (expected === null || expected === parameters.length) return { ok: true, value: parameters };
   const placeholders = expected === 1 ? "1 ? placeholder" : `${expected} ? placeholders`;
   const values = parameters.length === 1 ? "1 value" : `${parameters.length} values`;

@@ -5,7 +5,7 @@ import { moveReadCursorsBeforePostponed } from "./deleted-thread-messages";
 import { cachedStatement } from "./statement-cache";
 import { storedMessageId } from "./stored-message-ids";
 
-export const ROLE_RANK_SQL = `CASE
+const ROLE_RANK_SQL = `CASE
       WHEN author = 'user' THEN 0
       WHEN author = 'assistant' THEN CASE WHEN item_type IN ('commentary', 'plan') THEN 1 ELSE 3 END
       WHEN json_extract(message_json, '$.exchange.direction') = 'incoming' THEN 0
