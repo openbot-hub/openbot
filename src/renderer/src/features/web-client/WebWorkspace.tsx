@@ -1082,6 +1082,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         const kept = Object.entries(drafts).filter(([key]) => listed.some((prefix) => key.startsWith(prefix)));
         return kept.length === Object.keys(drafts).length ? drafts : Object.fromEntries(kept);
       };
+      untrack(() => controller.closeServerQueueEdits((serverId) => !listed.includes(`${serverId}:`)));
       controller.setDrafts(draftsOfListedHosts);
       controller.setChannelDrafts(draftsOfListedHosts);
       controller.setThreadDrafts(draftsOfListedHosts);

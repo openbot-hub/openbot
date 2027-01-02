@@ -513,10 +513,10 @@ export function createStableConversationState(
     resources.runtimeSettingsAttempts.clear();
   });
 
-  function closeServerQueueEdits(): void {
+  function closeServerQueueEdits(closes: (serverId: string) => boolean = () => true): void {
     const agentId = editingAgentId();
     const serverId = editingServerId();
-    if (agentId && serverId && serverId !== LOCAL_SERVER_ID) {
+    if (agentId && serverId && serverId !== LOCAL_SERVER_ID && closes(serverId)) {
       const backup = editingDraftBackup() ?? EMPTY_DRAFT;
       setDrafts((current) => ({ ...current, [composerDraftKey({ agentId, serverId })]: backup }));
       setEditingAgentId(null);
@@ -530,7 +530,7 @@ export function createStableConversationState(
       if (persistDrafts) clearStoredQueueEdit();
     }
     const threadEdit = threadQueueEdit();
-    if (threadEdit && isServerDraftKey(threadEdit.draftKey)) {
+    if (threadEdit && isServerDraftKey(threadEdit.draftKey) && closes(threadEdit.serverId)) {
       setThreadDrafts((current) => ({ ...current, [threadEdit.draftKey]: threadEdit.backup }));
       setThreadQueueEdit(null);
       if (persistDrafts) clearStoredThreadQueueEdit();
@@ -666,6 +666,7 @@ export function createStableConversationState(
     editingPendingSave,
     setEditingPendingSave,
     persistDrafts: persistDrafts !== false,
+    closeServerQueueEdits,
     composerFocusRequest,
     setComposerFocusRequest,
     pendingSends,
