@@ -146,6 +146,9 @@ type Verdict =
       asksApproval?: boolean;
       alreadyApproved?: boolean;
       waitsForUser?: boolean;
+      blockedBy?: string;
+      agentHasWork?: string;
+      toldUser?: string;
       stepNeedsFrom?: string;
       otherSubject?: boolean;
       workVerb?: string;
@@ -9243,6 +9246,166 @@ try {
         return { cases: cases.map(({ name, waits }) => ({ name, waits })) };
       },
     );
+
+  await check(
+    "an agent that waits for the work of another agent stops quietly until a message comes (#47609)",
+    async () => {
+      const mark = loggedTurns().length;
+      for (const openPlan of [false, true]) {
+        const lead = await createAgent(openPlan ? "Planner" : "Lead");
+        const mate = await createAgent(openPlan ? "Builder" : "Mate");
+        const steps = (status: StepStatus): FakeTurn["steps"] =>
+          openPlan
+            ? [
+                ["Ask for the checkout page", "completed"],
+                ["Release the checkout page", status],
+              ]
+            : [];
+        const checks = loggedChecks().length;
+        const waits = "The mate is blocked until Parser delivers version 1.5. I release the page after that.";
+        const blocked = plan({
+          steps: [],
+          answer: `I am blocked until Parser delivers version 1.5. Parser works on it now. ${plan(
+            { steps: steps("pending"), commands: ["ls dist"], answer: waits },
+            { steps: steps("pending"), answer: "Nothing changed." },
+          )}`,
+        });
+        const id = await send(
+          lead.id,
+          `Release the checkout page. ${verdicts({ verdict: "blocked", blockedBy: "agent", agentHasWork: "Parser works on it now", toldUser: "until Parser delivers" })} ${plan(
+            {
+              steps: steps("pending"),
+              answer: "I asked the mate for the page.",
+              calls: [messageTo(mate.id, blocked)],
+            },
+          )}`,
+        );
+        assert.equal(await settled(id), "completed");
+        await waitFor("the end of the turn that waits", () => {
+          const { deliveries } = current.service.listQueue(lead.id);
+          return (
+            chatMessages(lead.id).some((message) => message.text === waits) &&
+            deliveries.every((delivery) => ended(delivery.status))
+          );
+        });
+        const shown = loggedChecks().slice(checks);
+        assert.equal(shown.length, 1, "One check runs for the turn that waits.");
+        assert.ok(
+          shown[0]?.text.includes('"agentHasWork":"..."'),
+          "The check asks for proof that the other agent has the work.",
+        );
+        const waitingTurn = chatMessages(lead.id).find((message) => message.text === waits)?.turnId;
+        assert.ok(waitingTurn);
+        assert.equal(
+          current.mailbox.planWaitedForUser(lead.id, waitingTurn),
+          false,
+          "The wait does not count as a wait for the user.",
+        );
+        const ready = plan({
+          steps: [],
+          answer: "I told the lead.",
+          calls: [
+            {
+              tool: "send_message",
+              arguments: {
+                recipientAgentIds: [lead.id],
+                text: `Version 1.5 is here and the page is ready. ${plan({ steps: steps("completed"), answer: "The page is released." })}`,
+                expectsReply: false,
+              },
+            },
+          ],
+        });
+        assert.equal(await settled(await send(mate.id, `Version 1.5 is here. ${ready}`)), "completed");
+        await waitFor("the turn that the later message starts", () =>
+          chatMessages(lead.id).some((message) => message.text === "The page is released."),
+        );
+        assert.ok(!chatMessages(lead.id).some((message) => message.text === "Nothing changed."), "No empty turn runs.");
+        assert.equal(continuationLines(lead.id).length, 0, "No continuation line shows.");
+        assert.equal(stopLines(lead.id).length, 0, "No stop line shows.");
+      }
+      assert.ok(
+        turnsSince(mark).every((turn) => !turn.note),
+        "No automatic continuation runs.",
+      );
+      return { turns: turnsSince(mark).length };
+    },
+  );
+
+  await check(
+    "an agent asks for the work of another agent when nothing shows that it has the request (#47609)",
+    async () => {
+      const lead = await createAgent("Asker");
+      const mate = await createAgent("Needer");
+      const mark = loggedTurns().length;
+      const blocked = plan({
+        steps: [],
+        answer: `Status: blocked. Unblock: Parser must publish version 1.5. ${plan(
+          { steps: [], commands: ["ls dist"], answer: "The mate is blocked until Parser delivers version 1.5." },
+          { steps: [], commands: ["ask Parser"], answer: "I asked Parser for version 1.5." },
+        )}`,
+      });
+      const id = await send(
+        lead.id,
+        `Release the page. ${verdicts({ verdict: "blocked", blockedBy: "agent", agentHasWork: "", toldUser: "until Parser delivers" }, { verdict: "done" })} ${plan(
+          {
+            steps: [],
+            answer: "I asked the mate for the page.",
+            calls: [messageTo(mate.id, blocked)],
+          },
+        )}`,
+      );
+      assert.equal(await settled(id), "completed");
+      await waitFor("the turn that asks the other agent", () =>
+        chatMessages(lead.id).some((message) => message.text === "I asked Parser for version 1.5."),
+      );
+      const notes = turnsSince(mark).filter((turn) => turn.note);
+      assert.equal(notes.length, 1, "One automatic turn runs.");
+      assert.ok(
+        notes[0]?.text.includes("Ask the agent that the work waits for to do it"),
+        "It says to ask that agent.",
+      );
+      assert.equal(stopLines(lead.id).length, 0, "No stop line shows.");
+
+      const asker = await createAgent("Approver");
+      const askMark = loggedTurns().length;
+      const asks = "The mate waits for Parser. Do you approve my plan to ask Parser for version 1.5?";
+      const asked = await send(
+        asker.id,
+        `Release the page. ${verdicts({ verdict: "blocked", blockedBy: "agent", agentHasWork: "", toldUser: "waits for Parser", asksApproval: true })} ${plan(
+          { steps: [], commands: ["ls dist"], answer: asks },
+          { steps: [], answer: "I asked Parser without your approval." },
+        )}`,
+      );
+      assert.equal(await settled(asked), "completed");
+      assert.equal(turnsSince(askMark).length, 1, "A question for approval waits for the user.");
+
+      const silent = await createAgent("Silent");
+      const silentMark = loggedTurns().length;
+      const unnamed = await send(
+        silent.id,
+        `Release the page. ${verdicts({ verdict: "blocked", blockedBy: "agent", agentHasWork: "", toldUser: "" }, { verdict: "done" })} ${plan(
+          { steps: [], commands: ["ls dist"], answer: "The page is not ready yet." },
+          { steps: [], commands: ["ask Parser"], answer: "I asked Parser for version 1.5." },
+        )}`,
+      );
+      assert.equal(await settled(unnamed), "completed");
+      assert.equal(turnsSince(silentMark).length, 2, "A wait for an agent that nobody names does not end in silence.");
+
+      const waiter = await createAgent("Waiter");
+      const waitMark = loggedTurns().length;
+      const waited = await send(
+        waiter.id,
+        `Release the page. ${verdicts({ verdict: "blocked", blockedBy: "person", agentHasWork: "", toldUser: "The mate cannot release it" })} ${plan(
+          { steps: [], commands: ["ls dist"], answer: "The mate cannot release it. Only you can give the access." },
+          { steps: [], answer: "Nothing changed." },
+        )}`,
+      );
+      assert.equal(await settled(waited), "completed");
+      assert.equal(turnsSince(waitMark).length, 1, "A block that only a person can end starts no turn.");
+      assert.equal(stopLines(waiter.id).length, 0, "No stop line shows.");
+      return { turns: turnsSince(mark).length };
+    },
+  );
 
   await check("the finish check gets the text of a card that the user read, without typed answers", async () => {
     await runCauseEffect(current.service.stop());

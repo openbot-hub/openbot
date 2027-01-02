@@ -2606,6 +2606,23 @@ check ends the request as soon as another turn of the same provider session wait
 example on a message that Claude read too late for the last turn, showed no Stop button for up to 30 seconds. The
 first request then gets no continuation and no stop line, also with an open plan. Other waiting events do not end
 the check (#38364).
+A teammate can answer that it is blocked until another agent delivers something. That answer completes the
+request, so OpenBot tracks no wait, and the check said "continue": the agent got one turn with nothing to do and the
+chat showed the stop line (#47609). After a teammate's reply or a sent message (`workedWithTeammate`), the check can
+now answer "blocked" for such work too, and it says who must act (`blockedBy`). Only "agent" is a wait for another
+agent. A block by the user, a colleague or a company ends the request with no line, as before. The check also copies
+the words that say that the other agent works on it or got the request (`agentHasWork`), and the words that name that
+agent to the user (`toldUser`). The host decides from these answers (`blockedByOtherAgent`), because the check models
+contradicted their own verdict:
+- Both: the request ends with no line. Like a wait for a running result, it gets no `planWaits` mark. OpenBot does not
+  wake the agent when the other agent is done: a message of a teammate or the user does.
+- No proof, such as only "Unblock: Parser must publish 1.5.0": nobody may have asked Parser, and a quiet stop would
+  leave the work undone. The agent gets one turn to ask that agent, and OpenBot then tracks that request.
+- The answer does not name the agent: the agent gets one turn to tell the user.
+
+When the answer also asks the user for an approval, the request ends with no line, as before.
+With an open plan, the agent gets the note about its open steps, as for each other verdict.
+
 OpenBot also asks the finish check before it continues an open plan step. When the agent needs the user
 (`finishCheckNeedsUser`: a "user" or "blocked" verdict, or a plan of the agent that the user did not approve),
 the agent stays stopped and the chat shows no extra line. Each other verdict, or no verdict, continues the plan

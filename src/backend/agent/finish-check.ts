@@ -78,6 +78,9 @@ export const FinishCheckResult = Schema.Struct({
   asksApproval: Schema.optional(Schema.NullOr(Schema.Boolean)),
   alreadyApproved: Schema.optional(Schema.NullOr(Schema.Boolean)),
   waitsForUser: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  blockedBy: Schema.optional(Schema.NullOr(Schema.String)),
+  agentHasWork: Schema.optional(Schema.NullOr(Schema.String)),
+  toldUser: Schema.optional(Schema.NullOr(Schema.String)),
   stepNeedsFrom: Schema.optional(Schema.NullOr(Schema.String)),
 });
 export type FinishCheckResult = typeof FinishCheckResult.Type;
@@ -888,6 +891,7 @@ const STATIC_VERDICT_RUBRIC: readonly string[] = [
   '"alreadyApproved": true only when a message of the user or the saved instructions of the agent say to go ahead with this plan, or to work without asking. A request that names the work is not an approval of a plan that the user did not see yet, also when it says to make a plan and then do the work.',
 ];
 
+const TEAMMATE_TOOL = /(?:^|[._])send_message$/;
 const PAGE_LOAD_TOOL = /(?:^|[._])(?:open|navigate)$/;
 const SCRIPT_TOOL = /(?:^|[._])run_script$/;
 const CHROME_SCRIPT = /"tabId":"chrome:/;
@@ -898,6 +902,9 @@ const usesTool = (step: FinishCheckStep, tools: RegExp) =>
   [step.tool, step.toolName].some((name) => name !== undefined && tools.test(name));
 
 const loadsPage = (step: FinishCheckStep) => usesTool(step, PAGE_LOAD_TOOL);
+
+const workedWithTeammate = ({ replies, steps, earlierSteps }: FinishCheckInput) =>
+  (replies?.length ?? 0) > 0 || [...(earlierSteps ?? []), ...steps].some((step) => usesTool(step, TEAMMATE_TOOL));
 
 function scriptShowsLocalPage(step: FinishCheckStep): boolean {
   if (!usesTool(step, SCRIPT_TOOL)) return false;
@@ -932,6 +939,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   const shownTools = withRetryInputs(tools).slice(-STEP_LINES);
   const inputsShown = shownTools.some((step) => step.input);
   const toolRefused = toolRefusedItem(input);
+  const teammateTookPart = workedWithTeammate(input);
   const plan = input.plan?.steps.map((step) => `- [${step.status}] ${oneLine(step.text)}`) ?? [];
   const waitingStep = input.decidesOpenPlan && input.awaitsTeammate ? input.openStep : undefined;
   const earlier = earlierTurnLines(input.earlierAnswers ?? [], input.earlierGaps ?? [], toolRefused, input.scripts);
@@ -1082,6 +1090,14 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           `- "waiting": the parts that are not done need ${waitedResults(input)} first. Do not choose "continue" only to make the agent check again or say again that it waits.`,
         ]
       : []),
+    ...(teammateTookPart
+      ? [
+          'A part that needs work of another agent is also "blocked" when a teammate reply or a tool step says that this agent works on it now or already got the request for it, and the answer tells the user what it waits for and from whom. That statement is enough proof: the agent does not have to check it, to look for another way or to do that work itself. Do not choose "continue" only to ask for that work again, to check it again, or to repeat the status. A reply that only says that the work of another agent is needed, is missing or must come first does not show that somebody asked that agent: choose "continue" and name only that the agent must ask it for the work. Also choose "continue" and name only what is open when a tool step shows that the work is ready, when the teammate needs something that the agent can give, when the teammate only failed, when the agent can do another part now, or when the answer does not tell the user what it waits for and from whom.',
+          '"blockedBy": for "blocked", who must act before the missing work can go on. "agent" only for another AI agent of this app, which the agent can send a message to. "person" for the user, a colleague, a customer, a company, a store review or an outside service, also when an agent must act too. null for each other verdict.',
+          `"agentHasWork": the exact words, copied from a teammate reply, a tool step or a user message, never from the agent's own answer, that say that the other agent works on the missing work now, or that somebody (the user or an agent) gave it that work. Use "" when no words say this. Words that only say that the work is needed, is missing, must be done or must come first do not say this, but a reply can have such words next to the proof. When only the agent's own answer says that the other agent works on it, the agent may have made that up. In both cases use "", and choose "continue" to ask that agent for the work. Use "" also when the missing work does not need another agent.`,
+          '"toldUser": the exact words of the last answer or an earlier answer that name the agent that the work waits for. Use "" when no words there name it.',
+        ]
+      : []),
     ...(input.searched
       ? [
           "A search is different, because it can always find one more source. When the request asks for a wide or complete search and gives no number, the search is done when the agent names at least three sources that it checked and the last ones gave nothing new. Do not ask for more sources then, but a source that the request names must still be checked.",
@@ -1145,7 +1161,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
         ]
       : []),
     "",
-    `JSON shape: {${attached.length > 0 ? '"workVerb":"...","onlyFeedback":true|false,"standingFileTask":true|false,' : ""}"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate || input.openWaits ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""},${waitingStep === undefined ? "" : '"stepNeeds":"...","stepNeedsFrom":"running"|"user"|"agent",'}"asksApproval":true|false,"alreadyApproved":true|false${input.decidesOpenPlan ? ',"waitsForUser":true|false' : ""}}`,
+    `JSON shape: {${attached.length > 0 ? '"workVerb":"...","onlyFeedback":true|false,"standingFileTask":true|false,' : ""}"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate || input.openWaits ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""},${waitingStep === undefined ? "" : '"stepNeeds":"...","stepNeedsFrom":"running"|"user"|"agent",'}${teammateTookPart ? '"blockedBy":"agent"|"person"|null,"agentHasWork":"...","toldUser":"...",' : ""}"asksApproval":true|false,"alreadyApproved":true|false${input.decidesOpenPlan ? ',"waitsForUser":true|false' : ""}}`,
     ...(input.searched
       ? [
           'For "continue", set "onlyMoreSources" to true only when the only missing work is to look at more sources, sites, or places for more results, the agent already checked at least three sources, and the last ones gave nothing new. Set it to false when the agent checked only one or two sources, when the last source still gave new results, or when the request names a source that the agent did not check or a number that is not reached.',
@@ -1281,10 +1297,21 @@ export function waitsForApproval(result: FinishCheckResult): boolean {
   return result.asksApproval === true && result.alreadyApproved !== true;
 }
 
+const ASK_OTHER_AGENT = "Ask the agent that the work waits for to do it, unless it already has the request.";
+const TELL_USER_OF_OTHER_AGENT = "Tell the user which agent the work waits for, and for what.";
+
+function blockedByOtherAgent(result: FinishCheckResult): { gap: string | null } | null {
+  if (result.verdict !== "blocked" || result.blockedBy !== "agent") return null;
+  if (result.waitsForUser === true || waitsForApproval(result)) return null;
+  const hasWork = (result.agentHasWork ?? "").trim() !== "";
+  const toldUser = (result.toldUser ?? "").trim() !== "";
+  return { gap: !hasWork ? ASK_OTHER_AGENT : toldUser ? null : TELL_USER_OF_OTHER_AGENT };
+}
+
 export function finishCheckNeedsUser(result: FinishCheckResult): boolean {
   return (
     result.verdict === "user" ||
-    result.verdict === "blocked" ||
+    (result.verdict === "blocked" && blockedByOtherAgent(result) === null) ||
     waitsForApproval(result) ||
     (result.waitsForUser === true && result.verdict !== "continue")
   );
@@ -1294,6 +1321,8 @@ export function finishCheckAwaitsWork(
   result: FinishCheckResult,
   input: Pick<FinishCheckInput, "awaitsTeammate">,
 ): boolean {
+  const blocked = blockedByOtherAgent(result);
+  if (blocked) return blocked.gap === null;
   if (input.awaitsTeammate !== true || result.verdict === "continue" || stepSource(result) === "agent") return false;
   return result.verdict === "waiting" || stepMustWait(result);
 }
@@ -1314,6 +1343,8 @@ export function describesSharedFile(result: FinishCheckResult): boolean {
 }
 
 export function finishCheckGap(result: FinishCheckResult): string | null {
+  const blocked = blockedByOtherAgent(result);
+  if (blocked) return blocked.gap;
   if (
     result.verdict !== "continue" ||
     result.otherSubject === true ||
