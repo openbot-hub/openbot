@@ -133,6 +133,8 @@ export const messages = {
   "error.agent.messageUnavailable": "Это сообщение уже недоступно.",
   "error.agent.hostLimit": "На одном хосте может быть не больше агентов: {limit}.",
   "error.agent.changedWhileDuplicating": "Пока агента дублировали, он изменился. Попробуйте ещё раз.",
+  "error.agent.duplicateExclusionLimit":
+    "В копии было бы больше {limit} исключённых папок. Уберите часть исключённых папок у этого агента и продублируйте его ещё раз.",
   "error.agent.duplicatedAgentGone": "Продублированного агента больше нет.",
   "error.agent.stateCorrupt":
     "Состояние агентов повреждено или создано более новой версией OpenBot; перезаписывать его нельзя.",

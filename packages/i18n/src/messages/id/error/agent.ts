@@ -137,6 +137,8 @@ export const messages = {
   "error.agent.messageUnavailable": "Pesan sudah tidak tersedia.",
   "error.agent.hostLimit": "Satu host dapat memiliki hingga {limit} agen.",
   "error.agent.changedWhileDuplicating": "Agen berubah saat diduplikasi. Coba lagi.",
+  "error.agent.duplicateExclusionLimit":
+    "Salinan akan memiliki lebih dari {limit} folder yang dikecualikan. Hapus beberapa folder yang dikecualikan dari agen ini, lalu duplikasikan lagi.",
   "error.agent.duplicatedAgentGone": "Salinan agen sudah tidak ada.",
   "error.agent.stateCorrupt":
     "Data status agen rusak atau berasal dari versi OpenBot yang lebih baru. OpenBot tidak akan menimpanya.",

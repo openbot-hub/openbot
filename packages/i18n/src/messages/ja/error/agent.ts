@@ -143,6 +143,8 @@ export const messages = {
   "error.agent.messageUnavailable": "このメッセージはもう使用できません。",
   "error.agent.hostLimit": "1 つのホストに置けるエージェントは {limit} 個までです。",
   "error.agent.changedWhileDuplicating": "複製中にエージェントが変更されました。もう一度お試しください。",
+  "error.agent.duplicateExclusionLimit":
+    "コピーの除外フォルダが {limit} 個を超えます。このエージェントの除外フォルダを減らしてから、もう一度複製してください。",
   "error.agent.duplicatedAgentGone": "複製したエージェントはもう存在しません。",
   "error.agent.stateCorrupt":
     "エージェントの状態が破損しているか、新しいバージョンの OpenBot のものです。上書きしません。",

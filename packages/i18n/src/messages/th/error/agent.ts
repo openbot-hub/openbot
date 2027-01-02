@@ -115,6 +115,8 @@ export const messages = {
   "error.agent.messageUnavailable": "ข้อความนี้ไม่มีอยู่แล้ว",
   "error.agent.hostLimit": "โฮสต์หนึ่งมีเอเจนต์ได้สูงสุด {limit} ตัว",
   "error.agent.changedWhileDuplicating": "เอเจนต์เปลี่ยนแปลงระหว่างทำสำเนา ลองอีกครั้ง",
+  "error.agent.duplicateExclusionLimit":
+    "สำเนาจะมีโฟลเดอร์ที่ยกเว้นมากกว่า {limit} โฟลเดอร์ นำโฟลเดอร์ที่ยกเว้นบางส่วนออกจากเอเจนต์นี้ แล้วทำสำเนาอีกครั้ง",
   "error.agent.duplicatedAgentGone": "เอเจนต์ที่ทำสำเนาไม่มีอยู่แล้ว",
   "error.agent.stateCorrupt": "สถานะของเอเจนต์เสียหายหรือมาจาก OpenBot เวอร์ชันที่ใหม่กว่า จึงไม่เขียนทับ",
   "error.agent.oldRoleField": "โปรไฟล์เอเจนต์ที่จัดเก็บไว้ใช้ฟิลด์ role แบบเก่า อัปเดตข้อมูลก่อนเริ่ม OpenBot",

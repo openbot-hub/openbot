@@ -140,6 +140,8 @@ export const messages = {
   "error.agent.messageUnavailable": "El mensaje ya no está disponible.",
   "error.agent.hostLimit": "Un host puede tener hasta {limit} agentes.",
   "error.agent.changedWhileDuplicating": "El agente cambió mientras se duplicaba. Inténtalo de nuevo.",
+  "error.agent.duplicateExclusionLimit":
+    "La copia tendría más de {limit} carpetas excluidas. Quita algunas carpetas excluidas de este agente y vuelve a duplicarlo.",
   "error.agent.duplicatedAgentGone": "El agente duplicado ya no existe.",
   "error.agent.stateCorrupt":
     "El estado del agente está dañado o pertenece a una versión más reciente de OpenBot; no se sobrescribirá.",

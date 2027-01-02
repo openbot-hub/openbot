@@ -134,6 +134,8 @@ export const messages = {
   "error.agent.messageUnavailable": "Wiadomość nie jest już dostępna.",
   "error.agent.hostLimit": "Host może mieć maksymalnie {limit} agentów.",
   "error.agent.changedWhileDuplicating": "Agent zmienił się podczas duplikowania. Spróbuj ponownie.",
+  "error.agent.duplicateExclusionLimit":
+    "Kopia miałaby więcej wykluczonych folderów niż {limit}. Usuń część wykluczonych folderów tego agenta, a potem zduplikuj go ponownie.",
   "error.agent.duplicatedAgentGone": "Zduplikowany agent już nie istnieje.",
   "error.agent.stateCorrupt": "Stan agenta jest uszkodzony lub pochodzi z nowszej wersji OpenBot; odmowa nadpisania.",
   "error.agent.oldRoleField":

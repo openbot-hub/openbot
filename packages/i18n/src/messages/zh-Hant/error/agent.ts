@@ -116,6 +116,8 @@ export const messages = {
   "error.agent.messageUnavailable": "這條訊息已經無法使用。",
   "error.agent.hostLimit": "一台主機最多可以有 {limit} 個助手。",
   "error.agent.changedWhileDuplicating": "複製助手時該助手發生了變化。請重試。",
+  "error.agent.duplicateExclusionLimit":
+    "副本中排除的資料夾會超過 {limit} 個。請移除該助手的部分已排除資料夾，然後重新複製。",
   "error.agent.duplicatedAgentGone": "複製出的智慧體已不存在。",
   "error.agent.stateCorrupt": "助手狀態已損壞，或來自更新版本的 OpenBot；拒絕覆蓋它。",
   "error.agent.oldRoleField": "已儲存的助手資料使用舊的 role 欄位；請先更新資料，再啟動 OpenBot。",

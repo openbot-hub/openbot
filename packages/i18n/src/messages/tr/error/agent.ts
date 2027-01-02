@@ -132,6 +132,8 @@ export const messages = {
   "error.agent.messageUnavailable": "Mesaj artık kullanılamıyor.",
   "error.agent.hostLimit": "Bir ana makinede en fazla {limit} ajan olabilir.",
   "error.agent.changedWhileDuplicating": "Ajan çoğaltılırken değişti. Tekrar deneyin.",
+  "error.agent.duplicateExclusionLimit":
+    "Kopyada {limit} sayısından fazla hariç tutulan klasör olur. Bu ajandan bazı hariç tutulan klasörleri kaldırın, ardından ajanı yeniden çoğaltın.",
   "error.agent.duplicatedAgentGone": "Çoğaltılan ajan artık yok.",
   "error.agent.stateCorrupt": "Ajan durumu bozuk veya daha yeni bir OpenBot sürümünden; üzerine yazılmayacak.",
   "error.agent.oldRoleField":

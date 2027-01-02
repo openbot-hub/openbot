@@ -132,6 +132,8 @@ export const messages = {
   "error.agent.messageUnavailable": "이 메시지는 더 이상 사용할 수 없어요.",
   "error.agent.hostLimit": "호스트 하나에는 에이전트를 최대 {limit}개까지 둘 수 있어요.",
   "error.agent.changedWhileDuplicating": "복제하는 동안 에이전트가 변경되었어요. 다시 시도해 주세요.",
+  "error.agent.duplicateExclusionLimit":
+    "사본의 제외된 폴더가 {limit}개를 넘게 돼요. 이 에이전트에서 제외된 폴더를 일부 제거한 다음 다시 복제해 주세요.",
   "error.agent.duplicatedAgentGone": "복제한 에이전트가 더 이상 없어요.",
   "error.agent.stateCorrupt": "에이전트 상태가 손상되었거나 더 새로운 OpenBot 버전의 것이에요. 덮어쓰지 않아요.",
   "error.agent.oldRoleField":

@@ -83,6 +83,7 @@ import { isGeneratedAgentId, isUuidV4, legacyAgentId } from "@openbot/contracts/
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Result, Semaphore, Stream } from "effect";
+import { AgentSettingsRefused } from "./agent/agent-settings-refused";
 import { isPreviewOf, previewText } from "./agent/preview-text";
 import { ProfileCreationRecovery } from "./agent/profile-creation-recovery";
 import { STUDIO_APP_DATA_FOLDER, StudioAppData } from "./agent/studio-app-data";
@@ -543,6 +544,7 @@ export class AgentStore {
       this.#requireRoomForAgent();
       const source = this.#requireAgent(sourceId);
       const sourceProfileSignature = duplicationProfileSignature(source);
+      const sourceRoot = yield* storedIO(() => realpath(source.workspacePath));
       const sourceWorkspaceManifest = yield* workspaceMetadataFingerprintEffect(source.workspacePath);
       const sourceAvatar = this.resolveAvatar(source.id);
       const sourceAvatarSignature = sourceAvatar ? yield* fileFingerprintEffect(sourceAvatar.path) : null;
@@ -561,11 +563,18 @@ export class AgentStore {
         record.sessionSettingOverrides = structuredClone(source.sessionSettingOverrides);
       record.access = source.access;
       if (source.additionalFolders) record.additionalFolders = [...source.additionalFolders];
+      const copiedParent = yield* storedIO(() => realpath(dirname(record.workspacePath)));
+      const hasOtherParent = dirname(sourceRoot) !== copiedParent;
       if (source.excludedFolders)
-        record.excludedFolders = source.excludedFolders.map((folder) =>
-          isPathInside(source.workspacePath, folder)
-            ? join(record.workspacePath, relative(source.workspacePath, folder))
-            : folder,
+        record.excludedFolders = source.excludedFolders.flatMap((folder) => {
+          const root = [sourceRoot, source.workspacePath].find((path) => isPathInside(path, folder));
+          if (!root) return [folder];
+          const copiedFolder = join(copiedParent, basename(record.workspacePath), relative(root, folder));
+          return hasOtherParent ? [copiedFolder, folder] : [copiedFolder];
+        });
+      if ((record.excludedFolders?.length ?? 0) > AGENT_FOLDER_LIMIT)
+        throw new AgentSettingsRefused(
+          sourceText("error.agent.duplicateExclusionLimit", { limit: AGENT_FOLDER_LIMIT }),
         );
       record.computerUse = source.computerUse;
       if (source.memory === false) record.memory = false;
@@ -608,13 +617,13 @@ export class AgentStore {
               }),
             );
             yield* storedIO(() =>
-              cp(source.workspacePath, stagedWorkspace, {
+              cp(sourceRoot, stagedWorkspace, {
                 recursive: true,
                 dereference: false,
                 errorOnExist: true,
                 force: false,
                 verbatimSymlinks: true,
-                filter: skipFolderLinksOnWindows(source.workspacePath, windowsFolderLinks),
+                filter: skipFolderLinksOnWindows(sourceRoot, windowsFolderLinks),
               }),
             );
             if (sourceAvatar) {
@@ -633,13 +642,15 @@ export class AgentStore {
             ) {
               throw new Error(sourceText("error.agent.changedWhileDuplicating"));
             }
-            yield* rewriteInternalWorkspaceSymlinksEffect(source.workspacePath, stagedWorkspace, record.workspacePath);
-            yield* copyFolderLinksEffect(
-              windowsFolderLinks,
-              source.workspacePath,
-              stagedWorkspace,
-              record.workspacePath,
-            );
+            const copiedWorkspace: CopiedWorkspace = {
+              sourceRoot,
+              sourcePath: source.workspacePath,
+              stagedRoot: stagedWorkspace,
+              finalRoot: record.workspacePath,
+              hasOtherParent,
+            };
+            yield* rewriteWorkspaceSymlinksEffect(copiedWorkspace);
+            yield* copyFolderLinksEffect(windowsFolderLinks, copiedWorkspace);
             this.#requireRoomForAgent();
             record.name = duplicateAgentName(source.name, this.#state.agents);
             yield* renameCopiedFolderEffect(stagedWorkspace, record.workspacePath);
@@ -1892,56 +1903,59 @@ function duplicationCommandId(operationId: string): string {
   return `agent-duplication:${operationId}`;
 }
 
-const rewriteInternalWorkspaceSymlinksEffect = Effect.fn("AgentStore.rewriteWorkspaceSymlinks")(function* (
-  sourceRoot: string,
-  stagedRoot: string,
-  finalRoot: string,
+interface CopiedWorkspace {
+  sourceRoot: string;
+  sourcePath: string;
+  stagedRoot: string;
+  finalRoot: string;
+  hasOtherParent: boolean;
+}
+
+const rewriteWorkspaceSymlinksEffect = Effect.fn("AgentStore.rewriteWorkspaceSymlinks")(function* (
+  workspace: CopiedWorkspace,
 ) {
-  const canonicalSourceRoot = yield* storedIO(() => realpath(sourceRoot));
   const visit = Effect.fn("AgentStore.visitWorkspaceSymlinks")(function* (
-    stagedDirectory: string,
-    sourceDirectory: string,
-    finalDirectory: string,
+    folder: string,
   ): Effect.fn.Return<void, StoredStateFailure> {
-    const entries = yield* storedIO(() => readdir(stagedDirectory, { withFileTypes: true }));
+    const entries = yield* storedIO(() => readdir(join(workspace.stagedRoot, folder), { withFileTypes: true }));
     for (const entry of entries) {
-      const stagedPath = join(stagedDirectory, entry.name);
-      const sourcePath = join(sourceDirectory, entry.name);
-      const finalPath = join(finalDirectory, entry.name);
+      const linkPath = join(folder, entry.name);
+      const stagedPath = join(workspace.stagedRoot, linkPath);
       if (entry.isSymbolicLink()) {
         const target = yield* storedIO(() => readlink(stagedPath));
-        const finalTarget = yield* copiedInternalLinkTargetEffect(
-          canonicalSourceRoot,
-          sourceRoot,
-          finalRoot,
-          sourcePath,
-          target,
-        );
-        if (finalTarget === null) continue;
-        const rewrittenTarget = isAbsolute(target) ? finalTarget : relative(dirname(finalPath), finalTarget) || ".";
+        const { copiedTarget } = yield* copiedLinkTargetEffect(workspace, linkPath, target);
+        if (copiedTarget === target) continue;
         yield* storedIO(() => rm(stagedPath));
-        yield* storedIO(() => symlink(rewrittenTarget, stagedPath));
-      } else if (entry.isDirectory()) yield* visit(stagedPath, sourcePath, finalPath);
+        yield* storedIO(() => symlink(copiedTarget, stagedPath));
+      } else if (entry.isDirectory()) yield* visit(linkPath);
     }
   });
-  yield* visit(stagedRoot, sourceRoot, finalRoot);
+  yield* visit("");
 });
 
-const copiedInternalLinkTargetEffect = Effect.fn("AgentStore.copiedInternalLinkTarget")(function* (
-  canonicalSourceRoot: string,
-  sourceRoot: string,
-  finalRoot: string,
-  sourcePath: string,
+const copiedLinkTargetEffect = Effect.fn("AgentStore.copiedLinkTarget")(function* (
+  { sourceRoot, sourcePath, finalRoot, hasOtherParent }: CopiedWorkspace,
+  linkPath: string,
   target: string,
-): Effect.fn.Return<string | null, StoredStateFailure> {
-  const resolvedSourceTarget = resolve(dirname(sourcePath), target);
-  const resolved = yield* Effect.result(storedIO(() => realpath(resolvedSourceTarget)));
-  if (Result.isSuccess(resolved)) {
-    if (!isPathInside(canonicalSourceRoot, resolved.success)) return null;
-    return join(finalRoot, relative(canonicalSourceRoot, resolved.success));
-  }
-  if (!isPathInside(sourceRoot, resolvedSourceTarget)) return null;
-  return join(finalRoot, relative(sourceRoot, resolvedSourceTarget));
+): Effect.fn.Return<{ copiedTarget: string; absoluteTarget: string }, StoredStateFailure> {
+  const sourceTarget = resolve(dirname(join(sourceRoot, linkPath)), target);
+  const resolved = yield* Effect.result(storedIO(() => realpath(sourceTarget)));
+  const [path, roots] = Result.isSuccess(resolved)
+    ? [resolved.success, [sourceRoot]]
+    : [sourceTarget, [sourceRoot, sourcePath]];
+  const root = roots.find((candidate) => isPathInside(candidate, path));
+  if (root === undefined)
+    return {
+      copiedTarget: hasOtherParent && !isAbsolute(target) ? sourceTarget : target,
+      absoluteTarget: sourceTarget,
+    };
+  const absoluteTarget = join(finalRoot, relative(root, path));
+  return {
+    copiedTarget: isAbsolute(target)
+      ? absoluteTarget
+      : relative(dirname(join(finalRoot, linkPath)), absoluteTarget) || ".",
+    absoluteTarget,
+  };
 });
 
 function skipFolderLinksOnWindows(sourceRoot: string, skipped: string[]): CopyOptions["filter"] {
@@ -1959,34 +1973,17 @@ function skipFolderLinksOnWindows(sourceRoot: string, skipped: string[]): CopyOp
 
 const copyFolderLinksEffect = Effect.fn("AgentStore.copyFolderLinks")(function* (
   sourceLinks: readonly string[],
-  sourceRoot: string,
-  stagedRoot: string,
-  finalRoot: string,
+  workspace: CopiedWorkspace,
 ) {
-  if (sourceLinks.length === 0) return;
-  const canonicalSourceRoot = yield* storedIO(() => realpath(sourceRoot));
-  for (const sourcePath of sourceLinks) {
-    const linkPath = relative(sourceRoot, sourcePath);
-    const stagedPath = join(stagedRoot, linkPath);
-    const target = yield* storedIO(() => readlink(sourcePath));
-    const internalTarget = yield* copiedInternalLinkTargetEffect(
-      canonicalSourceRoot,
-      sourceRoot,
-      finalRoot,
-      sourcePath,
-      target,
-    );
-    const symlinkTarget =
-      internalTarget === null
-        ? target
-        : isAbsolute(target)
-          ? internalTarget
-          : relative(dirname(join(finalRoot, linkPath)), internalTarget) || ".";
-    const linked = yield* Effect.result(storedIO(() => symlink(symlinkTarget, stagedPath, "dir")));
+  for (const sourceLink of sourceLinks) {
+    const linkPath = relative(workspace.sourceRoot, sourceLink);
+    const stagedPath = join(workspace.stagedRoot, linkPath);
+    const target = yield* storedIO(() => readlink(sourceLink));
+    const { copiedTarget, absoluteTarget } = yield* copiedLinkTargetEffect(workspace, linkPath, target);
+    const linked = yield* Effect.result(storedIO(() => symlink(copiedTarget, stagedPath, "dir")));
     if (Result.isSuccess(linked)) continue;
     if (!isRecord(linked.failure.cause) || linked.failure.cause.code !== "EPERM") return yield* linked.failure;
-    const junctionTarget = internalTarget ?? resolve(dirname(sourcePath), target);
-    yield* storedIO(() => symlink(junctionTarget, stagedPath, "junction"));
+    yield* storedIO(() => symlink(absoluteTarget, stagedPath, "junction"));
   }
 });
 

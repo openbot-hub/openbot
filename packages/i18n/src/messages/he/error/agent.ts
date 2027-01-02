@@ -121,6 +121,8 @@ export const messages = {
   "error.agent.messageUnavailable": "ההודעה אינה זמינה עוד.",
   "error.agent.hostLimit": "במארח יכולים להיות עד {limit} סוכנים.",
   "error.agent.changedWhileDuplicating": "הסוכן השתנה בזמן השכפול. יש לנסות שוב.",
+  "error.agent.duplicateExclusionLimit":
+    "בהעתק יהיו יותר מ-{limit} תיקיות מוחרגות. יש להסיר חלק מהתיקיות המוחרגות של הסוכן הזה ואז לשכפל אותו שוב.",
   "error.agent.duplicatedAgentGone": "הסוכן המשוכפל כבר לא קיים.",
   "error.agent.stateCorrupt": "מצב הסוכנים פגום או מגרסה חדשה יותר של OpenBot; OpenBot מסרב לדרוס אותו.",
   "error.agent.oldRoleField": "פרופילי הסוכנים השמורים משתמשים בשדה role הישן; יש לעדכן את הנתונים לפני הפעלת OpenBot.",

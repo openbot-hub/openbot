@@ -131,6 +131,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.messageUnavailable": "The message is no longer available.",
   "error.agent.hostLimit": "A host can have up to {limit} agents.",
   "error.agent.changedWhileDuplicating": "The agent changed while it was being duplicated. Try again.",
+  "error.agent.duplicateExclusionLimit":
+    "The copy would have more than {limit} excluded folders. Remove some excluded folders from this agent, then duplicate it again.",
   "error.agent.duplicatedAgentGone": "The duplicated agent no longer exists.",
   "error.agent.stateCorrupt": "Agent state is corrupt or from a newer OpenBot version; refusing to overwrite it.",
   "error.agent.oldRoleField": "Stored agent profiles use the old role field; update the data before starting OpenBot.",

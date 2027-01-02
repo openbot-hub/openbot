@@ -118,6 +118,8 @@ export const messages = {
   "error.agent.messageUnavailable": "لم تعد الرسالة متاحة.",
   "error.agent.hostLimit": "يمكن أن يكون للمضيف {limit} وكيل كحد أقصى.",
   "error.agent.changedWhileDuplicating": "تغيّر الوكيل أثناء تكراره. أعد المحاولة.",
+  "error.agent.duplicateExclusionLimit":
+    "ستحتوي النسخة على أكثر من {limit} مجلدًا مستبعدًا. أزل بعض المجلدات المستبعدة من هذا الوكيل، ثم كرّره مرة أخرى.",
   "error.agent.duplicatedAgentGone": "لم يعد الوكيل المكرَّر موجودًا.",
   "error.agent.stateCorrupt": "حالة الوكيل تالفة أو من نسخة أحدث من OpenBot؛ لن تتم الكتابة فوقها.",
   "error.agent.oldRoleField":

@@ -141,6 +141,8 @@ export const messages = {
   "error.agent.messageUnavailable": "Het bericht is niet meer beschikbaar.",
   "error.agent.hostLimit": "Een host kan maximaal {limit} agents hebben.",
   "error.agent.changedWhileDuplicating": "De agent is gewijzigd terwijl hij werd gedupliceerd. Probeer het opnieuw.",
+  "error.agent.duplicateExclusionLimit":
+    "De kopie zou meer dan {limit} uitgesloten mappen hebben. Verwijder enkele uitgesloten mappen bij deze agent en dupliceer hem dan opnieuw.",
   "error.agent.duplicatedAgentGone": "De gedupliceerde agent bestaat niet meer.",
   "error.agent.stateCorrupt":
     "De status van de agent is beschadigd of komt van een nieuwere versie van OpenBot; OpenBot overschrijft deze niet.",
