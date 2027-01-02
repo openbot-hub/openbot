@@ -89,7 +89,7 @@ export function LlmNode(props: { id: string }) {
             }}
           />
           <EffortPill
-            efforts={modelOption(models(), model())?.supportedReasoningEfforts ?? []}
+            model={modelOption(models(), model(), provider())}
             value={effort()}
             disabled={locked()}
             onChange={setEffort}
