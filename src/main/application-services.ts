@@ -3417,6 +3417,7 @@ export async function createApplicationServices({
     turnEnded: (tapId, threadId) => cuaDriver.agentTurnEnded(tapId, threadId),
     stopAgent: (tapId) => cuaDriver.stopAgentComputerUse(tapId),
     releaseAgent: (tapId) => cuaDriver.releaseComputerUseAgent(tapId),
+    refreshSession: (connectionId, label) => cuaDriver.refreshComputerUseSession(connectionId, label),
     encodeImage: encodeComputerUseImage,
   });
   const computerUseHighlightLabel = (agentId: string): { agent?: ComputerUseHighlightAgent } => {
@@ -6441,7 +6442,8 @@ export async function createApplicationServices({
     remoteServers.on("changed", clientComputerClient.reconcile);
     remoteServers.on("clientComputerCommand", clientComputerClient.receive);
     const stopComputerUseReconcile = cuaDriver.onMcpServerChanged(() => {
-      if (!remoteComputerUse.available()) remoteComputerUse.endAll();
+      if (remoteComputerUse.available()) remoteComputerUse.endChromeSessions();
+      else remoteComputerUse.endAll();
       clientComputerClient.reconcile();
     });
     clientComputerClient.reconcile();

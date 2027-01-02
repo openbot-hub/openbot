@@ -1759,7 +1759,9 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
   the screen or start a session are refused with no question. When Computer Use stops on the desktop,
   all sessions end. A `get_window_state` picture is at most 1568 px on its long side and comes
   back as a JPEG. The host waits 90 s for a `computer_use` command. The session ends after 5 minutes
-  with no call, or when sharing stops. After it sends the tool list, the desktop sends one
+  with no call, or when sharing stops. A session with an approved connection to the person's Chrome
+  stays for 1 hour after the last call
+  ([details](computer-use.md#an-approved-chrome-connection-on-a-shared-computer)). After it sends the tool list, the desktop sends one
   `list_windows` call to the driver in the background and discards the answer. The first full
   `list_windows` of a driver process takes about 0.5 s, so the agent's first call then takes about
   40 ms. It does not take a screenshot. The turn note names the tool `openbot.user_computer` and says
