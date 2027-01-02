@@ -269,11 +269,15 @@ export class ImageGenRuntime {
           attachment = yield* stageBytes;
         }
       } else attachment = yield* stageBytes;
+      const keepInLibrary = (attachmentId: string) =>
+        imageStep(() =>
+          this.#mailbox.persistGeneratedAttachmentsWith([attachmentId], "attachment.generated", () => {}),
+        ).pipe(Effect.catch(() => this.#mailbox.discardStagedGeneratedAttachments([attachmentId]).pipe(Effect.ignore)));
       const latestSnapshot = this.#conversation.ensureSnapshot(agentId, threadId);
       const latestMessage = latestSnapshot.messages.find((candidate) => candidate.id === item.id);
       const latestMedia = latestMessage ? generatedMediaInfo(latestMessage) : null;
       if (!latestMessage || !latestMedia) {
-        yield* this.#mailbox.discardStagedGeneratedAttachments([attachment.id]).pipe(Effect.ignore);
+        yield* keepInLibrary(attachment.id);
         return;
       }
       const previousAttachments = latestMessage.attachments;
@@ -309,7 +313,7 @@ export class ImageGenRuntime {
           if (previousResolution !== undefined) latestMessage.imageGeneration.resolution = previousResolution;
           if (previousAspectRatio !== undefined) latestMessage.imageGeneration.aspectRatio = previousAspectRatio;
         }
-        yield* this.#mailbox.discardStagedGeneratedAttachments([attachment.id]).pipe(Effect.ignore);
+        yield* keepInLibrary(attachment.id);
         return yield* persisted.failure;
       }
       publishedSnapshot = latestSnapshot;

@@ -3,7 +3,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { withDatabaseTransaction } from "../src/backend/agent/conversation-runtime";
+import { Effect } from "effect";
+import { ConversationRuntime, withDatabaseTransaction } from "../src/backend/agent/conversation-runtime";
+import { ImageGenRuntime } from "../src/backend/agent/image-gen-runtime";
+import { AgentStore } from "../src/backend/agent-store";
 import { databaseRows } from "../src/backend/database/database-rows";
 import type { MailboxProjectionChanges, MailboxProjectionState } from "../src/backend/database/mailbox-projection";
 import { withTransaction } from "../src/backend/database/sqlite-transaction";
@@ -492,9 +495,104 @@ async function timing(root: string): Promise<NonNullable<Report["timing"]>> {
   };
 }
 
+async function imageGenLibraryFallback(root: string): Promise<void> {
+  const dir = join(root, "image-gen-fallback");
+  const sharedRoot = join(root, "shared-image-gen");
+  let database = new OpenBotDatabase(dir);
+  let store = new AgentStore(dir, sharedRoot, database);
+  let mailbox = new MailboxStore(dir, store.sharedRoot, database);
+  await runCauseEffect(store.initialize());
+  await runCauseEffect(mailbox.initialize());
+  const agent = await runCauseEffect(store.getOrCreate("image-agent"));
+  const threadId = store.ensureThreadIdNow(agent.id);
+  const conversation = new ConversationRuntime(
+    store,
+    () => {},
+    () => store.list(),
+    (id) => store.get(id),
+  );
+  const images = new ImageGenRuntime({
+    conversation,
+    mailbox,
+    hooks: { trackItem: () => {} },
+  });
+  try {
+    database.connection.exec(
+      `CREATE TEMP TRIGGER refuse_image_message_save BEFORE UPDATE ON main.projection_thread_messages
+       WHEN instr(NEW.message_json, '"attachments"') > 0
+       BEGIN SELECT RAISE(ABORT, 'chat message save failed'); END`,
+    );
+    try {
+      await runCauseEffect(
+        images.handleItem(
+          agent.id,
+          threadId,
+          "turn-save-fail",
+          { id: "item-save-fail", type: "image_generation_call", status: "completed", result: PNG.toString("base64") },
+          true,
+        ),
+      );
+      await runCauseEffect(images.waitForOperations(threadId, "turn-save-fail"));
+    } finally {
+      database.connection.exec("DROP TRIGGER temp.refuse_image_message_save");
+    }
+    const failedMessage = conversation
+      .ensureSnapshot(agent.id, threadId)
+      .messages.find((candidate) => candidate.id === "item-save-fail");
+    assert.equal(failedMessage?.status, "failed");
+    assert.equal(failedMessage?.attachments, undefined);
+    const afterSaveFail = mailbox.listStoredFiles().filter((file) => file.source === "generated");
+    assert.equal(afterSaveFail.length, 1, "Finished picture stays in Library when chat message save fails.");
+    assert.ok(afterSaveFail[0] && existsSync(afterSaveFail[0].path));
+
+    const realStageGenerated = mailbox.stageGenerated;
+    mailbox.stageGenerated = Effect.fn("stageGeneratedThenDropMessage")(function* (input) {
+      const staged = yield* realStageGenerated(input);
+      const snapshot = conversation.ensureSnapshot(agent.id, threadId);
+      snapshot.messages = snapshot.messages.filter((candidate) => candidate.id !== "item-removed");
+      return staged;
+    });
+    try {
+      await runCauseEffect(
+        images.handleItem(
+          agent.id,
+          threadId,
+          "turn-removed",
+          { id: "item-removed", type: "image_generation_call", status: "completed", result: PNG.toString("base64") },
+          true,
+        ),
+      );
+      await runCauseEffect(images.waitForOperations(threadId, "turn-removed"));
+    } finally {
+      mailbox.stageGenerated = realStageGenerated;
+    }
+    const afterRemoved = mailbox.listStoredFiles().filter((file) => file.source === "generated");
+    assert.equal(afterRemoved.length, 2, "Finished picture stays in Library when message was removed during staging.");
+    for (const kept of afterRemoved) assert.ok(existsSync(kept.path));
+
+    await runCauseEffect(images.dispose());
+    database.close();
+    database = new OpenBotDatabase(dir);
+    store = new AgentStore(dir, sharedRoot, database);
+    mailbox = new MailboxStore(dir, store.sharedRoot, database);
+    await runCauseEffect(store.initialize());
+    await runCauseEffect(mailbox.initialize());
+    const afterRestart = mailbox.listStoredFiles().filter((file) => file.source === "generated");
+    assert.equal(afterRestart.length, 2, "Both fallback Library pictures survive restart.");
+    for (const kept of afterRestart) {
+      assert.ok(existsSync(kept.path));
+      assert.ok(await runCauseEffect(mailbox.resolveAttachment(kept.attachment.id)));
+    }
+  } finally {
+    await runCauseEffect(images.dispose());
+    database.close();
+  }
+}
+
 const root = await mkdtemp(join(tmpdir(), "openbot-mailbox-persist-"));
 try {
   await parity(root);
+  await imageGenLibraryFallback(root);
   report.timing = await timing(root);
   report.passed = report.steps.every((step) => step.matched) && report.idempotencyWritesSkipped > 0;
 } finally {
