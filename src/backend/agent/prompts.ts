@@ -51,6 +51,7 @@ import {
 } from "@openbot/contracts/ui-blocks";
 import { vaultWebsiteAddresses } from "@openbot/contracts/vault-website";
 import { sourceText } from "@openbot/i18n/source";
+import { namesSecret } from "@openbot/logging";
 import type { SavedApiKey } from "../agent-api-keys";
 import { SUBMIT_BUTTON_NOT_READY } from "../browser-effects";
 import type { BrowserUserControlWait } from "../browser-tool-actions";
@@ -70,6 +71,16 @@ const MCP_SIGN_IN_PAGE_DECLINE = sourceText("status.agent.mcpSignInPageDecline")
 const SECRET_FIELD_PATTERN = /api[_-]?key|secret|token|password|passphrase|credential/i;
 
 export type ElicitationFieldValue = string | number | boolean | string[];
+
+const SECRET_QUESTION_PATTERN =
+  /\b(?:otp|totp|cvc|cvv|2fa|mfa|mnemonic)(?![a-z])|(?:one[- ]time|verification|security|recovery|backup|login|sign[- ]in|access|auth(?:entication|orization)?|confirmation) codes?|(?:api|private|recovery|signing|encryption|access|license) keys?\b|(?:recovery|seed|secret|pass) phrase/i;
+
+export function asksForSecret({ id, header, question, detail, isSecret }: AgentPromptQuestion): boolean {
+  const written = [id, header, question, detail ?? ""].join(" ");
+  const words = written.replace(/(\p{Ll}\d*)(?=\p{Lu})|(\p{Lu})(?=\p{Lu}\p{Ll})/gu, "$1$2 ").replace(/[_-]+/g, " ");
+  const asked = `${written} ${words}`;
+  return isSecret || namesSecret(asked) || SECRET_FIELD_PATTERN.test(asked) || SECRET_QUESTION_PATTERN.test(asked);
+}
 
 export function secretElicitationField(id: string, property: DynamicRecord | undefined): boolean {
   if (property?.writeOnly === true || getString(property, "format") === "password") return true;

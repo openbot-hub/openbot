@@ -2581,11 +2581,11 @@ export class TurnLifecycle {
     const shownCards: string[] = [];
     for (const message of snapshot.messages) {
       if (message.turnId === undefined || !requestTurnIds.has(message.turnId)) continue;
-      const completed = completedFormLine(message);
+      const completed = completedFormLine(message, redactAnswer);
       if (completed !== null) completedForms.push(redact(completed));
       const skipped = skippedFormLine(message);
       if (skipped !== null) skippedForms.push(redact(skipped));
-      const card = requestFromUser ? shownCardText(message) : null;
+      const card = requestFromUser ? shownCardText(message, redactAnswer) : null;
       if (card !== null) shownCards.push(redactAnswer(card));
     }
     const shownFiles = snapshot.messages.flatMap((message) =>
