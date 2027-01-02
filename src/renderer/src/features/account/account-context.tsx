@@ -146,7 +146,7 @@ const Auth = createSimpleContext({
       () => {
         if (centralAuth().status !== "signed_out") return null;
         const state = savedAccountsState();
-        return state.complete ? state.accounts.map((account) => account.id) : null;
+        return state.complete ? state.accounts.flatMap((account) => (account.expired ? [] : [account.id])) : null;
       },
       (kept) => {
         if (kept !== null) keepRemoteWorkspaceFramesOf(kept);
