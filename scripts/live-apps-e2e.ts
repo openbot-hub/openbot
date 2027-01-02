@@ -16,6 +16,7 @@ import type { AgentSummary, HostedSiteSummary } from "@openbot/contracts/ipc";
 import {
   LIVE_APP_FILE,
   LIVE_APP_PATH,
+  LIVE_CREDIT_BLOCK_FIRST,
   LIVE_CREDITS_INTERNAL_PATH,
   LIVE_MICRODOLLARS_PER_CREDIT,
   LIVE_PAUSE_FILE,
@@ -465,8 +466,9 @@ async function checkPaidCredits() {
   await fetch(`${rollover}/skew?ms=0`);
   const rolled = creditRequests.filter((request) => request.siteId === "site-rollover");
   assert.equal(rolled.length, 2);
+  assert.equal(rolled[0]?.month, new Date(monthEnd).toISOString().slice(0, 7));
   assert.deepEqual(rolled[1], rolled[0]);
-  assert.equal(creditsOf("site-rollover"), cap);
+  assert.equal(creditsOf("site-rollover"), LIVE_CREDIT_BLOCK_FIRST);
   pass("a credit purchase with a lost answer before month end retries after month change with one charge");
 }
 
