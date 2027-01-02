@@ -15,6 +15,13 @@ import { mcpEnvironment } from "./mcp-provider-shapes";
 
 const MASK = MASKED_VALUE;
 
+const SECRET_ARGUMENT_NAME =
+  /token|secret|password|passwd|api[-_]?key|apikey|auth|credential|private[-_]?key|access[-_]?key/iu;
+
+export function isSecretArgumentName(name: string): boolean {
+  return SECRET_ARGUMENT_NAME.test(name) || isSecretName(name.replace(/^-+/u, ""));
+}
+
 export function redactMcpSecrets(text: string, config: McpServerConfig): string {
   return redactMcpValues(text, mcpSecretValues([config]));
 }
@@ -121,7 +128,7 @@ function buildMask(values: Iterable<string>, length: number): CompiledMask {
   const longestFirst = [...filtered].sort((left, right) => right.length - left.length);
   return {
     length,
-    values: filtered,
+    values: longestFirst,
     pattern: new RegExp(longestFirst.map((value) => value.replace(REGEXP_SPECIAL, "\\$&")).join("|")),
   };
 }
@@ -136,13 +143,27 @@ function maskWithCompiled(text: string, compiled: CompiledMask): string {
   return result;
 }
 
+const AUTH_HEADER_SCHEME = /^[A-Za-z][A-Za-z0-9_-]{0,31}\s+(\S+)$/u;
+const SECRET_QUERY_PARAM = /^(?:key|code|ticket|sig)$/iu;
+
 export function registerMcpSecretValues(config: McpServerConfig): void {
   for (const [name, value] of Object.entries(mcpEnvironment(config))) {
     if (isSecretName(name)) registerSecretValue(value);
   }
   for (const pair of config.headers) {
-    if (isSecretName(pair.key)) registerSecretValue(pair.value);
+    if (!isSecretName(pair.key)) continue;
+    registerSecretValue(pair.value);
+    const bare = AUTH_HEADER_SCHEME.exec(pair.value.trim())?.[1];
+    if (bare) registerSecretValue(bare);
   }
+  if (!config.url) return;
+  try {
+    const parsed = new URL(config.url);
+    if (parsed.password) registerSecretValue(parsed.password);
+    for (const [key, value] of parsed.searchParams.entries()) {
+      if (isSecretName(key) || SECRET_QUERY_PARAM.test(key)) registerSecretValue(value);
+    }
+  } catch {}
 }
 
 export function withJsonForms(values: readonly string[]): string[] {
@@ -315,6 +336,13 @@ function urlQueryValues(url: string): string[] {
   } catch {
     return [];
   }
-  if (!parsed.search) return [];
-  return [parsed.search.slice(1)];
+  const values: string[] = [];
+  if (parsed.password) values.push(parsed.password);
+  if (parsed.search) {
+    values.push(parsed.search.slice(1));
+    for (const [key, value] of parsed.searchParams.entries()) {
+      if (value && (isSecretName(key) || SECRET_QUERY_PARAM.test(key))) values.push(value);
+    }
+  }
+  return values;
 }

@@ -1212,6 +1212,7 @@ export class TeamStore {
           username: input.userId,
           email: null,
           name: null,
+          avatarUrl: null,
           role: input.role,
           createdAt: new Date().toISOString(),
           disabled: false,

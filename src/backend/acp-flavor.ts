@@ -166,7 +166,7 @@ export interface AcpFlavor {
   continuesAfterWork?(error: unknown): boolean;
   refusedRequest?(error: unknown, message: string, detail: string): boolean;
   keepsFailureCause?(error: RequestError, textCause: CauseCode): boolean;
-  failureReport?: RegExp;
+  failureReport?(answer: string, error: unknown): boolean;
   failureFromReply?(
     answer: string,
     response: PromptResponse,
@@ -948,7 +948,7 @@ const HERMES_SHARED_FLAVOR: AcpFlavor = {
   refusedStart: HERMES_REFUSED_START,
   setsConfigOnlyOnChange: true,
   resendsAnswer: true,
-  failureReport: HERMES_FAILURE_SUMMARY,
+  failureReport: (answer) => HERMES_FAILURE_SUMMARY.test(answer),
   emptyReplyChunk: HERMES_EMPTY_REPLY_NOTICE,
   stallCancelNotice: HERMES_INTERRUPTED_NOTICE,
   stallMovesToBackup: true,
@@ -1351,6 +1351,24 @@ const CUSTOM_HERMES_FLAVOR: AcpFlavor = {
     customReportedFailure(answer, response, redact) ?? hermesReportedFailure(answer, response, redact),
 };
 
+function droidUsageExhausted(error: unknown): error is RequestError {
+  return error instanceof RequestError && isRecord(error.data) && error.data.reason === "model_usage_exhausted";
+}
+
+const CUSTOM_DROID_FLAVOR: AcpFlavor = {
+  ...CUSTOM_ACP_FLAVOR,
+  sessionNotFound: droidSessionNotFound,
+  planUsedUpChunk: /^\s*Error: Agent turn ended: model_usage_exhausted\s*$/u,
+  failureCause: (error) => (droidUsageExhausted(error) ? "usage_limit" : customFailureCause(error)),
+  failureReport: (answer, error) =>
+    droidUsageExhausted(error) && answer.trim() === `Error: ${error.message.replace(/^Internal error: /u, "").trim()}`,
+  turnFailure: (error, detail, redact, _log, model, _endpoint, _savedKey, _providerKeyStored, label) => {
+    if (!droidUsageExhausted(error) || model?.includes("custom:")) return customAgentFailure(error, detail, label);
+    logger.warn("Droid has no usage left.", { message: redact(detail) });
+    return sourceText("error.provider.acpPlanUsedUp", { provider: label });
+  },
+};
+
 const GENERIC_CUSTOM_ACP_FLAVOR: AcpFlavor = {
   ...CUSTOM_ACP_FLAVOR,
   openBotToolsUnreached: (provider) => sourceText("error.provider.acpToolsUnreached", { provider }),
@@ -1419,7 +1437,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
     turnStallMs: DEVIN_TURN_STALL_MS,
     quietAnswerMarker: true,
   },
-  droid: { ...CUSTOM_ACP_FLAVOR, sessionNotFound: droidSessionNotFound },
+  droid: CUSTOM_DROID_FLAVOR,
   dsh: { ...GENERIC_CUSTOM_ACP_FLAVOR, mcpStartupRefusal: dshMcpStartupRefusal },
   "kiro-cli": KIRO_CLI_FLAVOR,
   opencode: { ...CUSTOM_ACP_FLAVOR, openCodeExecute: true, reopenKeepsPrompts: true },

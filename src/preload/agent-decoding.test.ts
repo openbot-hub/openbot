@@ -246,21 +246,33 @@ describe("decodeHostProviderAccountsFromMain", () => {
     ...(pools === undefined ? {} : { pools }),
   });
 
-  it("keeps the pools of the host", () => {
+  it("keeps the pools and live voice account of the host", () => {
     const pools = [
-      { provider: "codex", pool: { leftOut: ["a0123456789abcdef"], inUse: "default" } },
+      { provider: "codex", pool: { leftOut: ["a0123456789abcdef"], inUse: "default", accountModels: true as const } },
       { provider: "claude", pool: { leftOut: [], inUse: null, strategy: "spread" } },
     ];
 
-    expect(decodeHostProviderAccountsFromMain(accounts(pools)).pools).toEqual(pools);
+    expect(decodeHostProviderAccountsFromMain({ ...accounts(pools), liveVoiceAccount: "default" })).toEqual({
+      providers: [],
+      pools,
+      liveVoiceAccount: "default",
+      agents: [],
+    });
+    expect(decodeHostProviderAccountsFromMain({ ...accounts(), liveVoiceAccount: null })).toEqual({
+      providers: [],
+      liveVoiceAccount: null,
+      agents: [],
+    });
     expect(decodeHostProviderAccountsFromMain(accounts([])).pools).toEqual([]);
   });
 
-  it("gives no pools for a host that does not have them", () => {
-    expect(decodeHostProviderAccountsFromMain(accounts())).not.toHaveProperty("pools");
+  it("gives no pools or liveVoiceAccount for a host that does not have them", () => {
+    const decoded = decodeHostProviderAccountsFromMain(accounts());
+    expect(decoded).not.toHaveProperty("pools");
+    expect(decoded).not.toHaveProperty("liveVoiceAccount");
   });
 
-  it("refuses pools that are not valid", () => {
+  it("refuses pools or a liveVoiceAccount that are not valid", () => {
     for (const pools of [
       null,
       { provider: "codex" },
@@ -271,6 +283,11 @@ describe("decodeHostProviderAccountsFromMain", () => {
       [{ provider: "codex" }],
     ]) {
       expect(() => decodeHostProviderAccountsFromMain(accounts(pools))).toThrow("Invalid provider accounts response.");
+    }
+    for (const liveVoiceAccount of ["", "not-an-account", 42, {}]) {
+      expect(() => decodeHostProviderAccountsFromMain({ ...accounts(), liveVoiceAccount })).toThrow(
+        "Invalid provider accounts response.",
+      );
     }
   });
 });

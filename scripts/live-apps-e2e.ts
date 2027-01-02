@@ -10,11 +10,13 @@ import {
   chatVisualDocument,
   chatVisualStandaloneFrame,
 } from "@openbot/contracts/chat-visual";
-import { GAME_ENGINE_VERSION, hostedGameEngineKey } from "@openbot/contracts/game-studio";
+import { GAME_ENGINE_VERSION, hostedGameEngineKey, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
 import { hostedSiteDeploymentPrefix } from "@openbot/contracts/hosted-sites";
+import type { AgentSummary, HostedSiteSummary } from "@openbot/contracts/ipc";
 import {
   LIVE_APP_FILE,
   LIVE_APP_PATH,
+  LIVE_CREDIT_BLOCK_FIRST,
   LIVE_CREDITS_INTERNAL_PATH,
   LIVE_MICRODOLLARS_PER_CREDIT,
   LIVE_PAUSE_FILE,
@@ -25,6 +27,9 @@ import { chromium, type Page } from "playwright-core";
 import { unstable_dev } from "wrangler";
 import { StudioAppData } from "../src/backend/agent/studio-app-data";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { HostedSiteFailure } from "../src/main/hosted-site-service";
+import { SHARED_GAMES_FILE, SharedGamesStore } from "../src/main/shared-games-store";
+import { StudioGameSharing } from "../src/main/studio-game-sharing";
 import {
   collectLiveAnswers,
   createLiveKeys,
@@ -64,8 +69,23 @@ const router = JSON.stringify(join(repository, "apps", "site-router", "src", "wo
 
 await writeFile(
   entry,
-  `import app, { LiveBudget, LiveRoom as Room, LiveSite } from ${router};
-export { LiveBudget, LiveSite };
+  `import app, { LiveBudget, LiveRoom as Room, LiveSite as Site } from ${router};
+const realNow = Date.now.bind(Date);
+let skew = 0;
+Date.now = () => realNow() + skew;
+export { LiveBudget };
+export class LiveSite extends Site {
+  rows(sql) {
+    try {
+      return this.ctx.storage.sql.exec(sql).toArray();
+    } catch (error) {
+      return String(error);
+    }
+  }
+  evict() {
+    this.ctx.abort("evict");
+  }
+}
 export class LiveRoom extends Room {
   nextAlarm() {
     return this.ctx.storage.getAlarm();
@@ -100,10 +120,25 @@ export default {
       return Response.json({ ok: true });
     }
     if (url.pathname === "/reads") return Response.json(reads);
+    if (url.pathname === "/skew") {
+      skew = Number(url.searchParams.get("ms")) || 0;
+      return Response.json(skew);
+    }
     if (url.pathname === "/object-calls") return Response.json(objectCalls);
     if (url.pathname === "/room-alarm") {
       const room = env.LIVE_ROOMS.idFromName(url.searchParams.get("room"));
       return Response.json(await env.LIVE_ROOMS.get(room).nextAlarm());
+    }
+    if (url.pathname === "/site-rows") {
+      const targetSite = env.LIVE_SITES.idFromName(url.searchParams.get("site"));
+      return Response.json(await env.LIVE_SITES.get(targetSite).rows(url.searchParams.get("sql")));
+    }
+    if (url.pathname === "/evict-site") {
+      const targetSite = env.LIVE_SITES.idFromName(url.searchParams.get("site"));
+      try {
+        await env.LIVE_SITES.get(targetSite).evict();
+      } catch {}
+      return Response.json({ ok: true });
     }
     const headers = new Headers(request.headers);
     const site = headers.get("Host").split(".")[0] + ".openbot.site";
@@ -245,7 +280,13 @@ interface SiteCredits {
   liveCreditCap: number;
 }
 
-async function publish(status: "active" | "deleted", at = origin, accountKey = "account", credits?: SiteCredits) {
+async function publish(
+  status: "active" | "deleted",
+  at = origin,
+  accountKey = "account",
+  credits?: SiteCredits,
+  expiresAt: number | null = Date.now() + 86_400_000,
+) {
   const site = `${new URL(at).hostname.split(".")[0]}.openbot.site`;
   const folder = credits ? hostedSiteDeploymentPrefix(credits.siteId, "first") : prefix;
   const file = (name: string, text: string, mimeType: string) => ({
@@ -259,13 +300,16 @@ async function publish(status: "active" | "deleted", at = origin, accountKey = "
     accountKey,
     siteId: "live-e2e",
     ...credits,
-    deploymentId: "first",
-    expiresAt: Date.now() + 86_400_000,
+    deploymentId: status === "active" ? "first" : null,
+    expiresAt,
     spaFallback: false,
-    files: {
-      "index.html": file("index.html", html, "text/html"),
-      [LIVE_APP_FILE]: file(LIVE_APP_FILE, settings, "application/json"),
-    },
+    files:
+      status === "active"
+        ? {
+            "index.html": file("index.html", html, "text/html"),
+            [LIVE_APP_FILE]: file(LIVE_APP_FILE, settings, "application/json"),
+          }
+        : {},
   };
   const response = await fetch(`${at}/seed`, {
     method: "POST",
@@ -344,9 +388,11 @@ const creditsOf = (siteId: string) => {
 
 async function readInParallelUntilClosed(at: string): Promise<number> {
   let paid = 0;
-  for (let turn = 0; turn < 100; turn++) {
+  for (let turn = 0; turn < 800; turn++) {
     const answers = await Promise.all(
-      Array.from({ length: 400 }, (_, index) => readShared(at, `198.18.${turn}.${index % 10}`)),
+      Array.from({ length: 50 }, (_, index) =>
+        readShared(at, `198.18.${Math.floor(turn / 8)}.${(turn % 8) * 10 + (index % 10)}`),
+      ),
     );
     paid += answers.filter((status) => status === 200).length;
     if (answers.at(-1) === 429) return paid;
@@ -409,6 +455,23 @@ async function checkPaidCredits() {
   }
   assert.equal(asksOfEmpty(), asks);
   pass("an account with no credits pauses the site, and visitors do not make the router ask for credits again");
+
+  const rollover = paidOrigin("rollover");
+  await publish("active", rollover, "ada", { siteId: "site-rollover", liveCreditCap: cap }, null);
+  const now = new Date();
+  const monthEnd = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1) - 60_000;
+  await fetch(`${rollover}/skew?ms=${monthEnd - Date.now()}`);
+  answersToLose = 1;
+  assert.equal(await readShared(rollover, "203.0.113.44"), 429);
+  await fetch(`${rollover}/skew?ms=${monthEnd + 120_000 - Date.now()}`);
+  await untilOpen(rollover, "203.0.113.44");
+  await fetch(`${rollover}/skew?ms=0`);
+  const rolled = creditRequests.filter((request) => request.siteId === "site-rollover");
+  assert.equal(rolled.length, 2);
+  assert.equal(rolled[0]?.month, new Date(monthEnd).toISOString().slice(0, 7));
+  assert.deepEqual(rolled[1], rolled[0]);
+  assert.equal(creditsOf("site-rollover"), LIVE_CREDIT_BLOCK_FIRST);
+  pass("a credit purchase with a lost answer before month end retries after month change with one charge");
 }
 
 async function checkManyQuietSites() {
@@ -530,6 +593,240 @@ async function checkSavedAppData() {
   pass("saved app data survives a restart, a half-written change and an old journal");
 }
 
+async function checkFailedLiveDeleteRetry() {
+  const root = join(out, "delete-retry");
+  await rm(root, { recursive: true, force: true });
+  const workspace = join(root, "workspace");
+  await mkdir(workspace, { recursive: true });
+  await writeFile(
+    join(workspace, WEB_GAME_FILE),
+    "<!doctype html><html><head><title>Retry</title></head><body><script>void openbot.shared.get('x')</script></body></html>",
+  );
+  let failDelete = true;
+  let replaceGone = false;
+  let nextUrl: string | undefined;
+  let siteNumber = 0;
+  const deletedTargets = new Set<string>();
+  const deleteAttempts: string[] = [];
+  const targetOf = (url: string, key: string) => `${new URL(url).host}|${key}`;
+  const server = createServer((request, response) => {
+    response.setHeader("Content-Type", "application/json");
+    if (request.url?.startsWith(`${LIVE_APP_PATH}owner/answers`)) {
+      response.end(JSON.stringify({ answers: [], more: false }));
+      return;
+    }
+    if (request.method === "DELETE" && request.url === `${LIVE_APP_PATH}owner`) {
+      const auth = request.headers.authorization ?? "";
+      const key = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+      const target = `${request.headers.host ?? ""}|${key}`;
+      deleteAttempts.push(target);
+      if (failDelete) {
+        response.statusCode = 503;
+        response.end(JSON.stringify({ reason: "failed" }));
+        return;
+      }
+      deletedTargets.add(target);
+      response.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    response.statusCode = 404;
+    response.end(JSON.stringify({ reason: "missing" }));
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const agent: AgentSummary = {
+    id: "retry-agent",
+    name: "Retry Game",
+    title: "Retry Game",
+    description: "",
+    notifications: false,
+    provider: "codex",
+    model: "gpt-5.4",
+    reasoningEffort: "medium",
+    threadId: null,
+    workspacePath: workspace,
+    preview: "",
+    updatedAt: null,
+    avatarSeed: "retry",
+    avatarHue: null,
+    avatarUrl: null,
+  };
+  const makeSite = (): HostedSiteSummary => {
+    siteNumber += 1;
+    const id = `retry-site-${siteNumber}`;
+    const url = nextUrl ?? `http://${id}.localhost:${address.port}/`;
+    nextUrl = undefined;
+    return {
+      id,
+      hostname: `${id}.openbot.site`,
+      url,
+      title: agent.name,
+      description: "",
+      framework: "vanilla",
+      status: "active",
+      fileCount: 2,
+      size: 200,
+      expiresAt: null,
+      updatedAt: new Date().toISOString(),
+      serverId: null,
+      liveCreditCap: 0,
+    };
+  };
+  const open = async () => {
+    const store = new SharedGamesStore(join(root, SHARED_GAMES_FILE));
+    await runCauseEffect(store.initialize());
+    const sites = {
+      list: () => Effect.succeed({ sites: [] }),
+      setLiveCreditCap: (siteId: string, liveCreditCap: number) =>
+        Effect.succeed({ ...makeSite(), id: siteId, liveCreditCap }),
+      buySiteSlots: () => Effect.succeed({ addedSlots: 1, extraSlots: 1, creditsCharged: 1 }),
+      publish: () => Effect.succeed(makeSite()),
+      replace: () => {
+        if (!replaceGone) return Effect.succeed(makeSite());
+        const gone = Object.assign(new Error("Site deleted."), { code: "site_deleted" });
+        return Effect.fail(new HostedSiteFailure({ cause: gone }));
+      },
+      delete: () => Effect.void,
+    };
+    const sharing = new StudioGameSharing({
+      store,
+      agent: (id) => (id === agent.id ? agent : undefined),
+      sites,
+      folder: join(root, "tmp"),
+      localSites: true,
+      signedIn: () => true,
+      saveAnswers: () => Effect.void,
+    });
+    sharing.start();
+    return { store, sharing };
+  };
+  const waitFor = async (check: () => boolean, labelText: string) => {
+    for (const deadline = Date.now() + 8_000; !check(); ) {
+      assert.ok(Date.now() < deadline, labelText);
+      await new Promise((done) => setTimeout(done, 40));
+    }
+  };
+  try {
+    let { store, sharing } = await open();
+    assert.equal((await runCauseEffect(sharing.request({ kind: "share", agentId: agent.id }, agent))).kind, "shared");
+    const firstGame = store.get(agent.id);
+    const firstKey = firstGame?.live?.ownerKey;
+    assert.ok(firstGame && firstKey);
+    const firstTarget = targetOf(firstGame.url, firstKey);
+    assert.equal((await runCauseEffect(sharing.request({ kind: "stop", agentId: agent.id }, agent))).kind, "private");
+    await waitFor(() => deleteAttempts.includes(firstTarget), "Stopped site did not try to delete live data.");
+    assert.equal(store.get(agent.id)?.stopped, true);
+    await runCauseEffect(sharing.stop());
+    failDelete = false;
+    ({ store, sharing } = await open());
+    await waitFor(
+      () => store.get(agent.id) === undefined && deletedTargets.has(firstTarget),
+      "Stopped site did not retry.",
+    );
+    await runCauseEffect(sharing.stop());
+
+    failDelete = true;
+    ({ store, sharing } = await open());
+    assert.equal((await runCauseEffect(sharing.request({ kind: "share", agentId: agent.id }, agent))).kind, "shared");
+    const secondGame = store.get(agent.id);
+    const secondKey = secondGame?.live?.ownerKey;
+    assert.ok(secondGame && secondKey);
+    const secondTarget = targetOf(secondGame.url, secondKey);
+    assert.equal((await runCauseEffect(sharing.request({ kind: "stop", agentId: agent.id }, agent))).kind, "private");
+    await waitFor(() => deleteAttempts.includes(secondTarget), "Second stopped site did not try delete.");
+    assert.equal((await runCauseEffect(sharing.request({ kind: "share", agentId: agent.id }, agent))).kind, "shared");
+    assert.equal(
+      store.pendingLiveDeletes().some((entry) => entry.ownerKey === secondKey),
+      true,
+    );
+    const thirdGame = store.get(agent.id);
+    const thirdKey = thirdGame?.live?.ownerKey;
+    assert.ok(thirdGame && thirdKey && thirdKey !== secondKey && thirdGame.url !== secondGame.url);
+    const thirdTarget = targetOf(thirdGame.url, thirdKey);
+    await runCauseEffect(sharing.stop());
+    failDelete = false;
+    ({ store, sharing } = await open());
+    await waitFor(
+      () => store.pendingLiveDeletes().length === 0 && deletedTargets.has(secondTarget),
+      "Re-shared stopped site did not retry deleting the old live data.",
+    );
+    assert.equal(deletedTargets.has(thirdTarget), false);
+
+    failDelete = true;
+    replaceGone = true;
+    const thirdSiteId = thirdGame.siteId;
+    deletedTargets.clear();
+    assert.equal((await runCauseEffect(sharing.request({ kind: "share", agentId: agent.id }, agent))).kind, "shared");
+    assert.equal(
+      store.pendingLiveDeletes().some((entry) => entry.siteId === thirdSiteId),
+      true,
+    );
+    const fourthGame = store.get(agent.id);
+    const fourthKey = fourthGame?.live?.ownerKey;
+    assert.ok(fourthGame && fourthGame.siteId !== thirdSiteId && fourthGame.url !== thirdGame.url && fourthKey);
+    const fourthTarget = targetOf(fourthGame.url, fourthKey);
+    replaceGone = false;
+    await runCauseEffect(sharing.stop());
+    failDelete = false;
+    ({ store, sharing } = await open());
+    await waitFor(
+      () => store.pendingLiveDeletes().length === 0 && deletedTargets.has(thirdTarget),
+      "Replaced gone site did not retry deleting the old live data.",
+    );
+    assert.equal(deletedTargets.has(fourthTarget), false);
+
+    failDelete = true;
+    replaceGone = true;
+    nextUrl = fourthGame.url;
+    assert.equal((await runCauseEffect(sharing.request({ kind: "share", agentId: agent.id }, agent))).kind, "shared");
+    assert.equal(
+      store.pendingLiveDeletes().some((entry) => entry.siteId === fourthGame.siteId),
+      true,
+    );
+    const fifthGame = store.get(agent.id);
+    const fifthKey = fifthGame?.live?.ownerKey;
+    assert.ok(
+      fifthGame && fifthGame.siteId !== fourthGame.siteId && fifthGame.url === fourthGame.url && fifthKey === fourthKey,
+    );
+    replaceGone = false;
+    await runCauseEffect(sharing.stop());
+    failDelete = false;
+    deletedTargets.clear();
+    deleteAttempts.length = 0;
+    ({ store, sharing } = await open());
+    await waitFor(
+      () => store.pendingLiveDeletes().length === 0,
+      "Queued delete matching an active site was not dropped.",
+    );
+    assert.deepEqual(deleteAttempts, []);
+    assert.equal(deletedTargets.size, 0);
+
+    failDelete = true;
+    deletedTargets.clear();
+    await runCauseEffect(sharing.removeAgent(agent.id));
+    assert.equal(store.get(agent.id), undefined);
+    assert.equal(
+      store.pendingLiveDeletes().some((entry) => entry.siteId === fifthGame.siteId),
+      true,
+    );
+    await runCauseEffect(sharing.stop());
+    failDelete = false;
+    ({ store, sharing } = await open());
+    await waitFor(
+      () => store.pendingLiveDeletes().length === 0 && deletedTargets.has(targetOf(fifthGame.url, fifthKey)),
+      "Removed agent did not retry deleting live data.",
+    );
+    await runCauseEffect(sharing.stop());
+    pass(
+      "a failed live-data delete retries after stop, re-share, gone replace and agent removal, and drops entries matching an active site",
+    );
+  } finally {
+    server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
 const engineBytes = Buffer.from("godot ".repeat(2_000));
 
 function loadEngine(encodings: string): Promise<Buffer> {
@@ -595,13 +892,138 @@ window.refused = (work) => Promise.resolve().then(work).then(() => "accepted", (
 const browser = await chromium.launch({ channel: "chrome" });
 const problems: string[] = [];
 
-async function visitor(address = `${origin}/`): Promise<Page> {
-  const context = await browser.newContext();
+async function visitor(address = `${origin}/`, ip?: string): Promise<Page> {
+  const context = await browser.newContext(ip ? { extraHTTPHeaders: { "X-Test-Address": ip } } : undefined);
   const page = await context.newPage();
   page.on("pageerror", (error) => problems.push(error.message));
   await page.goto(address);
   await page.evaluate(START);
   return page;
+}
+
+async function siteRows<Row>(at: string, sql: string): Promise<Row[] | string> {
+  const site = `${new URL(at).hostname.split(".")[0]}.openbot.site`;
+  return (await fetch(`${at}/site-rows?site=${encodeURIComponent(site)}&sql=${encodeURIComponent(sql)}`)).json();
+}
+
+async function checkEmptyRoomLifecycle() {
+  const reopenOrigin = `http://reopen.localhost:${worker.port}`;
+  await publish("active", reopenOrigin);
+  const first = await visitor(`${reopenOrigin}/`, "192.0.2.11");
+  const joined = await run<{ code: string }>(first, `enter({ name: "Ada", max: 4 })`);
+  await run(first, "room.leave()");
+  for (const deadline = Date.now() + 8_000; ; ) {
+    const rows = await siteRows<{ code: string; players: number; open: number }>(
+      reopenOrigin,
+      "SELECT code, players, open FROM rooms",
+    );
+    if (Array.isArray(rows) && rows.length === 1 && rows[0]?.players === 0 && rows[0]?.open === 0) break;
+    assert.ok(Date.now() < deadline, `Empty room did not settle: ${JSON.stringify(rows)}`);
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  await run(first, `enter({ name: "Ada", code: ${JSON.stringify(joined.code)}, max: 4 })`);
+  const second = await visitor(`${reopenOrigin}/`, "192.0.2.12");
+  const matched = await run<{ code: string }>(second, `enter({ name: "Bo", max: 4 })`);
+  assert.equal(matched.code, joined.code);
+  await Promise.all([first.context().close(), second.context().close()]);
+  pass("quick match puts a second visitor in a room that emptied and opened again");
+
+  const busyOrigin = `http://busy.localhost:${worker.port}`;
+  await publish("active", busyOrigin);
+  const openers = await Promise.all([
+    visitor(`${busyOrigin}/`, "198.51.100.11"),
+    visitor(`${busyOrigin}/`, "198.51.100.12"),
+  ]);
+  const openBatch = async (page: Page, start: number, count: number) => {
+    await run(
+      page,
+      `(async () => {
+        for (let offset = 0; offset < ${count}; offset += 10) {
+          const size = Math.min(10, ${count} - offset);
+          const rooms = await Promise.all(
+            Array.from({ length: size }, (_, index) =>
+              openbot.joinRoom({ name: "P", code: "EMPTY" + (${start} + offset + index) }),
+            ),
+          );
+          for (const room of rooms) room.leave();
+        }
+      })()`,
+    );
+  };
+  await openBatch(openers[0], 0, 55);
+  await openBatch(openers[1], 55, 50);
+  for (const deadline = Date.now() + 10_000; ; ) {
+    const rows = await siteRows<{ count: number; players: number }>(
+      busyOrigin,
+      "SELECT COUNT(*) AS count, COALESCE(SUM(players), 0) AS players FROM rooms",
+    );
+    if (Array.isArray(rows) && (rows[0]?.count ?? 0) >= 105 && rows[0]?.players === 0) break;
+    assert.ok(Date.now() < deadline, `Empty rooms did not settle: ${JSON.stringify(rows)}`);
+    await new Promise((done) => setTimeout(done, 150));
+  }
+  const newcomer = await visitor(`${busyOrigin}/`, "203.0.113.7");
+  const allocated = await run<{ code: string }>(newcomer, `enter({ name: "New", max: 4 })`);
+  assert.match(allocated.code, /^[A-Z]{4}$/u);
+  await Promise.all([...openers, newcomer].map((page) => page.context().close()));
+  pass("more than 100 empty rooms do not block a new open room");
+}
+
+async function checkLateWriteAfterDelete() {
+  for (const evict of [false, true]) {
+    const siteLabel = evict ? "late-evicted" : "late-memory";
+    const at = `http://${siteLabel}.localhost:${worker.port}`;
+    await publish("active", at);
+    assert.equal(await readShared(at, "192.0.2.31"), 200);
+    await publish("deleted", at);
+    const removed = await fetch(`${at}${LIVE_APP_PATH}owner`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${live.ownerKey}`, "X-Test-Address": "192.0.2.31" },
+    });
+    assert.equal(removed.status, 200);
+    if (evict) {
+      await fetch(`${at}/evict-site?site=${encodeURIComponent(`${siteLabel}.openbot.site`)}`);
+    }
+    const late = await fetch(`${at}${LIVE_APP_PATH}shared`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: at, "X-Test-Address": "192.0.2.32" },
+      body: JSON.stringify({ op: "set", key: "late", value: 1 }),
+    });
+    assert.equal(late.status, 410);
+    const stored = await siteRows<{ key: string; value: string }>(at, "SELECT key, value FROM shared");
+    assert.equal(typeof stored, "string");
+    assert.match(String(stored), /no such table/iu);
+  }
+  pass("a late write after deleting a site gets 410 and stores no data, also after an object restart");
+}
+
+async function checkWrongOwnerKeys(at: string, deletedAt: number) {
+  const remainingWait = deletedAt + 21_000 - Date.now();
+  if (remainingWait > 0) await new Promise((done) => setTimeout(done, remainingWait));
+  const before = await siteRows<{ remaining: number }>(at, "SELECT remaining FROM purse");
+  const statuses = await Promise.all(
+    Array.from(
+      { length: 130 },
+      async () =>
+        (
+          await fetch(`${at}${LIVE_APP_PATH}owner/data`, {
+            headers: {
+              Authorization: `Bearer ${randomBytes(32).toString("base64url")}`,
+              "X-Test-Address": "192.0.2.62",
+            },
+          })
+        ).status,
+    ),
+  );
+  assert.ok(statuses.includes(401), `Expected 401 among wrong-key responses: ${JSON.stringify(statuses.slice(0, 30))}`);
+  assert.ok(statuses.includes(429), `Expected 429 among wrong-key responses: ${JSON.stringify(statuses.slice(-30))}`);
+  assert.ok(statuses.every((status) => status === 401 || status === 429));
+  const after = await siteRows<{ remaining: number }>(at, "SELECT remaining FROM purse");
+  assert.deepEqual(after, before);
+  const owner = await fetch(`${at}${LIVE_APP_PATH}owner/answers?after=0`, {
+    headers: { Authorization: `Bearer ${live.ownerKey}`, "X-Test-Address": "203.0.113.99" },
+  });
+  assert.equal(owner.status, 200);
+  pass("wrong owner keys hit their own rate limit without spending the purse, and the real owner key still works");
 }
 
 const run = <Value = unknown>(page: Page, script: string) => page.evaluate<Value>(script);
@@ -666,13 +1088,22 @@ document.getElementById("restart").onclick=()=>setTimeout(()=>{frame.remove();do
 
 try {
   await checkSavedAppData();
+  await checkFailedLiveDeleteRetry();
   await checkReloadKeepsSavedData();
   await checkRestartKeepsLastSave();
   await publish("active");
   await checkStorageReads();
+  const wrongOwnerOrigin = `http://wrong-owner.localhost:${worker.port}`;
+  await publish("active", wrongOwnerOrigin);
+  assert.equal(await readShared(wrongOwnerOrigin, "192.0.2.61"), 200);
+  await publish("deleted", wrongOwnerOrigin);
+  const wrongOwnerDeletedAt = Date.now();
   await checkManyQuietSites();
+  await checkEmptyRoomLifecycle();
+  await checkLateWriteAfterDelete();
   await checkCostLimits();
   await checkPaidCredits();
+  await checkWrongOwnerKeys(wrongOwnerOrigin, wrongOwnerDeletedAt);
   const idleOrigin = `http://idle.localhost:${worker.port}`;
   await publish("active", idleOrigin);
   const idle = await visitor(`${idleOrigin}/`);
@@ -935,11 +1366,22 @@ try {
   assert.equal(await third.getByRole("dialog").count(), 0);
   pass("the owner clears data, and one visitor cannot flood the app");
 
+  const emptyRoomVisitor = await visitor(`${origin}/`, "192.0.2.88");
+  await run(emptyRoomVisitor, `enter({ name: "Zoe", code: "EMPTY" })`);
+  await run(emptyRoomVisitor, `room.set("secret", "temp"); room.leave()`);
+  const emptyAlarm = async () => (await fetch(`${origin}/room-alarm?room=${hostname}/EMPTY`)).json();
+  for (const deadline = Date.now() + 8_000; (await emptyAlarm()) === null; ) {
+    assert.ok(Date.now() < deadline, "The empty room did not schedule its alarm.");
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  await emptyRoomVisitor.context().close();
+
   await publish("deleted");
   await runCauseEffect(deleteLiveData(link));
   await until(second, `log.some(([name, reason]) => name === "closed" && reason === "ended")`);
+  assert.equal(await emptyAlarm(), null);
   assert.equal(await runCauseEffect(readLiveData(link)), null);
-  pass("deleting the app closes its rooms and deletes its data");
+  pass("deleting the app closes its rooms, deletes empty rooms and deletes its data");
   assert.deepEqual(problems, []);
   report.passed = true;
 } finally {

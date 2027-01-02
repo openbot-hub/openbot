@@ -10,6 +10,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { redactBeforeSend, redactText } from "@openbot/logging";
 import { Duration, Effect } from "effect";
 import {
   framesConflictWithReferences,
@@ -70,7 +71,7 @@ export interface HiggsfieldMediaRequest {
 const notSignedIn = () => mediaFail(sourceText("error.workflow.higgsfieldSignIn"));
 const timedOut = () => mediaFail(sourceText("error.workflow.higgsfieldTimeout"));
 
-function higgsfieldFailure(reason: string | null, answer: DynamicRecord | null = null): McpMediaFailed {
+export function higgsfieldFailure(reason: string | null, answer: DynamicRecord | null = null): McpMediaFailed {
   const intent = mediaText(answer?.monetization_intent);
   if (
     intent === "topup" ||
@@ -88,7 +89,9 @@ function higgsfieldFailure(reason: string | null, answer: DynamicRecord | null =
     return mediaFail(sourceText("error.workflow.higgsfieldNoCredits"));
   if (reason && framesConflictWithReferences(reason))
     return mediaFail(sourceText("error.workflow.higgsfieldFramesWithReferences"));
-  return reason ? mediaFail(sourceText("error.workflow.higgsfieldFailed", { reason })) : mediaFailed();
+  return reason
+    ? mediaFail(sourceText("error.workflow.higgsfieldFailed", { reason: redactText(reason) }))
+    : mediaFailed();
 }
 
 const HIGGSFIELD_TOOLS = { timeoutMs: HIGGSFIELD_CALL_TIMEOUT_MS, refusal: higgsfieldFailure };
@@ -289,6 +292,22 @@ const waitForFile = Effect.fnUntraced(function* (client: Client, job: string, ki
   }
 });
 
+export function higgsfieldRequestParams(
+  request: Pick<HiggsfieldMediaRequest, "kind" | "model" | "prompt" | "specs" | "plan">,
+  mode: string | null,
+  medias: readonly { value: string; role: string }[],
+): McpToolArguments {
+  return {
+    model: request.model,
+    prompt: redactBeforeSend(request.prompt),
+    count: 1,
+    use_unlim: false,
+    ...requestChoices(request.kind, request.specs, request.plan),
+    ...(request.plan.mode ? { mode: mode ?? requestMode(request.plan, medias) } : {}),
+    ...(medias.length > 0 ? { medias } : {}),
+  };
+}
+
 export const generateHiggsfieldMedia = Effect.fn("generateHiggsfieldMedia")(function* (
   dependencies: McpMediaDependencies,
   request: HiggsfieldMediaRequest,
@@ -320,15 +339,7 @@ export const generateHiggsfieldMedia = Effect.fn("generateHiggsfieldMedia")(func
         const value = uploaded.get(media.value);
         return value ? [{ value, role: media.role }] : [];
       });
-      const params = {
-        model: request.model,
-        prompt: request.prompt,
-        count: 1,
-        use_unlim: false,
-        ...requestChoices(request.kind, request.specs, request.plan),
-        ...(request.plan.mode ? { mode: mode ?? requestMode(request.plan, medias) } : {}),
-        ...(medias.length > 0 ? { medias } : {}),
-      };
+      const params = higgsfieldRequestParams(request, mode, medias);
       const answer = yield* callTool(client, request.kind === "video" ? "generate_video" : "generate_image", {
         params,
       });

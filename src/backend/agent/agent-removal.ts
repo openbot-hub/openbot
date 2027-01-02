@@ -452,14 +452,14 @@ export class AgentRemoval {
         yield* this.#store.deleteAgent(agent.id, reason).pipe(
           toAgentRemovalFailed,
           Effect.catch((failure) =>
-            removalErrorCode(failure).code === "EBUSY"
+            process.platform === "win32" && removalErrorCode(failure).code === "EBUSY"
               ? this.#providerStep("folder-holders", agent.id, this.#hooks.releaseFolderHolders(agent.id), false).pipe(
                   Effect.andThen(this.#store.deleteAgent(agent.id, reason).pipe(toAgentRemovalFailed)),
                 )
               : Effect.fail(failure),
           ),
           Effect.catch((failure) =>
-            process.platform === "win32" && leavesFolder(removalErrorCode(failure).code)
+            leavesFolder(removalErrorCode(failure).code)
               ? this.#deleteBeforeFolder(agent.id, failure)
               : Effect.fail(failure),
           ),
@@ -631,7 +631,8 @@ const SQLITE_CORRUPT_INDEX = 779;
 const isDamagedIndex = (failure: AgentRemovalFailed): boolean =>
   removalErrorCode(failure).errcode === SQLITE_CORRUPT_INDEX;
 
-const isPermissionRefusal = (code: string | undefined): boolean => code === "EACCES" || code === "EPERM";
+const isPermissionRefusal = (code: string | undefined): boolean =>
+  code === "EACCES" || code === "EPERM" || code === "ENOTDIR";
 
 const leavesFolder = (code: string | undefined): boolean =>
   code === "EBUSY" || code === "ENOTEMPTY" || isPermissionRefusal(code);

@@ -3721,6 +3721,14 @@ When that process exits in the middle of an answer, the answer continues one tim
 shared process (`continuesCutSessionProcess`). `scripts/acp-flavor-e2e.ts` and
 `scripts/acp-cut-answer-e2e.ts` check these cases.
 
+A custom agent whose command is `droid` names the cause of a failed turn in `data.reason` of its error, and
+sends the error text as a reply before it. The reason `model_usage_exhausted` is a usage limit, also when
+the text is a sentence of the service. Droid's own text for it ("Error: Agent turn ended: ...") stays out of
+the chat (`planUsedUpChunk`). A sentence of the service that is the full reply does not count as work
+(`failureReport`). So the backup model answers the message again. After other text or a tool call, the
+backup model continues the work. Other reasons keep the general rules. Checked with Droid 1.25.0 on Linux.
+`scripts/acp-flavor-e2e.ts` checks these cases.
+
 `src/main/custom-agent-store.ts` keeps `custom-agents.json`: env names in plain text and all env
 values in one `safeStorage` ciphertext. `list()` returns summaries; only the backend gets the
 values. `customAgents.check` starts the program in a temporary folder, sends `initialize`, opens one

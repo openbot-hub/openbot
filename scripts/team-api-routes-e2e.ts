@@ -4961,7 +4961,11 @@ try {
   const browserProfiles = createBrowserProfileService({
     store: new BrowserProfileStore(database),
     proxies: new BrowserProxyStore(database),
-    cipher: { canPersist: () => true, encrypt: (value) => Buffer.from(value, "utf8") },
+    cipher: {
+      canPersist: () => true,
+      encrypt: (value) => Buffer.from(value, "utf8"),
+      decrypt: (value) => value.toString("utf8"),
+    },
     agents: {
       listAgents: () => agents,
       updateAgent: (input) =>
@@ -6847,6 +6851,19 @@ try {
         field(me.body, "role") === "member" &&
         !/password|salt|hash|token/iu.test(objectKeys(me.body).join(",")),
       summary(me),
+    );
+    const newRemoteSession = store.openRemoteSession({
+      sessionId: "remote-session-before-directory",
+      membershipId: "member-before-directory",
+      userId: "user-before-directory",
+      role: "member",
+    });
+    const newRemoteMe = await call("GET", TEAM_API_ROUTES.me, { token: newRemoteSession.sessionToken });
+    store.closeRemoteSession("remote-session-before-directory");
+    check(
+      "me answers a remote member that the host directory does not list yet",
+      newRemoteMe.status === 200 && field(newRemoteMe.body, "id") === "member-before-directory",
+      summary(newRemoteMe),
     );
     const notFound = await call("GET", "/v1/no-such-route", { token: bobToken });
     const wrongMethod = await call("PUT", TEAM_API_ROUTES.me, { token: bobToken, json: {} });

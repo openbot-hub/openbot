@@ -163,14 +163,27 @@ export function decodeHostProviderAccountsFromMain(value: unknown): HostProvider
       throw invalid();
     return { agentId: row.agentId, accountId: row.accountId };
   });
-  if (value.pools === undefined) return { providers, agents };
+  let liveVoiceAccount: { liveVoiceAccount: string | null } | undefined;
+  if (value.liveVoiceAccount !== undefined) {
+    if (value.liveVoiceAccount !== null && !isProviderAccountId(value.liveVoiceAccount)) throw invalid();
+    liveVoiceAccount = { liveVoiceAccount: value.liveVoiceAccount };
+  }
+  if (value.pools === undefined) return { providers, ...liveVoiceAccount, agents };
   if (!Array.isArray(value.pools)) throw invalid();
   const pools = value.pools.map((row: unknown) => {
     if (!isDynamicRecord(row) || !isAgentProvider(row.provider) || !isProviderAccountPool(row.pool)) throw invalid();
-    const { leftOut, inUse, strategy } = row.pool;
-    return { provider: row.provider, pool: { leftOut, inUse, ...(strategy ? { strategy } : {}) } };
+    const { leftOut, inUse, strategy, accountModels } = row.pool;
+    return {
+      provider: row.provider,
+      pool: {
+        leftOut,
+        inUse,
+        ...(strategy ? { strategy } : {}),
+        ...(accountModels ? { accountModels: true as const } : {}),
+      },
+    };
   });
-  return { providers, pools, agents };
+  return { providers, pools, ...liveVoiceAccount, agents };
 }
 
 export const decodeAgentModels = guardedListDecoder(isClientAgentModelOption, "agent model response");

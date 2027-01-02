@@ -13,6 +13,7 @@ import {
   redactMcpModelText,
   redactMcpRecord,
   redactMcpValues,
+  registerMcpSecretValues,
 } from "./mcp-redaction";
 import { piCustomEndpointSecrets } from "./pi-custom-endpoints";
 import { createPiMcpExtension } from "./pi-mcp";
@@ -93,9 +94,15 @@ describe("redactMcpRecord", () => {
     ).toEqual({ a: "•••", b: "•••", c: "•••" });
   });
 
-  it("preserves exact replacement order for overlapping values when non-present values are skipped", () => {
+  it("masks longer overlapping values before shorter prefixes when non-present values are skipped", () => {
     const values = ["unused-alpha", "ab12", "unused-beta", "ab12cd34", "unused-gamma"];
-    expect(redactMcpRecord({ line: "ab12cd34 and ab12" }, values)).toEqual({ line: "•••cd34 and •••" });
+    expect(redactMcpRecord({ line: "ab12cd34 and ab12" }, values)).toEqual({ line: "••• and •••" });
+  });
+
+  it("does not let a shorter prefix break known-prefix secret redaction", () => {
+    const redacted = redactMcpValues("token sk-ant-api03-abcdefgh12345678", ["sk-a", "sk-ant-api03-abcdefgh12345678"]);
+    expect(redacted).toBe("token •••");
+    expect(redacted).not.toContain("abcdefgh");
   });
 
   it("still masks a known value next to a setting word", () => {
@@ -129,7 +136,7 @@ describe("redactMcpRecord", () => {
       smallPos: 999,
       float: "•••",
       meta: "key=••• end",
-      overlap: "•••cd34 and •••",
+      overlap: "••• and •••",
     });
     const protoResult = redactMcpRecord(withProto, values);
     expect(typeof protoResult === "object" && protoResult !== null && Object.hasOwn(protoResult, "__proto__")).toBe(
@@ -327,6 +334,34 @@ describe("mcpSecretValues", () => {
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
+  });
+
+  it("extracts URL passwords and secret query values while keeping non-secret query values readable", () => {
+    const httpServer: McpServerConfig = {
+      id: "remote-http",
+      name: "remote-http",
+      transport: "http",
+      enabled: true,
+      command: "",
+      args: [],
+      env: [],
+      envPassthrough: [],
+      workingDirectory: "",
+      url: "https://svc:urlpass987654@mcp.example.com/sse?api_key=querytok_12345678&mode=fast",
+      headers: [{ key: "Authorization", value: "Bearer barehdr_9876543210" }],
+    };
+    const values = mcpSecretValues([httpServer]);
+    expect(values).toContain("urlpass987654");
+    expect(values).toContain("querytok_12345678");
+    expect(values).toContain("api_key=querytok_12345678&mode=fast");
+    expect(values).not.toContain("fast");
+    expect(redactMcpValues("A fast breakfast", values)).toBe("A fast breakfast");
+    expect(redactMcpModelText("A fast breakfast", mcpModelTextValues([httpServer]))).toBe("A fast breakfast");
+    registerMcpSecretValues(httpServer);
+    expect(redactText("leaked urlpass987654 querytok_12345678 barehdr_9876543210")).toBe(
+      "leaked [redacted] [redacted] [redacted]",
+    );
+    expect(redactText("A fast breakfast")).toBe("A fast breakfast");
   });
 });
 

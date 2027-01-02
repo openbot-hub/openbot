@@ -38,9 +38,17 @@ export interface SharedGame {
   explore?: SharedGameExplore | undefined;
 }
 
+export interface PendingLiveDelete {
+  siteId: string;
+  url: string;
+  expiresAt: number;
+  ownerKey: string;
+}
+
 interface SharedGames {
   games: ReadonlyMap<string, SharedGame>;
   deletes: ReadonlyMap<string, number>;
+  liveDeletes: ReadonlyMap<string, PendingLiveDelete>;
   remixable: ReadonlySet<string>;
   copied: ReadonlySet<string>;
 }
@@ -81,20 +89,36 @@ function isSharedGame(value: unknown): value is SharedGame {
   );
 }
 
+function isPendingLiveDelete(value: unknown): value is PendingLiveDelete {
+  return (
+    isDynamicRecord(value) &&
+    isString(value.siteId) &&
+    isString(value.url) &&
+    isNumber(value.expiresAt) &&
+    isString(value.ownerKey)
+  );
+}
+
 function decodeAgentIds(value: unknown): ReadonlySet<string> {
   return new Set(Array.isArray(value) ? value.filter((id): id is string => isIdentifier(id)) : []);
 }
 
-function decodeSharedGames({ games, deletes, remixable, copied }: DynamicRecord): SharedGames {
+function decodeSharedGames({ games, deletes, liveDeletes, remixable, copied }: DynamicRecord): SharedGames {
   if (!isDynamicRecord(games) || !isDynamicRecord(deletes)) throw new Error("Invalid shared games file.");
   const decoded = new Map<string, SharedGame>();
   for (const [agentId, game] of Object.entries(games))
     if (isIdentifier(agentId) && isSharedGame(game)) decoded.set(agentId, game);
   const pending = new Map<string, number>();
   for (const [siteId, expiresAt] of Object.entries(deletes)) if (isNumber(expiresAt)) pending.set(siteId, expiresAt);
+  const pendingLive = new Map<string, PendingLiveDelete>();
+  if (isDynamicRecord(liveDeletes)) {
+    for (const [siteId, entry] of Object.entries(liveDeletes))
+      if (isPendingLiveDelete(entry) && entry.siteId === siteId) pendingLive.set(siteId, entry);
+  }
   return {
     games: decoded,
     deletes: pending,
+    liveDeletes: pendingLive,
     remixable: decodeAgentIds(remixable),
     copied: decodeAgentIds(copied),
   };
@@ -109,7 +133,13 @@ export class SharedGamesStore {
   readonly #path: string;
   readonly #writes = Semaphore.makeUnsafe(1);
   #writePath: string;
-  #state: SharedGames = { games: new Map(), deletes: new Map(), remixable: new Set(), copied: new Set() };
+  #state: SharedGames = {
+    games: new Map(),
+    deletes: new Map(),
+    liveDeletes: new Map(),
+    remixable: new Set(),
+    copied: new Set(),
+  };
 
   constructor(path: string) {
     this.#path = path;
@@ -155,6 +185,26 @@ export class SharedGamesStore {
 
   pendingDeletes(): Pick<SharedGame, "siteId" | "expiresAt">[] {
     return [...this.#state.deletes].map(([siteId, expiresAt]) => ({ siteId, expiresAt }));
+  }
+
+  pendingLiveDeletes(): PendingLiveDelete[] {
+    return [...this.#state.liveDeletes.values()];
+  }
+
+  requestLiveDelete(entry: PendingLiveDelete) {
+    return this.#change((state) => ({
+      ...state,
+      liveDeletes: new Map(state.liveDeletes).set(entry.siteId, entry),
+    }));
+  }
+
+  forgetLiveDelete(siteId: string) {
+    if (!this.#state.liveDeletes.has(siteId)) return Effect.void;
+    return this.#change((state) => {
+      const liveDeletes = new Map(state.liveDeletes);
+      liveDeletes.delete(siteId);
+      return { ...state, liveDeletes };
+    });
   }
 
   set(agentId: string, game: SharedGame) {
@@ -213,7 +263,7 @@ export class SharedGamesStore {
   }
 
   forgetAll() {
-    return this.#change((state) => ({ ...state, games: new Map(), deletes: new Map() }));
+    return this.#change((state) => ({ ...state, games: new Map(), deletes: new Map(), liveDeletes: new Map() }));
   }
 
   #change(change: (state: SharedGames) => SharedGames): Effect.Effect<void, StoredStateFailure> {
@@ -224,6 +274,7 @@ export class SharedGamesStore {
           version: STORED_VERSION,
           games: Object.fromEntries(next.games),
           deletes: Object.fromEntries(next.deletes),
+          ...(next.liveDeletes.size > 0 ? { liveDeletes: Object.fromEntries(next.liveDeletes) } : {}),
           remixable: [...next.remixable],
           copied: [...next.copied],
         };

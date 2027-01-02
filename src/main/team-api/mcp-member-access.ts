@@ -6,9 +6,12 @@ import {
   type McpServerConfig,
   type TeamMemberSummary,
 } from "@openbot/contracts/ipc";
+import { mcpAccountFragment } from "@openbot/contracts/mcp-accounts";
 import { MCP_MEMBER_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { sourceText } from "@openbot/i18n/source";
+import { redactText } from "@openbot/logging";
 import { mcpOAuthAccountKey, normalizeResource } from "../../backend/mcp-oauth-provider";
+import { isSecretArgumentName } from "../../backend/mcp-redaction";
 import type { TeamApiMcpServerOwners } from "./dependencies";
 import { HttpError } from "./http-error";
 import { requireAdmin } from "./request-helpers";
@@ -44,7 +47,57 @@ export function visibleMcpServers(access: McpMemberAccess, servers: McpServerCon
 }
 
 function maskedMcpServer(server: McpServerConfig): McpServerConfig {
-  return { ...server, env: maskedPairs(server.env), headers: maskedPairs(server.headers) };
+  return {
+    ...server,
+    url: maskedMcpUrl(server.url),
+    args: maskedMcpArgs(server.args),
+    env: maskedPairs(server.env),
+    headers: maskedPairs(server.headers),
+  };
+}
+
+function maskedMcpUrl(url: string): string {
+  if (!url) return url;
+  try {
+    const parsed = new URL(url);
+    const accountFragment = mcpAccountFragment(url);
+    if (!parsed.username && !parsed.password && !parsed.search && (!parsed.hash || parsed.hash === accountFragment)) {
+      return redactText(url);
+    }
+    parsed.username = "";
+    parsed.password = "";
+    parsed.search = "";
+    parsed.hash = accountFragment ?? "";
+    return redactText(parsed.toString());
+  } catch {
+    return redactText(url);
+  }
+}
+
+function maskedMcpArgs(args: readonly string[]): string[] {
+  return args.map((arg, index) => {
+    const previous = args[index - 1];
+    if (
+      !arg.startsWith("-") &&
+      previous?.startsWith("-") &&
+      !/[=:]/u.test(previous) &&
+      isSecretArgumentName(previous)
+    ) {
+      return MASKED_MCP_SECRET;
+    }
+    if (/^[a-z][a-z0-9+.-]*:\/\//iu.test(arg)) return maskedMcpUrl(arg);
+    const separator = /[=:]/u.exec(arg);
+    if (separator && separator.index > 0 && isSecretArgumentName(arg.slice(0, separator.index))) {
+      return `${arg.slice(0, separator.index + 1)}${MASKED_MCP_SECRET}`;
+    }
+    const equals = arg.indexOf("=");
+    if (equals > 0) {
+      const value = arg.slice(equals + 1);
+      const masked = value.includes("://") ? maskedMcpUrl(value) : redactText(value);
+      return masked === value ? arg : `${arg.slice(0, equals + 1)}${masked}`;
+    }
+    return redactText(arg);
+  });
 }
 
 function maskedPairs(pairs: readonly McpKeyValue[]): McpKeyValue[] {
