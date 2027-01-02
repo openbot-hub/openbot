@@ -4737,7 +4737,7 @@ export class BrowserHost {
           return yield* browserFailure(new Error("No saved card has this id. Call list_vault_items."));
         const first = yield* this.#fillCard(args, card, vault, this.#snapshotReader(params));
         if (first.status === "filled") return first.result;
-        if (!(yield* vault.approve(first.fill)))
+        if (!(yield* vault.approve(first.fill, first.alreadyCharged)))
           return yield* browserFailure(
             new Error("The owner did not approve this card fill. Ask the user, or use request_takeover."),
           );
@@ -5223,7 +5223,7 @@ export class BrowserHost {
     const tab = yield* this.#requireTab(args.tabId);
     if (tab.secret) return yield* browserFailure(new Error(sourceText("error.backend.authActive")));
     let result: BrowserCardFillResult = { filled: [], unconfirmed: [] };
-    const outcome: { approval: BrowserCardFill | null } = { approval: null };
+    const outcome: { approval: { fill: BrowserCardFill; alreadyCharged: boolean } | null } = { approval: null };
     yield* this.#stopElementPicking(args.tabId);
     const snapshot = yield* this.#runAction(
       args.tabId,
@@ -5266,7 +5266,7 @@ export class BrowserHost {
                       current.chargedCardFill?.payment === charge.payment &&
                       current.chargedCardFill.numberField === numberField;
                     if (!(yield* vault.allow(fill, alreadyCharged))) {
-                      outcome.approval = fill;
+                      outcome.approval = { fill, alreadyCharged };
                       return false;
                     }
                     current.chargedCardFill = charge;
@@ -5303,7 +5303,7 @@ export class BrowserHost {
       readActionSnapshot,
       browserToolTimeout(args.timeoutMs),
     ).pipe(Effect.catch((error) => (outcome.approval ? Effect.succeed(null) : Effect.fail(error))));
-    if (outcome.approval) return { status: "approval" as const, fill: outcome.approval };
+    if (outcome.approval) return { status: "approval" as const, ...outcome.approval };
     return {
       status: "filled" as const,
       result: snapshotTextResult(deliver, {

@@ -3340,12 +3340,12 @@ export class AttentionRegistry {
           }),
         );
       },
-      approve: ({ cardId, page, frames, amountCents, item }) =>
+      approve: ({ cardId, page, frames, amountCents, item }, alreadyCharged) =>
         Effect.gen({ self: this }, function* () {
           const card = cardFor(cardId);
           if (!card) return false;
           const others = frames.filter((frame) => frame !== page);
-          const ask = vault.cardAskReason({ cardId, agentId, page, frames, amountCents });
+          const ask = vault.cardAskReason({ cardId, agentId, page, frames, amountCents, alreadyCharged });
           const reason = cardPaymentText({ card: cardName(card), site: page, frames: others, amountCents, item, ask });
           const release = vault.holdCardPayment({
             requestId: String(request.id),

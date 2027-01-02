@@ -265,13 +265,11 @@ function fillApproved(card: StoredCard, page: string, frames: readonly string[])
 
 function askReason(
   card: StoredCard,
-  page: string,
-  frames: readonly string[],
-  amountCents: number | null,
+  { page, frames, amountCents, alreadyCharged }: Omit<VaultCardCharge, "ownerApproved">,
 ): VaultCardAskReason | null {
   const limit = checkVaultCardLimit({ limit: card.limit, spentTodayCents: spentToday(card) }, amountCents);
   if (limit === "noLimit") return null;
-  const overLimit = limit === "overPayment" || limit === "overDay";
+  const overLimit = !alreadyCharged && (limit === "overPayment" || limit === "overDay");
   if (!card.fillSites?.some((entry) => entry.page === page)) return overLimit ? "newSiteOverLimit" : "newSite";
   if (!fillApproved(card, page, frames)) return overLimit ? "newFormOverLimit" : "newForm";
   return limit === "allowed" ? null : limit;
@@ -871,10 +869,10 @@ export class VaultService {
         : null;
     },
     chargeCard: (charge) => this.#chargeCard(charge),
-    cardAskReason: ({ cardId, agentId, page, frames, amountCents }) => {
+    cardAskReason: (charge) => {
       if (this.#status !== "ready") return null;
-      const card = this.#forAgent(this.#store.read(), agentId).cards.find((item) => item.id === cardId);
-      return card ? askReason(card, page, frames, amountCents) : null;
+      const card = this.#forAgent(this.#store.read(), charge.agentId).cards.find((item) => item.id === charge.cardId);
+      return card ? askReason(card, charge) : null;
     },
     holdCardPayment: (payment) => this.#holdCardPayment(payment),
     approveCardFill: (cardId, page, frames) => this.#approveCardFill(cardId, page, frames),

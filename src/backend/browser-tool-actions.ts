@@ -30,7 +30,7 @@ export interface BrowserCardFill {
 export interface BrowserCardVault {
   secret(cardId: string): VaultCardSecret | null;
   allow(fill: BrowserCardFill, alreadyCharged: boolean): Effect.Effect<boolean, BrowserOperationError>;
-  approve(fill: BrowserCardFill): Effect.Effect<boolean, BrowserOperationError>;
+  approve(fill: BrowserCardFill, alreadyCharged: boolean): Effect.Effect<boolean, BrowserOperationError>;
   charged?(fill: BrowserCardFill): void;
 }
 

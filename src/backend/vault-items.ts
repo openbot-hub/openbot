@@ -133,9 +133,7 @@ export interface VaultItems {
   hiddenFromAgent(agentId: string): number;
   cardSecret(cardId: string, agentId: string): VaultCardSecret | null;
   chargeCard(charge: VaultCardCharge): Effect.Effect<boolean, PasswordVaultError>;
-  cardAskReason(
-    charge: Pick<VaultCardCharge, "cardId" | "agentId" | "page" | "frames" | "amountCents">,
-  ): VaultCardAskReason | null;
+  cardAskReason(charge: Omit<VaultCardCharge, "ownerApproved">): VaultCardAskReason | null;
   holdCardPayment(payment: VaultCardPayment): () => void;
   approveCardFill(cardId: string, page: string, frames: readonly string[]): Effect.Effect<void, PasswordVaultError>;
   save(

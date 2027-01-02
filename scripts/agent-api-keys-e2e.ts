@@ -849,7 +849,13 @@ try {
     assert.ok(cardId);
     const shop = "https://shop.example";
     const frame = "https://pay.example";
-    const pay = async (page: string, frames: string[], amountCents: number | null, answer: "accept" | "decline") => {
+    const pay = async (
+      page: string,
+      frames: string[],
+      amountCents: number | null,
+      answer: "accept" | "decline",
+      alreadyCharged = false,
+    ) => {
       const id = nextRequest++;
       const call = {
         threadId: THREAD,
@@ -864,9 +870,9 @@ try {
       assert.ok(cards);
       const item = "Paper.\nFake reason";
       const fill = { cardId, page, frames: [page, ...frames], amountCents, item: amountCents === null ? "" : item };
-      if (await runCauseEffect(cards.allow(fill, false))) return null;
+      if (await runCauseEffect(cards.allow(fill, alreadyCharged))) return null;
       const seen = events.length;
-      const approved = runCauseEffect(cards.approve(fill));
+      const approved = runCauseEffect(cards.approve(fill, alreadyCharged));
       const event = events.slice(seen).find((entry) => entry.type === "approval");
       assert.ok(event?.type === "approval" && event.approval.reason, "the payment did not ask");
       await runCauseEffect(payments.respondToApproval({ requestId: event.approval.requestId, decision: answer }));
@@ -891,6 +897,9 @@ try {
     asks(await pay(shop, [frame], 12_000, "decline"), "status.agent.vaultCardNewFormOverLimit");
     asks(await pay(shop, [frame], 2_000, "accept"), "status.agent.vaultCardNewForm");
     assert.equal(await pay(shop, [frame], 2_000, "decline"), null);
+    const newFrame = "https://code.example";
+    asks(await pay(shop, [newFrame], 9_000, "decline"), "status.agent.vaultCardNewFormOverLimit");
+    asks(await pay(shop, [newFrame], 9_000, "decline", true), "status.agent.vaultCardNewForm");
     asks(await pay(shop, [], null, "decline"), "status.agent.vaultCardNoAmount");
     asks(await pay(shop, [], 10_001, "decline"), "status.agent.vaultCardOverPayment");
     asks(await pay(shop, [], 9_000, "decline"), "status.agent.vaultCardOverDay");
