@@ -5127,6 +5127,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       layoutMutable={
                         workspace.state.status === "online" && workspace.state.capabilities.includes("sidebar-layout")
                       }
+                      canMoveAgent={(agentId) => !chatRefused(agentId)}
                       foldersSupported={
                         workspace.state.status === "online" &&
                         workspace.state.capabilities.includes("sidebar-folders-v1")

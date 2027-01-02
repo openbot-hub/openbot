@@ -48,7 +48,12 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
   };
   const mood = () => (paused() ? "asleep" : (props.agentMoods[rowProps.agent.id] ?? "idle"));
   const hiddenLabel = () => (hiddenByUser() ? `${t("sidebar.hidden.title")}. ` : "");
-  const draggable = () => chatsDraggable() && !props.compact && !rowProps.waiting && !rowProps.userHidden;
+  const draggable = () =>
+    chatsDraggable() &&
+    !props.compact &&
+    !rowProps.waiting &&
+    !rowProps.userHidden &&
+    (props.canMoveAgent?.(rowProps.agent.id) ?? true);
   const wait = () => {
     const current = state();
     return rowProps.waiting && current?.kind === "waiting" ? current : undefined;

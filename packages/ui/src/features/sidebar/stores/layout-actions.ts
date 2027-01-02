@@ -259,17 +259,20 @@ export function createSidebarLayoutActions(deps: {
       announce(t("sidebar.section.layoutUnsupported"));
       return;
     }
-    let action: SidebarLayoutAction | null = null;
-    let sectionId = assignedSectionId(source.id);
-    if (target?.kind === "chat") {
-      action = moveChatAction(source.id, target.target);
-      sectionId = target.target.sectionId;
-    } else if (target?.kind === "section") {
-      sectionId = target.sectionId;
-      if (assignedSectionId(source.id) !== target.sectionId) action = appendChatAction(source.id, target.sectionId);
-    }
     const ref = pinnedRef(source.key);
     if (!ref) return;
+    let action: SidebarLayoutAction | null = null;
+    let sectionId = assignedSectionId(source.id);
+    const canMove = ref.kind !== "agent" || (props.canMoveAgent?.(source.id) ?? true);
+    if (canMove) {
+      if (target?.kind === "chat") {
+        action = moveChatAction(source.id, target.target);
+        sectionId = target.target.sectionId;
+      } else if (target?.kind === "section") {
+        sectionId = target.sectionId;
+        if (assignedSectionId(source.id) !== target.sectionId) action = appendChatAction(source.id, target.sectionId);
+      }
+    }
     try {
       if (action) await props.onMutateLayout(action);
       props.onUnpin(ref);

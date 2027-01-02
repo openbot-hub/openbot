@@ -33,7 +33,7 @@ function layoutSectionPaths(layout: SidebarLayoutSnapshot) {
   return paths;
 }
 
-export function useChatSectionMenu(serverId: string, chatId: string, menuMounted = true) {
+export function useChatSectionMenu(serverId: string, chatId: string, menuMounted = true, canMove = true) {
   const { t } = useText();
   const workspace = useMobileWorkspaceReader();
   const layout = useMobileWorkspaceSelector(({ sidebarByServer }) => sidebarByServer[serverId]?.layout);
@@ -49,7 +49,7 @@ export function useChatSectionMenu(serverId: string, chatId: string, menuMounted
   });
   const assigned = layout?.agentAssignments[chatId] ?? SIDEBAR_UNASSIGNED_SECTION_ID;
   async function assign(sectionId: string) {
-    if (disabled || pending.current || !sections.some((section) => section.id === sectionId)) return;
+    if (!canMove || disabled || pending.current || !sections.some((section) => section.id === sectionId)) return;
     pending.current = true;
     setSaving(true);
     try {
@@ -72,36 +72,38 @@ export function useChatSectionMenu(serverId: string, chatId: string, menuMounted
       setSaving(false);
     }
   }
-  const androidActions: MenuAction[] = layout
-    ? [
-        {
-          id: "sections",
-          title: t("mobile.agent.section.moveTo"),
-          image: "folder",
-          attributes: { disabled },
-          subactions: [
-            ...sections.map((section) => ({
-              id: `section:${section.id}`,
-              title: section.name,
-              state: assigned === section.id ? ("on" as const) : ("off" as const),
-              attributes: { disabled: disabled || assigned === section.id },
-            })),
-            { id: "section-new", title: t("mobile.agent.section.newFolder"), attributes: { disabled } },
-          ],
-        },
-      ]
-    : [];
+  const androidActions: MenuAction[] =
+    layout && canMove
+      ? [
+          {
+            id: "sections",
+            title: t("mobile.agent.section.moveTo"),
+            image: "folder",
+            attributes: { disabled },
+            subactions: [
+              ...sections.map((section) => ({
+                id: `section:${section.id}`,
+                title: section.name,
+                state: assigned === section.id ? ("on" as const) : ("off" as const),
+                attributes: { disabled: disabled || assigned === section.id },
+              })),
+              { id: "section-new", title: t("mobile.agent.section.newFolder"), attributes: { disabled } },
+            ],
+          },
+        ]
+      : [];
   const createFolder = () => {
-    if (!disabled) router.push({ pathname: "/section-form", params: { serverId, agentId: chatId } });
+    if (canMove && !disabled) router.push({ pathname: "/section-form", params: { serverId, agentId: chatId } });
   };
   return {
     androidActions,
     onAction: (id: string) => {
+      if (!canMove) return;
       if (id.startsWith("section:")) void assign(id.slice("section:".length));
       if (id === "section-new") createFolder();
     },
     menu:
-      layout && menuMounted ? (
+      layout && canMove && menuMounted ? (
         <Link.Menu icon="folder" title={t("mobile.agent.section.moveTo")}>
           {sections.map((section) => (
             <Link.MenuAction
