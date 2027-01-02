@@ -90,6 +90,35 @@ import { deleteWebRequestReminders } from "./web-request-reminders";
 
 export { loadSavedLanguage } from "./web-language-preference";
 
+const WEB_ACCOUNT_STORAGE_KEY = "openbot.web.queue-edit-account";
+
+export function clearSwitchedWebAccount(accountId: string): void {
+  try {
+    const previousAccountId = window.localStorage.getItem(WEB_ACCOUNT_STORAGE_KEY);
+    if (previousAccountId !== null && previousAccountId !== accountId) {
+      deleteRemoteWorkspaceFrames(null);
+      void deleteSavedAgentPictures(null);
+      keepCachedWorkflows(null);
+      keepLoadedSchedules(null);
+      keepUsageReports(null);
+      deleteCachedWebHosts(null);
+      deleteWebRequestReminders();
+      clearStorageUsageCache();
+      forgetSavedWindow();
+      clearStoredComposerDrafts();
+      clearSavedSends();
+      forgetUnsavedAppData();
+      clearServerLastOnline();
+      forgetFirstRun();
+      clearStoredQueueEdit();
+      clearStoredThreadQueueEdit();
+    }
+    window.localStorage.setItem(WEB_ACCOUNT_STORAGE_KEY, accountId);
+  } catch {
+    clearStoredQueueEdit();
+  }
+}
+
 let workspaceImport: Promise<typeof WebWorkspace> | null = null;
 function accountRequestUrl(input: RequestInfo | URL): URL {
   return new URL(input instanceof Request ? input.url : input, window.location.origin);
@@ -328,6 +357,7 @@ function WebAppContent() {
     companySignInReturnError !== null;
   const [workspace, setWorkspace] = createSignal<typeof WebWorkspace>();
   async function showAccount(account: CentralAuthUser) {
+    clearSwitchedWebAccount(account.id);
     const view = await loadWorkspace();
     setWorkspace(() => view);
     return account;
