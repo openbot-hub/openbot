@@ -30,5 +30,13 @@ export const messages = {
   "error.messaging.whatsappSenderNotFound": "Este contato ou grupo não está mais na lista.",
   "error.messaging.whatsappRequestEnded":
     "Esta solicitação terminou. Peça para a pessoa escrever de novo para receber um novo código.",
+  "error.messaging.whatsappAgentUnsupported": "Este computador não consegue conectar um agente do WhatsApp.",
+  "error.messaging.whatsappAgentAgentMissing": "Este agente não existe mais. Escolha outro agente.",
+  "error.messaging.whatsappAgentTokenRefused":
+    "O WhatsApp não aceitou esta chave de API. Copie a chave de novo em WhatsApp → Configurações → Agentes ou crie uma nova chave.",
+  "error.messaging.whatsappAgentUnreachable":
+    "O OpenBot não consegue acessar o WhatsApp agora. Verifique a conexão com a internet e tente de novo.",
+  "error.messaging.whatsappAgentLimit":
+    "O WhatsApp permite até 5 agentes. Desconecte um aqui e depois conecte a nova chave.",
   "error.messaging.memoryLimit": "Um espaço de trabalho conectado pode ter até {limit} memórias. Exclua uma primeiro.",
 } as const satisfies PartialTranslation<typeof source>;
