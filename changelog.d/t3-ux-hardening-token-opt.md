@@ -1,11 +1,12 @@
 ### Fixed
 
-- Keep `console.log()` browser diagnostics (capped at 5 recent `info` entries per snapshot), full
-  Marketplace app lists on unknown IDs, failing and tail steps in `read_workflow_runs`, and `kind`
-  on omitted messaging places.
-- Rank older relevant memories into `/side` questions, add a top-level `full: true` hint when
-  `email_read` shortens messages, preserve installed skills ahead of routines in `read_agent`, and
-  preserve MCP `_meta` visibility and size-hint keys.
-- Keep external-chat privacy and routine pause guards verbatim in compact framing, refresh full
-  framing periodically, guard model JPEG compaction with a 1.5x photo ratio, and restore minimal
-  reasoning on structured background JSON checks.
+- Browser snapshots keep recent `console.log()` messages without crowding out console errors and warnings.
+- Marketplace app suggestions return the full list of available apps when an unknown app name is requested.
+- Workflow run inspection keeps failed and active steps ahead of finished steps and lists omitted run IDs when a run list is shortened.
+- Side questions rank relevant older memories into the answer context so agents can answer questions about earlier facts.
+- Email reads add a clear note to retry with `full: true` when messages are shortened.
+- Agent profile reads keep installed skills visible ahead of routines and MCP server lists when output is shortened.
+- Messaging place lists keep each omitted place's type (channel, private, thread, or chat).
+- Connected MCP app metadata keeps visibility and result-size settings intact.
+- Repeated routine and teammate turns keep privacy and pause rules intact and refresh full instructions periodically.
+- Model screenshot previews stay lossless PNG for text and UI screens while still compressing photos, and background structured checks keep minimal reasoning enabled.
