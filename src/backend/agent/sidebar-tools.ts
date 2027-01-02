@@ -1,10 +1,12 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type SidebarLayoutAction,
+  type SidebarLayoutSnapshot,
   type SidebarPin,
   sidebarFolderAncestors,
   sidebarFolderParents,
 } from "@openbot/contracts/ipc";
+import { redactSecretsKeepingUnscanned } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { SidebarLayoutStore } from "../sidebar-layout-store";
@@ -40,6 +42,93 @@ export type AgentSidebar = Pick<SidebarLayoutStore, "getSnapshot" | "mutate" | "
 
 export type AgentSidebarUnpin = (personId: string, chat: SidebarPin) => Effect.Effect<void, unknown>;
 export type SidebarChatUnpin = (chat: SidebarPin) => Effect.Effect<void, unknown>;
+
+const LIST_SECTIONS_MAX_BYTES = 32_000;
+
+function boundedSidebarSnapshot(layout: SidebarLayoutSnapshot) {
+  const sections = layout.sections.map((section) => ({
+    ...section,
+    name: redactSecretsKeepingUnscanned(section.name),
+  }));
+  const full = { ...layout, sections };
+  if (Buffer.byteLength(JSON.stringify(full)) <= LIST_SECTIONS_MAX_BYTES) return full;
+  const keptSections: typeof sections = [];
+  const keptAssignments: Record<string, string> = {};
+  const entries = Object.entries(layout.agentAssignments);
+  const build = (
+    currentSections: typeof sections,
+    currentAssignments: Record<string, string>,
+    omittedSections: number,
+    omittedAssignments: number,
+  ) => ({
+    revision: layout.revision,
+    sections: currentSections,
+    agentAssignments: currentAssignments,
+    truncated: true as const,
+    ...(omittedSections > 0 ? { omittedSections } : {}),
+    ...(omittedAssignments > 0 ? { omittedAssignments } : {}),
+  });
+  for (const section of sections) {
+    keptSections.push(section);
+    if (
+      Buffer.byteLength(
+        JSON.stringify(build(keptSections, keptAssignments, sections.length - keptSections.length, entries.length)),
+      ) > LIST_SECTIONS_MAX_BYTES
+    ) {
+      keptSections.pop();
+      break;
+    }
+  }
+  const keptIds = new Set(keptSections.map((section) => section.id));
+  let keptCount = 0;
+  for (const [agentId, assignedSectionId] of entries) {
+    if (!keptIds.has(assignedSectionId)) continue;
+    keptAssignments[agentId] = assignedSectionId;
+    keptCount += 1;
+    if (
+      Buffer.byteLength(
+        JSON.stringify(
+          build(keptSections, keptAssignments, sections.length - keptSections.length, entries.length - keptCount),
+        ),
+      ) > LIST_SECTIONS_MAX_BYTES
+    ) {
+      delete keptAssignments[agentId];
+      keptCount -= 1;
+      break;
+    }
+  }
+  return build(keptSections, keptAssignments, sections.length - keptSections.length, entries.length - keptCount);
+}
+
+function mutationReceipt(action: SidebarLayoutAction, before: SidebarLayoutSnapshot, after: SidebarLayoutSnapshot) {
+  switch (action.type) {
+    case "create": {
+      const priorIds = new Set(before.sections.map((section) => section.id));
+      const added = after.sections.filter((section) => !priorIds.has(section.id));
+      const created = [...added].reverse().find((section) => section.name === action.name) ?? added.at(-1);
+      return {
+        ok: true as const,
+        ...(created ? { section: { ...created, name: redactSecretsKeepingUnscanned(created.name) } } : {}),
+        revision: after.revision,
+      };
+    }
+    case "rename":
+      return {
+        ok: true as const,
+        sectionId: action.sectionId,
+        name: redactSecretsKeepingUnscanned(action.name),
+        revision: after.revision,
+      };
+    case "nest":
+      return { ok: true as const, sectionId: action.sectionId, parentId: action.parentId, revision: after.revision };
+    case "delete":
+      return { ok: true as const, sectionId: action.sectionId, revision: after.revision };
+    case "assign":
+      return { ok: true as const, agentId: action.agentId, sectionId: action.sectionId, revision: after.revision };
+    default:
+      return { ok: true as const, revision: after.revision };
+  }
+}
 
 function targetSectionIds(action: SidebarLayoutAction | null): string[] {
   if (!action) return [];
@@ -105,7 +194,8 @@ export const handleSidebarTool = Effect.fn("SidebarTools.handle")(function* (
     );
   if (action?.type === "nest") {
     const parents = sidebarFolderParents(current);
-    if ((parents.get(action.sectionId) ?? null) === action.parentId) return openBotToolResult(current);
+    if ((parents.get(action.sectionId) ?? null) === action.parentId)
+      return openBotToolResult(mutationReceipt(action, current, current));
     if (
       action.parentId !== null &&
       [action.parentId, ...sidebarFolderAncestors(parents, action.parentId)].includes(action.sectionId)
@@ -116,5 +206,5 @@ export const handleSidebarTool = Effect.fn("SidebarTools.handle")(function* (
     ? yield* sidebar.mutate(action, new Set([...agentIds(), ...channelIds()])).pipe(toToolOperationFailed)
     : current;
   if (unpin && movedChat) yield* unpin(movedChat).pipe(Effect.ignore({ log: "Warn" }));
-  return openBotToolResult(layout);
+  return openBotToolResult(action ? mutationReceipt(action, current, layout) : boundedSidebarSnapshot(layout));
 });

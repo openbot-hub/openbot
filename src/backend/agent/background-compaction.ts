@@ -2,7 +2,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { Cause, Effect, Exit, Fiber } from "effect";
 import type { AgentClient, CompactionPreparation } from "../agent-client";
 
-const BACKGROUND_COMPACTION_SHARE = 0.65;
+const BACKGROUND_COMPACTION_SHARE = 0.75;
 const FAILED_PREPARATION_LIMIT = 2;
 
 const logger = createOpenBotLogger("context-compaction");

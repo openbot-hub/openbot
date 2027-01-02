@@ -703,17 +703,30 @@ function isReviewTurn(turnId: string | undefined): boolean {
 
 const TRIVIAL_USER_MESSAGE_MAX_CHARACTERS = 20;
 const TRIVIAL_USER_MESSAGE =
-  /^(?:hi|hey|hello|yo|sup|thanks|thank you|thx|ty|bye|goodbye|cheers|good morning|good afternoon|good evening|good night)[\p{P}\p{S}\s]*$/iu;
+  /^(?:hi|hey|hello|yo|sup|ok|okay|yes|yep|sure|got it|perfect|sounds good|cool|nice|great|np|no problem|thanks|thank you|thx|ty|bye|goodbye|cheers|good morning|good afternoon|good evening|good night)[\p{P}\p{S}\s]*$/iu;
+const QUESTION_MARK = /[?？؟]/u;
+const AFFIRMATIVE_REPLY = /^(?:yes|yep|yeah|sure|ok|okay|sounds good|got it)[\p{P}\p{S}\s]*$/iu;
 
 function hasMeaningfulUserMessage(messages: readonly ConversationMessage[]): boolean {
-  if (messages.some((message) => message.author === "assistant" && message.text.includes("?"))) return true;
-  return messages.some((message) => {
-    if (message.author !== "user" || message.source === "routine" || message.itemType === "routine") return false;
+  let assistantCount = 0;
+  let assistantQuestionIndex = -1;
+  for (let index = 0; index < messages.length; index += 1) {
+    const message = messages[index];
+    if (!message) continue;
+    if (message.author === "assistant") {
+      assistantCount += 1;
+      if (assistantQuestionIndex === -1 && QUESTION_MARK.test(message.text)) assistantQuestionIndex = index;
+      continue;
+    }
+    if (message.author !== "user" || message.source === "routine" || message.itemType === "routine") continue;
     if ((message.attachments?.length ?? 0) > 0) return true;
     const text = message.text.trim();
-    if (text.length === 0) return false;
-    return text.length > TRIVIAL_USER_MESSAGE_MAX_CHARACTERS || !TRIVIAL_USER_MESSAGE.test(text);
-  });
+    if (text.length === 0) continue;
+    if (assistantQuestionIndex !== -1 && index > assistantQuestionIndex) return true;
+    if (assistantCount > 0 && AFFIRMATIVE_REPLY.test(text)) return true;
+    if (text.length > TRIVIAL_USER_MESSAGE_MAX_CHARACTERS || !TRIVIAL_USER_MESSAGE.test(text)) return true;
+  }
+  return false;
 }
 
 function reviewExcerpt(messages: readonly ConversationMessage[], cursor: string | null) {

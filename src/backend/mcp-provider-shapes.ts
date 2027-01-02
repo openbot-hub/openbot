@@ -462,6 +462,22 @@ export type ClaudeMcpServer =
   | { type: "stdio"; command: string; args: string[]; env: Record<string, string>; cwd?: string }
   | { type: "http"; url: string; headers: Record<string, string> };
 
+function compareText(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function sortedMcpServers(
+  servers: readonly UsableMcpServer[],
+  keyOf: (config: McpServerConfig) => string = (config) => config.name,
+): UsableMcpServer[] {
+  return [...servers].sort(
+    (left, right) =>
+      compareText(keyOf(left.config), keyOf(right.config)) ||
+      compareText(left.config.name, right.config.name) ||
+      compareText(left.config.id, right.config.id),
+  );
+}
+
 export function claudeMcpServers(
   servers: readonly UsableMcpServer[],
   userAgent?: string,
@@ -469,7 +485,7 @@ export function claudeMcpServers(
 ): McpHandoff<Record<string, ClaudeMcpServer>> {
   const record: Record<string, ClaudeMcpServer> = {};
   const dropped: McpServerDrop[] = [];
-  for (const server of servers) {
+  for (const server of sortedMcpServers(servers)) {
     if (server.error !== undefined) {
       dropped.push(unusableDrop(server));
       continue;
@@ -606,7 +622,7 @@ export function acpMcpServers(
   const entries: AcpMcpServer[] = [];
   const dropped: McpServerDrop[] = [];
   const configured = new Set(servers.map((server) => server.config.name));
-  for (const server of servers) {
+  for (const server of sortedMcpServers(servers, (config) => acpMcpServerName(config, own, form))) {
     if (server.error !== undefined) {
       dropped.push(unusableDrop(server));
       continue;
@@ -791,8 +807,15 @@ export function codexThreadMcpServers(
   servers: Readonly<Record<string, CodexMcpServer>>,
   loadsToolsOnDemand: boolean,
 ): Record<string, CodexMcpServer | CodexDisabledMcpServer> {
-  const record: Record<string, CodexMcpServer | CodexDisabledMcpServer> = { ...turnedOff, ...servers };
-  for (const [name, server] of Object.entries(servers)) {
+  const names = [...new Set([...Object.keys(turnedOff), ...Object.keys(servers)])].sort(compareText);
+  const record: Record<string, CodexMcpServer | CodexDisabledMcpServer> = {};
+  for (const name of names) {
+    const server = servers[name];
+    if (!server) {
+      const off = turnedOff[name];
+      if (off) record[name] = off;
+      continue;
+    }
     const tools = disabled[name]?.tools;
     record[name] = {
       ...(tools ? { tools } : {}),
@@ -837,7 +860,7 @@ export function codexMcpServers(
   const record: Record<string, CodexMcpServer> = {};
   const relays: Record<string, CodexMcpRelaySpec> = {};
   const dropped: McpServerDrop[] = [];
-  for (const server of servers) {
+  for (const server of sortedMcpServers(servers, (config) => codexMcpServerKey(config, own))) {
     if (server.error !== undefined) {
       dropped.push(unusableDrop(server));
       continue;

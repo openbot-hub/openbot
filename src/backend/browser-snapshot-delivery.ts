@@ -37,6 +37,8 @@ export interface DeliveredSnapshot {
   turnId: string;
   revision: number;
   url: string;
+  loading: boolean;
+  truncated: boolean;
   focus: BrowserSnapshot["focus"];
   elements: ReadonlyMap<string, DeliveredElement>;
   frames?: Readonly<Record<string, string>>;
@@ -60,10 +62,15 @@ interface SnapshotDiff {
 
 type CompactSnapshotBase = Omit<BrowserSnapshot, "elements">;
 
-type DiffSnapshotBase = Omit<CompactSnapshotBase, "text" | "truncated" | "focus" | "diagnostics"> & {
-  truncated?: true;
+type DiffSnapshotBase = Omit<
+  CompactSnapshotBase,
+  "text" | "loading" | "truncated" | "focus" | "diagnostics" | "actions"
+> & {
+  loading?: boolean;
+  truncated?: boolean;
   focus?: BrowserSnapshot["focus"];
   diagnostics?: BrowserSnapshot["diagnostics"];
+  actions?: BrowserSnapshot["actions"];
 };
 
 export type FullSnapshotPayload = CompactSnapshotBase & {
@@ -192,7 +199,7 @@ export function elementBody(element: BrowserElement, options?: ElementBodyOption
     element.description && !focused && options?.maxDescriptionChars !== undefined
       ? clipField(element.description, options.maxDescriptionChars)
       : element.description;
-  if (value !== null) tokens.push(`value=${JSON.stringify(value)}`);
+  if (value !== null && value !== "") tokens.push(`value=${JSON.stringify(value)}`);
   if (description) tokens.push(`description=${JSON.stringify(description)}`);
   for (const state of element.states) {
     if (!DEFAULT_FALSE_STATES.has(state)) tokens.push(state);
@@ -215,11 +222,14 @@ function compactSnapshotBase(
     truncated?: boolean;
     diagnostics?: BrowserSnapshot["diagnostics"];
     actions?: BrowserSnapshot["actions"];
+    siteMemories?: BrowserSnapshot["siteMemories"];
   },
 ): CompactSnapshotBase {
-  const { elements: _elements, ...rest } = snapshot;
+  const { elements: _elements, siteMemories: rawSiteMemories, ...rest } = snapshot;
+  const siteMemories = overrides?.siteMemories !== undefined ? overrides.siteMemories : rawSiteMemories;
   return {
     ...rest,
+    ...(siteMemories && siteMemories.length > 0 ? { siteMemories } : {}),
     ...(overrides?.text !== undefined ? { text: overrides.text } : {}),
     ...(overrides?.truncated !== undefined ? { truncated: overrides.truncated } : {}),
     ...(overrides?.diagnostics !== undefined ? { diagnostics: overrides.diagnostics } : {}),
@@ -239,10 +249,11 @@ export function fullSnapshotPayload(snapshot: BrowserSnapshot): FullSnapshotPayl
   let truncated = snapshot.truncated;
   let diagnostics = snapshot.diagnostics;
   let actions = snapshot.actions;
+  const siteMemories = snapshot.siteMemories ? [...snapshot.siteMemories] : undefined;
   const build = (): FullSnapshotPayload => {
     const frames = usedFrames(snapshot.elements, elements.length, allFrames);
     return {
-      ...compactSnapshotBase(snapshot, { text, truncated, diagnostics, actions }),
+      ...compactSnapshotBase(snapshot, { text, truncated, diagnostics, actions, siteMemories }),
       ...(frames ? { frames } : {}),
       elements,
     };
@@ -287,6 +298,11 @@ export function fullSnapshotPayload(snapshot: BrowserSnapshot): FullSnapshotPayl
     truncated = true;
     payload = build();
   }
+  while (siteMemories && siteMemories.length > 0 && payloadBytes(payload) > MAX_DELIVERED_SNAPSHOT_BYTES) {
+    siteMemories.pop();
+    truncated = true;
+    payload = build();
+  }
   return payload;
 }
 
@@ -303,6 +319,7 @@ function deliveredState(
   reader: SnapshotReader,
   lines: readonly string[],
   deliveredText: string,
+  deliveredTruncated: boolean,
   frames?: Readonly<Record<string, string>>,
   knownRefs?: ReadonlyMap<string, string>,
 ): DeliveredSnapshot {
@@ -321,6 +338,8 @@ function deliveredState(
     turnId: reader.turnId,
     revision: snapshot.revision,
     url: snapshot.url,
+    loading: snapshot.loading,
+    truncated: deliveredTruncated,
     focus: snapshot.focus,
     elements,
     ...(frames ? { frames } : {}),
@@ -353,7 +372,10 @@ export function deliverSnapshot(
       ? null
       : baseFor(snapshot, previous, reader, referenceFloor);
   if (!base)
-    return { payload: full, delivered: deliveredState(snapshot, reader, full.elements, full.text, full.frames) };
+    return {
+      payload: full,
+      delivered: deliveredState(snapshot, reader, full.elements, full.text, full.truncated === true, full.frames),
+    };
   const added: string[] = [];
   const changed: string[] = [];
   const knownRefs = new Map<string, string>();
@@ -388,14 +410,17 @@ export function deliverSnapshot(
     textChanges === null || (textChanges.length > 0 && JSON.stringify(textChanges).length >= full.text.length);
   const {
     text: _text,
+    loading,
     truncated,
     focus,
     diagnostics,
+    actions,
     ...rest
   } = compactSnapshotBase(snapshot, {
     truncated: full.truncated === true,
     diagnostics: full.diagnostics ?? [],
     actions: full.actions ?? [],
+    siteMemories: full.siteMemories ?? [],
   });
   const diff: SnapshotDiff = {
     since: base.revision,
@@ -408,16 +433,32 @@ export function deliverSnapshot(
   const focusChanged = JSON.stringify(focus) !== JSON.stringify(base.focus);
   const payload: DiffSnapshotPayload = {
     ...rest,
-    ...(truncated ? { truncated: true as const } : {}),
+    ...(loading || base.loading ? { loading } : {}),
+    ...(truncated || base.truncated ? { truncated } : {}),
     ...(focus !== null || focusChanged ? { focus } : {}),
     ...(diagnostics.length > 0 ? { diagnostics } : {}),
+    ...(actions.length > 0 ? { actions } : {}),
     ...(Object.keys(diffFrames).length > 0 ? { frames: diffFrames } : {}),
     ...(fullText ? { text: full.text } : {}),
     diff,
   };
   if (payloadBytes(payload) >= payloadBytes(full))
-    return { payload: full, delivered: deliveredState(snapshot, reader, full.elements, full.text, full.frames) };
-  return { payload, delivered: deliveredState(snapshot, reader, full.elements, full.text, full.frames, knownRefs) };
+    return {
+      payload: full,
+      delivered: deliveredState(snapshot, reader, full.elements, full.text, full.truncated === true, full.frames),
+    };
+  return {
+    payload,
+    delivered: deliveredState(
+      snapshot,
+      reader,
+      full.elements,
+      full.text,
+      full.truncated === true,
+      full.frames,
+      knownRefs,
+    ),
+  };
 }
 
 type WordEdit = { kind: "same" | "removed" | "added"; word: string };

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { rmSync } from "node:fs";
+import { access, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentProviderDescriptor, agentProviderName } from "@openbot/contracts/agent-providers";
@@ -16,7 +17,6 @@ import {
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Deferred, Duration, Effect, Fiber, Option, Result, Schema, type Scope } from "effect";
 import type { AgentClient, AgentProvider } from "../agent-client";
 import { codexTurnedOffServers } from "../mcp-provider-shapes";
@@ -59,7 +59,54 @@ import {
   workspaceWritableRoots,
 } from "./workspace-sandbox";
 
-const logger = createOpenBotLogger("subagent-delegation");
+let stableSubagentDirectory: Promise<string> | null = null;
+let stableSubagentPath: string | null = null;
+let stableSubagentCleanupRegistered = false;
+
+const cleanupStableSubagentDirectory = () => {
+  if (!stableSubagentPath) return;
+  try {
+    rmSync(stableSubagentPath, { recursive: true, force: true });
+  } catch {}
+  stableSubagentPath = null;
+  stableSubagentDirectory = null;
+};
+
+const ensureStableSubagentDirectory = async (): Promise<string> => {
+  const existingPromise = stableSubagentDirectory;
+  if (existingPromise) {
+    try {
+      const existing = await existingPromise;
+      await access(existing);
+      return existing;
+    } catch {
+      if (stableSubagentDirectory === existingPromise) {
+        stableSubagentDirectory = null;
+        stableSubagentPath = null;
+      }
+    }
+  }
+  if (!stableSubagentDirectory) {
+    const created = mkdtemp(join(tmpdir(), "openbot-subagent-"))
+      .then((dir) => {
+        stableSubagentPath = dir;
+        if (!stableSubagentCleanupRegistered) {
+          stableSubagentCleanupRegistered = true;
+          process.once("exit", cleanupStableSubagentDirectory);
+        }
+        return dir;
+      })
+      .catch((error) => {
+        if (stableSubagentDirectory === created) {
+          stableSubagentDirectory = null;
+          stableSubagentPath = null;
+        }
+        throw error;
+      });
+    stableSubagentDirectory = created;
+  }
+  return stableSubagentDirectory;
+};
 
 export { DELEGATE_TASK_TOOL, type DelegateTaskInput, delegateTaskToolSchema };
 
@@ -972,17 +1019,17 @@ export class DelegatedSubagentRunner {
             active.stopPromise ??= this.#stopTracked(client);
             return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
           }
-          const tempDir = useTools
+          const toollessDir = useTools
             ? null
             : yield* Effect.tryPromise({
-                try: () => mkdtemp(join(tmpdir(), "openbot-subagent-")),
+                try: () => ensureStableSubagentDirectory(),
                 catch: (error) => {
                   active.stopPromise ??= this.#stopTracked(client);
                   return new DelegatedSubagentFailed({ reason: String(error) });
                 },
               });
           clientOwnedByAcquire = true;
-          return { client, cwd: tempDir ?? context.agent.workspacePath, tempDir };
+          return { client, cwd: toollessDir ?? context.agent.workspacePath };
         }),
         ({ client, cwd }) =>
           this.#executeChild(
@@ -1016,7 +1063,7 @@ export class DelegatedSubagentRunner {
               }),
             ),
           ),
-        ({ client, tempDir }) =>
+        ({ client }) =>
           Effect.gen({ self: this }, function* () {
             active.cancel = null;
             let pooled = false;
@@ -1056,17 +1103,6 @@ export class DelegatedSubagentRunner {
                 const pending = active.stopPromise;
                 yield* Effect.promise(() => pending);
               }
-            }
-            if (tempDir) {
-              yield* Effect.tryPromise({
-                try: () => rm(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
-                catch: (cause) => cause,
-              }).pipe(
-                Effect.tapError((cause) =>
-                  Effect.sync(() => logger.warn("Could not remove delegated subagent temp folder.", toLogValue(cause))),
-                ),
-                Effect.ignore,
-              );
             }
           }),
       ).pipe(Effect.result);
@@ -1249,7 +1285,7 @@ export class DelegatedSubagentRunner {
           persistSession: false,
           profileGeneration: !useTools,
           delegatedSubagent: true,
-          promptCache: true,
+          promptCache: useTools,
           sandbox,
           workspaceOnly,
           excludedFolders,

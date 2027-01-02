@@ -9,6 +9,7 @@ import {
   libraryFolderTree,
   type StoredFileWorkflow,
 } from "@openbot/contracts/ipc";
+import { redactSecretsKeepingUnscanned } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
 import type { LibraryFoldersStore } from "../library-folders-store";
@@ -53,6 +54,7 @@ export type OrganizedLibrary =
   | { to: string | null; filesPlaced: number };
 
 const LISTED_FILES = 200;
+const LIST_LIBRARY_MAX_BYTES = 64_000;
 
 interface ListedFile {
   id: string;
@@ -165,7 +167,11 @@ export function listLibraryFolders(
     const { id, name } = stored.attachment;
     if (seen.has(id)) continue;
     seen.add(id);
-    const file = { id, name, path: stored.path };
+    const file = {
+      id,
+      name: redactSecretsKeepingUnscanned(name),
+      path: redactSecretsKeepingUnscanned(stored.path),
+    };
     const folderId = snapshot.placement[id];
     if (folderId !== undefined && ownIds.has(folderId)) {
       const files = filesByFolder.get(folderId);
@@ -190,24 +196,45 @@ export function listLibraryFolders(
   const loose = top ? undefined : { fileCount: unfiled.length, files: take(unfiled) };
   const folders = listed.map((entry) => {
     const all = filesByFolder.get(entry.id) ?? [];
-    return { path: pathText(libraryFolderPath(own, entry.id)), fileCount: all.length, files: take(all) };
+    return {
+      path: redactSecretsKeepingUnscanned(pathText(libraryFolderPath(own, entry.id))),
+      fileCount: all.length,
+      files: take(all),
+    };
   });
   const workflowFiles: WorkflowFileGroup[] = top
     ? []
     : [...byWorkflow.values()].map(({ workflow, files }) => ({
-        workflow: workflow.name,
-        workflowFolder: workflow.folder?.name ?? null,
+        workflow: redactSecretsKeepingUnscanned(workflow.name),
+        workflowFolder: workflow.folder?.name ? redactSecretsKeepingUnscanned(workflow.folder.name) : null,
         fileCount: files.length,
         files: take(files),
       }));
-  return {
+  const build = (): LibraryFolderListing => ({
     folders,
     ...(loose ? { unfiled: loose } : {}),
     ...(workflowFiles.length > 0 ? { workflowFiles } : {}),
     truncated: [...folders, ...(loose ? [loose] : []), ...workflowFiles].some(
       (entry) => entry.files.length < entry.fileCount,
     ),
-  };
+  });
+  let listing = build();
+  const over = () => Buffer.byteLength(JSON.stringify(listing), "utf8") > LIST_LIBRARY_MAX_BYTES;
+  if (over()) {
+    const trimGroups = (groups: { files: ListedFile[] }[]) => {
+      for (let index = groups.length - 1; index >= 0 && over(); index -= 1) {
+        const group = groups[index];
+        while (group && group.files.length > 0 && over()) {
+          group.files.pop();
+          listing = build();
+        }
+      }
+    };
+    trimGroups(workflowFiles);
+    trimGroups(folders);
+    if (loose) trimGroups([loose]);
+  }
+  return listing;
 }
 
 export function organizeLibrary(

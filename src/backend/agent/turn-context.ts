@@ -22,6 +22,8 @@ import {
 import { compactionLanguageReminder, NATURAL_TURN_REMINDER } from "./openbot-personality";
 import { NO_BIG_FILES_NOTE } from "./runner-files-tool";
 
+const DELIVERED_PICTURE_ACCESS_VALUES = ["available", "free-plan", "api-key", "unknown", "lifted"] as const;
+
 export interface DeliveredTurnContext {
   readonly agentContext?: string | null | undefined;
   readonly instructionsFile?: string | null | undefined;
@@ -32,10 +34,25 @@ export interface DeliveredTurnContext {
   readonly turnStyleReminder?: boolean | undefined;
   readonly developerInstructions?: string | null | undefined;
   readonly promptsSinceInstructions?: number | undefined;
+  readonly sharedComputers?: string | null | undefined;
+  readonly bigFiles?: string | null | undefined;
+  readonly pictureAccess?: DeliveredPictureAccess | undefined;
 }
 
 export function turnContextDigest(text: string): string {
   return createHash("sha256").update(text).digest("hex");
+}
+
+function compareText(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function normalizedSectionTeammates(section: SectionTeammates | null): SectionTeammates | null {
+  if (!section) return null;
+  return {
+    name: section.name,
+    members: [...section.members].sort((left, right) => compareText(left.id, right.id)),
+  };
 }
 
 function memoryContextDigest(context: MemoryContext): string {
@@ -43,7 +60,7 @@ function memoryContextDigest(context: MemoryContext): string {
 }
 
 function sectionTeammatesDigest(section: SectionTeammates | null): string {
-  return turnContextDigest(JSON.stringify(section));
+  return turnContextDigest(JSON.stringify(normalizedSectionTeammates(section)));
 }
 
 function instructionsFileDigest(file: InstructionsFileText | null): string {
@@ -60,6 +77,9 @@ export function deliveredTurnContextFromParams(params: unknown, includeSessionTe
   if (!isDynamicRecord(params)) return {};
   const memories = readMemoryContext(params);
   const developerInstructions = isString(params.developerInstructions) ? params.developerInstructions : "";
+  const pictureAccess = isOneOf(DELIVERED_PICTURE_ACCESS_VALUES, params.pictureAccess)
+    ? params.pictureAccess
+    : undefined;
   return {
     ...(includeSessionText && isString(params.agentContext)
       ? { agentContext: turnContextDigest(params.agentContext) }
@@ -75,6 +95,15 @@ export function deliveredTurnContextFromParams(params: unknown, includeSessionTe
     ...(typeof params.savedLogins === "boolean" ? { savedLogins: params.savedLogins } : {}),
     ...(params.turnStyleReminder === true ? { turnStyleReminder: true } : {}),
     ...(developerInstructions.length > 0 ? { developerInstructions: turnContextDigest(developerInstructions) } : {}),
+    ...(isString(params.openBotSharedComputers)
+      ? {
+          sharedComputers: params.openBotSharedComputers ? turnContextDigest(params.openBotSharedComputers) : null,
+        }
+      : {}),
+    ...(isString(params.openBotBigFiles)
+      ? { bigFiles: params.openBotBigFiles ? turnContextDigest(params.openBotBigFiles) : null }
+      : {}),
+    ...(pictureAccess !== undefined ? { pictureAccess } : {}),
   };
 }
 
@@ -96,6 +125,9 @@ export function parseDeliveredTurnContext(value: unknown): DeliveredTurnContext 
     value.promptsSinceInstructions > 0
       ? value.promptsSinceInstructions
       : undefined;
+  const sharedComputers = readNullableString(value.sharedComputers);
+  const bigFiles = readNullableString(value.bigFiles);
+  const pictureAccess = isOneOf(DELIVERED_PICTURE_ACCESS_VALUES, value.pictureAccess) ? value.pictureAccess : undefined;
   if (
     agentContext === undefined &&
     instructionsFile === undefined &&
@@ -105,7 +137,10 @@ export function parseDeliveredTurnContext(value: unknown): DeliveredTurnContext 
     savedLogins === undefined &&
     turnStyleReminder === undefined &&
     developerInstructions === undefined &&
-    promptsSinceInstructions === undefined
+    promptsSinceInstructions === undefined &&
+    sharedComputers === undefined &&
+    bigFiles === undefined &&
+    pictureAccess === undefined
   )
     return null;
   return {
@@ -118,6 +153,9 @@ export function parseDeliveredTurnContext(value: unknown): DeliveredTurnContext 
     ...(turnStyleReminder !== undefined ? { turnStyleReminder } : {}),
     ...(developerInstructions !== undefined ? { developerInstructions } : {}),
     ...(promptsSinceInstructions !== undefined ? { promptsSinceInstructions } : {}),
+    ...(sharedComputers !== undefined ? { sharedComputers } : {}),
+    ...(bigFiles !== undefined ? { bigFiles } : {}),
+    ...(pictureAccess !== undefined ? { pictureAccess } : {}),
   };
 }
 
@@ -168,7 +206,12 @@ export class TurnContext {
 
   set(threadId: string, params: unknown, resume: boolean): void {
     const persisted = resume ? readDeliveredTurnContext(params) : null;
-    if (resume && !this.#pictureAccess.has(threadId)) this.#pictureAccess.set(threadId, "unknown");
+    if (resume && !this.#pictureAccess.has(threadId))
+      this.#pictureAccess.set(threadId, persisted?.pictureAccess ?? "unknown");
+    if (resume && !this.#sharedComputers.has(threadId) && persisted?.sharedComputers)
+      this.#sharedComputers.set(threadId, persisted.sharedComputers);
+    if (resume && !this.#bigFiles.has(threadId) && persisted?.bigFiles !== undefined)
+      this.#bigFiles.set(threadId, persisted.bigFiles ?? "");
     if (isDynamicRecord(params) && params.turnStyleReminder === true) {
       if (!this.#styleReminders.has(threadId))
         this.#styleReminders.set(threadId, persisted?.turnStyleReminder === true);
@@ -262,7 +305,7 @@ export class TurnContext {
       matched = end === -1 ? SHARED_COMPUTERS_START : item.text.slice(start, end + sharedComputersEnd.length);
     }
     if (matched === SHARED_COMPUTERS_CLEARED_NOTE) this.#sharedComputers.delete(threadId);
-    else if (matched !== null) this.#sharedComputers.set(threadId, matched);
+    else if (matched !== null) this.#sharedComputers.set(threadId, turnContextDigest(matched));
   }
 
   take(threadId: string, params: unknown, command = false, pictureAccess?: CodexPictureAccess): string[] {
@@ -281,9 +324,11 @@ export class TurnContext {
       !command && isDynamicRecord(params) && isString(params.openBotSharedComputers)
         ? params.openBotSharedComputers
         : undefined;
+    const sharedComputersDigest =
+      sharedComputers === undefined ? undefined : sharedComputers.length > 0 ? turnContextDigest(sharedComputers) : "";
     const previousSharedComputers = this.#sharedComputers.get(threadId);
     const sharedComputersBlock =
-      sharedComputers === undefined || sharedComputers === previousSharedComputers
+      sharedComputers === undefined || sharedComputersDigest === previousSharedComputers
         ? null
         : sharedComputers.length > 0
           ? sharedComputers
@@ -292,12 +337,13 @@ export class TurnContext {
             : null;
     const bigFiles =
       !command && isDynamicRecord(params) && isString(params.openBotBigFiles) ? params.openBotBigFiles : undefined;
+    const bigFilesDigest = bigFiles === undefined ? undefined : bigFiles.length > 0 ? turnContextDigest(bigFiles) : "";
     const previousBigFiles = this.#bigFiles.get(threadId) ?? "";
     const bigFilesBlock =
-      bigFiles === undefined || bigFiles === previousBigFiles ? null : bigFiles || NO_BIG_FILES_NOTE;
-    if (bigFiles !== undefined) this.#bigFiles.set(threadId, bigFiles);
+      bigFiles === undefined || bigFilesDigest === previousBigFiles ? null : bigFiles || NO_BIG_FILES_NOTE;
+    if (bigFilesDigest !== undefined) this.#bigFiles.set(threadId, bigFilesDigest);
     if (command || sharedComputers === "") this.#sharedComputers.delete(threadId);
-    else if (sharedComputers !== undefined) this.#sharedComputers.set(threadId, sharedComputers);
+    else if (sharedComputersDigest !== undefined) this.#sharedComputers.set(threadId, sharedComputersDigest);
     const deliveredAccess = this.#pictureAccess.get(threadId);
     const noPersonWaits = isDynamicRecord(params) && params.openBotNoPersonWaits === true;
     const pictureNote =
@@ -443,7 +489,7 @@ function readSectionTeammates(value: unknown): SectionTeammates | null {
     (member): member is SectionTeammates["members"][number] =>
       isDynamicRecord(member) && isString(member.id) && isString(member.name) && isString(member.title),
   );
-  return members.length > 0 ? { name: value.name, members } : null;
+  return members.length > 0 ? normalizedSectionTeammates({ name: value.name, members }) : null;
 }
 
 function readInstructionsFile(value: unknown): InstructionsFileText | null {

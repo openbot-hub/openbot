@@ -70,49 +70,43 @@ const listMediaModelsToolSchema = z.strictObject({
 });
 
 const generateImageToolSchema = z.strictObject({
-  prompt: prompt.describe("What the image shows, in detail."),
-  model: modelId.describe("An id from list_media_models. Omit for the default.").optional(),
-  aspect: specValue.describe('Such as "16:9". Omit for the model default.').optional(),
-  resolution: specValue.describe("Omit for the model default.").optional(),
-  images: z
-    .array(localPath)
-    .max(CREDIT_MEDIA_REFERENCE_LIMIT)
-    .describe("Local PNG, JPEG or WebP pictures to edit or use as references.")
-    .optional(),
+  prompt,
+  model: modelId.optional(),
+  aspect: specValue.optional(),
+  resolution: specValue.optional(),
+  images: z.array(localPath).max(CREDIT_MEDIA_REFERENCE_LIMIT).optional(),
 });
 
 const generateVideoToolSchema = z.strictObject({
-  prompt: prompt.describe("Subject, motion, camera and sound."),
-  model: modelId.describe("An id from list_media_models. Omit for the default.").optional(),
-  aspect: specValue.describe('Such as "16:9". Omit for the model default.').optional(),
-  resolution: specValue.describe("Omit for the model default.").optional(),
-  duration: z.number().int().min(1).max(600).describe("Seconds, from the model durations.").optional(),
-  audio: z.boolean().describe("False for a silent video. Default true.").optional(),
-  firstFrame: localPath.describe("A local picture for the first frame.").optional(),
-  lastFrame: localPath.describe("A local picture for the last frame.").optional(),
-  images: z.array(localPath).max(CREDIT_MEDIA_REFERENCE_LIMIT).describe("Local reference pictures.").optional(),
+  prompt,
+  model: modelId.optional(),
+  aspect: specValue.optional(),
+  resolution: specValue.optional(),
+  duration: z.number().int().min(1).max(600).optional(),
+  audio: z.boolean().optional(),
+  firstFrame: localPath.optional(),
+  lastFrame: localPath.optional(),
+  images: z.array(localPath).max(CREDIT_MEDIA_REFERENCE_LIMIT).optional(),
 });
 
-const PAID_RULE = "It spends OpenBot credits. Else do not ask: OpenBot asks above a price limit.";
-
-const OWN_TOOL_RULE =
-  "only if you have no such tool, the user asks for credits or a model yours lacks, or yours fails for balance, sign-in or usage limit and the user, asked once, agrees.";
+const OWN_MEDIA_RULE =
+  "Use only if lacking an own tool, requested, or yours fails for balance, sign-in or usage limit and the user, asked once, agrees.";
 
 export const CREDIT_MEDIA_TOOL_DEFINITIONS = [
   {
     name: LIST_MEDIA_MODELS_TOOL,
     description:
-      "List the models of generate_image and generate_video with their options and prices, the default model of each kind, the credit balance, freeCredits (they pay only for models with takesFreeCredits), and askAboveCredits: the price above which OpenBot asks the user.",
+      "List image/video models, options, prices, defaults, credit balance, freeCredits, and askAboveCredits.",
     shape: listMediaModelsToolSchema.shape,
   },
   {
     name: GENERATE_IMAGE_TOOL,
-    description: `Make one image from a prompt, or edit local pictures, and show it in the chat. Use it ${OWN_TOOL_RULE} ${PAID_RULE} Do not repeat the image. The result gives the saved file for images or firstFrame of a later call.`,
+    description: `Generate or edit an image (spends credits; shown in chat, returns saved path). ${OWN_MEDIA_RULE}`,
     shape: generateImageToolSchema.shape,
   },
   {
     name: GENERATE_VIDEO_TOOL,
-    description: `Make one video from a prompt, frames or reference pictures, and show it in the chat. Use it ${OWN_TOOL_RULE} Use it before you draw frames yourself. It can take some minutes. ${PAID_RULE} Do not repeat the video.`,
+    description: `Generate a video from prompt/frames/references (spends credits; shown in chat; may take minutes). ${OWN_MEDIA_RULE}`,
     shape: generateVideoToolSchema.shape,
   },
 ];

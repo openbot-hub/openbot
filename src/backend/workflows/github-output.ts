@@ -157,13 +157,15 @@ export function githubChoicePrompt(
   options: WorkflowGitHubRepositoryOptions,
   choose: GitHubOutputChoice,
 ): string {
+  const askLabels = choose.labels && options.labels.length > 0;
+  const askPerson = choose.person && options.people.length > 0;
   const lines = [
     "Choose for the text below. Answer with one JSON object and nothing else.",
-    choose.labels ? 'Put the labels that fit the text in "labels", as a list. Use only labels from the list.' : "",
-    choose.person ? 'Put the one person who fits the text best in "person". Use only a login from the list.' : "",
+    askLabels ? 'Put the labels that fit the text in "labels", as a list. Use only labels from the list.' : "",
+    askPerson ? 'Put the one person who fits the text best in "person". Use only a login from the list.' : "",
     'Give an empty list or "" when nothing fits.',
-    choose.labels ? `Labels:\n${options.labels.map((label) => `- ${label.name}`).join("\n")}` : "",
-    choose.person ? `People:\n${options.people.map((login) => `- ${login}`).join("\n")}` : "",
+    askLabels ? `Labels:\n${options.labels.map((label) => `- ${label.name}`).join("\n")}` : "",
+    askPerson ? `People:\n${options.people.map((login) => `- ${login}`).join("\n")}` : "",
     `Text:\n<<<\n${input}\n>>>`,
   ];
   return lines.filter(Boolean).join("\n\n");

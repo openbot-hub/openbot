@@ -131,7 +131,12 @@ import {
   runsOnPiClient,
 } from "./thread-items";
 import { type DirectToolCapabilities, toolCatalogNames, visibleDynamicTools } from "./tool-catalog";
-import { type DeliveredTurnContext, deliveredTurnContextFromParams, parseDeliveredTurnContext } from "./turn-context";
+import {
+  type DeliveredTurnContext,
+  deliveredTurnContextFromParams,
+  parseDeliveredTurnContext,
+  turnContextDigest,
+} from "./turn-context";
 import {
   AGENT_INSTRUCTIONS_FILE_BYTES,
   missingInstructionFileNames,
@@ -1886,6 +1891,43 @@ export class ThreadLifecycle {
     this.#turnContextGenerations.delete(sessionId);
   }
 
+  noteTurnContextState(
+    sessionId: string,
+    state: {
+      sharedComputers?: string | undefined;
+      bigFiles?: string | undefined;
+      pictureAccess?: "available" | "free-plan" | "api-key" | undefined;
+    },
+  ): void {
+    const base = this.#sessionTurnContext.get(sessionId);
+    if (!base) return;
+    const sharedComputers =
+      state.sharedComputers === undefined
+        ? base.sharedComputers
+        : state.sharedComputers.length > 0
+          ? turnContextDigest(state.sharedComputers)
+          : null;
+    const bigFiles =
+      state.bigFiles === undefined
+        ? base.bigFiles
+        : state.bigFiles.length > 0
+          ? turnContextDigest(state.bigFiles)
+          : null;
+    let pictureAccess = base.pictureAccess;
+    if (state.pictureAccess !== undefined) {
+      const hadNote = base.pictureAccess !== undefined && base.pictureAccess !== "available";
+      pictureAccess = state.pictureAccess === "available" && hadNote ? "lifted" : state.pictureAccess;
+    }
+    if (sharedComputers === base.sharedComputers && bigFiles === base.bigFiles && pictureAccess === base.pictureAccess)
+      return;
+    this.#sessionTurnContext.set(sessionId, {
+      ...base,
+      ...(sharedComputers !== undefined ? { sharedComputers } : {}),
+      ...(bigFiles !== undefined ? { bigFiles } : {}),
+      ...(pictureAccess !== undefined ? { pictureAccess } : {}),
+    });
+  }
+
   readonly noteTurnContextDelivered = Effect.fn("ThreadLifecycle.noteTurnContextDelivered")(function* (
     this: ThreadLifecycle,
     sessionId: string,
@@ -2852,11 +2894,19 @@ export class ThreadLifecycle {
       }
       response = retried.success;
     } else response = resumed.success;
-    if (client.turnContext === true)
-      this.#sessionTurnContext.set(
-        externalThreadId,
-        deliveredTurnContextFromParams(params, !this.#agentContextUpdates(client)),
-      );
+    if (client.turnContext === true) {
+      const nextTurnContext = deliveredTurnContextFromParams(params, !this.#agentContextUpdates(client));
+      this.#sessionTurnContext.set(externalThreadId, {
+        ...(persistedTurnContext?.sharedComputers !== undefined
+          ? { sharedComputers: persistedTurnContext.sharedComputers }
+          : {}),
+        ...(persistedTurnContext?.bigFiles !== undefined ? { bigFiles: persistedTurnContext.bigFiles } : {}),
+        ...(persistedTurnContext?.pictureAccess !== undefined
+          ? { pictureAccess: persistedTurnContext.pictureAccess }
+          : {}),
+        ...nextTurnContext,
+      });
+    }
     this.#rememberTurnContext(client, externalThreadId, givenContext);
     this.#conversation.markThreadLoaded(externalThreadId, client);
     this.#recordSessionComputerUse(externalThreadId, mcpServers);

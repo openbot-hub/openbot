@@ -79,7 +79,10 @@ import {
   externalChatsNote,
   forgottenWaitsNote,
   informationalTaskTurn,
+  isPastedTextFile,
   joinCompactCommand,
+  type LiveVoiceFramingMode,
+  liveVoiceFramingMode,
   type OpenThreadNote,
   openThreadsNote,
   prependPromptText,
@@ -91,10 +94,17 @@ import {
   SPOKEN_CONTINUATION_NOTE,
   shownReportsNote,
   type TagReferenceSource,
+  type TaskReportSharedOmitted,
   type TaskReportState,
   zonedTime,
 } from "./delivery-content";
-import { LONG_CHAT_NOTE, localTimeBlock, restartWakeText, type StopNote } from "./developer-instructions";
+import {
+  type CodexPictureAccess,
+  LONG_CHAT_NOTE,
+  localTimeBlock,
+  restartWakeText,
+  type StopNote,
+} from "./developer-instructions";
 import type { DuplicationGate } from "./duplication-gate";
 import type { FailureContext } from "./failure-signal";
 import { handoffHasHistory, handoffOnlyHasStoppedSteers, unsentHandoff } from "./handoff-history";
@@ -106,6 +116,7 @@ import type { MemoryHold } from "./memory-hold";
 import { isLanguageSample, userLanguageSample } from "./openbot-personality";
 import type { PlanContinuation } from "./plan-continuation";
 import type { ProfileSave } from "./profile-save";
+import { CHATGPT_FREE_PLAN } from "./provider-account-pool";
 import {
   isBalanceDiagnostic,
   isPlanLimitDiagnostic,
@@ -169,6 +180,9 @@ const PROVIDER_RESTART_POLL_MS = 100;
 const REPLY_RETRY_AFTER_RESTART_MS = 60 * 60_000;
 const REPLY_NOTE_AFTER_RESTART_MS = 7 * 24 * 60 * 60_000;
 const DELIVERED_FRAMING_LIMIT = 512;
+const EXPECTED_TURN_FRAMING_OVERHEAD_CHARS = 1_500;
+const EXPECTED_INLINE_IMAGE_CHARS = 6_000;
+const EXPECTED_ATTACHMENT_LINE_CHARS = 160;
 
 interface DeliveredTurnFraming {
   agentId: string;
@@ -178,6 +192,10 @@ interface DeliveredTurnFraming {
   externalChatsNote?: string;
   routineContractKey?: string;
   lastTurnSpoken: boolean;
+  appChromeDelivered?: boolean;
+  lastTurnFromChrome: boolean;
+  personInMcpTaskDelivered?: boolean | "apps";
+  lastTurnLiveVoice: LiveVoiceFramingMode | null;
 }
 
 interface SessionRetry {
@@ -1538,7 +1556,11 @@ export class DrainScheduler {
           agent && publicThreadId && !ownSession
             ? this.#store.database.activeProviderSession(publicThreadId, agent.provider)
             : null;
-        if (session) this.#compaction.expectInput(session.externalSessionId, context.delivery.text.length);
+        if (session)
+          this.#compaction.expectInput(
+            session.externalSessionId,
+            this.#expectedInputCharacters(context, session.externalSessionId),
+          );
         const typedCompact = agent !== undefined && this.compactsTypedCommand(agent, context.delivery.id);
         if (session && !typedCompact && (yield* this.#compaction.reserveAtLimit(agentId, session.externalSessionId))) {
           yield* this.#compaction.request(agentId, session.externalSessionId);
@@ -1599,6 +1621,39 @@ export class DrainScheduler {
         ),
       ),
   );
+
+  #expectedInputCharacters(context: DeliveryContext, externalSessionId: string): number {
+    let total = context.delivery.text.length + EXPECTED_TURN_FRAMING_OVERHEAD_CHARS;
+    let inlineImages = 0;
+    let pastedRoom = INPUT_LIMITS.messageText;
+    for (const attachment of context.managedAttachments) {
+      total += EXPECTED_ATTACHMENT_LINE_CHARS;
+      if (attachment.kind === "image" && inlineImages < INPUT_LIMITS.inlineMessagePictures) {
+        total += EXPECTED_INLINE_IMAGE_CHARS;
+        inlineImages += 1;
+      } else if (context.delivery.sender.kind === "user" && isPastedTextFile(attachment) && pastedRoom > 0) {
+        const pasted = Math.min(attachment.size, pastedRoom);
+        total += pasted;
+        pastedRoom -= pasted;
+      }
+    }
+    const pendingHandoff = this.#threads.pendingHandoff(externalSessionId);
+    if (pendingHandoff) total += pendingHandoff.length;
+    if (context.resumeAfterUsageLimit) total += context.resumeAfterUsageLimit.workSteps.length;
+    return total;
+  }
+
+  #codexPictureAccess(agent: AgentSummary, client: AgentClient): CodexPictureAccess | undefined {
+    if (client.provider !== "codex" || !client.pictureToolNeedsPaidPlan) return undefined;
+    if (!client.pictureToolNeedsPaidPlan()) return "available";
+    if (client.accountPlan?.() === CHATGPT_FREE_PLAN) return "free-plan";
+    if (runAccountOf(agent).accountId === null) {
+      const account = this.#providers.accountKind("codex");
+      if (account?.type === "apiKey") return "api-key";
+      if (account?.planType === CHATGPT_FREE_PLAN) return "free-plan";
+    }
+    return undefined;
+  }
 
   #startsNewSessionToCompact(agent: AgentSummary): boolean {
     return (this.#providers.lastCompactionMode(agent) ?? fixedContextCompaction(agent.provider)) === "handoff";
@@ -1976,6 +2031,20 @@ export class DrainScheduler {
         !reminder &&
         planNote === undefined &&
         batch.some((item) => item.delivery.sender.kind === "user" && this.#hooks.spoken(item.delivery.id));
+      const turnFromChrome =
+        !reminder &&
+        planNote === undefined &&
+        batch.some((item) => item.delivery.sender.kind === "user" && this.#hooks.fromChrome(item.delivery.id));
+      let turnLiveVoice: LiveVoiceFramingMode | null = null;
+      if (!reminder && planNote === undefined) {
+        for (const item of batch) {
+          if (item.delivery.sender.kind !== "user") continue;
+          const voice = this.#hooks.liveVoiceRelayed(item.delivery.id);
+          if (voice !== null && item.delivery.text === voice.shown) turnLiveVoice = liveVoiceFramingMode(voice);
+        }
+      }
+      const tracksAppChrome = !reminder && planNote === undefined && openThreadsItem !== -1;
+      let batchPersonInMcpTask: boolean | "apps" | undefined;
       let compactionKeyAtStart = this.#compactionKey(agent.id, threadId);
       let reusable =
         !reminder &&
@@ -1991,6 +2060,15 @@ export class DrainScheduler {
         const routineTasksSent = new Set<string>();
         const seenRoutineKeys = new Set<string>();
         let seenSpoken = false;
+        let seenFromChrome = false;
+        let currentLiveVoiceMode: LiveVoiceFramingMode | null = reuse?.lastTurnLiveVoice ?? null;
+        let seenPersonInMcpTask: boolean | "apps" | undefined;
+        let seenTaskReportCutNote = false;
+        let seenTaskReportStillRunning: string | null = null;
+        let seenTaskReportQueued: string | null = null;
+        const seenTaskReportShownRules = new Set<boolean>();
+        const seenTaskReportToolsRules = new Set<boolean>();
+        const seenTaskReportQuietRules = new Set<boolean>();
         shownReportsSent ||= shownReports.length > 0;
         forgottenWaitsSent ||= forgottenWaits.length > 0;
         const input = combinedPromptInput(
@@ -2044,6 +2122,60 @@ export class DrainScheduler {
             const compactSpokenNote =
               item.delivery.sender.kind === "user" && spoken && (reuse?.lastTurnSpoken === true || seenSpoken);
             if (item.delivery.sender.kind === "user" && spoken) seenSpoken = true;
+            const fromChrome = this.#hooks.fromChrome(item.delivery.id);
+            const compactFromChromeNote =
+              item.delivery.sender.kind === "user" &&
+              fromChrome &&
+              (reuse?.lastTurnFromChrome === true || seenFromChrome);
+            if (item.delivery.sender.kind === "user" && fromChrome) seenFromChrome = true;
+            const liveVoice = this.#hooks.liveVoiceRelayed(item.delivery.id);
+            const liveVoiceMode =
+              item.delivery.sender.kind === "user" && liveVoice !== null && item.delivery.text === liveVoice.shown
+                ? liveVoiceFramingMode(liveVoice)
+                : null;
+            const compactLiveVoiceNote = liveVoiceMode !== null && currentLiveVoiceMode === liveVoiceMode;
+            if (liveVoiceMode !== null) currentLiveVoiceMode = liveVoiceMode;
+            const personInMcpTask: boolean | "apps" = personWritesInMcpTask(this.#mailbox, item.delivery)
+              ? mcpTaskApps
+                ? "apps"
+                : true
+              : false;
+            const compactPersonInMcpTaskNote =
+              personInMcpTask !== false &&
+              !isSlashCommand(item.delivery.text) &&
+              (reuse?.personInMcpTaskDelivered === personInMcpTask || seenPersonInMcpTask === personInMcpTask);
+            if (personInMcpTask !== false && !isSlashCommand(item.delivery.text)) {
+              seenPersonInMcpTask = personInMcpTask;
+              batchPersonInMcpTask = personInMcpTask;
+            }
+            const sendAppChrome = appChrome && index === openThreadsItem;
+            const compactAppChromeNote = sendAppChrome && reuse?.appChromeDelivered === true;
+            const taskReport = this.taskReport(item);
+            const shownTaskReport = this.#mailbox.isShownTaskReport(item.delivery.id);
+            let taskReportOmitted: TaskReportSharedOmitted | undefined;
+            if (
+              item.delivery.sender.kind === "agent" &&
+              item.delivery.sender.agentId === item.delivery.recipientAgentId &&
+              item.senderTaskId
+            ) {
+              const userThread = taskReport?.openedByUser === true;
+              const runningKey = taskReport?.stillRunning.length ? JSON.stringify(taskReport.stillRunning) : null;
+              const queuedKey = taskReport?.queued.length ? JSON.stringify(taskReport.queued) : null;
+              taskReportOmitted = {
+                cutNote: seenTaskReportCutNote,
+                stillRunning: runningKey !== null && runningKey === seenTaskReportStillRunning,
+                queued: queuedKey !== null && queuedKey === seenTaskReportQueued,
+                shownRule: seenTaskReportShownRules.has(shownTaskReport),
+                toolsRule: seenTaskReportToolsRules.has(userThread),
+                quietRule: skippableTaskReports && seenTaskReportQuietRules.has(shownTaskReport),
+              };
+              seenTaskReportCutNote = true;
+              if (runningKey !== null) seenTaskReportStillRunning = runningKey;
+              if (queuedKey !== null) seenTaskReportQueued = queuedKey;
+              seenTaskReportShownRules.add(shownTaskReport);
+              seenTaskReportToolsRules.add(userThread);
+              if (skippableTaskReports) seenTaskReportQuietRules.add(shownTaskReport);
+            }
             const sendOpenThreads =
               index === openThreadsItem && openThreads.length > 0 && reuse?.openThreadsNote !== currentOpenThreadsNote
                 ? openThreads
@@ -2080,11 +2212,12 @@ export class DrainScheduler {
               followsUpOwnAnswer,
               repeatsHandledResult: this.#mailbox.answersHandledRequest(item.delivery.id),
               channelReturn: quietChannelReturns,
-              taskReport: this.taskReport(item),
+              taskReport,
               continuesUserThread: this.continuesUserThread(item),
               taskReportWaiting: this.taskReportWaiting(item),
               skippableTaskReport: skippableTaskReports,
-              shownTaskReport: this.#mailbox.isShownTaskReport(item.delivery.id),
+              shownTaskReport,
+              taskReportOmitted,
               teammateQuestion: this.#mailbox.isTeammateQuestion(item.delivery.id),
               personAnswers: this.#hooks.personAnswers(item.delivery),
               meetingContext: index === openThreadsItem ? meetingContext : undefined,
@@ -2093,17 +2226,17 @@ export class DrainScheduler {
               shownReports: index === 0 ? shownReports : [],
               forgottenWaits: index === openThreadsItem ? forgottenWaits : [],
               tags,
-              liveVoice: this.#hooks.liveVoiceRelayed(item.delivery.id),
-              personInMcpTask: personWritesInMcpTask(this.#mailbox, item.delivery)
-                ? mcpTaskApps
-                  ? "apps"
-                  : true
-                : false,
+              liveVoice,
+              compactLiveVoiceNote,
+              personInMcpTask,
+              compactPersonInMcpTaskNote,
               spoken,
               compactSpokenNote,
               compactRoutineProtocol,
-              fromChrome: this.#hooks.fromChrome(item.delivery.id),
-              appChrome: appChrome && index === openThreadsItem,
+              fromChrome,
+              compactFromChromeNote,
+              appChrome: sendAppChrome,
+              compactAppChromeNote,
               sendsVoiceAudio: this.#hooks.sendsVoiceAudio(agent.provider),
               provider: agent.provider,
               ...(client.turnContext
@@ -2265,6 +2398,11 @@ export class DrainScheduler {
           ? undefined
           : batch.findLast((item) => item.delivery.sender.kind === "user" && isLanguageSample(item.delivery.text))
               ?.delivery.text;
+      let sentTurnContextState: {
+        sharedComputers?: string | undefined;
+        bigFiles?: string | undefined;
+        pictureAccess?: CodexPictureAccess | undefined;
+      } | null = null;
       const startTurn = (providerThreadId: string, networkAccess: boolean) =>
         Effect.gen({ self: this }, function* () {
           yield* drainStep(requireServedModel(this.#providers.configRevision(client)));
@@ -2339,6 +2477,17 @@ export class DrainScheduler {
               ].filter((note) => note !== null),
             };
           } else delete deliveryStart.removablePrompt;
+          const noPersonWaits = client.pictureToolNeedsPaidPlan?.() && !this.#personWaits(agent.id, batch);
+          const pictureAccess = this.#codexPictureAccess(agent, client);
+          sentTurnContextState = client.turnContext
+            ? {
+                ...(sharedComputersNote !== undefined ? { sharedComputers: sharedComputersNote } : {}),
+                ...(bigFiles !== undefined ? { bigFiles } : {}),
+                ...(pictureAccess !== undefined && (pictureAccess === "available" || !noPersonWaits)
+                  ? { pictureAccess }
+                  : {}),
+              }
+            : null;
           const params = {
             threadId: providerThreadId,
             model: agent.model,
@@ -2382,9 +2531,7 @@ export class DrainScheduler {
             ...(localTime ? { openBotLocalTime: localTimeBlock(localTime) } : {}),
             ...(sharedComputersNote !== undefined ? { openBotSharedComputers: sharedComputersNote } : {}),
             ...(bigFiles !== undefined ? { openBotBigFiles: bigFiles } : {}),
-            ...(client.pictureToolNeedsPaidPlan?.() && !this.#personWaits(agent.id, batch)
-              ? { openBotNoPersonWaits: true }
-              : {}),
+            ...(noPersonWaits ? { openBotNoPersonWaits: true } : {}),
             cwd,
             runtimeWorkspaceRoots,
             approvalPolicy: this.#threads.approvalPolicy(agent),
@@ -2480,12 +2627,18 @@ export class DrainScheduler {
       }
       if (this.#hooks.turnEndState(response.turn.id) === null) snapshot.activeTurnId = response.turn.id;
       confirmedTurnId = response.turn.id;
+      if (sentTurnContextState) this.#threads.noteTurnContextState(threadId, sentTurnContextState);
       const savedOpenThreadsNote = tracksOpenThreads ? currentOpenThreadsNote : reusable?.openThreadsNote;
       const savedExternalChatsNote = tracksExternalChats ? currentExternalChatsNote : reusable?.externalChatsNote;
       const savedRoutineContractKey =
         !reminder && planNote === undefined && batchRoutineContractKey !== null
           ? batchRoutineContractKey
           : reusable?.routineContractKey;
+      const savedAppChromeDelivered = tracksAppChrome ? appChrome : reusable?.appChromeDelivered;
+      const savedPersonInMcpTaskDelivered =
+        !reminder && planNote === undefined && batchPersonInMcpTask !== undefined
+          ? batchPersonInMcpTask
+          : reusable?.personInMcpTaskDelivered;
       this.#rememberFraming(threadId, {
         agentId: agent.id,
         lastDeliveryId: delivery.id,
@@ -2494,6 +2647,12 @@ export class DrainScheduler {
         ...(savedExternalChatsNote !== undefined ? { externalChatsNote: savedExternalChatsNote } : {}),
         ...(savedRoutineContractKey !== undefined ? { routineContractKey: savedRoutineContractKey } : {}),
         lastTurnSpoken: turnSpoken,
+        ...(savedAppChromeDelivered !== undefined ? { appChromeDelivered: savedAppChromeDelivered } : {}),
+        lastTurnFromChrome: turnFromChrome,
+        ...(savedPersonInMcpTaskDelivered !== undefined
+          ? { personInMcpTaskDelivered: savedPersonInMcpTaskDelivered }
+          : {}),
+        lastTurnLiveVoice: turnLiveVoice,
       });
       acceptRoutineContext?.();
       if (routineRun) this.#hooks.routineRunStarts(agent.id, this.#conversation.publicThreadId(agent.id, threadId));

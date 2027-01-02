@@ -51,9 +51,10 @@ export function isDataTool(tool: string): boolean {
 
 export function dataToolErrorMessage(tool: string, error: unknown): string {
   const fields = Object.keys(DATA_TOOL_DEFINITIONS.find((definition) => definition.name === tool)?.shape ?? {});
-  return profileToolErrorMessage(
-    error,
-    () => `Remove the fields that ${tool} does not take. It takes: ${fields.join(", ")}.`,
+  return profileToolErrorMessage(error, () =>
+    fields.length === 0
+      ? `Remove the fields that ${tool} does not take. ${tool} takes no arguments.`
+      : `Remove the fields that ${tool} does not take. It takes: ${fields.join(", ")}.`,
   );
 }
 
@@ -138,10 +139,22 @@ function readResult(result: AgentDatabaseQueryResult) {
     const masked = row.map((cell) => (typeof cell === "string" ? redactSecrets(cell) : cell));
     bytes += Buffer.byteLength(JSON.stringify(masked)) + (rows.length === 0 ? 0 : 1);
     if (bytes > QUERY_RESULT_BYTES) {
-      if (!rows.length)
+      if (!rows.length) {
+        let largestIndex = 0;
+        let largestBytes = 0;
+        for (let index = 0; index < masked.length; index += 1) {
+          const cellBytes = Buffer.byteLength(JSON.stringify(masked[index]));
+          if (cellBytes > largestBytes) {
+            largestBytes = cellBytes;
+            largestIndex = index;
+          }
+        }
+        const largestColumn = columns[largestIndex];
+        const detail = largestColumn ? ` (largest column: "${largestColumn}", ${largestBytes} bytes)` : "";
         return openBotToolFailure(
-          "The first row exceeds the page size. Select fewer columns or read long text in parts with substr().",
+          `The first row exceeds the page size${detail}. Select fewer columns or read long text in parts with substr().`,
         );
+      }
       break;
     }
     rows.push(masked);

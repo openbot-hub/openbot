@@ -15,9 +15,11 @@ import {
 } from "@openbot/contracts/ipc";
 import { isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { redactSecretsKeepingUnscanned } from "@openbot/logging";
 import type { Effect } from "effect";
 import { databaseRows } from "../database/database-rows";
 import { withTransaction } from "../database/sqlite-transaction";
+import { capHeadTailText } from "../model-text-limit";
 import { CrmError } from "./crm-handle";
 import {
   CRM_CUSTOMER_COLUMNS,
@@ -231,6 +233,28 @@ const MAX_LIMIT = 100;
 const CUSTOMER_OPEN_PAYMENTS = 50;
 const CUSTOMER_PAID_PAYMENTS = 10;
 const CUSTOMER_ACTIVITY = 20;
+const CRM_AGENT_MAX_BYTES = 32_000;
+
+function crmBytes(value: unknown): number {
+  return Buffer.byteLength(JSON.stringify(value), "utf8");
+}
+
+function redactCrmValue(value: CrmAgentValue): CrmAgentValue {
+  if (typeof value === "string") return redactSecretsKeepingUnscanned(value);
+  if (Array.isArray(value)) return value.map(redactCrmValue);
+  if (value !== null && typeof value === "object") {
+    const out: CrmAgentRecord = {};
+    for (const [key, item] of Object.entries(value)) out[key] = redactCrmValue(item);
+    return out;
+  }
+  return value;
+}
+
+function redactCrmRecord(record: CrmAgentRecord): CrmAgentRecord {
+  const out: CrmAgentRecord = {};
+  for (const [key, item] of Object.entries(record)) out[key] = redactCrmValue(item);
+  return out;
+}
 
 function limitOf(limit: number | undefined): number {
   return Math.min(Math.max(Math.trunc(limit ?? DEFAULT_LIMIT), 1), MAX_LIMIT);
@@ -405,19 +429,38 @@ export class CrmAgentView {
         .all(...values),
     ).map(decodeCrmCustomer);
     const customers = rows.slice(0, limit);
-    const last = customers.at(-1);
-    return {
-      customers: customers.map((customer) => this.#summary(customer, hidden)),
-      ...(where.length === 0
+    const meta =
+      where.length === 0
         ? compact({
-            statuses: hidden.has("status") ? null : this.#statusLabels(),
-            tags: hidden.has("tags") ? null : this.#store.tags().map((tag) => tag.label),
+            statuses: hidden.has("status")
+              ? null
+              : this.#statusLabels().map((label) => redactSecretsKeepingUnscanned(label)),
+            tags: hidden.has("tags") ? null : this.#store.tags().map((tag) => redactSecretsKeepingUnscanned(tag.label)),
             yourChanges: this.#store.isTrustedAgent(agentId) ? TRUSTED_CHANGES : null,
           })
-        : {}),
-      ...(rows.length > limit && last ? { next: String(last.number) } : {}),
-      ...compact({ hiddenFields: hiddenList(hidden) }),
+        : {};
+    const hiddenFields = compact({ hiddenFields: hiddenList(hidden) });
+    const summaries = customers.map((customer) => ({
+      number: customer.number,
+      record: redactCrmRecord(this.#summary(customer, hidden)),
+    }));
+    const build = (entries: typeof summaries, hasMore: boolean, truncated: boolean): CrmAgentRecord => {
+      const last = entries.at(-1);
+      return {
+        customers: entries.map((entry) => entry.record),
+        ...meta,
+        ...(hasMore && last ? { next: String(last.number) } : {}),
+        ...(truncated ? { truncated: true } : {}),
+        ...hiddenFields,
+      };
     };
+    const full = build(summaries, rows.length > limit, false);
+    if (crmBytes(full) <= CRM_AGENT_MAX_BYTES) return full;
+    const kept = [...summaries];
+    const hasMore = () => rows.length > limit || kept.length < summaries.length;
+    const isTruncated = () => kept.length < summaries.length;
+    while (kept.length > 1 && crmBytes(build(kept, hasMore(), isTruncated())) > CRM_AGENT_MAX_BYTES) kept.pop();
+    return build(kept, hasMore(), isTruncated());
   }
 
   customer(agentId: string, customerId: string): CrmAgentRecord {
@@ -426,7 +469,7 @@ export class CrmAgentView {
     const text: { [key: string]: CrmAgentValue } = {};
     for (const field of CRM_TEXT_FIELDS) {
       if (field === "name") continue;
-      text[field] = hidden.has(field) ? CRM_HIDDEN : customer[field];
+      text[field] = hidden.has(field) ? CRM_HIDDEN : redactSecretsKeepingUnscanned(customer[field]);
     }
     const payments = (where: string, order: string, limit: number) =>
       databaseRows(
@@ -435,26 +478,22 @@ export class CrmAgentView {
           .all(customer.id, limit),
       ).map((row) => {
         const { customer: _customer, ...payment } = this.#payment(decodeCrmPayment(row), hidden);
-        return payment;
+        return redactCrmRecord(payment);
       });
     const activity = databaseRows(
       this.#store.db
         .prepare("SELECT * FROM crm_activity WHERE customer_id = ? ORDER BY created_at DESC, activity_id DESC LIMIT ?")
         .all(customer.id, CUSTOMER_ACTIVITY),
-    ).flatMap((row) => this.#activity(decodeCrmActivity(row), hidden) ?? []);
+    ).flatMap((row) => {
+      const item = this.#activity(decodeCrmActivity(row), hidden);
+      return item ? [redactCrmRecord(item)] : [];
+    });
     const amounts = !hidden.has("amounts");
     const dates = !hidden.has("dates");
-    return compact({
-      ...this.#summary(customer, hidden),
-      ...compact(text),
-      owner: hidden.has("owner") ? null : customer.ownerAgentId,
-      method: hidden.has("method") ? null : customer.method,
-      currency: customer.currency,
-      paid: amounts && customer.paidMinor > 0 ? formatCrmAmount(customer.paidMinor, customer.currency) : null,
-      lastPaidAt: dates ? customer.lastPaidAt : null,
-      plans: hidden.has("plans")
-        ? null
-        : customer.plans.map((plan) =>
+    const plans = hidden.has("plans")
+      ? null
+      : customer.plans.map((plan) =>
+          redactCrmRecord(
             compact({
               id: plan.id,
               name: plan.name,
@@ -465,15 +504,77 @@ export class CrmAgentView {
               source: plan.source,
             }),
           ),
-      openPayments: payments("p.paid_at IS NULL", dates ? "p.due_on, p.number" : "p.number", CUSTOMER_OPEN_PAYMENTS),
-      recentPaid: payments(
-        "p.paid_at IS NOT NULL",
-        dates ? "p.paid_at DESC, p.number DESC" : "p.number DESC",
-        CUSTOMER_PAID_PAYMENTS,
-      ),
-      activity,
-      hiddenFields: hiddenList(hidden),
-    });
+        );
+    const openPayments = payments(
+      "p.paid_at IS NULL",
+      dates ? "p.due_on, p.number" : "p.number",
+      CUSTOMER_OPEN_PAYMENTS,
+    );
+    const recentPaid = payments(
+      "p.paid_at IS NOT NULL",
+      dates ? "p.paid_at DESC, p.number DESC" : "p.number DESC",
+      CUSTOMER_PAID_PAYMENTS,
+    );
+    const build = (omitted: {
+      activity?: number;
+      recentPaid?: number;
+      openPayments?: number;
+      plans?: number;
+      truncated?: true;
+    }): CrmAgentRecord =>
+      compact({
+        ...redactCrmRecord(this.#summary(customer, hidden)),
+        ...compact(text),
+        owner: hidden.has("owner") ? null : customer.ownerAgentId,
+        method: hidden.has("method") ? null : customer.method,
+        currency: customer.currency,
+        paid: amounts && customer.paidMinor > 0 ? formatCrmAmount(customer.paidMinor, customer.currency) : null,
+        lastPaidAt: dates ? customer.lastPaidAt : null,
+        plans,
+        ...(omitted.plans ? { plansOmitted: omitted.plans } : {}),
+        openPayments,
+        ...(omitted.openPayments ? { openPaymentsOmitted: omitted.openPayments } : {}),
+        recentPaid,
+        ...(omitted.recentPaid ? { recentPaidOmitted: omitted.recentPaid } : {}),
+        activity,
+        ...(omitted.activity ? { activityOmitted: omitted.activity } : {}),
+        ...(omitted.truncated ? { truncated: true } : {}),
+        hiddenFields: hiddenList(hidden),
+      });
+    const omitted: {
+      activity?: number;
+      recentPaid?: number;
+      openPayments?: number;
+      plans?: number;
+      truncated?: true;
+    } = {};
+    let payload = build(omitted);
+    if (crmBytes(payload) <= CRM_AGENT_MAX_BYTES) return payload;
+    const trimArray = (items: CrmAgentRecord[] | null, key: "activity" | "recentPaid" | "openPayments" | "plans") => {
+      if (!items) return;
+      while (items.length > 0 && crmBytes(payload) > CRM_AGENT_MAX_BYTES) {
+        items.pop();
+        omitted[key] = (omitted[key] ?? 0) + 1;
+        omitted.truncated = true;
+        payload = build(omitted);
+      }
+    };
+    trimArray(activity, "activity");
+    trimArray(recentPaid, "recentPaid");
+    trimArray(openPayments, "openPayments");
+    trimArray(plans, "plans");
+    for (const limit of [2_000, 600, 200]) {
+      if (crmBytes(payload) <= CRM_AGENT_MAX_BYTES) return payload;
+      for (const field of CRM_TEXT_FIELDS) {
+        const value = text[field];
+        if (typeof value === "string" && value.length > limit) {
+          text[field] = capHeadTailText(value, limit);
+          omitted.truncated = true;
+        }
+      }
+      payload = build(omitted);
+    }
+    return payload;
   }
 
   payments(agentId: string, input: CrmAgentPaymentsInput): CrmAgentRecord {
@@ -508,13 +609,28 @@ export class CrmAgentView {
         .prepare(`${CRM_PAYMENT_SELECT} WHERE ${where.join(" AND ")} ORDER BY ${order} LIMIT ?`)
         .all(...values, limit + 1),
     ).map(decodeCrmPayment);
-    const payments = rows.slice(0, limit);
-    const last = payments.at(-1);
-    return {
-      payments: payments.map((payment) => this.#payment(payment, hidden)),
-      ...(rows.length > limit && last ? { next: encodeCrmCursor([dates ? last.dueOn : "", last.number]) } : {}),
-      ...compact({ hiddenFields: hiddenList(hidden) }),
+    const payments = rows.slice(0, limit).map((payment) => ({
+      dueOn: payment.dueOn,
+      number: payment.number,
+      record: redactCrmRecord(this.#payment(payment, hidden)),
+    }));
+    const hiddenFields = compact({ hiddenFields: hiddenList(hidden) });
+    const build = (entries: typeof payments, hasMore: boolean, truncated: boolean): CrmAgentRecord => {
+      const last = entries.at(-1);
+      return {
+        payments: entries.map((entry) => entry.record),
+        ...(hasMore && last ? { next: encodeCrmCursor([dates ? last.dueOn : "", last.number]) } : {}),
+        ...(truncated ? { truncated: true } : {}),
+        ...hiddenFields,
+      };
     };
+    const full = build(payments, rows.length > limit, false);
+    if (crmBytes(full) <= CRM_AGENT_MAX_BYTES) return full;
+    const kept = [...payments];
+    const hasMore = () => rows.length > limit || kept.length < payments.length;
+    const isTruncated = () => kept.length < payments.length;
+    while (kept.length > 1 && crmBytes(build(kept, hasMore(), isTruncated())) > CRM_AGENT_MAX_BYTES) kept.pop();
+    return build(kept, hasMore(), isTruncated());
   }
 
   propose(agentId: string, input: CrmAgentProposeInput): CrmAgentProposeResult {
