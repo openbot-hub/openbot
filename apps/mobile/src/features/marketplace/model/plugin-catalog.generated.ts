@@ -357,6 +357,38 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
+    slug: "anydo",
+    name: "Any.do",
+    tagline: "Tasks, lists and calendar",
+    description:
+      "Any.do lets agents search and filter tasks, add tasks, subtasks, lists, reminders and tags, and work with workspace boards and sections. Agents can also read, add, change and remove events in the calendars connected to Any.do. Each user signs in to their own Any.do account through the browser, and a free account works. Agents get read and write access, so review each change before you approve it.",
+    category: "productivity",
+    creatorName: "Any.do",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-today", text: "Which Any.do tasks are due today?" },
+      { id: "prompt-capture", text: "Add these action items to my Any.do tasks." },
+      { id: "prompt-plan", text: "Plan my day from my Any.do tasks and calendar events." },
+    ],
+    websiteUrl: "https://www.any.do",
+    privacyPolicyUrl: "https://www.any.do/legal/privacy-policy",
+    termsUrl: "https://www.any.do/legal/app-license-agreement",
+    featured: false,
+    apps: [
+      {
+        id: "app-anydo-mcp",
+        name: "Any.do",
+        description: "Tasks, lists, boards and calendar events, over Any.do's MCP server with browser sign-in.",
+        server: {
+          name: "anydo",
+          transport: "http",
+          url: "https://mcp.any.do/mcp",
+          auth: [{ id: "anydo-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
     slug: "trello",
     name: "Trello",
     tagline: "Boards, lists and cards",
@@ -3141,6 +3173,57 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
           transport: "http",
           url: "https://mcp.blotato.com/mcp",
           auth: [{ id: "blotato-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
+    slug: "brevo",
+    name: "Brevo",
+    tagline: "Email, SMS and CRM",
+    description:
+      "Brevo lets agents manage contacts and lists, prepare email, SMS and WhatsApp campaigns, read campaign reports, and update CRM deals, companies and tasks. Sign in to your Brevo account through the browser, or paste an MCP server API key from Brevo. Agents get full read and write access to the account and can send messages to your contacts, so review each campaign before you approve it.",
+    category: "productivity",
+    creatorName: "Brevo",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-campaign-report", text: "Compare the open and click rates of my last five Brevo campaigns." },
+      { id: "prompt-open-deals", text: "Which Brevo deals are still open, and in which stage?" },
+      { id: "prompt-draft-campaign", text: "Draft a Brevo email campaign about our new release, but do not send it." },
+    ],
+    websiteUrl: "https://www.brevo.com",
+    privacyPolicyUrl: "https://www.brevo.com/legal/privacypolicy/",
+    termsUrl: "https://www.brevo.com/legal/termsofuse/",
+    featured: false,
+    apps: [
+      {
+        id: "app-brevo-mcp",
+        name: "Brevo",
+        description:
+          "Contacts, campaigns, reports and CRM deals, over Brevo's MCP server with browser sign-in or an API key.",
+        server: {
+          name: "brevo",
+          transport: "http",
+          url: "https://mcp.brevo.com/v1/brevo/mcp",
+          auth: [
+            { id: "brevo-oauth", kind: "link", label: "Sign in" },
+            {
+              id: "brevo-key",
+              kind: "key",
+              label: "API key",
+              fields: [
+                {
+                  id: "api-key",
+                  label: "API key",
+                  header: "Authorization",
+                  prefix: "Bearer ",
+                  hint: "In Brevo, open Account > SMTP & API > API Keys and create a key with Create MCP server API key turned on.",
+                },
+              ],
+              docsUrl: "https://developers.brevo.com/docs/mcp-protocol",
+              docsLabel: "Get a key",
+            },
+          ],
         },
       },
     ],

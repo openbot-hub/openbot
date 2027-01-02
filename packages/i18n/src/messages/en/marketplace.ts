@@ -600,6 +600,14 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.ticktick.prompt.today": "Which TickTick tasks are due today?",
   "marketplace.plugin.ticktick.prompt.capture": "Add these action items to my TickTick Inbox.",
   "marketplace.plugin.ticktick.prompt.week": "Which TickTick tasks did I complete last week?",
+  "marketplace.plugin.anydo.tagline": "Tasks, lists and calendar",
+  "marketplace.plugin.anydo.description":
+    "Any.do lets agents search and filter tasks, add tasks, subtasks, lists, reminders and tags, and work with workspace boards and sections. Agents can also read, add, change and remove events in the calendars connected to Any.do. Each user signs in to their own Any.do account through the browser, and a free account works. Agents get read and write access, so review each change before you approve it.",
+  "marketplace.plugin.anydo.app":
+    "Tasks, lists, boards and calendar events, over Any.do's MCP server with browser sign-in.",
+  "marketplace.plugin.anydo.prompt.today": "Which Any.do tasks are due today?",
+  "marketplace.plugin.anydo.prompt.capture": "Add these action items to my Any.do tasks.",
+  "marketplace.plugin.anydo.prompt.plan": "Plan my day from my Any.do tasks and calendar events.",
   "marketplace.plugin.trello.tagline": "Boards, lists and cards",
   "marketplace.plugin.trello.description":
     "Trello lets agents search and read boards, lists, cards, checklists and comments, create boards and cards, move lists and cards, mark cards done, and add checklists, comments and labels. Agents can also read and add cards in the user's Trello Inbox, and read Planner events, which can come from a connected Google or Outlook calendar. Each user signs in to their own Trello account through the browser and chooses the workspaces on a consent screen. Agents get the same permissions as the user in those workspaces. They can archive cards and lists, but the server cannot delete anything permanently.",
@@ -975,6 +983,17 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.blotato.prompt.draftThread": "Draft a LinkedIn post from this blog article.",
   "marketplace.plugin.blotato.prompt.schedule": "Schedule this post for Tuesday at 9:00 on my X account.",
   "marketplace.plugin.blotato.prompt.queue": "What posts are scheduled for this week?",
+  "marketplace.plugin.brevo.tagline": "Email, SMS and CRM",
+  "marketplace.plugin.brevo.description":
+    "Brevo lets agents manage contacts and lists, prepare email, SMS and WhatsApp campaigns, read campaign reports, and update CRM deals, companies and tasks. Sign in to your Brevo account through the browser, or paste an MCP server API key from Brevo. Agents get full read and write access to the account and can send messages to your contacts, so review each campaign before you approve it.",
+  "marketplace.plugin.brevo.app":
+    "Contacts, campaigns, reports and CRM deals, over Brevo's MCP server with browser sign-in or an API key.",
+  "marketplace.plugin.brevo.prompt.campaignReport": "Compare the open and click rates of my last five Brevo campaigns.",
+  "marketplace.plugin.brevo.prompt.openDeals": "Which Brevo deals are still open, and in which stage?",
+  "marketplace.plugin.brevo.prompt.draftCampaign":
+    "Draft a Brevo email campaign about our new release, but do not send it.",
+  "marketplace.plugin.brevo.hint.apiKey":
+    "In Brevo, open Account > SMTP & API > API Keys and create a key with Create MCP server API key turned on.",
   "marketplace.plugin.brex.tagline": "Expenses, cards, and bills",
   "marketplace.plugin.brex.description":
     "Brex lets agents look up expenses, users, cards, banking transactions, and bills in the account of the signed-in user. Each user signs in to their own Brex account through the browser.",

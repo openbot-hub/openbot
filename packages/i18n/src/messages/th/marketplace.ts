@@ -556,6 +556,14 @@ export const messages = {
   "marketplace.plugin.ticktick.prompt.today": "งาน TickTick ใดบ้างที่ครบกำหนดวันนี้",
   "marketplace.plugin.ticktick.prompt.capture": "เพิ่มรายการที่ต้องทำเหล่านี้ลงใน Inbox ของ TickTick ของฉัน",
   "marketplace.plugin.ticktick.prompt.week": "สัปดาห์ที่แล้วฉันทำงาน TickTick อะไรเสร็จบ้าง",
+  "marketplace.plugin.anydo.tagline": "งาน รายการ และปฏิทิน",
+  "marketplace.plugin.anydo.description":
+    "Any.do ให้เอเจนต์ค้นหาและกรองงาน เพิ่มงาน งานย่อย รายการ การเตือน และแท็ก รวมถึงทำงานกับบอร์ดและส่วนต่างๆ ของเวิร์กสเปซ เอเจนต์ยังอ่าน เพิ่ม เปลี่ยน และนำกิจกรรมออกในปฏิทินที่เชื่อมต่อกับ Any.do ได้ด้วย ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Any.do ของตนเองผ่านเบราว์เซอร์ และใช้บัญชีฟรีได้ เอเจนต์ได้รับสิทธิ์อ่านและเขียน ดังนั้นโปรดตรวจสอบการเปลี่ยนแปลงแต่ละรายการก่อนอนุมัติ",
+  "marketplace.plugin.anydo.app":
+    "งาน รายการ บอร์ด และกิจกรรมในปฏิทิน ผ่านเซิร์ฟเวอร์ MCP ของ Any.do พร้อมการลงชื่อเข้าใช้ทางเบราว์เซอร์",
+  "marketplace.plugin.anydo.prompt.today": "งาน Any.do ใดบ้างที่ครบกำหนดวันนี้",
+  "marketplace.plugin.anydo.prompt.capture": "เพิ่มรายการที่ต้องทำเหล่านี้ลงในงาน Any.do ของฉัน",
+  "marketplace.plugin.anydo.prompt.plan": "วางแผนวันของฉันจากงานและกิจกรรมในปฏิทิน Any.do ของฉัน",
   "marketplace.plugin.trello.tagline": "บอร์ด รายการ และการ์ด",
   "marketplace.plugin.trello.description":
     "Trello ช่วยให้เอเจนต์ค้นหาและอ่านบอร์ด รายการ การ์ด รายการตรวจสอบ และความคิดเห็น สร้างบอร์ดและการ์ด ย้ายรายการและการ์ด ทำเครื่องหมายการ์ดว่าเสร็จ และเพิ่มรายการตรวจสอบ ความคิดเห็น และป้ายกำกับ เอเจนต์ยังอ่านและเพิ่มการ์ดใน Trello Inbox ของผู้ใช้ และอ่านกิจกรรมใน Planner ซึ่งอาจมาจากปฏิทิน Google หรือ Outlook ที่เชื่อมต่อไว้ได้ด้วย ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Trello ของตัวเองผ่านเบราว์เซอร์และเลือกเวิร์กสเปซในหน้าขอความยินยอม เอเจนต์ได้รับสิทธิ์เดียวกับผู้ใช้ในเวิร์กสเปซเหล่านั้น เอเจนต์เก็บถาวรการ์ดและรายการได้ แต่เซิร์ฟเวอร์ลบสิ่งใดอย่างถาวรไม่ได้",
@@ -903,6 +911,16 @@ export const messages = {
   "marketplace.plugin.blotato.prompt.draftThread": "ร่างโพสต์ LinkedIn จากบทความบล็อกนี้",
   "marketplace.plugin.blotato.prompt.schedule": "ตั้งเวลาโพสต์นี้ไว้วันอังคารเวลา 9:00 บนบัญชี X ของฉัน",
   "marketplace.plugin.blotato.prompt.queue": "สัปดาห์นี้มีโพสต์ไหนตั้งเวลาไว้บ้าง",
+  "marketplace.plugin.brevo.tagline": "อีเมล SMS และ CRM",
+  "marketplace.plugin.brevo.description":
+    "Brevo ให้เอเจนต์จัดการผู้ติดต่อและรายชื่อ เตรียมแคมเปญอีเมล SMS และ WhatsApp อ่านรายงานแคมเปญ และอัปเดตดีล บริษัท และงานใน CRM ลงชื่อเข้าใช้บัญชี Brevo ของคุณผ่านเบราว์เซอร์ หรือวางคีย์ API สำหรับเซิร์ฟเวอร์ MCP จาก Brevo เอเจนต์ได้รับสิทธิ์อ่านและเขียนเต็มรูปแบบในบัญชี และส่งข้อความถึงผู้ติดต่อของคุณได้ ดังนั้นโปรดตรวจสอบแต่ละแคมเปญก่อนอนุมัติ",
+  "marketplace.plugin.brevo.app":
+    "ผู้ติดต่อ แคมเปญ รายงาน และดีล CRM ผ่านเซิร์ฟเวอร์ MCP ของ Brevo พร้อมการลงชื่อเข้าใช้ทางเบราว์เซอร์หรือคีย์ API",
+  "marketplace.plugin.brevo.prompt.campaignReport": "เปรียบเทียบอัตราการเปิดและการคลิกของแคมเปญ Brevo ห้ารายการล่าสุดของฉัน",
+  "marketplace.plugin.brevo.prompt.openDeals": "ดีล Brevo ใดบ้างที่ยังเปิดอยู่ และอยู่ในขั้นตอนใด",
+  "marketplace.plugin.brevo.prompt.draftCampaign": "ร่างแคมเปญอีเมล Brevo เกี่ยวกับรุ่นใหม่ของเรา แต่ยังไม่ต้องส่ง",
+  "marketplace.plugin.brevo.hint.apiKey":
+    "ใน Brevo ให้เปิด Account > SMTP & API > API Keys แล้วสร้างคีย์โดยเปิด Create MCP server API key",
   "marketplace.plugin.brex.tagline": "ค่าใช้จ่าย บัตร และบิล",
   "marketplace.plugin.brex.description":
     "Brex ให้เอเจนต์ค้นหาค่าใช้จ่าย ผู้ใช้ บัตร ธุรกรรมธนาคาร และบิลในบัญชีของผู้ใช้ที่ลงชื่อเข้าใช้ ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Brex ของตัวเองผ่านเบราว์เซอร์",

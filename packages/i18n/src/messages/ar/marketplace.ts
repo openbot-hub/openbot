@@ -595,6 +595,14 @@ export const messages = {
   "marketplace.plugin.ticktick.prompt.today": "ما مهام TickTick المستحقة اليوم؟",
   "marketplace.plugin.ticktick.prompt.capture": "أضف بنود العمل هذه إلى صندوق الوارد في TickTick.",
   "marketplace.plugin.ticktick.prompt.week": "ما مهام TickTick التي أكملتها الأسبوع الماضي؟",
+  "marketplace.plugin.anydo.tagline": "المهام والقوائم والتقويم",
+  "marketplace.plugin.anydo.description":
+    "يتيح Any.do للوكلاء البحث في المهام وتصفيتها، وإضافة المهام والمهام الفرعية والقوائم والتذكيرات والوسوم، والعمل على لوحات مساحات العمل وأقسامها. يمكن للوكلاء أيضًا قراءة الأحداث وإضافتها وتغييرها وإزالتها في التقاويم المتصلة بـ Any.do. يسجّل كل مستخدم الدخول إلى حسابه في Any.do عبر المتصفح، ويكفي حساب مجاني. يحصل الوكلاء على صلاحية القراءة والكتابة، لذا راجع كل تغيير قبل الموافقة عليه.",
+  "marketplace.plugin.anydo.app":
+    "المهام والقوائم واللوحات وأحداث التقويم، عبر خادم MCP من Any.do مع تسجيل الدخول في المتصفح.",
+  "marketplace.plugin.anydo.prompt.today": "ما مهام Any.do المستحقة اليوم؟",
+  "marketplace.plugin.anydo.prompt.capture": "أضف بنود العمل هذه إلى مهامي في Any.do.",
+  "marketplace.plugin.anydo.prompt.plan": "خطّط ليومي من مهامي وأحداث التقويم في Any.do.",
   "marketplace.plugin.trello.tagline": "اللوحات والقوائم والبطاقات",
   "marketplace.plugin.trello.description":
     "يتيح Trello للوكلاء البحث في اللوحات والقوائم والبطاقات وقوائم التحقق والتعليقات وقراءتها، وإنشاء اللوحات والبطاقات، ونقل القوائم والبطاقات، ووضع علامة «منجز» على البطاقات، وإضافة قوائم التحقق والتعليقات والتصنيفات. ويمكن للوكلاء أيضًا قراءة البطاقات وإضافتها في Inbox الخاص بالمستخدم في Trello، وقراءة أحداث Planner، التي قد تأتي من تقويم Google أو Outlook مرتبط. يسجّل كل مستخدم الدخول إلى حساب Trello الخاص به عبر المتصفح ويختار مساحات العمل في شاشة الموافقة. يحصل الوكلاء على أذونات المستخدم نفسها في مساحات العمل تلك. يمكنهم أرشفة البطاقات والقوائم، لكن الخادم لا يستطيع حذف أي شيء نهائيًا.",
@@ -963,6 +971,17 @@ export const messages = {
   "marketplace.plugin.blotato.prompt.draftThread": "اكتب مسودة منشور على LinkedIn من مقالة المدونة هذه.",
   "marketplace.plugin.blotato.prompt.schedule": "جدول هذا المنشور يوم الثلاثاء الساعة 9:00 على حسابي في X.",
   "marketplace.plugin.blotato.prompt.queue": "ما المنشورات المجدولة لهذا الأسبوع؟",
+  "marketplace.plugin.brevo.tagline": "البريد وSMS وCRM",
+  "marketplace.plugin.brevo.description":
+    "يتيح Brevo للوكلاء إدارة جهات الاتصال والقوائم، وإعداد حملات البريد الإلكتروني وSMS وWhatsApp، وقراءة تقارير الحملات، وتحديث الصفقات والشركات والمهام في CRM. سجّل الدخول إلى حسابك في Brevo عبر المتصفح، أو الصق مفتاح API لخادم MCP من Brevo. يحصل الوكلاء على صلاحية كاملة للقراءة والكتابة في الحساب ويمكنهم إرسال رسائل إلى جهات اتصالك، لذا راجع كل حملة قبل الموافقة عليها.",
+  "marketplace.plugin.brevo.app":
+    "جهات الاتصال والحملات والتقارير وصفقات CRM، عبر خادم MCP من Brevo مع تسجيل الدخول في المتصفح أو مفتاح API.",
+  "marketplace.plugin.brevo.prompt.campaignReport": "قارن معدلات الفتح والنقر لآخر خمس حملات لي في Brevo.",
+  "marketplace.plugin.brevo.prompt.openDeals": "ما صفقات Brevo التي ما زالت مفتوحة، وفي أي مرحلة؟",
+  "marketplace.plugin.brevo.prompt.draftCampaign":
+    "اكتب مسودة حملة بريد إلكتروني في Brevo عن إصدارنا الجديد، لكن لا ترسلها.",
+  "marketplace.plugin.brevo.hint.apiKey":
+    "في Brevo، افتح Account > SMTP & API > API Keys وأنشئ مفتاحًا مع تشغيل Create MCP server API key.",
   "marketplace.plugin.brex.tagline": "النفقات والبطاقات والفواتير",
   "marketplace.plugin.brex.description":
     "يتيح Brex للوكلاء البحث عن النفقات والمستخدمين والبطاقات والمعاملات المصرفية والفواتير في حساب المستخدم المسجّل. يسجّل كل مستخدم الدخول إلى حساب Brex الخاص به عبر المتصفح.",

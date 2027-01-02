@@ -614,6 +614,14 @@ export const messages = {
   "marketplace.plugin.ticktick.prompt.today": "Какие задачи в TickTick нужно сделать сегодня?",
   "marketplace.plugin.ticktick.prompt.capture": "Добавь эти пункты во входящие TickTick.",
   "marketplace.plugin.ticktick.prompt.week": "Какие задачи в TickTick были выполнены на прошлой неделе?",
+  "marketplace.plugin.anydo.tagline": "Задачи, списки и календарь",
+  "marketplace.plugin.anydo.description":
+    "Any.do позволяет агентам искать и фильтровать задачи, добавлять задачи, подзадачи, списки, напоминания и теги, а также работать с досками и разделами рабочих пространств. Агенты также могут читать, добавлять, изменять и удалять события в календарях, подключённых к Any.do. Каждый пользователь входит в свой аккаунт Any.do в браузере, подойдёт и бесплатный аккаунт. Агенты получают доступ на чтение и запись, поэтому проверяйте каждое изменение, прежде чем одобрить его.",
+  "marketplace.plugin.anydo.app":
+    "Задачи, списки, доски и события календаря через MCP-сервер Any.do со входом в браузере.",
+  "marketplace.plugin.anydo.prompt.today": "Какие задачи в Any.do нужно сделать сегодня?",
+  "marketplace.plugin.anydo.prompt.capture": "Добавь эти пункты в мои задачи Any.do.",
+  "marketplace.plugin.anydo.prompt.plan": "Составь план на день по моим задачам и событиям календаря в Any.do.",
   "marketplace.plugin.trello.tagline": "Доски, списки и карточки",
   "marketplace.plugin.trello.description":
     "С Trello агенты ищут и читают доски, списки, карточки, чек-листы и комментарии, создают доски и карточки, перемещают списки и карточки, отмечают карточки выполненными и добавляют чек-листы, комментарии и метки. Агенты также могут читать и добавлять карточки во «Входящих» Trello пользователя и читать события Planner, которые могут приходить из подключённого календаря Google или Outlook. Каждый пользователь входит в свой аккаунт Trello через браузер и выбирает рабочие пространства на экране согласия. В этих рабочих пространствах у агентов те же права, что и у пользователя. Они могут архивировать карточки и списки, но сервер не может ничего удалить навсегда.",
@@ -1019,6 +1027,18 @@ export const messages = {
   "marketplace.plugin.blotato.prompt.draftThread": "Подготовьте черновик поста в LinkedIn по этой статье из блога.",
   "marketplace.plugin.blotato.prompt.schedule": "Запланируйте этот пост на вторник в 9:00 в моём аккаунте X.",
   "marketplace.plugin.blotato.prompt.queue": "Какие посты запланированы на эту неделю?",
+  "marketplace.plugin.brevo.tagline": "Почта, SMS и CRM",
+  "marketplace.plugin.brevo.description":
+    "Brevo позволяет агентам управлять контактами и списками, готовить кампании по электронной почте, SMS и WhatsApp, читать отчёты о кампаниях и обновлять сделки, компании и задачи в CRM. Войдите в свой аккаунт Brevo в браузере или вставьте ключ API для MCP-сервера из Brevo. Агенты получают полный доступ к аккаунту на чтение и запись и могут отправлять сообщения вашим контактам, поэтому проверяйте каждую кампанию, прежде чем одобрить её.",
+  "marketplace.plugin.brevo.app":
+    "Контакты, кампании, отчёты и сделки CRM через MCP-сервер Brevo со входом в браузере или с ключом API.",
+  "marketplace.plugin.brevo.prompt.campaignReport":
+    "Сравни показатели открытий и кликов моих последних пяти кампаний в Brevo.",
+  "marketplace.plugin.brevo.prompt.openDeals": "Какие сделки в Brevo ещё открыты и на каком этапе?",
+  "marketplace.plugin.brevo.prompt.draftCampaign":
+    "Подготовь черновик email-кампании в Brevo о нашем новом релизе, но не отправляй её.",
+  "marketplace.plugin.brevo.hint.apiKey":
+    "В Brevo откройте Account > SMTP & API > API Keys и создайте ключ с включённым параметром Create MCP server API key.",
   "marketplace.plugin.brex.tagline": "Расходы, карты и счета",
   "marketplace.plugin.brex.description":
     "Brex позволяет агентам смотреть расходы, пользователей, карты, банковские транзакции и счета в аккаунте текущего пользователя. Каждый пользователь входит в свой аккаунт Brex через браузер.",

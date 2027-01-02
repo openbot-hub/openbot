@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "339b7c200e0a8e34b5bfefb8fd7856040ad2517b851f8771e90d28f592f356ba",
+  catalogSha256: "c1898e36dc9e61b5cb1dada13c16b45c2608104c6fb647da7a1ece2d71f7040d",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -28,6 +28,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "atlassian", version: "1.0.0", featured: false },
     { slug: "todoist", version: "1.0.0", featured: false },
     { slug: "ticktick", version: "1.0.0", featured: false },
+    { slug: "anydo", version: "1.0.0", featured: false },
     { slug: "trello", version: "1.0.0", featured: false },
     { slug: "gmail", version: "1.0.0", featured: false },
     { slug: "google-calendar", version: "1.0.0", featured: false },
@@ -107,6 +108,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "betterstack", version: "1.0.0", featured: false },
     { slug: "bird", version: "1.0.0", featured: false },
     { slug: "blotato", version: "1.0.0", featured: false },
+    { slug: "brevo", version: "1.0.0", featured: false },
     { slug: "brex", version: "1.0.0", featured: false },
     { slug: "brightdata", version: "1.0.0", featured: false },
     { slug: "browserless", version: "1.0.0", featured: false },
@@ -625,6 +627,40 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://ticktick.com",
     privacyPolicyUrl: "https://ticktick.com/privacy",
     termsUrl: "https://ticktick.com/tos",
+    skills: [],
+  },
+  anydo: {
+    slug: "anydo",
+    name: "Any.do",
+    tagline: "Tasks, lists and calendar",
+    description:
+      "Any.do lets agents search and filter tasks, add tasks, subtasks, lists, reminders and tags, and work with workspace boards and sections. Agents can also read, add, change and remove events in the calendars connected to Any.do. Each user signs in to their own Any.do account through the browser, and a free account works. Agents get read and write access, so review each change before you approve it.",
+    category: "productivity",
+    creatorName: "Any.do",
+    iconUrl: "https://www.any.do/images/logo.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-today", text: "Which Any.do tasks are due today?" },
+      { id: "prompt-capture", text: "Add these action items to my Any.do tasks." },
+      { id: "prompt-plan", text: "Plan my day from my Any.do tasks and calendar events." },
+    ],
+    apps: [
+      {
+        id: "app-anydo-mcp",
+        name: "Any.do",
+        description: "Tasks, lists, boards and calendar events, over Any.do's MCP server with browser sign-in.",
+        iconUrl: "https://www.any.do/images/logo.png",
+        server: {
+          name: "anydo",
+          transport: "http",
+          url: "https://mcp.any.do/mcp",
+          auth: [{ id: "anydo-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+    websiteUrl: "https://www.any.do",
+    privacyPolicyUrl: "https://www.any.do/legal/privacy-policy",
+    termsUrl: "https://www.any.do/legal/app-license-agreement",
     skills: [],
   },
   trello: {
@@ -3586,6 +3622,59 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://www.blotato.com",
     privacyPolicyUrl: "https://www.blotato.com/privacy-policy",
     termsUrl: "https://www.blotato.com/terms-of-service",
+    skills: [],
+  },
+  brevo: {
+    slug: "brevo",
+    name: "Brevo",
+    tagline: "Email, SMS and CRM",
+    description:
+      "Brevo lets agents manage contacts and lists, prepare email, SMS and WhatsApp campaigns, read campaign reports, and update CRM deals, companies and tasks. Sign in to your Brevo account through the browser, or paste an MCP server API key from Brevo. Agents get full read and write access to the account and can send messages to your contacts, so review each campaign before you approve it.",
+    category: "productivity",
+    creatorName: "Brevo",
+    iconUrl: "https://avatars.githubusercontent.com/u/130668736?s=256&v=4",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-campaign-report", text: "Compare the open and click rates of my last five Brevo campaigns." },
+      { id: "prompt-open-deals", text: "Which Brevo deals are still open, and in which stage?" },
+      { id: "prompt-draft-campaign", text: "Draft a Brevo email campaign about our new release, but do not send it." },
+    ],
+    apps: [
+      {
+        id: "app-brevo-mcp",
+        name: "Brevo",
+        description:
+          "Contacts, campaigns, reports and CRM deals, over Brevo's MCP server with browser sign-in or an API key.",
+        iconUrl: "https://avatars.githubusercontent.com/u/130668736?s=256&v=4",
+        server: {
+          name: "brevo",
+          transport: "http",
+          url: "https://mcp.brevo.com/v1/brevo/mcp",
+          auth: [
+            { id: "brevo-oauth", kind: "link", label: "Sign in" },
+            {
+              id: "brevo-key",
+              kind: "key",
+              label: "API key",
+              fields: [
+                {
+                  id: "api-key",
+                  label: "API key",
+                  header: "Authorization",
+                  prefix: "Bearer ",
+                  hint: "In Brevo, open Account > SMTP & API > API Keys and create a key with Create MCP server API key turned on.",
+                },
+              ],
+              docsUrl: "https://developers.brevo.com/docs/mcp-protocol",
+              docsLabel: "Get a key",
+            },
+          ],
+        },
+      },
+    ],
+    websiteUrl: "https://www.brevo.com",
+    privacyPolicyUrl: "https://www.brevo.com/legal/privacypolicy/",
+    termsUrl: "https://www.brevo.com/legal/termsofuse/",
     skills: [],
   },
   brex: {

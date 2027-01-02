@@ -573,6 +573,13 @@ export const messages = {
   "marketplace.plugin.ticktick.prompt.today": "אילו משימות ב-TickTick מגיעות להיום?",
   "marketplace.plugin.ticktick.prompt.capture": "הוסף את פריטי הפעולה האלה לתיבת הדואר הנכנס שלי ב-TickTick.",
   "marketplace.plugin.ticktick.prompt.week": "אילו משימות ב-TickTick השלמתי בשבוע שעבר?",
+  "marketplace.plugin.anydo.tagline": "משימות, רשימות ויומן",
+  "marketplace.plugin.anydo.description":
+    "Any.do מאפשר לסוכנים לחפש ולסנן משימות, להוסיף משימות, תת-משימות, רשימות, תזכורות ותגיות, ולעבוד עם הלוחות והמקטעים של סביבות העבודה. הסוכנים יכולים גם לקרוא, להוסיף, לשנות ולהסיר אירועים ביומנים שמחוברים ל-Any.do. כל משתמש מתחבר לחשבון Any.do שלו בדפדפן, וחשבון חינמי מספיק. הסוכנים מקבלים גישת קריאה וכתיבה, ולכן כדאי לבדוק כל שינוי לפני שמאשרים אותו.",
+  "marketplace.plugin.anydo.app": "משימות, רשימות, לוחות ואירועי יומן, דרך שרת MCP של Any.do עם התחברות בדפדפן.",
+  "marketplace.plugin.anydo.prompt.today": "אילו משימות ב-Any.do מגיעות להיום?",
+  "marketplace.plugin.anydo.prompt.capture": "הוסף את פריטי הפעולה האלה למשימות שלי ב-Any.do.",
+  "marketplace.plugin.anydo.prompt.plan": "תכנן את היום שלי לפי המשימות ואירועי היומן שלי ב-Any.do.",
   "marketplace.plugin.trello.tagline": "לוחות, רשימות וכרטיסים",
   "marketplace.plugin.trello.description":
     "Trello מאפשר לסוכנים לחפש ולקרוא לוחות, רשימות, כרטיסים, רשימות משימות והערות, ליצור לוחות וכרטיסים, להעביר רשימות וכרטיסים, לסמן כרטיסים כהושלמו ולהוסיף רשימות משימות, הערות ותוויות. סוכנים יכולים גם לקרוא ולהוסיף כרטיסים בתיבת Inbox של המשתמש ב-Trello ולקרוא אירועי Planner, שיכולים להגיע מיומן Google או Outlook מחובר. כל משתמש מתחבר לחשבון Trello שלו דרך הדפדפן ובוחר את סביבות העבודה במסך הסכמה. בסביבות העבודה האלה הסוכנים מקבלים את אותן הרשאות כמו המשתמש. הם יכולים לארכב כרטיסים ורשימות, אבל השרת לא יכול למחוק דבר לצמיתות.",
@@ -914,6 +921,18 @@ export const messages = {
   "marketplace.plugin.blotato.prompt.draftThread": "נסח פוסט ב-LinkedIn מהמאמר הזה בבלוג.",
   "marketplace.plugin.blotato.prompt.schedule": "תזמן את הפוסט הזה ליום שלישי בשעה 9:00 בחשבון ה-X שלי.",
   "marketplace.plugin.blotato.prompt.queue": "אילו פוסטים מתוזמנים לשבוע הזה?",
+  "marketplace.plugin.brevo.tagline": "דוא״ל, SMS ו-CRM",
+  "marketplace.plugin.brevo.description":
+    "Brevo מאפשר לסוכנים לנהל אנשי קשר ורשימות, להכין קמפיינים בדוא״ל, ב-SMS וב-WhatsApp, לקרוא דוחות קמפיינים ולעדכן עסקאות, חברות ומשימות ב-CRM. אפשר להתחבר לחשבון Brevo בדפדפן, או להדביק מפתח API לשרת MCP מ-Brevo. הסוכנים מקבלים גישת קריאה וכתיבה מלאה לחשבון ויכולים לשלוח הודעות לאנשי הקשר שלך, ולכן כדאי לבדוק כל קמפיין לפני שמאשרים אותו.",
+  "marketplace.plugin.brevo.app":
+    "אנשי קשר, קמפיינים, דוחות ועסקאות CRM, דרך שרת MCP של Brevo עם התחברות בדפדפן או מפתח API.",
+  "marketplace.plugin.brevo.prompt.campaignReport":
+    "השווה את שיעורי הפתיחה וההקלקה של חמשת הקמפיינים האחרונים שלי ב-Brevo.",
+  "marketplace.plugin.brevo.prompt.openDeals": "אילו עסקאות ב-Brevo עדיין פתוחות, ובאיזה שלב?",
+  "marketplace.plugin.brevo.prompt.draftCampaign":
+    "כתוב טיוטה של קמפיין דוא״ל ב-Brevo על הגרסה החדשה שלנו, אבל אל תשלח אותו.",
+  "marketplace.plugin.brevo.hint.apiKey":
+    "ב-Brevo יש לפתוח Account > SMTP & API > API Keys וליצור מפתח כשהאפשרות Create MCP server API key מופעלת.",
   "marketplace.plugin.brex.tagline": "הוצאות, כרטיסים וחשבוניות",
   "marketplace.plugin.brex.description":
     "Brex מאפשר לסוכנים לחפש הוצאות, משתמשים, כרטיסים, עסקאות בנק וחשבוניות לתשלום בחשבון של המשתמש המחובר. כל משתמש מתחבר לחשבון Brex שלו דרך הדפדפן.",

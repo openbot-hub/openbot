@@ -632,6 +632,14 @@ export const messages = {
   "marketplace.plugin.ticktick.prompt.today": "Quelles tâches TickTick sont à faire aujourd'hui ?",
   "marketplace.plugin.ticktick.prompt.capture": "Ajoute ces actions à ma boîte de réception TickTick.",
   "marketplace.plugin.ticktick.prompt.week": "Quelles tâches TickTick ai-je terminées la semaine dernière ?",
+  "marketplace.plugin.anydo.tagline": "Tâches, listes et agenda",
+  "marketplace.plugin.anydo.description":
+    "Any.do permet aux agents de rechercher et filtrer des tâches, d'ajouter des tâches, sous-tâches, listes, rappels et étiquettes, et de travailler avec les tableaux et sections des espaces de travail. Les agents peuvent aussi lire, ajouter, modifier et retirer des événements dans les agendas connectés à Any.do. Chaque utilisateur se connecte à son propre compte Any.do dans le navigateur, et un compte gratuit suffit. Les agents ont un accès en lecture et en écriture : vérifiez chaque modification avant de l'approuver.",
+  "marketplace.plugin.anydo.app":
+    "Tâches, listes, tableaux et événements d'agenda, via le serveur MCP d'Any.do avec connexion dans le navigateur.",
+  "marketplace.plugin.anydo.prompt.today": "Quelles tâches Any.do sont à faire aujourd'hui ?",
+  "marketplace.plugin.anydo.prompt.capture": "Ajoute ces actions à mes tâches Any.do.",
+  "marketplace.plugin.anydo.prompt.plan": "Planifie ma journée à partir de mes tâches et événements d'agenda Any.do.",
   "marketplace.plugin.trello.tagline": "Tableaux, listes et cartes",
   "marketplace.plugin.trello.description":
     "Trello permet aux agents de rechercher et lire les tableaux, listes, cartes, checklists et commentaires, de créer des tableaux et des cartes, de déplacer les listes et les cartes, de marquer des cartes comme terminées, et d’ajouter des checklists, des commentaires et des étiquettes. Les agents peuvent aussi lire et ajouter des cartes dans la boîte de réception Trello de l’utilisateur, et lire les événements du Planner, qui peuvent venir d’un agenda Google ou Outlook connecté. Chaque utilisateur se connecte à son propre compte Trello dans le navigateur et choisit les espaces de travail sur un écran de consentement. Les agents ont les mêmes droits que l’utilisateur dans ces espaces de travail. Ils peuvent archiver des cartes et des listes, mais le serveur ne peut rien supprimer définitivement.",
@@ -1062,6 +1070,18 @@ export const messages = {
   "marketplace.plugin.blotato.prompt.draftThread": "Rédigez un post LinkedIn à partir de cet article de blog.",
   "marketplace.plugin.blotato.prompt.schedule": "Planifiez ce post pour mardi à 9 h 00 sur mon compte X.",
   "marketplace.plugin.blotato.prompt.queue": "Quels posts sont planifiés cette semaine ?",
+  "marketplace.plugin.brevo.tagline": "E-mail, SMS et CRM",
+  "marketplace.plugin.brevo.description":
+    "Brevo permet aux agents de gérer les contacts et les listes, de préparer des campagnes e-mail, SMS et WhatsApp, de lire les rapports de campagne et de mettre à jour les affaires, entreprises et tâches du CRM. Connectez-vous à votre compte Brevo dans le navigateur, ou collez une clé API de serveur MCP créée dans Brevo. Les agents ont un accès complet en lecture et en écriture au compte et peuvent envoyer des messages à vos contacts : vérifiez chaque campagne avant de l'approuver.",
+  "marketplace.plugin.brevo.app":
+    "Contacts, campagnes, rapports et affaires CRM, via le serveur MCP de Brevo avec connexion dans le navigateur ou clé API.",
+  "marketplace.plugin.brevo.prompt.campaignReport":
+    "Compare les taux d'ouverture et de clic de mes cinq dernières campagnes Brevo.",
+  "marketplace.plugin.brevo.prompt.openDeals": "Quelles affaires Brevo sont encore ouvertes, et à quelle étape ?",
+  "marketplace.plugin.brevo.prompt.draftCampaign":
+    "Rédige une campagne e-mail Brevo sur notre nouvelle version, mais ne l'envoie pas.",
+  "marketplace.plugin.brevo.hint.apiKey":
+    "Dans Brevo, ouvrez Account > SMTP & API > API Keys et créez une clé avec l'option Create MCP server API key activée.",
   "marketplace.plugin.brex.tagline": "Dépenses, cartes et factures",
   "marketplace.plugin.brex.description":
     "Brex permet aux agents de consulter les dépenses, les utilisateurs, les cartes, les transactions bancaires et les factures dans le compte de l’utilisateur connecté. Chaque utilisateur se connecte à son propre compte Brex par le navigateur.",

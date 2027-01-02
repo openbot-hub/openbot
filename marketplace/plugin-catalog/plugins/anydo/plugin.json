@@ -1,0 +1,48 @@
+{
+  "slug": "anydo",
+  "name": "Any.do",
+  "tagline": "Tasks, lists and calendar",
+  "description": "Any.do lets agents search and filter tasks, add tasks, subtasks, lists, reminders and tags, and work with workspace boards and sections. Agents can also read, add, change and remove events in the calendars connected to Any.do. Each user signs in to their own Any.do account through the browser, and a free account works. Agents get read and write access, so review each change before you approve it.",
+  "category": "productivity",
+  "creatorName": "Any.do",
+  "iconUrl": "https://www.any.do/images/logo.png",
+  "version": "1.0.0",
+  "prompts": [
+    {
+      "id": "prompt-today",
+      "text": "Which Any.do tasks are due today?"
+    },
+    {
+      "id": "prompt-capture",
+      "text": "Add these action items to my Any.do tasks."
+    },
+    {
+      "id": "prompt-plan",
+      "text": "Plan my day from my Any.do tasks and calendar events."
+    }
+  ],
+  "apps": [
+    {
+      "id": "app-anydo-mcp",
+      "name": "Any.do",
+      "description": "Tasks, lists, boards and calendar events, over Any.do's MCP server with browser sign-in.",
+      "iconUrl": "https://www.any.do/images/logo.png",
+      "server": {
+        "name": "anydo",
+        "transport": "http",
+        "url": "https://mcp.any.do/mcp",
+        "auth": [
+          {
+            "id": "anydo-oauth",
+            "kind": "link",
+            "label": "Sign in"
+          }
+        ]
+      }
+    }
+  ],
+  "skills": [],
+  "websiteUrl": "https://www.any.do",
+  "privacyPolicyUrl": "https://www.any.do/legal/privacy-policy",
+  "termsUrl": "https://www.any.do/legal/app-license-agreement"
+}

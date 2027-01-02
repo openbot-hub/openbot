@@ -609,6 +609,14 @@ export const messages = {
   "marketplace.plugin.ticktick.prompt.today": "Bugün hangi TickTick görevlerinin süresi doluyor?",
   "marketplace.plugin.ticktick.prompt.capture": "Bu eylem maddelerini TickTick Gelen Kutuma ekle.",
   "marketplace.plugin.ticktick.prompt.week": "Geçen hafta hangi TickTick görevlerini tamamladım?",
+  "marketplace.plugin.anydo.tagline": "Görevler, listeler ve takvim",
+  "marketplace.plugin.anydo.description":
+    "Any.do, ajanların görevleri aramasını ve filtrelemesini, görev, alt görev, liste, anımsatıcı ve etiket eklemesini ve çalışma alanı panoları ve bölümleriyle çalışmasını sağlar. Ajanlar ayrıca Any.do'ya bağlı takvimlerdeki etkinlikleri okuyabilir, ekleyebilir, değiştirebilir ve kaldırabilir. Her kullanıcı tarayıcıda kendi Any.do hesabına giriş yapar ve ücretsiz bir hesap yeterlidir. Ajanlar okuma ve yazma erişimi alır, bu yüzden her değişikliği onaylamadan önce inceleyin.",
+  "marketplace.plugin.anydo.app":
+    "Görevler, listeler, panolar ve takvim etkinlikleri, tarayıcıda girişle Any.do'nun MCP sunucusu üzerinden.",
+  "marketplace.plugin.anydo.prompt.today": "Bugün hangi Any.do görevlerinin süresi doluyor?",
+  "marketplace.plugin.anydo.prompt.capture": "Bu eylem maddelerini Any.do görevlerime ekle.",
+  "marketplace.plugin.anydo.prompt.plan": "Any.do görevlerime ve takvim etkinliklerime göre günümü planla.",
   "marketplace.plugin.trello.tagline": "Panolar, listeler ve kartlar",
   "marketplace.plugin.trello.description":
     "Trello ile ajanlar panoları, listeleri, kartları, kontrol listelerini ve yorumları arayıp okur, pano ve kart oluşturur, listeleri ve kartları taşır, kartları tamamlandı olarak işaretler ve kontrol listesi, yorum ve etiket ekler. Ajanlar ayrıca kullanıcının Trello Gelen Kutusu'ndaki kartları okuyup kart ekleyebilir ve bağlı bir Google veya Outlook takviminden gelebilen Planner etkinliklerini okuyabilir. Her kullanıcı tarayıcıda kendi Trello hesabına giriş yapar ve bir onay ekranında çalışma alanlarını seçer. Ajanlar bu çalışma alanlarında kullanıcıyla aynı izinlere sahiptir. Kartları ve listeleri arşivleyebilirler, ancak sunucu hiçbir şeyi kalıcı olarak silemez.",
@@ -1002,6 +1010,18 @@ export const messages = {
   "marketplace.plugin.blotato.prompt.draftThread": "Bu blog yazısından bir LinkedIn gönderisi taslağı hazırla.",
   "marketplace.plugin.blotato.prompt.schedule": "Bu gönderiyi X hesabımda salı günü saat 9:00'a zamanla.",
   "marketplace.plugin.blotato.prompt.queue": "Bu hafta hangi gönderiler zamanlanmış?",
+  "marketplace.plugin.brevo.tagline": "E-posta, SMS ve CRM",
+  "marketplace.plugin.brevo.description":
+    "Brevo, ajanların kişileri ve listeleri yönetmesini, e-posta, SMS ve WhatsApp kampanyaları hazırlamasını, kampanya raporlarını okumasını ve CRM'deki anlaşmaları, şirketleri ve görevleri güncellemesini sağlar. Tarayıcıda Brevo hesabınıza giriş yapın veya Brevo'dan aldığınız MCP sunucusu API anahtarını yapıştırın. Ajanlar hesaba tam okuma ve yazma erişimi alır ve kişilerinize ileti gönderebilir, bu yüzden her kampanyayı onaylamadan önce inceleyin.",
+  "marketplace.plugin.brevo.app":
+    "Kişiler, kampanyalar, raporlar ve CRM anlaşmaları, tarayıcıda girişle veya API anahtarıyla Brevo'nun MCP sunucusu üzerinden.",
+  "marketplace.plugin.brevo.prompt.campaignReport":
+    "Son beş Brevo kampanyamın açılma ve tıklanma oranlarını karşılaştır.",
+  "marketplace.plugin.brevo.prompt.openDeals": "Hangi Brevo anlaşmaları hâlâ açık ve hangi aşamada?",
+  "marketplace.plugin.brevo.prompt.draftCampaign":
+    "Yeni sürümümüz hakkında bir Brevo e-posta kampanyası taslağı hazırla, ama gönderme.",
+  "marketplace.plugin.brevo.hint.apiKey":
+    "Brevo'da Account > SMTP & API > API Keys bölümünü açın ve Create MCP server API key seçeneği açıkken bir anahtar oluşturun.",
   "marketplace.plugin.brex.tagline": "Harcamalar, kartlar ve faturalar",
   "marketplace.plugin.brex.description":
     "Brex, ajanların oturum açan kullanıcının hesabında harcamalara, kullanıcılara, kartlara, banka işlemlerine ve faturalara bakmasına olanak tanır. Her kullanıcı tarayıcı üzerinden kendi Brex hesabında oturum açar.",
