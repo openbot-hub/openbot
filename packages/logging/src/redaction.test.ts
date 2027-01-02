@@ -1010,6 +1010,52 @@ describe("toLogValue redaction", () => {
   });
 });
 
+describe("toLogValue error causes", () => {
+  const key = "sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789";
+
+  it("masks a saved secret, a known key and an email in a nested cause", () => {
+    const saved = "correct-horse-battery";
+    registerSecretValue(saved);
+    const inner = new Error(`HTTP 500 for jan@example.com with ${key} and ${saved}`);
+    const line = JSON.stringify(toLogValue(new Error("", { cause: new Error("The save failed.", { cause: inner }) })));
+    expect(line).toContain("The save failed.");
+    expect(line).toContain("HTTP 500 for");
+    for (const secret of [saved, key, "jan@example.com"]) expect(line).not.toContain(secret);
+  });
+
+  it("masks a cause that is not an error", () => {
+    expect(toLogValue(new Error("", { cause: `refused ${key}` }))).toMatchObject({ cause: "refused [redacted]" });
+    expect(toLogValue(new Error("", { cause: { status: 401, apiToken: "abcdef123456" } }))).toMatchObject({
+      cause: { status: 401, apiToken: "[redacted]" },
+    });
+  });
+
+  it("stops at a circular cause and at a very deep one", () => {
+    const loop = new Error("loop");
+    loop.cause = new Error("inner", { cause: loop });
+    expect(toLogValue(loop)).toMatchObject({ message: "loop", cause: { message: "inner", cause: "[circular]" } });
+    let deep = new Error("first");
+    for (let index = 0; index < 100; index += 1) deep = new Error("next", { cause: deep });
+    expect(JSON.stringify(toLogValue(deep))).toContain("[too deep]");
+  });
+
+  it("keeps the whole error each time that it appears", () => {
+    const cause = new Error("shared");
+    expect(toLogValue([new Error("one", { cause }), new Error("two", { cause })])).toMatchObject([
+      { message: "one", cause: { message: "shared" } },
+      { message: "two", cause: { message: "shared" } },
+    ]);
+  });
+
+  it("keeps the cause in a log line that a long stack fills", () => {
+    const lines: string[] = [];
+    const error = new Error("", { cause: new Error("An agent can have up to 32 skills.") });
+    error.stack = `Error\n${"    at save (/app/src/skills.ts:1:1)\n".repeat(200)}`;
+    createOpenBotLogger("memory-review", (line) => lines.push(line)).warn("Could not save the skill.", { error });
+    expect(lines[0]).toContain("An agent can have up to 32 skills.");
+  });
+});
+
 describe("toLogValue", () => {
   it("bounds a deeply nested value instead of overflowing the stack", () => {
     let deep: LogValue = "leaf";

@@ -898,10 +898,17 @@ function convertValue<T>(value: T, seen: Set<object>, rules: ConversionRules, de
   if (typeof value === "number" || typeof value === "boolean") return value;
   if (typeof value === "bigint") return `${value.toString()}n`;
   if (value instanceof Error) {
+    if (seen.has(value)) return "[circular]";
+    if (depth >= MAX_CONVERSION_DEPTH) return "[too deep]";
     const converted: { [key: string]: LogValue } = {
       name: text(value.name),
       message: text(value.message),
     };
+    if (value.cause !== undefined) {
+      seen.add(value);
+      converted.cause = convertValue(value.cause, seen, rules, depth + 1);
+      seen.delete(value);
+    }
     if (typeof value.stack === "string") converted.stack = text(value.stack);
     return converted;
   }
