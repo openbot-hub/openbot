@@ -260,6 +260,7 @@ function continueAskedRows(
   const taken = new Set<string>();
   const continuedBy = new Map<string, PlacedRow>();
   const asked = [...questions.values()].sort((left, right) => left.place - right.place);
+  const waiting = new Set<AgentTaskRow["agentId"]>();
   for (const question of asked.toReversed()) {
     const reply = messages.findIndex((message, place) => place > question.place && isReplyOfUser(message));
     const later = asked.find(({ row, place }) => row.agentId === question.row.agentId && place > reply);
@@ -277,11 +278,15 @@ function continueAskedRows(
       unlinked.find(({ place }) => reply !== -1 && place > reply && place < (later?.place ?? Infinity));
     if (!next) {
       if (unlinked.length > 0) question.row.awaitsUser = false;
+      else waiting.add(question.row.agentId);
       continue;
     }
     continuedBy.set(question.row.id, next);
     taken.add(next.row.id);
   }
+  if (messages.length > 0)
+    for (const { row } of entries)
+      if (isOpen(row) && !followUps.has(row.id) && !waiting.has(row.agentId)) followUps.set(row.id, null);
   for (const { row } of asked) {
     const home = rowHomes.get(row.id);
     const next = continuedBy.get(row.id);
