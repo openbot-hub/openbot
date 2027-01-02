@@ -429,7 +429,8 @@ it is missing (`restoreRunPermission`); when it cannot, the start fails and wake
 workspace-only agent's script runs in the same macOS sandbox as its
 provider (`confineSpawnTarget`), so the script has the agent's access, not the host's. When the last
 non-empty output line is the JSON object `{"wakeAgent": false}`, `RoutineScheduler` marks the run
-`succeeded` with no delivery, no model turn and no chat message. Any other output, an exit code other
+`succeeded` with no delivery, no model turn and no chat message. Such a run wakes no open wait, and the result of
+`await_event` says so when a routine that can wake the wait has a check script (#47571). Any other output, an exit code other
 than 0, a time-out, a missing file, or an agent that cannot be confined wakes the agent as before.
 Manual, Test, script and webhook runs never run the check script. When the script wakes the agent with
 non-empty output, OpenBot redacts secrets (`redactForAgent` / `redactSecrets`, keeping emails and large
