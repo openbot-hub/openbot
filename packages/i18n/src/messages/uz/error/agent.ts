@@ -285,6 +285,8 @@ export const messages = {
     "Ushbu kompyuterda xotira kam. Xabaringiz navbatda kutadi va xotira boʻshagach boshlanadi. Xotirani boʻshatish uchun foydalanmayotgan ilovalarni yoping.",
   "error.agent.workspaceOnlyToolMissing":
     "“Faqat ish maydoni” rejimi uchun {tool} kerak, lekin OpenBot uni topmadi. Uni oʻrnating yoki agent sozlamalarida “Toʻliq kirish” ni tanlang.",
+  "error.agent.executorUnavailable": "OpenBot bu agent uchun ajratilgan Codex ijrochisini tekshira olmadi.",
+  "error.agent.executorCommandFailed": "Ajratilgan Codex ijrochisida buyruq bajarilmadi.",
   "error.agent.codexSandboxUnavailable":
     "“Faqat ish maydoni” rejimi Codex qumdonini talab qiladi, ammo Codex uni ushbu kompyuterda ishga tushira olmaydi, shuning uchun agent buyruqlari bajarilmaydi. Agent sozlamalarida “Avval soʻrash” yoki “Toʻliq kirish” ni tanlang.",
   "error.agent.codexSandboxFolderRefused":

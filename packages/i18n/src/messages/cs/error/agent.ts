@@ -282,6 +282,8 @@ export const messages = {
     "Tomuto počítači dochází paměť. Vaše zpráva čeká ve frontě a spustí se, jakmile se paměť uvolní. Zavřete nepoužívané aplikace, abyste uvolnili paměť.",
   "error.agent.workspaceOnlyToolMissing":
     "Režim Pouze pracovní prostor vyžaduje nástroj {tool}, který OpenBot nenašel. Nainstalujte jej nebo v nastavení agenta vyberte Plný přístup.",
+  "error.agent.executorUnavailable": "OpenBot nemohl ověřit izolované prostředí Codexu pro tohoto agenta.",
+  "error.agent.executorCommandFailed": "Příkaz v izolovaném prostředí Codexu selhal.",
   "error.agent.codexSandboxUnavailable":
     "Režim Pouze pracovní prostor vyžaduje sandbox Codex, který Codex nemůže v tomto počítači spustit, takže příkazy agenta selhávají. V nastavení agenta vyberte Nejprve se zeptat nebo Plný přístup.",
   "error.agent.codexSandboxFolderRefused":

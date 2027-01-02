@@ -619,3 +619,8 @@ does not use systemd.
   Claude Code returns this failure as a result that is not an error, so OpenBot looks for the
   bubblewrap failure in each command result. The chat then shows a warning that tells the user to
   choose Full access or another provider.
+
+## Isolated Codex executors (experimental)
+
+For a dedicated Linux test server, see [Per-agent Codex executors](codex-executors.md).
+This mode needs a controller built with the feature. The default Compose file does not enable it.

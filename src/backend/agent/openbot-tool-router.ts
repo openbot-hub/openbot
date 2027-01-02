@@ -504,6 +504,7 @@ import {
   discoverTools,
   GROK_DEFERRED_MCP_NOTE,
   givenBrowserToolNames,
+  isolatedExecutorTool,
   mayNameMcpTool,
   namesInSearch,
   OPENCODE_DEFERRED_MCP_NOTE,
@@ -1463,6 +1464,10 @@ export class OpenBotToolRouter {
           return;
         case "item/tool/call": {
           if (!isDynamicToolCall(request.params)) throw new Error("Invalid dynamic tool request.");
+          if (client.isolatedExecutors && !isolatedExecutorTool(request.params.namespace, request.params.tool)) {
+            client.respond(request.id, { success: false, contentItems: [] });
+            return;
+          }
           let params = this.#asSubagentParent(client, request.params);
           const fromSubagent = params.threadId !== request.params.threadId;
           const caller = this.#conversation.agentForThread(params.threadId);

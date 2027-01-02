@@ -1150,6 +1150,7 @@ export class TurnLifecycle {
   });
   #scope = Scope.makeUnsafe();
   readonly #turnAssociations = new Map<string, Deferred.Deferred<void, TurnOperationFailed>>();
+  readonly #routineExecutorFailures = new Set<string>();
   readonly #turnErrors = new Map<string, string>();
   readonly #shownTurnErrors = new Map<
     string,
@@ -1901,6 +1902,7 @@ export class TurnLifecycle {
     this.#limitFailures.clear();
     this.#followedModels.clear();
     this.#turnAssociations.clear();
+    this.#routineExecutorFailures.clear();
     this.#turnErrors.clear();
     this.#shownTurnErrors.clear();
     this.#turnCauses.clear();
@@ -4746,6 +4748,16 @@ export class TurnLifecycle {
         }
         const keyAnswer = notification.method === "item/completed" ? mcpSavedKeyAnswer(source.provider, item) : null;
         if (keyAnswer) this.#hooks.noteMcpKeyAnswer(source.provider, threadId, keyAnswer.toolName, keyAnswer.refused);
+        if (
+          source.isolatedExecutors &&
+          notification.method === "item/completed" &&
+          this.#conversation.isRoutineSession(threadId) &&
+          item.type === "commandExecution" &&
+          typeof item.exitCode === "number" &&
+          item.exitCode < 0
+        ) {
+          this.#routineExecutorFailures.add(turnId);
+        }
         const workspace = this.#store.get(agentId)?.workspacePath;
         if (
           notification.method === "item/started" &&
@@ -5000,6 +5012,8 @@ export class TurnLifecycle {
           this.#runningTurns.get(turnId)?.produced === false &&
           !this.#quietEmptyAnswers.has(turnId) &&
           this.#hooks.mayFailOver(agentId, turnId);
+        const commandFailed = this.#routineExecutorFailures.delete(turnId) && reported === "completed";
+        if (commandFailed) this.#turnErrors.set(turnId, sourceText("error.agent.executorCommandFailed"));
         if (
           reported === "interrupted" &&
           turn?.quietStop === true &&
@@ -5034,7 +5048,8 @@ export class TurnLifecycle {
             : (reported === "interrupted" &&
                   (this.#compactionFailures.get(turnId)?.stalled || this.#failoverTurns.get(turnId)?.movesToBackup) &&
                   !this.#hooks.turnStopped(agentId, this.#taskForThread(agentId, threadId), turnId)) ||
-                rejected
+                rejected ||
+                commandFailed
               ? "failed"
               : reported;
         if (status !== "failed") this.#dropCapacityHandOff(turnId);
@@ -6122,6 +6137,7 @@ export class TurnLifecycle {
     if (!this.#failoverTurns.get(turnId)?.movesToBackup) return false;
     this.forgetOpenBotStop(turnId);
     this.#failoverTurns.delete(turnId);
+    this.#routineExecutorFailures.delete(turnId);
     this.#turnErrors.delete(turnId);
     this.#shownTurnErrors.delete(turnId);
     this.#turnCauses.delete(turnId);
@@ -6653,6 +6669,7 @@ export class TurnLifecycle {
       const shownError = this.#shownTurnErrors.get(turnId);
       this.#shownTurnErrors.delete(turnId);
       const saysWhyNoBackup = shownError?.saysWhyNoBackup === true && shownError.message === reportedError;
+      this.#routineExecutorFailures.delete(turnId);
       this.#turnErrors.delete(turnId);
       const failureCause = isGeminiLocationRefusal(running?.client.provider, reportedError ?? "")
         ? "unknown"
