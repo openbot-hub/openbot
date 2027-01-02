@@ -10,6 +10,9 @@ serveFakeAcpAgent({
   "session/new": (request, peer) => {
     if (process.env.FAKE_OPENCODE_PROMPT === "signed-out")
       return peer.fail(request, { code: -32000, message: "Authentication required" });
+    if (process.env.FAKE_OPENCODE_PROMPT === "exit-at-start") return process.exit(1);
+    if (process.env.FAKE_OPENCODE_START_ERROR)
+      return peer.fail(request, { code: -32603, message: process.env.FAKE_OPENCODE_START_ERROR });
     count += 1;
     peer.reply(request, {
       sessionId: `s-${process.pid}-${count}`,

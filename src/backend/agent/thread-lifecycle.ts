@@ -30,7 +30,7 @@ import { type DynamicRecord, isBoolean, isDynamicRecord } from "@openbot/contrac
 import { isFixedSourceText, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { Clock, Deferred, Effect, Result, Schema, Semaphore } from "effect";
-import { shownFailureDetail } from "../acp-flavor";
+import { shownFailureDetail, withoutFolderPaths } from "../acp-flavor";
 import { type AgentClient, type AgentProvider, ProviderStoppedError, type ThreadMcpTools } from "../agent-client";
 import type { AgentStore } from "../agent-store";
 import {
@@ -3558,12 +3558,11 @@ function missingSessionFile(error: unknown): boolean {
 }
 
 const CODEX_REFUSAL_REASON_LIMIT = 180;
-const ABSOLUTE_FILE_PATH = /(?<![\w:/.~-])(?:[A-Za-z]:\\|\/)(?:[^\s\\/:"'`]+[\\/])+([^\s\\/:"'`]+)/gu;
 
 function codexRefusalReason(message: string): string | null {
   const reason = message.trim().replace(/\s+/gu, " ");
   if (!reason || isFixedSourceText(reason)) return null;
-  return shownFailureDetail(redactText(reason).replace(ABSOLUTE_FILE_PATH, "$1"), CODEX_REFUSAL_REASON_LIMIT);
+  return shownFailureDetail(withoutFolderPaths(redactText(reason)), CODEX_REFUSAL_REASON_LIMIT);
 }
 
 function takesTurnStyleReminder(provider: AgentProvider): boolean {

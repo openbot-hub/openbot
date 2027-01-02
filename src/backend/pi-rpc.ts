@@ -140,6 +140,8 @@ function piExitFailure(extensionFailure: string | null, deniedWrite: string | nu
 
 export class PiProcessClosedError extends Error {}
 
+export class PiReplyError extends Error {}
+
 export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [string]; exit: [Error] }> {
   readonly #pending = new Map<string, (result: Effect.Effect<DynamicRecord, ProviderClientOperationError>) => void>();
   #child: ChildProcessWithoutNullStreams | null = null;
@@ -241,7 +243,9 @@ export class PiRpc extends EventEmitter<{ record: [DynamicRecord]; diagnostic: [
     else
       resume(
         Effect.fail(
-          providerFailure(new Error(this.redact(typeof value.error === "string" ? value.error : "Pi request failed."))),
+          providerFailure(
+            new PiReplyError(this.redact(typeof value.error === "string" ? value.error : "Pi request failed.")),
+          ),
         ),
       );
   }

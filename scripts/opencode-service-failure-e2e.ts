@@ -50,6 +50,8 @@ const VERSION = "2.1.3";
 const CUSTOM_MODEL = "cc/claude-sonnet-5-5";
 const LOADING_REFUSAL_MS = 4_500;
 const CONTEXT_FULL = "Context size has been exceeded.";
+const PRIVATE_FILE = String.raw`C:\Users\Anna Smith\.codex\config.toml`;
+const SECRET = `sk-proj-${"a1B2c3D4".repeat(6)}`;
 const WRAPPED_CONTEXT_FULL = `Engine protocol predict stream returned an error: {"code":500,"message":"${CONTEXT_FULL}","type":"server_error"}`;
 
 type StartFailureCase =
@@ -257,11 +259,12 @@ async function runInvalidRequestTurn(status: number, reason: string): Promise<In
 async function workflowStepError(
   name: string,
   env: Record<string, string>,
-  provider: "opencode" | "antigravity" | "grok" = "opencode",
+  provider: "opencode" | "antigravity" | "grok" | "codex" = "opencode",
   closesOutputBeforeExit = false,
+  installed = true,
 ): Promise<[string, string]> {
   const executable = join(root, `step ${name}`, "bin", provider);
-  await installFakeAgent(executable, "opencode-service-failure", env);
+  if (installed) await installFakeAgent(executable, "opencode-service-failure", env);
   if (closesOutputBeforeExit) {
     await rename(executable, `${executable}-agent`);
     await writeFile(executable, `#!/bin/sh\n"${executable}-agent" "$@"\nexec 1>&-\nsleep 0.7\nexit 1\n`);
@@ -438,6 +441,7 @@ try {
     FAKE_OPENCODE_ERROR_NAME: errorName,
     FAKE_OPENCODE_ERROR_MESSAGE: `Internal error: ${message}`,
   });
+  const refusedStart = (message: string) => ({ FAKE_OPENCODE_START_ERROR: message });
   report.workflowSteps = Object.fromEntries(
     await Promise.all([
       workflowStepError("service failure", {}),
@@ -454,6 +458,12 @@ try {
       workflowStepError("other API", refusal("provider.invalid-request", "Claude models must use /v1/messages")),
       workflowStepError("no credit", refusal("unknown", "402 Payment Required")),
       workflowStepError("signed out", { FAKE_OPENCODE_PROMPT: "signed-out" }, "antigravity"),
+      workflowStepError("refused start", refusedStart(`invalid key in ${PRIVATE_FILE}:8:1, token ${SECRET}`)),
+      workflowStepError("refused start, local file", refusedStart(`${PRIVATE_FILE}: permission denied`)),
+      workflowStepError("refused start, no credit", refusedStart("402 Payment Required")),
+      workflowStepError("refused start, model not permitted", refusedStart("403 Forbidden")),
+      workflowStepError("exit at start", { FAKE_OPENCODE_PROMPT: "exit-at-start" }),
+      workflowStepError("missing program", {}, "codex", false, false),
     ]),
   );
   assert.deepEqual(
@@ -475,6 +485,18 @@ try {
       "other API": sourceText("error.workflow.providerRefused", { reason: "Claude models must use /v1/messages" }),
       "no credit": sourceText("error.workflow.providerBilling"),
       "signed out": sourceText("error.provider.antigravitySignIn"),
+      "refused start": sourceText("error.workflow.providerRefused", {
+        reason: "invalid key in config.toml:8:1, token [redacted]",
+      }),
+      "refused start, local file": sourceText("error.workflow.providerRefused", {
+        reason: "config.toml: permission denied",
+      }),
+      "refused start, no credit": sourceText("error.workflow.providerBilling"),
+      "refused start, model not permitted": sourceText("error.workflow.modelRefusedReason", {
+        reason: "403 Forbidden",
+      }),
+      "exit at start": sourceText("error.workflow.modelStopped"),
+      "missing program": sourceText("error.workflow.modelStopped"),
     },
     "A failed workflow model step says why, and keeps a reason that it showed before.",
   );

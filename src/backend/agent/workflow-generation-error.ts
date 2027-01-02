@@ -1,9 +1,12 @@
+import { RequestError } from "@agentclientprotocol/sdk";
 import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { isFixedSourceText, matchingSourceKeys, sourceText, sourceTextValues } from "@openbot/i18n/source";
 import { redactText } from "@openbot/logging";
-import { type CauseCode, classifyFailure } from "@openbot/telemetry";
-import { shownFailureDetail } from "../acp-flavor";
-import type { AgentProvider } from "../agent-client";
+import { type CauseCode, classifyFailure, isForbiddenReply } from "@openbot/telemetry";
+import { shownFailureDetail, withoutFolderPaths } from "../acp-flavor";
+import { AgentProcessExitError, type AgentProvider, ProviderStoppedError } from "../agent-client";
+import { AppServerError, CODEX_CLEAN_EXIT } from "../app-server-client";
+import { PiProcessClosedError, PiReplyError } from "../pi-rpc";
 import { ProviderReportedError } from "./profile-generation";
 import { isSpentBalanceDiagnostic } from "./provider-diagnostics";
 
@@ -24,20 +27,48 @@ export function workflowGenerationError(
   if (providerError) return providerError;
   if (failure?.message === sourceText("error.agent.profileToolUse")) return sourceText("error.workflow.modelToolUse");
   if (failure?.message === sourceText("error.agent.profileDisconnected"))
-    return providerRefusal(failure, null) ?? sourceText("error.workflow.modelStopped");
+    return providerRefusal(failure.cause, null) ?? sourceText("error.workflow.modelStopped");
   const turnFailed = failure?.message === sourceText("error.agent.profileFailed");
   const reported = turnFailed ? failure?.cause : failure;
   const said = reported instanceof Error ? providerText(reported, redact) : "";
   const ownText = isFixedSourceText(said);
   const reason = turnFailed && !ownText ? shortReason(said) : null;
-  const refusal = providerRefusal(failure, reason);
+  if (
+    !ownText &&
+    (failure instanceof AppServerError || failure instanceof RequestError || failure instanceof PiReplyError)
+  )
+    return startRefusal(failure, said);
+  const refusal = providerRefusal(failure?.cause, reason);
   if (refusal) return refusal;
   const chatText = turnFailed ? stepTextOfChatText(said) : null;
   if (chatText) return chatText;
   if (reason) return sourceText("error.workflow.providerRefused", { reason });
-  if (!ownText) return sourceText("error.workflow.modelFailed");
+  if (!ownText) return sourceText(neverStarted(failure) ? "error.workflow.modelStopped" : "error.workflow.modelFailed");
   const causeCode = reported instanceof ProviderReportedError ? reported.causeCode : null;
   return stepCauseText(causeCode) ?? (isProviderText(said) ? said : sourceText("error.workflow.modelFailed"));
+}
+
+function startRefusal(reply: Error, said: string): string {
+  const text = withoutFolderPaths(said);
+  if (isProviderText(said)) return text;
+  const reason = shortReason(text);
+  const localFile = classifyFailure(reply) === "permission" && !isForbiddenReply(said);
+  const refusal = localFile ? null : providerRefusal(reply, reason);
+  if (refusal) return refusal;
+  return reason ? sourceText("error.workflow.providerRefused", { reason }) : sourceText("error.workflow.modelFailed");
+}
+
+function neverStarted(failure: Error | null): boolean {
+  return (
+    failure instanceof AgentProcessExitError ||
+    failure instanceof ProviderStoppedError ||
+    failure instanceof PiProcessClosedError ||
+    failure?.message === CODEX_CLEAN_EXIT ||
+    (failure !== null &&
+      "syscall" in failure &&
+      typeof failure.syscall === "string" &&
+      /^(?:posix_)?spawn\b/u.test(failure.syscall))
+  );
 }
 
 function stepTextOfChatText(said: string): string | null {
@@ -122,9 +153,8 @@ function workflowProviderError(failure: Error | null, provider: AgentProvider, t
   return null;
 }
 
-function providerRefusal(failure: Error | null, reason: string | null): string | null {
-  const said = failure?.cause instanceof Error ? failure.cause : null;
-  if (!said) return null;
+function providerRefusal(said: unknown, reason: string | null): string | null {
+  if (!(said instanceof Error)) return null;
   const found: CauseCode = classifyFailure(said);
   switch (found) {
     case "billing":
