@@ -94,7 +94,7 @@ import { isDynamicRecord, isOneOf } from "@openbot/contracts/runtime-values";
 import { INSTANCE_TRANSFER_CHUNKS_V1_LIMITS } from "@openbot/contracts/team-protocol/instance-transfer-chunks-v1";
 import { INSTANCE_TRANSFER_REMOTE_BYTES } from "@openbot/contracts/team-protocol/instance-transfer-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, redactText, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, redactSecrets, toLogValue } from "@openbot/logging";
 import { copyManifestBytes, copyTail, ZIP_TAIL_BYTES, zipDirectory } from "@openbot/team-client/instance-transfer-copy";
 import { Cause, Deferred, Effect, Result } from "effect";
 import { zipSync } from "fflate";
@@ -2393,7 +2393,7 @@ export function createRedaction() {
         if (/^[a-z][a-z0-9+.-]*:\/\//iu.test(arg)) {
           const cleanedUrl = url(owner, arg);
           if (cleanedUrl !== arg) return cleanedUrl;
-          if (redactText(arg) !== arg) {
+          if (redactSecrets(arg) !== arg) {
             names.add(owner);
             return "";
           }
@@ -2409,13 +2409,13 @@ export function createRedaction() {
           const value = arg.slice(equals + 1);
           const cleanedUrl = url(owner, value);
           if (cleanedUrl !== value) return arg.slice(0, equals + 1) + cleanedUrl;
-          if (redactText(value) !== value) {
+          if (redactSecrets(value) !== value) {
             names.add(owner);
             return arg.slice(0, equals + 1);
           }
           return arg;
         }
-        if (redactText(arg) !== arg) {
+        if (redactSecrets(arg) !== arg) {
           names.add(owner);
           return "";
         }

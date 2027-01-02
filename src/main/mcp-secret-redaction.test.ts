@@ -139,11 +139,16 @@ describe("MCP secret redaction and member access", () => {
     }
   });
 
-  it("clears URL values after secret flags and bare tokens during instance transfer export", () => {
+  it("clears URL values after secret flags and bare tokens while keeping email, git, and scoped package args during instance transfer export", () => {
     const bareKey = `sk-ant-${randomBytes(12).toString("hex")}`;
     const taggedKey = `ghp_${randomBytes(18).toString("hex")}`;
     const redaction = createRedaction();
     const cleaned = redaction.args("mcp-export", [
+      "--email",
+      "me@example.com",
+      "--email=me@example.com",
+      "git@github.com:org/repo.git",
+      "@scope/pkg@1.2.3-alpha.canary",
       "--webhook-secret",
       "https://hooks.example.com/services/T/B/XXXX",
       "https://user:pass@mcp.example.com/sse?api_key=tok",
@@ -151,7 +156,19 @@ describe("MCP secret redaction and member access", () => {
       `--tag=${taggedKey}`,
       bareKey,
     ]);
-    expect(cleaned).toEqual(["--webhook-secret", "", "https://mcp.example.com/sse", "--api-key=", "--tag=", ""]);
+    expect(cleaned).toEqual([
+      "--email",
+      "me@example.com",
+      "--email=me@example.com",
+      "git@github.com:org/repo.git",
+      "@scope/pkg@1.2.3-alpha.canary",
+      "--webhook-secret",
+      "",
+      "https://mcp.example.com/sse",
+      "--api-key=",
+      "--tag=",
+      "",
+    ]);
     expect(redaction.cleared()).toEqual(["mcp-export"]);
   });
 
