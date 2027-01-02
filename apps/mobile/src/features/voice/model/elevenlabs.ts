@@ -13,7 +13,7 @@ const SPEECH_MODELS: Record<ElevenLabsSpeechModelId, string> = {
   "elevenlabs-v4": "eleven_v4",
 };
 export const ELEVENLABS_SAMPLE_RATE = 24_000;
-const ALICE: ElevenLabsVoice = { id: "Xb7hH8MSUJpSbSDYk0k2", name: "Alice" };
+const DEFAULT_VOICE: ElevenLabsVoice = { id: "BFd5oBc2DDna33pSi4Gf", name: "Alicia" };
 
 type ElevenLabsPermission = "voices_read" | "text_to_speech" | "speech_to_text";
 
@@ -188,8 +188,8 @@ export async function scribeToken(key: string, signal: AbortSignal): Promise<str
   }
 }
 
-export function aliceElevenLabsVoice(voices: readonly ElevenLabsVoice[]): ElevenLabsVoice {
-  return voices.find((voice) => voice.id === ALICE.id) ?? ALICE;
+export function defaultElevenLabsVoice(voices: readonly ElevenLabsVoice[]): ElevenLabsVoice {
+  return voices.find((voice) => voice.id === DEFAULT_VOICE.id) ?? DEFAULT_VOICE;
 }
 
 export function elevenLabsVoiceParts(name: string): { title: string; description: string | null } {
