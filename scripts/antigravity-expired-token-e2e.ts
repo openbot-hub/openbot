@@ -16,6 +16,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-expired-
 const FAIL_LIMIT_MS = 20_000;
 const NETWORK_LINE =
   'W1223 00:31:59.260042     275 browser.go:405] token refresh failed due to network error: Post "https://oauth2.googleapis.com/token": dial tcp: connect: connection refused';
+const EOF_LINE = 'token refresh failed: Post "https://oauth2.googleapis.com/token": EOF';
 const ENDED_LINE =
   'W1223 00:31:59.358258     245 browser.go:407] token refresh failed: oauth2: "invalid_grant" "Bad Request"';
 
@@ -31,6 +32,7 @@ interface Report {
   firstTurn?: TurnResult;
   falseRefusal?: { error: string; clientRunning: boolean; turnAfter: TurnResult };
   unreachable?: { error: string; clientRunning: boolean; turnAfter: TurnResult };
+  interrupted?: { error: string; clientRunning: boolean; turnAfter: TurnResult };
   ended?: { error: string; clientRunning: boolean };
   refusedStart?: { error: string; elapsedMs: number; processEnded: boolean };
   requests?: LogEntry[];
@@ -102,9 +104,20 @@ try {
   assert.ok(client.running, "Gemini stays signed in when a new process cannot reach Google.");
   assert.equal(turnAfterNetwork.reply, "OK", "The open chat still answers after the network error.");
 
+  await writeFile(refused, "");
+  await writeFile(newProcessRefused, EOF_LINE);
+  const interruptedError = await startError(client, workspace);
+  await rm(newProcessRefused);
+  await rm(refused);
+  assert.equal(interruptedError, sourceText("error.provider.geminiSignInCheckUnreachable"));
+  assert.ok(client.running, "An interrupted token request does not sign Gemini out when both processes refuse.");
+  const turnAfterEof = await runTurn(client, first, { text: "Reply with OK only.", timeoutMs: FAIL_LIMIT_MS });
+  report.interrupted = { error: interruptedError, clientRunning: client.running, turnAfter: turnAfterEof };
+  assert.equal(turnAfterEof.reply, "OK", "The open chat still answers after the token request ends with EOF.");
+
   const endedClient = startClient();
   await startThread(endedClient, { cwd: workspace });
-  await writeFile(newProcessRefused, ENDED_LINE);
+  await writeFile(newProcessRefused, `${EOF_LINE}\r\n${ENDED_LINE}`);
   const endedError = await startError(endedClient, workspace);
   await rm(newProcessRefused);
   report.ended = { error: endedError, clientRunning: endedClient.running };
