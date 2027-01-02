@@ -32,7 +32,6 @@ export async function routeMessagePins(
   const agentId = stringField(body, "agentId");
   if (hiddenAgentIds.has(agentId) || !agents.listAgents().some((agent) => agent.id === agentId))
     throw new HttpError(404, sourceText("error.team.agentNotFound"));
-  requireAgentLevel(context, agentId, "chat");
   if (path === MESSAGE_PINS_ROUTES.list) return json(200, agents.listPinnedMessages(agentId));
   if (path === MESSAGE_PINS_ROUTES.readThread) {
     if (!tasks) throw new HttpError(400, sourceText("error.backend.threadRemoteUnsupported"));
@@ -44,6 +43,7 @@ export async function routeMessagePins(
       if (limit <= 1) throw new HttpError(413, sourceText("error.team.conversationPageTooLarge"));
     }
   }
+  requireAgentLevel(context, agentId, "chat");
   if (typeof body.pinned !== "boolean") throw new HttpError(400, "Invalid pinned.");
   const target = typeof body.taskId === "string" ? { agentId, taskId: body.taskId } : { agentId };
   try {

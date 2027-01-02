@@ -8,7 +8,7 @@ import { parseSidebarFolderAction } from "../ipc/agent-inputs";
 import type { TeamApiAgents, TeamApiSidebarLayout } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson } from "./request-helpers";
+import { readJson, requireAgentLevel } from "./request-helpers";
 
 export async function routeSidebarFolders(
   context: TeamApiRequestContext,
@@ -30,5 +30,6 @@ export async function routeSidebarFolders(
   ]) {
     if (agentId && hiddenAgentIds.has(agentId)) throw new HttpError(404, sourceText("error.team.agentNotFound"));
   }
+  if ("agentId" in action && action.agentId !== undefined) requireAgentLevel(context, action.agentId, "chat");
   return json(200, await runCauseEffect(sidebarLayout.mutate(action, agents.sidebarChatIds())));
 }

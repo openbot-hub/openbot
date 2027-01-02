@@ -259,7 +259,7 @@ export async function routeAgentThreadBranches(
     requestId: stringField(body, "requestId"),
   };
   const branched = await Effect.runPromise(Effect.result(tasks.branchTask(input, member.id)));
-  if (Result.isSuccess(branched)) return json(200, branched.success);
+  if (Result.isSuccess(branched)) return json(200, agentTaskWire(branched.success, capabilities));
   const failure = branched.failure;
   if (failure._tag === "AgentTaskBranchFailed") {
     switch (failure.reason) {
