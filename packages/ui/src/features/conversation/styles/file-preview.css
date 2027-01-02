@@ -141,8 +141,7 @@
 }
 
 .file-preview-markdown {
-  max-width: 760px;
-  margin: 0 auto;
+  --file-preview-text-width: 696px;
   padding: var(--openbot-space-6) clamp(var(--openbot-space-4), 6%, var(--openbot-space-8)) var(--openbot-space-8);
   color: var(--openbot-text-primary);
   overflow-wrap: anywhere;
@@ -151,6 +150,32 @@
 .file-preview-markdown > .message-markdown {
   font-size: var(--openbot-text-lg);
   line-height: var(--openbot-leading-2xl);
+}
+
+.file-preview-markdown > .message-markdown > * {
+  max-width: var(--file-preview-text-width);
+  margin-inline: auto;
+}
+
+.file-preview-markdown
+  > .message-markdown
+  > :is(.message-markdown-table-frame, .message-preview:has(.message-preview-diagram)) {
+  width: fit-content;
+  min-width: min(100%, var(--file-preview-text-width));
+  max-width: 100%;
+}
+
+.file-preview-markdown .message-markdown-table :is(th, td) {
+  max-width: 320px;
+}
+
+.file-preview-markdown .message-preview:has(.message-preview-diagram) .message-preview-view:not([data-selected]) {
+  position: relative;
+  height: 0;
+}
+
+.file-preview-markdown .message-preview:has(.message-preview-diagram) .message-code-frame {
+  contain: inline-size;
 }
 
 .file-preview-markdown .message-code-block {
@@ -816,6 +841,12 @@
   font-size: var(--openbot-text-sm);
   text-align: center;
 }
+
+.file-preview-markdown > .file-preview-truncated {
+  max-width: var(--file-preview-text-width);
+  margin-inline: auto;
+}
+
 .browser-pip-window {
   width: 100%;
   height: 100%;
