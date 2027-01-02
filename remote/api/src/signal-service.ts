@@ -960,14 +960,16 @@ export class SignalService {
       if (peer.slackTeams) {
         for (const [route, linkedAt] of peer.slackTeams) {
           if (linkedAt >= (this.#slackRouteFloor.get(route) ?? 0)) continue;
-          if (this.#slackTeams.get(route) === peer.socket.id) this.#slackTeams.delete(route);
+          if (this.#slackTeams.get(route) !== peer.socket.id) continue;
+          this.#slackTeams.delete(route);
           this.#queue.dropRoute(queueRouteKey("slack", route));
         }
       }
       if (peer.telegramChats) {
         for (const [route, linkedAt] of peer.telegramChats) {
           if (linkedAt >= (this.#telegramRouteFloor.get(route) ?? 0)) continue;
-          if (this.#telegramChats.get(route) === peer.socket.id) this.#telegramChats.delete(route);
+          if (this.#telegramChats.get(route) !== peer.socket.id) continue;
+          this.#telegramChats.delete(route);
           this.#queue.dropRoute(queueRouteKey("telegram", route));
           this.#telegramLinks.delete(route);
           const separator = route.indexOf(":");
@@ -977,14 +979,16 @@ export class SignalService {
       if (peer.discordGuilds) {
         for (const [guildId, linkedAt] of peer.discordGuilds) {
           if (linkedAt >= (this.#discordRouteFloor.get(guildId) ?? 0)) continue;
-          if (this.#discordGuilds.get(guildId) === peer.socket.id) this.#discordGuilds.delete(guildId);
+          if (this.#discordGuilds.get(guildId) !== peer.socket.id) continue;
+          this.#discordGuilds.delete(guildId);
           this.#queue.dropRoute(queueRouteKey("discord", guildId));
         }
       }
       if (peer.webhookRoutes) {
         for (const [routeId, linkedAt] of peer.webhookRoutes) {
           if (linkedAt >= (this.#webhookRouteFloor.get(this.#webhookFloorKey(routeId)) ?? 0)) continue;
-          if (this.#webhookRoutes.get(routeId) === peer.socket.id) this.#webhookRoutes.delete(routeId);
+          if (this.#webhookRoutes.get(routeId) !== peer.socket.id) continue;
+          this.#webhookRoutes.delete(routeId);
           this.#endMcpRouteWait(routeId);
           this.#queue.dropRoute(queueRouteKey("webhook", routeId));
         }

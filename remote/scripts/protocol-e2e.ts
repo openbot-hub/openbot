@@ -331,7 +331,7 @@ async function makeSigningFixture(signalId: string, sessionSecret = "f".repeat(4
     () => Effect.succeed(true),
     {
       turnHost: () => "turn.example",
-      validateSlackRoute: (_hostId, teams) => Effect.succeed(teams.map((t) => `${t.appId}:${t.id}`)),
+      validateSlackRoute: (_hostId, teams) => Effect.succeed(teams.map((t) => t.id)),
       validateTelegramRoute: (_hostId, chats) => Effect.succeed(chats),
       linkTelegramChat: () => Effect.fail(new RemoteTokenError({ message: "unused" })),
       validateDiscordRoute: (_hostId, guilds) => Effect.succeed(guilds.map((g) => g.id)),
@@ -936,6 +936,170 @@ await check("Discord react rejects dot segments and URI-special emoji values", (
   assert.notEqual(decodeDiscordApiRequest({ ...base, emoji: "👍" }), null);
   assert.notEqual(decodeDiscordApiRequest({ ...base, emoji: "openbot_wave:123456789012345678" }), null);
 });
+
+await check(
+  "Imported refusals keep queued deliveries of a moved Slack, Telegram, Discord, or webhook route",
+  async () => {
+    const keyPair = await createStoredHostGrantKeyPair();
+    const { sessionSecret, tokens, sign } = await makeSigningFixture("sig-move");
+    const telegram = {
+      bot: new TelegramBotApi({
+        bots: [{ botId: "123456", token: "123456:secret" }],
+        webhookSecret: "w".repeat(32),
+        webhookOrigin: null,
+        apiOrigin: "http://127.0.0.1:9",
+      }),
+      files: new TelegramFileTokens("x".repeat(48)),
+    };
+    const forked: Promise<unknown>[] = [];
+    const service = new SignalService(tokens, 16, 16, 200, {
+      discord: true,
+      telegram,
+      webhookFloorSecret: sessionSecret,
+      routeWaker: () => Effect.succeed({ hostId: "host-move-b", state: "starting" as const }),
+      fork: (work) => {
+        forked.push(Effect.runPromise(work));
+      },
+    });
+    const runtime = ManagedRuntime.make(Layer.succeed(SignalTokens, tokens));
+    const now = Math.floor(Date.now() / 1_000);
+    const makeTicket = (hostId: string) =>
+      sign(
+        {
+          jti: randomUUID(),
+          sessionId: `sess-${randomUUID()}`,
+          hostId,
+          userId: `user-${hostId}`,
+          membershipId: `mem-${hostId}`,
+          role: "host",
+          authEpoch: 1,
+          protocolMinimum: 2,
+          protocolMaximum: 2,
+          sessionExpiresAt: now + 3_600,
+        },
+        REMOTE_TICKET_AUDIENCE,
+        now,
+        now + 300,
+      );
+    const makeRoutes = async (hostId: string, linkedAt: number) => ({
+      slackRoute: await sign(
+        { hid: hostId, teams: [{ id: "T1", appId: "A1", linkedAt }] },
+        SLACK_ROUTE_AUDIENCE,
+        now,
+        now + 300,
+      ),
+      telegramRoute: await sign(
+        { hid: hostId, chats: [{ botId: "123456", id: "100", linkedAt }] },
+        TELEGRAM_ROUTE_AUDIENCE,
+        now,
+        now + 300,
+      ),
+      discordRoute: await sign(
+        { hid: hostId, guilds: [{ id: "111111111111111111", linkedAt }] },
+        DISCORD_ROUTE_AUDIENCE,
+        now,
+        now + 300,
+      ),
+      webhookRoute: await sign(
+        { hid: hostId, routes: [{ id: "wh-move-1", linkedAt }] },
+        WEBHOOK_ROUTE_AUDIENCE,
+        now,
+        now + 300,
+      ),
+    });
+    const join = async (id: string, hostId: string, linkedAt: number) => {
+      const peer = makeTestSocket(id);
+      service.connect(peer.socket);
+      const routes = await makeRoutes(hostId, linkedAt);
+      const eff = service.dispatchRaw(
+        peer.socket,
+        JSON.stringify({
+          type: "hello",
+          version: 1,
+          peer: "ingress",
+          token: await makeTicket(hostId),
+          ...routes,
+          mcpRelay: true,
+          queueKey: keyPair.publicKey,
+        }),
+      );
+      if (eff) await runtime.runPromise(eff);
+      return peer;
+    };
+
+    const peerA = await join("move-a", "host-move-a", now - 100);
+    const peerB = await join("move-b-1", "host-move-b", now);
+    const goneB = service.disconnectSyncOrEffect(peerB.socket, 1000);
+    if (goneB) await runtime.runPromise(goneB);
+
+    await Effect.runPromise(
+      service.deliverSlack("A1", "T1", {
+        kind: "events",
+        body: Buffer.from('{"event":{}}'),
+        retryNum: null,
+        retryReason: null,
+        wakes: true,
+        chatter: false,
+      }),
+    );
+    service.deliverTelegram("123456", "100", Buffer.from('{"update_id":1}'), null, false, true, true);
+    service.deliverDiscord("111111111111111111", {
+      kind: "message",
+      message: {
+        id: "1",
+        channelId: "2",
+        authorId: "3",
+        authorName: "u",
+        authorRoleIds: null,
+        content: "hi",
+        replyTo: null,
+        attachments: [],
+        sentAt: new Date().toISOString(),
+      },
+    });
+    await Promise.all(forked);
+    service.adoptQueue({
+      keys: [["host-move-b", keyPair.publicKey]],
+      entries: [
+        {
+          id: "wh-entry-1",
+          hostId: "host-move-b",
+          route: { platform: "webhook", routeId: "wh-move-1" },
+          routeKey: queueRouteKey("webhook", "wh-move-1"),
+          sealed: "sealed-webhook-body",
+          telegramCallback: null,
+          expiresAt: Date.now() + 60_000,
+        },
+      ],
+    });
+
+    for (const _ of service.importRefusalSteps([
+      {
+        usedTicketIds: [],
+        revokedEpochs: [],
+        revokedSessions: [],
+        endedHostSessions: [],
+        slackRouteFloors: [],
+        telegramRouteFloors: [],
+        discordRouteFloors: [],
+        webhookRouteFloors: [],
+      },
+    ])) {
+    }
+    assert.equal(peerA.closed(), null);
+    const peerB2 = await join("move-b-2", "host-move-b", now);
+    const flushed = peerB2.sent
+      .map((text) => decodeSignalServerMessage(JSON.parse(text)))
+      .filter((msg) => msg?.type === "queued-delivery");
+    assert.equal(flushed.length, 3);
+    const remainingWebhook = service
+      .handOverQueue()
+      .entries.filter((entry) => entry.routeKey === queueRouteKey("webhook", "wh-move-1"));
+    assert.equal(remainingWebhook.length, 1);
+    service.close();
+    await runtime.dispose();
+  },
+);
 
 signal.close();
 mkdirSync(OUT, { recursive: true });
