@@ -6,7 +6,7 @@ export const NEGATIVE_COLOR = "var(--chart-negative)";
 
 const MINUS = "\u2212";
 
-export function signColor(value: number): string {
+export function signColor(value: number) {
   return value < 0 ? NEGATIVE_COLOR : POSITIVE_COLOR;
 }
 

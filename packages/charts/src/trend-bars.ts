@@ -36,7 +36,7 @@ export type BarGeometry = Readonly<{
 
 export type BarShape = Readonly<{ bars: readonly BarGeometry[] }>;
 
-export function barMax(horizontal: boolean): number {
+export function barMax(horizontal: boolean) {
   return horizontal ? LYING_BAR_MAX : STANDING_BAR_MAX;
 }
 
