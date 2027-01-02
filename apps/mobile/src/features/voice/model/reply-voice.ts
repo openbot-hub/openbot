@@ -106,7 +106,7 @@ export function prepareReplyVoice(): void {
   if (directory) void speechNative?.load(directory, SUPERTONIC_THREADS).catch(() => undefined);
 }
 
-function fallbackLanguage(): SpeechLanguage {
+export function fallbackLanguage(): SpeechLanguage {
   const chosen = useDictationLanguage.getState().value;
   const candidates = chosen === AUTOMATIC_DICTATION_LANGUAGE ? phoneLanguages() : [chosen];
   for (const locale of candidates) {
@@ -206,6 +206,7 @@ export function streamReply(
   choice?: ReplyVoiceChoice,
   knownLanguage?: SpeechLanguage,
   opensEarly = false,
+  readBefore = "",
 ): ReplyReading {
   const native = speechNative;
   const reading = ++nextReading;
@@ -214,7 +215,7 @@ export function streamReply(
   let started = false;
   let complete = false;
   let markdownSoFar = "";
-  const feed = createSpeechFeed(SPEECH_LIMITS.maximumTextLength, opensEarly);
+  const feed = createSpeechFeed(SPEECH_LIMITS.maximumTextLength, opensEarly, readBefore);
   const parts: string[] = [];
   const lengths = new Map<number, number>();
   let settledMarkdown = "";

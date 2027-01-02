@@ -1,6 +1,8 @@
-import type { ConversationMessage, QueueDelivery } from "@openbot/contracts/ipc";
+import type { ConversationMessage, QueueDelivery, SpeechLanguage } from "@openbot/contracts/ipc";
+import { speechLanguageOf } from "@openbot/contracts/speech-language";
 import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
 import { sharedLength } from "@openbot/contracts/team-protocol/spoken-reply-v1";
+import { comparableWords } from "@openbot/contracts/voice-call-ending";
 
 export type LiveConversationPhase = "starting" | "listening" | "sending" | "thinking" | "speaking" | "offline";
 
@@ -17,6 +19,9 @@ const UNFINISHED = /(?:\.{2,}|…)["'”’)\]]*$/u;
 const NUMBERED_END = /\d\.$/u;
 const SHORT_WORD_END = /(?:^|\s)\p{L}{1,2}\.$/u;
 const LETTER = /[\p{L}\p{N}]/u;
+const HESITATION = /^(?:u+h+m*|u+m+|h+m+|e+r+m+|e+u+h+|ä+h+m*|э+м*|х+м+|嗯|呃|え+っ?と|え[ーえ]+と|うー+ん|음+)$/u;
+const REPEATED_ANSWER = /(?:^| )(u+h+|h+m+|嗯|음) \1(?: |$)/u;
+const LANGUAGES_WITH_WORD_UM: ReadonlySet<string | null> = new Set(["de", "pt"]);
 const SHORT_PAUSE_SHARE = 0.2;
 export const SETTLED_TURN_PAUSE_MS = 300;
 export const STREAMED_TURN_PAUSE_MS = 500;
@@ -25,6 +30,13 @@ export const RECOGNIZER_TURN_PAUSE_MS = 700;
 export function soundsFinished(text: string): boolean {
   const said = text.trim();
   return FINISHED.test(said) && !UNFINISHED.test(said);
+}
+
+export function onlyHesitates(heard: string, sent: string, usualLanguage: SpeechLanguage): boolean {
+  const said = comparableWords(heard);
+  const words = said.split(" ");
+  if (REPEATED_ANSWER.test(said) || !words.every((word) => HESITATION.test(word))) return false;
+  return !words.includes("um") || !LANGUAGES_WITH_WORD_UM.has(speechLanguageOf(sent, usualLanguage));
 }
 
 export function finishedTurnPause(pauseMs: number, minimumMs: number): number {
@@ -94,10 +106,10 @@ export interface SpeechFeed {
   next(length: number, hurried: boolean): string | null;
 }
 
-export function createSpeechFeed(maximumLength: number, opensEarly: boolean): SpeechFeed {
+export function createSpeechFeed(maximumLength: number, opensEarly: boolean, readBefore = ""): SpeechFeed {
   const limit = Math.min(PART_LIMIT, maximumLength);
-  let text = "";
-  let start = 0;
+  let text = readBefore;
+  let start = readBefore.length;
   let opened = false;
   let finished = false;
   let wholeSentence = false;
