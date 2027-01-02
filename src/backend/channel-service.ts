@@ -43,6 +43,7 @@ import {
   sameAgentModelChoice,
   settingLinkEvent,
   type UpdateChannelMemoryInput,
+  withoutReplacedChannelTasks,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import {
@@ -895,15 +896,14 @@ export class ChannelService {
           if (!message) return yield* new MessageDeleteRefused({ reason: "not-found" });
           if (!access.deleteAny && !(message.author.kind === "member" && message.author.id === access.memberId))
             return yield* new MessageDeleteRefused({ reason: "forbidden" });
-          const tasks = yield* channelSync(() => this.store.tasks(input.channelId));
+          const open = yield* channelSync(() => this.#tasksKeepingMessages(input.channelId));
           if (
             message.message.status === "streaming" ||
-            tasks.some(
+            open.some(
               (task) =>
-                !terminal(task) &&
-                (task.id === message.taskId ||
-                  task.requestMessageId === message.id ||
-                  task.sourceMessageIds.includes(message.id)),
+                task.id === message.taskId ||
+                task.requestMessageId === message.id ||
+                task.sourceMessageIds.includes(message.id),
             )
           )
             return yield* new MessageDeleteRefused({ reason: "busy" });
@@ -917,8 +917,12 @@ export class ChannelService {
       ),
   );
 
+  #tasksKeepingMessages(channelId: string): ChannelTask[] {
+    return withoutReplacedChannelTasks(this.store.tasks(channelId)).filter((task) => !terminal(task));
+  }
+
   expiredMessages(channelId: string, before: string, after: number): { ids: string[]; next: number | null } {
-    const open = this.store.tasks(channelId).filter((task) => !terminal(task));
+    const open = this.#tasksKeepingMessages(channelId);
     const openTasks = new Set(open.map((task) => task.id));
     const openMessages = new Set(open.flatMap((task) => [task.requestMessageId, ...task.sourceMessageIds]));
     const { messages, next } = this.store.messagesBefore(channelId, before, after);

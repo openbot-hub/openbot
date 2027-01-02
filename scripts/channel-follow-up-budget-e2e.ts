@@ -1129,6 +1129,18 @@ try {
   assert.equal(taskById(answered.channelId, answered.originalId).error, PARENT_CHANGED);
   note("finishedAfterFollowUp", answered.channelId);
   assert.deepEqual(shownAsStopped(answered.channelId), [[], [], []], "A finished request still shows a stopped task.");
+  const answeredRequest = taskById(answered.channelId, answered.originalId).requestMessageId;
+  const nextDay = new Date(Date.now() + 86_400_000).toISOString();
+  assert.ok(
+    service.expiredMessages(answered.channelId, nextDay, 0).ids.includes(answeredRequest),
+    "A replaced part keeps the finished request from expiring.",
+  );
+  await Effect.runPromise(
+    service.deleteMessage(
+      { channelId: answered.channelId, messageId: answeredRequest },
+      { memberId: PERSON.id, deleteAny: true },
+    ),
+  );
   settle(answered.channelId);
 
   const needed = await afterFollowUp("Continue starts a replaced part that new work needs");
