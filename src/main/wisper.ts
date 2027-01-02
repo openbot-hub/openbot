@@ -24,6 +24,7 @@ const logger = createOpenBotLogger("wisper");
 const POLL_INTERVAL_MS = 15;
 const DEBOUNCE_TICKS = 1;
 const SOLO_MODIFIER_DEBOUNCE_TICKS = 6;
+const ALT_GRAPH_DEBOUNCE_TICKS = 24;
 const HOLD_LIMIT_MS = 120_000;
 const DISMISS_FALLBACK_MS = 2_000;
 
@@ -502,7 +503,8 @@ export class WisperController {
           this.#pendingToggle = true;
           return;
         }
-        if (!this.#keyActive && ++this.#downTicks >= SOLO_MODIFIER_DEBOUNCE_TICKS) {
+        const ticksToStart = chord?.altGraphDown() ? ALT_GRAPH_DEBOUNCE_TICKS : SOLO_MODIFIER_DEBOUNCE_TICKS;
+        if (!this.#keyActive && ++this.#downTicks >= ticksToStart) {
           this.#keyActive = true;
           this.#startSession();
         }
