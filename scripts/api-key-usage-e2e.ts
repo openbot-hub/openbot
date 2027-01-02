@@ -10,16 +10,25 @@ import type {
   SaveCustomProviderInput,
   SaveCustomProviderUsageInput,
 } from "@openbot/contracts/ipc";
+import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { withUsageEvent } from "@openbot/team-client/plan-limits";
 import { Effect } from "effect";
 import { normalizeAccountUsage } from "../src/backend/agent/account-usage";
 import { CustomProviderUsageReads } from "../src/backend/agent/custom-provider-usage-reads";
+import { AgentService } from "../src/backend/agent-service";
+import { AgentStore } from "../src/backend/agent-store";
 import { readDeepSeekUsage, readOpenRouterUsage } from "../src/backend/api-key-usage";
 import { customProviderUsageOfAnswer, readCustomProviderUsage } from "../src/backend/custom-provider-usage";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { MailboxStore } from "../src/backend/mailbox-store";
 import { type MistralConnection, readMistralUsage } from "../src/backend/mistral-usage";
+import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
+import { createCustomProviderChanges } from "../src/main/custom-provider-changes";
 import { CustomProviderStore } from "../src/main/custom-provider-store";
+import { idleAgentBrowser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/api-key-usage-e2e");
 const OPENROUTER_KEY = "https://openrouter.ai/api/v1/key";
@@ -81,6 +90,50 @@ async function readLimit(name: string, read: typeof readOpenRouterUsage | typeof
   return limit;
 }
 
+async function checkCustomProviderService(
+  customProviders: CustomProviderStore,
+  readout: SaveCustomProviderUsageInput,
+  reading: CustomProviderUsage,
+): Promise<void> {
+  const userData = join(root, "user-data");
+  const database = new OpenBotDatabase(userData);
+  const store = new AgentStore(userData, root, database);
+  const service = new AgentService({
+    store,
+    mailbox: new MailboxStore(userData, store.sharedRoot, database),
+    browser: idleAgentBrowser,
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "opencode"),
+    credentials: {
+      ...NO_PROVIDER_CREDENTIALS,
+      customProviders: () => customProviders.configs(),
+      customProviderUsage: () => customProviders.usageSources(),
+    },
+  });
+  const changes = createCustomProviderChanges({
+    service,
+    customProviders,
+    providerRuntimes: { startCustomProviderHarness: () => Effect.void },
+  });
+  let events = 0;
+  service.on("event", (event) => {
+    if (event.type === "custom-provider-usage-changed") events += 1;
+  });
+  const amounts = async () => (await runCauseEffect(service.getUsage())).customProviders;
+  try {
+    assert.equal(await amounts(), undefined, "a provider with no readout has no amounts");
+    await runCauseEffect(changes.saveUsage(readout));
+    await waitFor("the event after a save", () => events === 1, 5_000);
+    assert.deepEqual(await amounts(), [reading], "the usage answer has the amounts after a save");
+    await runCauseEffect(changes.removeUsage(readout.id));
+    await waitFor("the event after a removal", () => events === 2, 5_000);
+    assert.equal(await amounts(), undefined, "a removal takes the amounts away");
+    assert.equal(events, 2, "an unchanged reading sends no event");
+  } finally {
+    await runCauseEffect(service.stop());
+    database.close();
+  }
+}
+
 async function checkCustomProviderUsage(): Promise<CustomProviderUsage[]> {
   redirect = "manual";
   const path = join(root, "custom-providers.json");
@@ -116,6 +169,7 @@ async function checkCustomProviderUsage(): Promise<CustomProviderUsage[]> {
   await runCauseEffect(store.save(provider));
 
   answers = { [CUSTOM_CREDITS]: ok({ data: { total_credits: 120.0, total_usage: 37.42 } }) };
+  await checkCustomProviderService(store, readout, creditsReading);
   sent = [];
   assert.deepEqual(
     await Effect.runPromise(readCustomProviderUsage(store.draftUsageSource(readout))),
