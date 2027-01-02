@@ -224,9 +224,9 @@ export const messages = {
     "Gemini จะบันทึกคีย์ไว้บนโฮสต์สำหรับบัญชีนี้เท่านั้น Google จะเรียกเก็บค่าคำขอแต่ละครั้งจากคีย์ ไม่ใช่จากแพ็กเกจ Google AI บัญชีอื่นของคุณจะไม่เปลี่ยนแปลง",
   "provider.cursorKey.title": "คีย์ API ของ Cursor",
   "provider.cursorKey.description":
-    "บัญชี Cursor ทุกบัญชีหลังจากบัญชีแรกจะใช้คีย์ API สร้างคีย์ในแดชบอร์ด Cursor ที่หัวข้อ Integrations แล้ววางที่นี่ คีย์จะบันทึกไว้บนคอมพิวเตอร์เครื่องนี้",
+    "บัญชี Cursor ทุกบัญชีหลังจากบัญชีแรกจะใช้คีย์ API สร้างคีย์ในแดชบอร์ด Cursor ที่หัวข้อ API Keys (grok.com/dashboard/api-keys) แล้ววางที่นี่ คีย์จะบันทึกไว้บนคอมพิวเตอร์เครื่องนี้",
   "provider.cursorKey.descriptionHost":
-    "บัญชี Cursor ทุกบัญชีหลังจากบัญชีแรกจะใช้คีย์ API สร้างคีย์ในแดชบอร์ด Cursor ที่หัวข้อ Integrations แล้ววางที่นี่ คีย์จะบันทึกไว้บนโฮสต์",
+    "บัญชี Cursor ทุกบัญชีหลังจากบัญชีแรกจะใช้คีย์ API สร้างคีย์ในแดชบอร์ด Cursor ที่หัวข้อ API Keys (grok.com/dashboard/api-keys) แล้ววางที่นี่ คีย์จะบันทึกไว้บนโฮสต์",
   "provider.cursorKey.label": "คีย์ API ของ Cursor",
   "provider.openCodeAccountKey.title": "เพิ่มบัญชี OpenCode Go",
   "provider.openCodeAccountKey.description":

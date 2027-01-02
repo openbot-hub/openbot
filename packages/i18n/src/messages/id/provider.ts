@@ -228,9 +228,9 @@ export const messages = {
     "Gemini menyimpan kunci di host hanya untuk akun ini. Google membebankan biaya setiap permintaan ke kunci tersebut, bukan ke paket Google AI. Akun Anda yang lain tidak berubah.",
   "provider.cursorKey.title": "Kunci API Cursor",
   "provider.cursorKey.description":
-    "Setiap akun Cursor setelah akun pertama menggunakan kunci API. Buat kunci di bagian Integrations di dasbor Cursor dan tempel di sini. Kunci disimpan di komputer ini.",
+    "Setiap akun Cursor setelah akun pertama menggunakan kunci API. Buat kunci di bagian API Keys (grok.com/dashboard/api-keys) di dasbor Cursor dan tempel di sini. Kunci disimpan di komputer ini.",
   "provider.cursorKey.descriptionHost":
-    "Setiap akun Cursor setelah akun pertama menggunakan kunci API. Buat kunci di bagian Integrations di dasbor Cursor dan tempel di sini. Kunci disimpan di host.",
+    "Setiap akun Cursor setelah akun pertama menggunakan kunci API. Buat kunci di bagian API Keys (grok.com/dashboard/api-keys) di dasbor Cursor dan tempel di sini. Kunci disimpan di host.",
   "provider.cursorKey.label": "Kunci API Cursor",
   "provider.openCodeAccountKey.title": "Tambahkan akun OpenCode Go",
   "provider.openCodeAccountKey.description":

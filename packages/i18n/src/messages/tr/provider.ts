@@ -239,9 +239,9 @@ export const messages = {
     "Gemini anahtarı yalnızca bu hesap için ana makineye kaydeder. Google her isteği bir Google AI planına değil, anahtara faturalandırır. Diğer hesaplarınız değişmez.",
   "provider.cursorKey.title": "Cursor API anahtarı",
   "provider.cursorKey.description":
-    "İlkinden sonraki her Cursor hesabı bir API anahtarı kullanır. Cursor panelinde, Integrations bölümünde bir anahtar oluşturun ve buraya yapıştırın. Anahtar bu bilgisayara kaydedilir.",
+    "İlkinden sonraki her Cursor hesabı bir API anahtarı kullanır. Cursor panelinde, API Keys (grok.com/dashboard/api-keys) bölümünde bir anahtar oluşturun ve buraya yapıştırın. Anahtar bu bilgisayara kaydedilir.",
   "provider.cursorKey.descriptionHost":
-    "İlkinden sonraki her Cursor hesabı bir API anahtarı kullanır. Cursor panelinde, Integrations bölümünde bir anahtar oluşturun ve buraya yapıştırın. Anahtar ana makineye kaydedilir.",
+    "İlkinden sonraki her Cursor hesabı bir API anahtarı kullanır. Cursor panelinde, API Keys (grok.com/dashboard/api-keys) bölümünde bir anahtar oluşturun ve buraya yapıştırın. Anahtar ana makineye kaydedilir.",
   "provider.cursorKey.label": "Cursor API anahtarı",
   "provider.openCodeAccountKey.title": "OpenCode Go hesabı ekle",
   "provider.openCodeAccountKey.description":

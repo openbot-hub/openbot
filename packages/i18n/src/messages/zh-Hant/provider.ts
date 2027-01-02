@@ -227,9 +227,9 @@ export const messages = {
     "Gemini 將金鑰儲存在主機上，僅供此帳號使用。Google 按金鑰對每個請求計費，而不是按 Google AI 方案。其他帳號不受影響。",
   "provider.cursorKey.title": "Cursor API 金鑰",
   "provider.cursorKey.description":
-    "第一個之後的每個 Cursor 帳號都使用 API 金鑰。在 Cursor 控制台的 Integrations 中建立金鑰，然後貼上到這裡。金鑰儲存在這台電腦上。",
+    "第一個之後的每個 Cursor 帳號都使用 API 金鑰。在 Cursor 控制台的 API Keys (grok.com/dashboard/api-keys) 中建立金鑰，然後貼上到這裡。金鑰儲存在這台電腦上。",
   "provider.cursorKey.descriptionHost":
-    "第一個之後的每個 Cursor 帳號都使用 API 金鑰。在 Cursor 控制台的 Integrations 中建立金鑰，然後貼上到這裡。金鑰儲存在主機上。",
+    "第一個之後的每個 Cursor 帳號都使用 API 金鑰。在 Cursor 控制台的 API Keys (grok.com/dashboard/api-keys) 中建立金鑰，然後貼上到這裡。金鑰儲存在主機上。",
   "provider.cursorKey.label": "Cursor API 金鑰",
   "provider.openCodeAccountKey.title": "新增 OpenCode Go 帳號",
   "provider.openCodeAccountKey.description":

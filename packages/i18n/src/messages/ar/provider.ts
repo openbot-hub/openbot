@@ -250,9 +250,9 @@ export const messages = {
     "يحفظ Gemini المفتاح على المضيف لهذا الحساب فقط. تحتسب Google كل طلب على المفتاح، لا على خطة Google AI. لا تتغير حساباتك الأخرى.",
   "provider.cursorKey.title": "مفتاح Cursor API",
   "provider.cursorKey.description":
-    "كل حساب Cursor بعد الأول يستخدم مفتاح API. أنشئ مفتاحًا في لوحة تحكم Cursor ضمن Integrations، ثم الصقه هنا. يُحفظ المفتاح على هذا الحاسوب.",
+    "كل حساب Cursor بعد الأول يستخدم مفتاح API. أنشئ مفتاحًا في لوحة تحكم Cursor ضمن API Keys (grok.com/dashboard/api-keys)، ثم الصقه هنا. يُحفظ المفتاح على هذا الحاسوب.",
   "provider.cursorKey.descriptionHost":
-    "كل حساب Cursor بعد الأول يستخدم مفتاح API. أنشئ مفتاحًا في لوحة تحكم Cursor ضمن Integrations، ثم الصقه هنا. يُحفظ المفتاح على المضيف.",
+    "كل حساب Cursor بعد الأول يستخدم مفتاح API. أنشئ مفتاحًا في لوحة تحكم Cursor ضمن API Keys (grok.com/dashboard/api-keys)، ثم الصقه هنا. يُحفظ المفتاح على المضيف.",
   "provider.cursorKey.label": "مفتاح Cursor API",
   "provider.openCodeAccountKey.title": "إضافة حساب OpenCode Go",
   "provider.openCodeAccountKey.description":

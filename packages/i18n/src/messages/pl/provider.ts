@@ -246,9 +246,9 @@ export const messages = {
     "Gemini zapisuje klucz na hoście tylko dla tego konta. Google nalicza opłatę za każde żądanie na klucz, a nie na plan Google AI. Twoje inne konta się nie zmieniają.",
   "provider.cursorKey.title": "Klucz API Cursor",
   "provider.cursorKey.description":
-    "Każde konto Cursor po pierwszym używa klucza API. Utwórz klucz w panelu Cursor, w sekcji Integrations, i wklej go tutaj. Klucz jest zapisywany na tym komputerze.",
+    "Każde konto Cursor po pierwszym używa klucza API. Utwórz klucz w panelu Cursor, w sekcji API Keys (grok.com/dashboard/api-keys), i wklej go tutaj. Klucz jest zapisywany na tym komputerze.",
   "provider.cursorKey.descriptionHost":
-    "Każde konto Cursor po pierwszym używa klucza API. Utwórz klucz w panelu Cursor, w sekcji Integrations, i wklej go tutaj. Klucz jest zapisywany na hoście.",
+    "Każde konto Cursor po pierwszym używa klucza API. Utwórz klucz w panelu Cursor, w sekcji API Keys (grok.com/dashboard/api-keys), i wklej go tutaj. Klucz jest zapisywany na hoście.",
   "provider.cursorKey.label": "Klucz API Cursor",
   "provider.openCodeAccountKey.title": "Dodaj konto OpenCode Go",
   "provider.openCodeAccountKey.description":
