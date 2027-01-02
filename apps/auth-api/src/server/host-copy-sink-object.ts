@@ -4,14 +4,66 @@ import { HOST_COPY_WINDOW_MS } from "./host-copy-sink-shard";
 import { hostD1WriteTruth, withHostD1Truth } from "./host-d1";
 import type { HostTruthOutboxRow } from "./host-truth-object";
 import { copyHostTruthGroups, type OutboxFlush } from "./host-truth-outbox";
-import { observedD1 } from "./observed-d1";
+import { d1FailureClass, observedD1, withD1FailureObserver } from "./observed-d1";
 import type { WorkerBindings } from "./types";
 
 const HOST_COPY_WINDOW_ROWS = 1_000;
+const ISOLATION_FAILURES_LIMIT = 2;
 
 interface Waiting<Row, Result> {
   readonly rows: readonly Row[];
   readonly done: (result: Result) => void;
+}
+
+interface BatchAttempt<Result> {
+  readonly results: readonly Result[] | null;
+  readonly stopIsolation: boolean;
+}
+
+function isDatabaseWideFailure(error: unknown): boolean {
+  const failure = d1FailureClass(error);
+  return failure === "overloaded" || failure === "network" || failure === "schema";
+}
+
+async function isolateWindow<Row, Result>(
+  waiting: readonly Waiting<Row, Result>[],
+  failed: NoInfer<Result>,
+  succeeded: (result: Result) => boolean,
+  run: (slice: readonly Waiting<Row, Result>[]) => Promise<BatchAttempt<Result>>,
+): Promise<void> {
+  let stopped = false;
+  let isolatedFailures = 0;
+
+  const failAll = (slice: readonly Waiting<Row, Result>[]) => {
+    for (const copy of slice) copy.done(failed);
+  };
+
+  const attempt = async (slice: readonly Waiting<Row, Result>[]): Promise<void> => {
+    if (stopped) {
+      failAll(slice);
+      return;
+    }
+    const tried = await run(slice);
+    const results = tried.results;
+    if (results?.every(succeeded)) {
+      for (const [index, copy] of slice.entries()) copy.done(results[index] ?? failed);
+      return;
+    }
+    if (tried.stopIsolation || slice.length <= 1) {
+      if (tried.stopIsolation) stopped = true;
+      else {
+        isolatedFailures += 1;
+        if (isolatedFailures >= ISOLATION_FAILURES_LIMIT) stopped = true;
+      }
+      for (const [index, copy] of slice.entries()) copy.done(tried.results?.[index] ?? failed);
+      return;
+    }
+    const mid = Math.ceil(slice.length / 2);
+    await attempt(slice.slice(0, mid));
+    await attempt(slice.slice(mid));
+  };
+
+  await attempt(waiting);
 }
 
 interface CopyWindowWork<Row, Result> {
@@ -75,21 +127,30 @@ export class HostCopySink extends DurableObject<WorkerBindings> {
   }
 
   async #writeHosts(waiting: readonly Waiting<HostTruthOutboxRow, OutboxFlush>[]): Promise<void> {
-    const together = await this.#copyHosts(waiting.map((copy) => copy.rows));
-    const isolate = waiting.length > 1 && together?.some((flush) => !flush.copied);
-    for (const [index, copy] of waiting.entries()) {
-      const flushed = isolate ? (await this.#copyHosts([copy.rows]))?.[0] : together?.[index];
-      copy.done(flushed ?? { copied: false });
-    }
+    await isolateWindow(
+      waiting,
+      { copied: false },
+      (flush) => flush.copied,
+      (slice) => this.#copyHosts(slice.map((copy) => copy.rows)),
+    );
   }
 
-  async #copyHosts(groups: readonly (readonly HostTruthOutboxRow[])[]): Promise<OutboxFlush[] | null> {
+  async #copyHosts(groups: readonly (readonly HostTruthOutboxRow[])[]): Promise<BatchAttempt<OutboxFlush>> {
+    let stopIsolation = false;
     try {
-      return await withHostD1Truth(this.env, () =>
-        copyHostTruthGroups(observedD1(this.env.DB), groups, Date.now(), this.#hostTruth()),
+      const results = await withD1FailureObserver(
+        (error) => {
+          if (isDatabaseWideFailure(error)) stopIsolation = true;
+        },
+        () =>
+          withHostD1Truth(this.env, () =>
+            copyHostTruthGroups(observedD1(this.env.DB), groups, Date.now(), this.#hostTruth()),
+          ),
       );
-    } catch {
-      return null;
+      return { results, stopIsolation };
+    } catch (error) {
+      if (isDatabaseWideFailure(error)) stopIsolation = true;
+      return { results: null, stopIsolation };
     }
   }
 
@@ -98,11 +159,26 @@ export class HostCopySink extends DurableObject<WorkerBindings> {
   }
 
   async #writeActivity(waiting: readonly Waiting<ActivityRow, boolean>[]): Promise<void> {
-    const together = await copyActivity(
-      this.env.DB,
-      waiting.flatMap((copy) => copy.rows),
+    await isolateWindow(
+      waiting,
+      false,
+      (copied) => copied,
+      (slice) => this.#copyActivity(slice),
     );
-    const isolate = waiting.length > 1 && !together;
-    for (const copy of waiting) copy.done(isolate ? await copyActivity(this.env.DB, copy.rows) : together);
+  }
+
+  async #copyActivity(waiting: readonly Waiting<ActivityRow, boolean>[]): Promise<BatchAttempt<boolean>> {
+    let stopIsolation = false;
+    const copied = await withD1FailureObserver(
+      (error) => {
+        if (isDatabaseWideFailure(error)) stopIsolation = true;
+      },
+      () =>
+        copyActivity(
+          observedD1(this.env.DB),
+          waiting.flatMap((copy) => copy.rows),
+        ),
+    );
+    return { results: copied ? waiting.map(() => true) : null, stopIsolation };
   }
 }

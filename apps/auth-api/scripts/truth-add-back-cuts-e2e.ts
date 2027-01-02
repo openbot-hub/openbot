@@ -41,6 +41,7 @@ const CANDIDATES = 24;
 const candidates = (prefix: string) => Array.from({ length: CANDIDATES }, (_, index) => `${prefix}${index + 1}`);
 const BATCH_CANDIDATES = candidates("h-batch-");
 const ACTIVITY_CANDIDATES = candidates("act-");
+const ACTIVITY_OUTAGE_CANDIDATES = candidates("act-out-");
 const BATCH_REVOKE = "h-batch-revoke";
 const BATCH_MEMBER = "h-batch-member";
 const BATCH_FLUSH_RACE = "h-batch-flush-race";
@@ -169,7 +170,7 @@ function seedSql(usedAt: number): string {
       );
     }
   }
-  for (const userId of [...ACTIVITY_CANDIDATES, ACTIVITY_REVOKED]) {
+  for (const userId of [...ACTIVITY_CANDIDATES, ...ACTIVITY_OUTAGE_CANDIDATES, ACTIVITY_REVOKED]) {
     const revokedAt = userId === ACTIVITY_REVOKED ? 1 : "NULL";
     rows.push(
       `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (${quote(userId)}, ${quote(`email:${userId}@example.test`)}, ${quote(`${userId}@example.test`)}, ${quote(userId)}, 1, 1);`,
@@ -395,12 +396,14 @@ async function runSide(side: SideName): Promise<SideResult> {
   const call = caller(worker);
   const batchShard = await sameShard(call, BATCH_CANDIDATES, (id) => id);
   const activityShard = await sameShard(call, ACTIVITY_CANDIDATES, (id) => `auth-${id}`);
+  const activityOutageShard = await sameShard(call, ACTIVITY_OUTAGE_CANDIDATES, (id) => `auth-${id}`);
   const BATCH_HOSTS = batchShard.hosts;
   const BATCH_RETRY = batchShard.retry;
   const BATCH_NEIGHBOR = batchShard.neighbor;
   const ACTIVITY_USERS = activityShard.hosts;
   const ACTIVITY_RETRY = activityShard.retry;
   const ACTIVITY_NEIGHBOR = activityShard.neighbor;
+  const ACTIVITY_OUTAGE_USERS = [...activityOutageShard.hosts, activityOutageShard.retry, activityOutageShard.neighbor];
   const ACTIVITY_LATE =
     ACTIVITY_CANDIDATES.find((id) => ![...ACTIVITY_USERS, ACTIVITY_RETRY, ACTIVITY_NEIGHBOR].includes(id)) ?? "";
   const start = (userId: string, hostId: string) =>
@@ -685,6 +688,26 @@ async function runSide(side: SideName): Promise<SideResult> {
       },
     );
 
+    const outageHosts = [...BATCH_HOSTS, BATCH_RETRY, BATCH_NEIGHBOR];
+    const outageStarts: ProbeResult[] = [];
+    for (const hostId of outageHosts) outageStarts.push(await start("c", hostId));
+    await d1(
+      `CREATE TRIGGER ${COPY_FAIL_TRIGGER} BEFORE INSERT ON remote_sessions BEGIN SELECT RAISE(ABORT, 'D1_ERROR: Database is overloaded'); END`,
+    );
+    const outageCopy = await call(OBJECT, { op: "alarm-copy", hostIds: outageHosts });
+    await d1(`DROP TRIGGER ${COPY_FAIL_TRIGGER}`);
+    for (const hostId of outageHosts) await call(OBJECT, { op: "flush", hostId });
+    check(
+      "batch cut: a D1 overload does not amplify a 6-host sink window into 1+N sequential D1 batches",
+      false,
+      outageStarts.every((started) => started.ok) && (side === "old" || outageCopy.alarm?.sink.length === 1),
+      {
+        startsOk: outageStarts.every((started) => started.ok),
+        sinkBatches: outageCopy.alarm?.sink.length,
+        sink: outageCopy.alarm?.sink,
+      },
+    );
+
     const usedAt = Date.now();
     const activityCopy = await call(OBJECT, { op: "activity-copy", userIds: ACTIVITY_USERS, usedAt });
     const activityRows = await lastUsed([...ACTIVITY_USERS, ACTIVITY_RETRY, ACTIVITY_NEIGHBOR]);
@@ -729,6 +752,27 @@ async function runSide(side: SideName): Promise<SideResult> {
         typeof failedObjectCopy?.alarmAt === "number" &&
         neighborActivityRow?.last_used_at === usedAt,
       { activity: failedActivity.activity, rows: [failedActivityRow, neighborActivityRow] },
+    );
+
+    await d1(
+      `CREATE TRIGGER ${ACTIVITY_FAIL_TRIGGER} BEFORE UPDATE ON auth_sessions BEGIN SELECT RAISE(ABORT, 'D1_ERROR: Database is overloaded'); END`,
+    );
+    const activityOutage = await call(OBJECT, {
+      op: "activity-copy",
+      userIds: ACTIVITY_OUTAGE_USERS,
+      usedAt,
+    });
+    await d1(`DROP TRIGGER ${ACTIVITY_FAIL_TRIGGER}`);
+    check(
+      "activity cut: a D1 overload does not amplify a 6-account sink window into 1+N sequential D1 batches",
+      false,
+      (activityOutage.activity?.touches.every((touch) => touch === "updated") ?? false) &&
+        (side === "old" || activityOutage.activity?.sink.length === 1),
+      {
+        touches: activityOutage.activity?.touches,
+        sinkBatches: activityOutage.activity?.sink.length,
+        sink: activityOutage.activity?.sink,
+      },
     );
 
     await call(OBJECT, { op: "late-activity-sink", userId: ACTIVITY_LATE, lateByMs: LATE_SINK_MS });
