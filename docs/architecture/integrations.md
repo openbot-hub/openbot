@@ -1713,7 +1713,9 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
   "Allow this agent until you stop sharing") in its own window (`src/main/client-computer-approval-window.ts`) with the agent, the server and
   the full command, target or written text. The text wraps and the window grows to show it, up to 85% of the
   screen height. Longer text scrolls, with a scrollbar that is always visible and a "Scroll down" marker until the end is in
-  view. The three buttons stay in view, and only the first click counts. Closing the window, Escape or a window that
+  view. The window stays above other apps: off macOS it uses the `normal` level, because on Windows Electron puts a
+  `floating` window behind the taskbar, and a full-screen app can then hide it.
+  The three buttons stay in view, and only the first click counts. Closing the window, Escape or a window that
   cannot load denies the request. The question never cuts the text: a `run` command, an `open` target or a `write_file` text longer than 1,500 characters, or a
   written text with a format character or a control character other than tab and line breaks, or a `cwd` or `path` longer than 1,500 characters or with any control or format character (a line break included), fails with no question, and the agent is told to write in
   parts with `append: true` and to put a long command in a script file. Commands, paths and targets

@@ -137,7 +137,10 @@ export async function showComputerApproval(prompt: ComputerApprovalPrompt): Prom
   try {
     signal.addEventListener("abort", deny, { once: true });
     window.once("closed", deny);
-    if (process.platform !== "darwin") window.setMenu(null);
+    if (process.platform !== "darwin") {
+      window.setAlwaysOnTop(true, "normal");
+      window.setMenu(null);
+    }
     const contents = window.webContents;
     contents.setWindowOpenHandler(() => ({ action: "deny" }));
     contents.on("will-attach-webview", (event) => event.preventDefault());
