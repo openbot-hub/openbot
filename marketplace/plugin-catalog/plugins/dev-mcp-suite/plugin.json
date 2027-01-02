@@ -1,0 +1,73 @@
+{
+  "slug": "dev-mcp-suite",
+  "name": "Dev MCP Suite",
+  "tagline": "Local-first memory, journal, checkpoints, and context packs",
+  "description": "Dev MCP Suite gives AI-Driven coding agents persistent project memory, session handoff/resume journals, git-independent checkpoints, and token-dense codebase context packs. Runs 100% locally via stdio with zero telemetry and no external API keys required.",
+  "category": "developer-tools",
+  "creatorName": "MaximaLabs",
+  "iconUrl": "https://avatars.githubusercontent.com/u/359763387?v=4",
+  "version": "3.8.0",
+  "prompts": [
+    { "id": "prompt-resume", "text": "Resume my work in this project using devjournal and summarize the last decision." },
+    { "id": "prompt-memory", "text": "Save this architectural decision to project-memory so future sessions remember it." },
+    { "id": "prompt-stale", "text": "Check for any stale or unfinished tasks with journal_stale_tasks." }
+  ],
+  "apps": [
+    {
+      "id": "app-dev-mcp-suite-project-memory",
+      "name": "Dev MCP Suite — Project Memory",
+      "description": "Persistent local project memory, semantic recall, and auto-linked knowledge graph.",
+      "iconUrl": "https://avatars.githubusercontent.com/u/359763387?v=4",
+      "server": {
+        "name": "project-memory",
+        "transport": "stdio",
+        "command": "npx",
+        "args": ["-y", "@maximalabs/dev-mcp-suite@3.8.0", "project-memory"],
+        "auth": [{ "id": "local-zero-key", "kind": "local", "label": "Local (no key required)" }]
+      }
+    },
+    {
+      "id": "app-dev-mcp-suite-devjournal",
+      "name": "Dev MCP Suite — DevJournal",
+      "description": "Session handoff/resume journal and stale-task tracking across agents.",
+      "iconUrl": "https://avatars.githubusercontent.com/u/359763387?v=4",
+      "server": {
+        "name": "devjournal",
+        "transport": "stdio",
+        "command": "npx",
+        "args": ["-y", "@maximalabs/dev-mcp-suite@3.8.0", "devjournal"],
+        "auth": [{ "id": "local-zero-key", "kind": "local", "label": "Local (no key required)" }]
+      }
+    },
+    {
+      "id": "app-dev-mcp-suite-checkpoint",
+      "name": "Dev MCP Suite — Checkpoint",
+      "description": "Git-independent local snapshots, diffs, and safe restores before risky edits.",
+      "iconUrl": "https://avatars.githubusercontent.com/u/359763387?v=4",
+      "server": {
+        "name": "checkpoint",
+        "transport": "stdio",
+        "command": "npx",
+        "args": ["-y", "@maximalabs/dev-mcp-suite@3.8.0", "checkpoint"],
+        "auth": [{ "id": "local-zero-key", "kind": "local", "label": "Local (no key required)" }]
+      }
+    },
+    {
+      "id": "app-dev-mcp-suite-context-pack",
+      "name": "Dev MCP Suite — Context Pack",
+      "description": "Token-dense repository overviews, outlines, searches, and impact briefs.",
+      "iconUrl": "https://avatars.githubusercontent.com/u/359763387?v=4",
+      "server": {
+        "name": "context-pack",
+        "transport": "stdio",
+        "command": "npx",
+        "args": ["-y", "@maximalabs/dev-mcp-suite@3.8.0", "context-pack"],
+        "auth": [{ "id": "local-zero-key", "kind": "local", "label": "Local (no key required)" }]
+      }
+    }
+  ],
+  "skills": [],
+  "websiteUrl": "https://github.com/MaximaLabs/dev-mcp-suite",
+  "privacyPolicyUrl": "https://github.com/MaximaLabs/dev-mcp-suite#readme",
+  "termsUrl": "https://github.com/MaximaLabs/dev-mcp-suite/blob/master/LICENSE"
+}
