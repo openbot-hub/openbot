@@ -1,3 +1,5 @@
+import { expandChatTagReferences } from "./chat-tag-references";
+
 export interface AttachmentReference {
   attachmentId: string;
   name: string;
@@ -72,6 +74,12 @@ export function expandAttachmentReferences(
         end: offset + marker.length,
         marker,
       }) ?? name,
+  );
+}
+
+export function messageTextWithNames(text: string): string {
+  return expandAttachmentReferences(
+    expandChatTagReferences(text, (reference) => (reference.kind === "quote" ? `“${reference.name}”` : undefined)),
   );
 }
 

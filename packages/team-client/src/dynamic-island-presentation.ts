@@ -1,3 +1,4 @@
+import { messageTextWithNames } from "@openbot/contracts/attachment-references";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AgentApproval,
@@ -179,7 +180,7 @@ function isAgentWorking(agentId: string, input: DynamicIslandPresentationInput):
 }
 
 function currentTask(agentId: string, queues: Record<string, QueueSnapshot>, text: DynamicIslandText): string {
-  const task = runningDelivery(queues[agentId])?.text.trim() ?? "";
+  const task = messageTextWithNames(runningDelivery(queues[agentId])?.text ?? "").trim();
   return truncate(task && !startsWithQuote(task) ? task : text.taskWorking, 240);
 }
 

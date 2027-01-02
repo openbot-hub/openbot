@@ -1,10 +1,6 @@
 import { rankAgentMentions } from "@openbot/contracts/agent-mention-rank";
-import { attachmentReferenceIds, expandAttachmentReferences } from "@openbot/contracts/attachment-references";
-import {
-  EVERYONE_MENTION,
-  expandChatTagReferences,
-  serializeChatTagReference,
-} from "@openbot/contracts/chat-tag-references";
+import { attachmentReferenceIds, messageTextWithNames } from "@openbot/contracts/attachment-references";
+import { EVERYONE_MENTION, serializeChatTagReference } from "@openbot/contracts/chat-tag-references";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { DraftAttachment } from "@openbot/contracts/ipc";
 import { AppWindow, ArrowRightToLine, Badge, Blocks, Button, Listbox, Puzzle, Split, UsersRound } from "@openbot/ui";
@@ -1678,11 +1674,7 @@ function onScrollNearEnd(list: HTMLElement, showMore: () => void): () => void {
 }
 
 function threadMessagePreview(body: string): string {
-  return expandAttachmentReferences(
-    expandChatTagReferences(body, (reference) => (reference.kind === "quote" ? `“${reference.name}”` : undefined)),
-  )
-    .trim()
-    .replace(/\s+/g, " ");
+  return messageTextWithNames(body).trim().replace(/\s+/g, " ");
 }
 
 function MatchedText(props: { text: string; query: string }) {
