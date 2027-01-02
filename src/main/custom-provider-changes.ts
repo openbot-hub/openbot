@@ -4,17 +4,21 @@ import {
   type CustomProviderRestart,
   type CustomProviderResult,
   type CustomProviderSummary,
+  type CustomProviderUsageTest,
   composedCustomModelId,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   type SaveCustomProviderInput,
+  type SaveCustomProviderUsageInput,
   type UnreadableCustomProvider,
   type UpdateCustomProviderInput,
 } from "@openbot/contracts/ipc";
 import type { CustomProviderModelSettingKey } from "@openbot/contracts/team-protocol/custom-provider-model-settings-v1";
+import type { UsageRefreshResult } from "@openbot/contracts/team-protocol/usage-refresh-v1";
 import { Effect, Semaphore } from "effect";
 import { AgentLifecycleFailed, type AgentService } from "../backend/agent-service";
+import { readCustomProviderUsage } from "../backend/custom-provider-usage";
 import type { CustomProviderStore } from "./custom-provider-store";
-import { type ProviderRuntimeFailure, runtimeSync, toProviderRuntimeFailure } from "./provider-runtime-effects";
+import { ProviderRuntimeFailure, runtimeSync, toProviderRuntimeFailure } from "./provider-runtime-effects";
 import type { ProviderRuntimeManager } from "./provider-runtime-manager";
 
 export interface CustomProviderChangeDependencies {
@@ -25,10 +29,21 @@ export interface CustomProviderChangeDependencies {
     | "removeCustomProvider"
     | "reloadCustomProviderConfig"
     | "startHarnessForMovedAgents"
+    | "customProviderUsageChanged"
+    | "refreshCustomProviderUsage"
   >;
   customProviders: Pick<
     CustomProviderStore,
-    "list" | "save" | "checkUpdate" | "update" | "remove" | "listUnreadable" | "removeUnreadable"
+    | "list"
+    | "save"
+    | "checkUpdate"
+    | "update"
+    | "remove"
+    | "listUnreadable"
+    | "removeUnreadable"
+    | "saveUsage"
+    | "removeUsage"
+    | "draftUsageSource"
   >;
   providerRuntimes: Pick<ProviderRuntimeManager, "startCustomProviderHarness">;
   refreshModelReasoning?: () => Effect.Effect<readonly CustomProviderHarness[]>;
@@ -51,6 +66,10 @@ export interface CustomProviderChanges {
   remove(id: string): Effect.Effect<CustomProviderResult, ProviderRuntimeFailure>;
   listUnreadable(): UnreadableCustomProvider[];
   removeUnreadable(key: string): Effect.Effect<UnreadableCustomProvider[], ProviderRuntimeFailure>;
+  saveUsage(input: SaveCustomProviderUsageInput): Effect.Effect<CustomProviderSummary[], ProviderRuntimeFailure>;
+  removeUsage(id: string): Effect.Effect<CustomProviderSummary[], ProviderRuntimeFailure>;
+  testUsage(input: SaveCustomProviderUsageInput): Effect.Effect<CustomProviderUsageTest, ProviderRuntimeFailure>;
+  refreshUsage(id: string): Effect.Effect<UsageRefreshResult>;
 }
 
 export function createCustomProviderChanges({
@@ -77,6 +96,7 @@ export function createCustomProviderChanges({
     previous: CustomProviderHarness | undefined,
   ) {
     const current = harnessOf(id);
+    yield* service.customProviderUsageChanged();
     const reasoningChanged = refreshModelReasoning ? yield* refreshModelReasoning() : [];
     const outcome = yield* restart(current, previous);
     for (const harness of reasoningChanged)
@@ -184,6 +204,7 @@ export function createCustomProviderChanges({
                 ),
             )
             .pipe(toProviderRuntimeFailure);
+          yield* service.customProviderUsageChanged();
           return {
             providers,
             restart: yield* restart(previous, undefined).pipe(toProviderRuntimeFailure),
@@ -204,6 +225,29 @@ export function createCustomProviderChanges({
           return unreadable;
         })().pipe(Effect.uninterruptible),
       ),
+    saveUsage: (input) =>
+      serialize(() =>
+        customProviders.saveUsage(input).pipe(
+          toProviderRuntimeFailure,
+          Effect.tap(() => service.customProviderUsageChanged()),
+        ),
+      ),
+    removeUsage: (id) =>
+      serialize(() =>
+        customProviders.removeUsage(id).pipe(
+          toProviderRuntimeFailure,
+          Effect.tap(() => service.customProviderUsageChanged()),
+        ),
+      ),
+    testUsage: (input) =>
+      runtimeSync(() => customProviders.draftUsageSource(input)).pipe(
+        Effect.flatMap((source) =>
+          readCustomProviderUsage(source).pipe(
+            Effect.mapError((error) => new ProviderRuntimeFailure({ cause: new Error(error.message) })),
+          ),
+        ),
+      ),
+    refreshUsage: (id) => service.refreshCustomProviderUsage(id),
   };
 }
 
@@ -246,4 +290,8 @@ export type PeerCustomProviderChanges = Pick<
   | "remove"
   | "listUnreadable"
   | "removeUnreadable"
+  | "saveUsage"
+  | "removeUsage"
+  | "testUsage"
+  | "refreshUsage"
 >;

@@ -286,7 +286,7 @@ const Auth = createSimpleContext({
       if (usage.limits.length === 0) {
         accountUsageRequestGeneration += 1;
         setAccountUsageState((state) => {
-          state.data = usage;
+          state.data = { ...state.data, ...usage };
         });
         return;
       }
@@ -297,7 +297,7 @@ const Auth = createSimpleContext({
           const key = usageLimitKey(limit);
           byId.set(key, keepUsageCredits(byId.get(key), limit));
         }
-        state.data = { limits: [...byId.values()] };
+        state.data = { ...state.data, limits: [...byId.values()] };
       });
     }
 
@@ -313,7 +313,7 @@ const Auth = createSimpleContext({
             const key = usageLimitKey(limit);
             if (accountUsageEventIds.has(key)) byId.set(key, withReadCredits(byId.get(key), limit));
           }
-          state.data = { limits: [...byId.values()] };
+          state.data = { ...usage, limits: [...byId.values()] };
         });
       }
       return usage;

@@ -67,6 +67,15 @@ export const messages = {
   "error.provider.discoveryHttp": "{host} a répondu avec HTTP {status}.",
   "error.provider.discoveryTooLarge": "La liste des modèles de {host} est trop volumineuse.",
   "error.provider.discoveryInvalid": "{host} n’a pas envoyé de liste de modèles compatible OpenAI.",
+  "error.provider.usageUrlInvalid":
+    "Saisissez une URL complète en http:// ou https://. Mettez l’identifiant dans un en-tête, pas dans l’URL.",
+  "error.provider.usageKeyOtherServer":
+    "La clé API et les en-têtes enregistrés sont envoyés uniquement au serveur de l’URL de base. Utilisez une URL de ce serveur ou envoyez vos propres en-têtes.",
+  "error.provider.usagePathRequired": "Saisissez au moins un chemin de champ.",
+  "error.provider.usagePathInvalid": "Écrivez le chemin comme data.total_credits ou balances[0].amount.",
+  "error.provider.usageDivideByInvalid": "Saisissez un nombre supérieur à 0.",
+  "error.provider.usageTooLarge": "La réponse de {host} est trop volumineuse.",
+  "error.provider.usageInvalid": "{host} n’a pas répondu en JSON.",
   "error.provider.detectionSettingsReadOnly":
     "Les réglages de détection ont été écrits par une version plus récente d’OpenBot, ou le fichier est illisible. Mettez à jour OpenBot pour les modifier.",
   "error.provider.detectionEntryInvalid":

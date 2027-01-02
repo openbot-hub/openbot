@@ -343,6 +343,7 @@ export const messages = {
   "app.rail.usageUnavailable": "{name} 用量不可用。開啟用量",
   "app.rail.usageVerifyAccount": "Google 需要驗證 {name}。開啟用量",
   "app.rail.customAgentUsage": "{name} 的用量。開啟用量",
+  "app.rail.customProviderUsage": "自定義供應商的用量",
   "app.rail.moreUsage": { one: "另外 {count} 個帳號。開啟用量", other: "另外 {count} 個帳號。開啟用量" },
   "app.rail.moreUsageCount": "+{count}",
   "app.rail.mediaCredits": "{name}：剩餘 {credits} 點數。開啟 {name}",

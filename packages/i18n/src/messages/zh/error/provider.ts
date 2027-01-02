@@ -59,6 +59,14 @@ export const messages = {
   "error.provider.discoveryHttp": "{host} 的响应为 HTTP {status}。",
   "error.provider.discoveryTooLarge": "{host} 返回的模型列表太大。",
   "error.provider.discoveryInvalid": "{host} 没有返回兼容 OpenAI 的模型列表。",
+  "error.provider.usageUrlInvalid": "输入以 http:// 或 https:// 开头的完整 URL。凭据请放进请求头，别写在 URL 中。",
+  "error.provider.usageKeyOtherServer":
+    "已保存的 API 密钥和请求头只会发送到基础网址中的服务器。请使用该服务器上的 URL，或发送你自己的请求头。",
+  "error.provider.usagePathRequired": "请至少输入一个字段路径。",
+  "error.provider.usagePathInvalid": "请按 data.total_credits 或 balances[0].amount 的形式填写路径。",
+  "error.provider.usageDivideByInvalid": "输入大于 0 的数字。",
+  "error.provider.usageTooLarge": "{host} 返回的响应太大。",
+  "error.provider.usageInvalid": "{host} 没有返回 JSON。",
   "error.provider.detectionSettingsReadOnly":
     "检测设置由更新版本的 OpenBot 写入，或者文件无法读取。请更新 OpenBot 以更改它们。",
   "error.provider.detectionEntryInvalid": "地址必须是不含密码的 http:// 或 https:// URL，文件夹必须是绝对路径。",

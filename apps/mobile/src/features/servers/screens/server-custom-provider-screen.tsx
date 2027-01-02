@@ -30,6 +30,8 @@ import {
   savedCustomProviderDraft,
   suggestedCustomProviderId,
 } from "@/features/servers/model/custom-provider-draft";
+import { customProviderUsageSummary } from "@/features/servers/model/custom-provider-usage";
+import { usePlanLimits } from "@/features/servers/model/plan-limits";
 import type { ProviderAdmin } from "@/features/servers/model/provider-admin";
 import { useProviderAdmin, useServerCustomProviders } from "@/features/servers/model/use-server-providers";
 import {
@@ -48,11 +50,11 @@ import { currentText, useText } from "@/shared/lib/text";
 import { useDiscardGuard } from "@/shared/lib/use-discard-guard";
 import { Bot, Globe, HardDrive, PackageSearch, Trash2 } from "@/shared/ui/icons";
 
-const HEADER_NAME_LIMIT = 128;
+export const HEADER_NAME_LIMIT = 128;
 
 const PROVIDER_ID_PLACEHOLDER = "my-provider";
 const MODEL_ID_PLACEHOLDER = "model-id";
-const HEADER_NAME_PLACEHOLDER = "Header-Name";
+export const HEADER_NAME_PLACEHOLDER = "Header-Name";
 
 export function ServerCustomProviderScreen() {
   const { t } = useText();
@@ -99,7 +101,8 @@ export function ServerCustomProviderScreen() {
         onList={custom.applyList}
       />
     );
-  if (saved) return <SavedCustomProvider provider={saved} admin={admin} onList={custom.applyList} />;
+  if (saved)
+    return <SavedCustomProvider serverId={serverId} provider={saved} admin={admin} onList={custom.applyList} />;
   if (!isCustomProviderPreset(preset))
     return (
       <CustomProviderPresets
@@ -241,7 +244,7 @@ export function showCustomProviderRemoveFailed(cause: unknown) {
   );
 }
 
-function useLeavingAction(onFailure: (cause: unknown) => void, leave: () => void = () => router.back()) {
+export function useLeavingAction(onFailure: (cause: unknown) => void, leave: () => void = () => router.back()) {
   const locked = useRef(false);
   const [pending, setPending] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -452,6 +455,7 @@ function CustomProviderForm({
         disabled={locked}
         onChange={(headers) => edit({ headers })}
       />
+      {saved ? <UsageReadoutRow serverId={serverId} provider={saved} disabled={locked} /> : null}
       <SaveError error={error?.text ?? null} cause={error?.cause} className="px-4" />
       {saved ? (
         <RemoveCustomProviderRow
@@ -471,11 +475,44 @@ function CustomProviderForm({
   );
 }
 
+function UsageReadoutRow({
+  serverId,
+  provider,
+  disabled,
+}: {
+  serverId: string;
+  provider: CustomProviderSummary;
+  disabled: boolean;
+}) {
+  const text = useText();
+  const { customProviders } = usePlanLimits(serverId, { poll: false });
+  const reading = customProviders.find((usage) => usage.id === provider.id);
+  if (provider.usageReadout === undefined) return null;
+  return (
+    <SettingsSection>
+      <SettingsRow
+        disabled={disabled}
+        supportingText={reading ? customProviderUsageSummary(reading, text) : undefined}
+        onPress={() =>
+          router.push({
+            pathname: "/server-settings/custom-provider-usage",
+            params: { serverId, customProviderId: provider.id },
+          })
+        }
+      >
+        <Typography.Paragraph>{text.t("usageReadout.title")}</Typography.Paragraph>
+      </SettingsRow>
+    </SettingsSection>
+  );
+}
+
 function SavedCustomProvider({
+  serverId,
   provider,
   admin,
   onList,
 }: {
+  serverId: string;
   provider: CustomProviderSummary;
   admin: ProviderAdmin;
   onList: (providers: CustomProviderSummary[]) => Promise<void>;
@@ -522,6 +559,7 @@ function SavedCustomProvider({
           </SettingsRow>
         ))}
       </SettingsSection>
+      <UsageReadoutRow serverId={serverId} provider={provider} disabled={action.pending} />
       <RemoveCustomProviderRow
         name={provider.name}
         disabled={action.pending}

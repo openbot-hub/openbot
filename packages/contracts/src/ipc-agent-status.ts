@@ -7,6 +7,13 @@ import {
   isCyberAccessProgramList,
 } from "./ipc-agent-identity";
 import { isBoundedString, isFiniteNumber, isNullableBoundedString } from "./ipc-bounded-values";
+import {
+  CUSTOM_PROVIDER_USAGE_AMOUNTS,
+  CUSTOM_PROVIDER_USAGE_LIMITS,
+  type CustomProviderUsageAmounts,
+  isCustomProviderUsageAmounts,
+} from "./ipc-custom-provider-usage";
+import { isCustomProviderId } from "./ipc-custom-providers";
 import type { McpSignInRelayPage } from "./ipc-mcp-servers";
 import { isDynamicRecord, isOneOf } from "./runtime-values";
 
@@ -364,13 +371,43 @@ export function isAccountUsageReadFailedCause(value: unknown): value is AccountU
   return isOneOf(ACCOUNT_USAGE_READ_FAILED_CAUSES, value);
 }
 
+export interface CustomProviderUsage extends CustomProviderUsageAmounts {
+  id: string;
+  name: string;
+  unit: string | null;
+  readFailed?: true;
+  readFailedCause?: AccountUsageReadFailedCause;
+}
+
+function isCustomProviderUsage(value: unknown): value is CustomProviderUsage {
+  return (
+    isDynamicRecord(value) &&
+    isCustomProviderId(value.id) &&
+    isBoundedString(value.name, INPUT_LIMITS.agentName) &&
+    isNullableBoundedString(value.unit, CUSTOM_PROVIDER_USAGE_LIMITS.unit) &&
+    (value.readFailed === undefined || value.readFailed === true) &&
+    (value.readFailedCause === undefined ||
+      (value.readFailed === true && isAccountUsageReadFailedCause(value.readFailedCause))) &&
+    (value.readFailed === true || CUSTOM_PROVIDER_USAGE_AMOUNTS.some((amount) => value[amount] !== null)) &&
+    isCustomProviderUsageAmounts(value)
+  );
+}
+
+export function isCustomProviderUsageList(value: unknown): value is CustomProviderUsage[] {
+  return (
+    Array.isArray(value) && value.length <= CUSTOM_PROVIDER_USAGE_LIMITS.readings && value.every(isCustomProviderUsage)
+  );
+}
+
 export interface AccountUsage {
   limits: AccountUsageLimit[];
+  customProviders?: CustomProviderUsage[];
 }
 
 export function isAccountUsage(value: unknown): value is AccountUsage {
   return (
     isDynamicRecord(value) &&
+    (value.customProviders === undefined || isCustomProviderUsageList(value.customProviders)) &&
     Array.isArray(value.limits) &&
     value.limits.every(
       (limit) =>
@@ -415,6 +452,7 @@ export function decodeUsageCredits(value: unknown): UsageCredits[] {
 export function withUsageCredits(usage: AccountUsage, credits: readonly UsageCredits[]): AccountUsage {
   const byAccount = new Map(credits.map((row) => [JSON.stringify([row.provider, row.accountId]), row.available]));
   return {
+    ...usage,
     limits: usage.limits.map((limit) => {
       const available = byAccount.get(JSON.stringify([limit.id, limit.accountId ?? DEFAULT_PROVIDER_ACCOUNT_ID]));
       return available === undefined ? limit : { ...limit, creditsAvailable: available };

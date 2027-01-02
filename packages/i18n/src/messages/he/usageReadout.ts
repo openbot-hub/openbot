@@ -1,0 +1,37 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/usageReadout";
+
+export const messages = {
+  "usageReadout.title": "תצוגת שימוש",
+  "usageReadout.openLabel": "תצוגת שימוש של {name}",
+  "usageReadout.description": "הצגת היתרה או ההוצאה ש-{name} מדווח עליהן ב-JSON.",
+  "usageReadout.url": "כתובת URL של השימוש",
+  "usageReadout.urlHint": "OpenBot קורא את הכתובת הזו בבקשת GET.",
+  "usageReadout.label": "שם",
+  "usageReadout.labelHint": "אפשר להשאיר ריק כדי להשתמש בשם הספק.",
+  "usageReadout.key": "שליחת מפתח ה-API והכותרות השמורים",
+  "usageReadout.keyHint": "הם נשלחים רק לשרת שבכתובת הבסיס.",
+  "usageReadout.paths": "נתיבי שדות",
+  "usageReadout.pathsHint":
+    "המיקום של כל מספר בתשובה, כמו data.total_credits או balances[0].amount. יש למלא לפחות נתיב אחד.",
+  "usageReadout.amount.remaining": "נותר",
+  "usageReadout.amount.used": "נוצל",
+  "usageReadout.amount.total": "סך הכול",
+  "usageReadout.remainingHint": "אפשר להשאיר ריק כדי להציג את סך הכול פחות מה שנוצל.",
+  "usageReadout.unit": "יחידה",
+  "usageReadout.unitHint": "קוד מטבע כמו USD, או מילה כמו קרדיטים.",
+  "usageReadout.divideBy": "חלוקה ב-",
+  "usageReadout.divideByHint": "יש להזין 100 אם התשובה היא בסנטים.",
+  "usageReadout.test": "בדיקה",
+  "usageReadout.testing": "בבדיקה…",
+  "usageReadout.missing": "אין בתשובה מספר בנתיב הזה.",
+  "usageReadout.found": "המספרים בתשובה",
+  "usageReadout.foundNone": "אין מספרים בתשובה.",
+  "usageReadout.useAs": "שימוש ב-{path} בתור",
+  "usageReadout.remove": "הסרת התצוגה",
+  "usageReadout.removeTitle": "להסיר את תצוגת השימוש הזו?",
+  "usageReadout.removeBody": "OpenBot ימחק את כתובת ה-URL, הכותרות ונתיבי השדות שלה.",
+  "usageReadout.saveFailed": "OpenBot לא הצליח לשמור את תצוגת השימוש הזו.",
+  "usageReadout.removeFailed": "OpenBot לא הצליח להסיר את תצוגת השימוש הזו.",
+  "usageReadout.testFailed": "OpenBot לא הצליח לקרוא את הכתובת הזו.",
+} as const satisfies PartialTranslation<typeof source>;

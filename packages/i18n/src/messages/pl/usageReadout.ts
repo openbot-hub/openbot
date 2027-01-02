@@ -1,0 +1,37 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/usageReadout";
+
+export const messages = {
+  "usageReadout.title": "Odczyt użycia",
+  "usageReadout.openLabel": "Odczyt użycia: {name}",
+  "usageReadout.description": "Pokaż saldo lub wydatki, które {name} podaje jako JSON.",
+  "usageReadout.url": "URL użycia",
+  "usageReadout.urlHint": "OpenBot odczytuje ten URL żądaniem GET.",
+  "usageReadout.label": "Nazwa",
+  "usageReadout.labelHint": "Zostaw puste, aby użyć nazwy dostawcy.",
+  "usageReadout.key": "Wysyłaj zapisany klucz API i nagłówki",
+  "usageReadout.keyHint": "Trafiają tylko na serwer z bazowego URL.",
+  "usageReadout.paths": "Ścieżki pól",
+  "usageReadout.pathsHint":
+    "Miejsce każdej liczby w odpowiedzi, na przykład data.total_credits lub balances[0].amount. Wypełnij co najmniej jedno pole.",
+  "usageReadout.amount.remaining": "Pozostało",
+  "usageReadout.amount.used": "Zużyto",
+  "usageReadout.amount.total": "Łącznie",
+  "usageReadout.remainingHint": "Zostaw puste, aby pokazać Łącznie minus Zużyto.",
+  "usageReadout.unit": "Jednostka",
+  "usageReadout.unitHint": "Kod waluty, na przykład USD, lub słowo, na przykład kredyty.",
+  "usageReadout.divideBy": "Podziel przez",
+  "usageReadout.divideByHint": "Wpisz 100, jeśli odpowiedź podaje centy.",
+  "usageReadout.test": "Testuj",
+  "usageReadout.testing": "Testowanie…",
+  "usageReadout.missing": "Odpowiedź nie ma liczby pod tą ścieżką.",
+  "usageReadout.found": "Liczby w odpowiedzi",
+  "usageReadout.foundNone": "W odpowiedzi nie ma liczb.",
+  "usageReadout.useAs": "Użyj {path} jako",
+  "usageReadout.remove": "Usuń odczyt",
+  "usageReadout.removeTitle": "Usunąć ten odczyt użycia?",
+  "usageReadout.removeBody": "OpenBot usuwa jego URL, nagłówki i ścieżki pól.",
+  "usageReadout.saveFailed": "Nie udało się zapisać tego odczytu użycia.",
+  "usageReadout.removeFailed": "Nie udało się usunąć tego odczytu użycia.",
+  "usageReadout.testFailed": "Nie udało się odczytać tego URL.",
+} as const satisfies PartialTranslation<typeof source>;

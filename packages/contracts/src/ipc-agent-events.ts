@@ -152,6 +152,7 @@ export type AgentEvent =
   | { type: "custom-widgets-changed" }
   | { type: "workflow-folders-changed" }
   | { type: "usage-credits-changed" }
+  | { type: "custom-provider-usage-changed" }
   | { type: "openbot-credits-changed" }
   | { type: "agent-session-settings-changed"; agentId: string }
   | { type: "message-pins-changed"; agentId: string }
@@ -341,6 +342,7 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
     case "mcp-servers-changed":
     case "workflow-folders-changed":
     case "usage-credits-changed":
+    case "custom-provider-usage-changed":
     case "openbot-credits-changed":
       return true;
     case "provider-accounts-changed":

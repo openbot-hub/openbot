@@ -3,6 +3,7 @@ import { CHROME_EXTENSION_URL } from "@openbot/contracts/browser-extension";
 import { providerCliSource } from "@openbot/contracts/cli-version";
 import { bugReportFormUrl } from "@openbot/contracts/feedback";
 import type {
+  AccountUsage,
   AgentProviderId,
   AgentStatus,
   ExternalDestination,
@@ -123,6 +124,8 @@ import {
   providerAccountUsage,
   providerHostSignInStatus,
   providerUsageResets,
+  refreshCustomProviderUsage,
+  removeCustomProviderUsage,
   removeProviderAccount,
   removeProviderDownload,
   removeUnreadableCustomProvider,
@@ -130,6 +133,7 @@ import {
   resetProviderUsage,
   saveCustomAgent,
   saveCustomProvider,
+  saveCustomProviderUsage,
   setHostDefaultModel,
   setHostProviderDefault,
   setLiveVoiceAccount,
@@ -143,6 +147,7 @@ import {
   startProviderHostSignIn,
   submitProviderAccountCodeLogin,
   submitProviderCodeLogin,
+  testCustomProviderUsage,
   updateCustomProvider,
 } from "@openbot/team-client/team-admin-requests";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
@@ -159,6 +164,7 @@ import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { createHostAccounts, withHostAccounts, withHostProfileAccount } from "../agents/host-provider-accounts";
 import type { CustomAgentsEndpointApi } from "../custom-agents/custom-agents-port";
 import { createCustomAgentsStore } from "../custom-agents/stores/custom-agents-store";
+import { customProviderUsageSettings } from "../custom-providers/custom-provider-usage-settings";
 import { hostCustomProvidersApi } from "../custom-providers/custom-providers-port";
 import { createCustomProvidersStore } from "../custom-providers/stores/custom-providers-store";
 import {
@@ -269,6 +275,14 @@ function webProviderAdmin(
       listsUnreadableEndpoints() ? runTeamRequest(listUnreadableCustomProviders(request(serverId))) : [],
     removeUnreadableCustomProvider: async (input, serverId) =>
       runTeamRequest(removeUnreadableCustomProvider(request(serverId), input)),
+    saveCustomProviderUsage: async (input, serverId) =>
+      runTeamRequest(saveCustomProviderUsage(request(serverId), input)),
+    removeCustomProviderUsage: async (input, serverId) =>
+      runTeamRequest(removeCustomProviderUsage(request(serverId), input)),
+    testCustomProviderUsage: async (input, serverId) =>
+      runTeamRequest(testCustomProviderUsage(request(serverId), input)),
+    refreshCustomProviderUsage: async (input, serverId) =>
+      runTeamRequest(refreshCustomProviderUsage(request(serverId), input)),
     accounts: async (reload, serverId) => {
       const loaders = providerAccountPartLoaders(request(serverId), {
         models: accountModels(),
@@ -374,6 +388,7 @@ export interface WebProviderSettingsOptions {
   browser: BrowserViewRuntime;
   agents: () => readonly AgentProfile[];
   agentsChanged: () => unknown;
+  accountUsage: () => AccountUsage | null;
 }
 
 export function createWebProviderSettings(options: WebProviderSettingsOptions) {
@@ -448,6 +463,10 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
     const store = createCustomProvidersStore(() => hostCustomProvidersApi(() => admin, id));
     void untrack(() => store.refreshCustomProviders()).catch(() => undefined);
     return store;
+  });
+  const endpointUsage = createMemo(() => {
+    const store = customProviders();
+    return store ? customProviderUsageSettings(store, options.accountUsage) : undefined;
   });
   const readsClaudeKey = createMemo(() => serverSupportsCapability(options.server(), CLAUDE_API_KEY_CAPABILITY));
   const readsCodexKey = createMemo(() => serverSupportsCapability(options.server(), CODEX_API_KEY_CAPABILITY));
@@ -884,6 +903,9 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
         (customProviders()?.customProviders() ?? []).every((provider) => provider.headerNames !== undefined);
       return editable ? updateEndpoint : undefined;
     },
+    get customProviderUsage() {
+      return endpointUsage();
+    },
     get customProviderHarnessChoice() {
       return serverSupportsCapability(options.server(), CUSTOM_PROVIDER_HARNESS_CHOICE_CAPABILITY);
     },
@@ -934,6 +956,10 @@ export function createWebProviderSettings(options: WebProviderSettingsOptions) {
   return {
     settings: (): HostProviderSettings | undefined => (serverId() ? settings : undefined),
     hostDefaultProviderCalls: admin,
+    refreshCustomProviderUsage: async (id: string) => {
+      const target = serverId();
+      return target ? admin.refreshCustomProviderUsage({ id }, target) : undefined;
+    },
     status,
     hostAccounts,
     readAccounts: admin.accounts,

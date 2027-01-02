@@ -1,5 +1,6 @@
 import { AppLogo, type AppLogoVariant, ProviderLogo } from "@openbot/brand";
 import type { CreditMediaModel } from "@openbot/contracts/credit-media";
+import type { CustomProviderUsage } from "@openbot/contracts/ipc";
 import { usageTone } from "@openbot/team-client/plan-limits";
 import {
   AppWindow,
@@ -23,6 +24,7 @@ import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { CreditIcon } from "../credits/CreditIcon";
 import { CreditsRailChip, type CreditsRailChipProps } from "../credits/CreditsRailChip";
 import type { CreditsRailMenu } from "../credits/credits-store";
+import { RailCustomProviderUsage } from "./RailCustomProviderUsage";
 import { RailIcon } from "./RailIcon";
 import { RailServerResources, type RailServerResourcesData } from "./RailServerResources";
 
@@ -271,6 +273,8 @@ export interface PageRailProps {
   usageRows: readonly AccountUsageProviderRow[];
   onRefreshUsage?: ((provider: AccountUsageProviderRow["provider"]) => Promise<void>) | undefined;
   usagePace?: AccountUsagePaceChoice | undefined;
+  customProviderUsage?: readonly CustomProviderUsage[] | undefined;
+  onRefreshCustomProviderUsage?: ((id: string) => Promise<void>) | undefined;
   customAgentUsage?: readonly CustomAgentUsageRailRow[] | undefined;
   mediaCredits?: readonly MediaCreditsRailRow[] | undefined;
   onMediaCredits?: ((provider: MediaCreditsRailRow["provider"]) => void) | undefined;
@@ -702,6 +706,15 @@ export function PageRail(props: PageRailProps) {
                 onOpen={props.onUsage}
                 onRefresh={props.onRefreshUsage}
               />
+            </Show>
+            <Show when={props.customProviderUsage?.length ? props.customProviderUsage : undefined}>
+              {(readings) => (
+                <RailCustomProviderUsage
+                  readings={readings()}
+                  onRefresh={props.onRefreshCustomProviderUsage}
+                  onOpen={props.onUsage}
+                />
+              )}
             </Show>
             <For each={props.customAgentUsage ?? []} keyed={(row) => row.id}>
               {(row) => <CustomAgentUsageButton row={row()} onOpen={props.onUsage} />}

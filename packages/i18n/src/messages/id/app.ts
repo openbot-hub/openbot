@@ -362,6 +362,7 @@ export const messages = {
   "app.rail.usageUnavailable": "Penggunaan {name} tidak tersedia. Buka penggunaan",
   "app.rail.usageVerifyAccount": "Google harus memverifikasi {name}. Buka penggunaan",
   "app.rail.customAgentUsage": "Penggunaan {name}. Buka penggunaan",
+  "app.rail.customProviderUsage": "Penggunaan penyedia khusus",
   "app.rail.moreUsage": { other: "{count} akun lainnya. Buka penggunaan" },
   "app.rail.moreUsageCount": "+{count}",
   "app.rail.mediaCredits": "{name}: tersisa {credits} kredit. Buka {name}",

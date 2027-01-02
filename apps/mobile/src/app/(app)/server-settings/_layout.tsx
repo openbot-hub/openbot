@@ -77,6 +77,7 @@ export default function ServerSettingsLayout() {
       <Stack.Screen name="acp-registry" options={{ title: t("mobile.server.route.acpRegistry") }} />
       <Stack.Screen name="custom-agent" options={{ title: t("mobile.server.route.provider") }} />
       <Stack.Screen name="custom-provider" options={{ title: t("mobile.server.route.provider") }} />
+      <Stack.Screen name="custom-provider-usage" options={{ title: t("usageReadout.title") }} />
       <Stack.Screen name="provider-environment" options={{ title: t("mobile.server.environment.title") }} />
       <Stack.Screen name="mcp-server" options={{ title: t("mobile.server.route.mcpServer") }} />
       <Stack.Screen name="mcp-sign-in-app" options={{ title: t("mobile.server.mcp.signInApp.title") }} />

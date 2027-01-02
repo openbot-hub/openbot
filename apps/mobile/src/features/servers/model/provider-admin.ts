@@ -19,6 +19,7 @@ import {
   type CustomAgentSummary,
   type CustomProviderResult,
   type CustomProviderSummary,
+  type CustomProviderUsageTest,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   type DownloadableProviderId,
   decodeRegistryEntries,
@@ -51,6 +52,7 @@ import {
   type ProviderUsageResets,
   type SaveCustomAgentInput,
   type SaveCustomProviderInput,
+  type SaveCustomProviderUsageInput,
   type SignInRelayStatus,
   type UnreadableCustomProvider,
   type UpdateCustomProviderInput,
@@ -169,6 +171,8 @@ import {
   measureProviderDownload,
   providerAccountCodeLoginStatus,
   providerUsageResets,
+  refreshCustomProviderUsage,
+  removeCustomProviderUsage,
   removeProviderAccount,
   removeProviderDownload,
   removeUnreadableCustomProvider,
@@ -176,6 +180,7 @@ import {
   resetProviderUsage,
   saveCustomAgent,
   saveCustomProvider,
+  saveCustomProviderUsage,
   setHostBackgroundCompaction,
   setHostCacheExpiryCompaction,
   setHostContextCompactionSize,
@@ -196,6 +201,7 @@ import {
   startProviderSignInRelay,
   submitProviderAccountCodeLogin,
   submitProviderCodeLogin,
+  testCustomProviderUsage,
   updateCustomProvider,
 } from "@openbot/team-client/team-admin-requests";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
@@ -543,6 +549,16 @@ export function createProviderAdmin(request: TeamApiRequest, capabilities: reado
             runTeamRequest(removeUnreadableCustomProvider(request, { key })),
         }
       : null,
+    customUsage: {
+      save: (input: SaveCustomProviderUsageInput): Promise<CustomProviderSummary[]> =>
+        runTeamRequest(saveCustomProviderUsage(request, input)),
+      remove: (id: string): Promise<CustomProviderSummary[]> =>
+        runTeamRequest(removeCustomProviderUsage(request, { id })),
+      test: (input: SaveCustomProviderUsageInput): Promise<CustomProviderUsageTest> =>
+        runTeamRequest(testCustomProviderUsage(request, input)),
+      refresh: async (id: string): Promise<boolean> =>
+        !(await runTeamRequest(refreshCustomProviderUsage(request, { id }))).failed,
+    },
     accounts: has(PROVIDER_ACCOUNTS_CAPABILITY)
       ? {
           list: (): Promise<HostProviderAccounts> =>

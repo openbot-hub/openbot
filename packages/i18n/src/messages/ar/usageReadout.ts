@@ -1,0 +1,37 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/usageReadout";
+
+export const messages = {
+  "usageReadout.title": "عرض الاستخدام",
+  "usageReadout.openLabel": "عرض استخدام {name}",
+  "usageReadout.description": "اعرض الرصيد أو الإنفاق الذي يرسله {name} بصيغة JSON.",
+  "usageReadout.url": "URL الاستخدام",
+  "usageReadout.urlHint": "يقرأ OpenBot عنوان URL هذا بطلب GET.",
+  "usageReadout.label": "الاسم",
+  "usageReadout.labelHint": "اتركه فارغًا لاستخدام اسم المزوّد.",
+  "usageReadout.key": "إرسال مفتاح API والترويسات المحفوظة",
+  "usageReadout.keyHint": "تُرسل فقط إلى الخادم الموجود في URL الأساسي.",
+  "usageReadout.paths": "مسارات الحقول",
+  "usageReadout.pathsHint":
+    "مكان كل رقم في الرد، مثل data.total_credits أو balances[0].amount. املأ مسارًا واحدًا على الأقل.",
+  "usageReadout.amount.remaining": "المتبقي",
+  "usageReadout.amount.used": "المستخدَم",
+  "usageReadout.amount.total": "الإجمالي",
+  "usageReadout.remainingHint": "اتركه فارغًا لعرض الإجمالي ناقص المستخدَم.",
+  "usageReadout.unit": "الوحدة",
+  "usageReadout.unitHint": "رمز عملة مثل USD، أو كلمة مثل أرصدة.",
+  "usageReadout.divideBy": "القسمة على",
+  "usageReadout.divideByHint": "استخدم 100 إذا كانت قيم الرد بالسنت.",
+  "usageReadout.test": "اختبار",
+  "usageReadout.testing": "جارٍ الاختبار…",
+  "usageReadout.missing": "لا يوجد رقم في الرد عند هذا المسار.",
+  "usageReadout.found": "الأرقام في الرد",
+  "usageReadout.foundNone": "لا يحتوي الرد على أرقام.",
+  "usageReadout.useAs": "استخدام {path} بصفته",
+  "usageReadout.remove": "إزالة العرض",
+  "usageReadout.removeTitle": "هل تريد إزالة عرض الاستخدام هذا؟",
+  "usageReadout.removeBody": "يحذف OpenBot عنوان URL والترويسات ومسارات الحقول الخاصة به.",
+  "usageReadout.saveFailed": "تعذّر على OpenBot حفظ عرض الاستخدام هذا.",
+  "usageReadout.removeFailed": "تعذّر على OpenBot إزالة عرض الاستخدام هذا.",
+  "usageReadout.testFailed": "تعذّر على OpenBot قراءة عنوان URL هذا.",
+} as const satisfies PartialTranslation<typeof source>;

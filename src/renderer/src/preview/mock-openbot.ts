@@ -302,6 +302,7 @@ import { createMockBrowser, type MockBrowserOptions } from "./mock-browser";
 import { createMockChannels, type MockChannelSeed } from "./mock-channels";
 import { createMockCredits } from "./mock-credits";
 import { type MockCrmSeed, mockCrm } from "./mock-crm";
+import { createMockCustomProviderUsage } from "./mock-custom-provider-usage";
 import { createMockDashboard, MOCK_DASHBOARD } from "./mock-dashboard";
 import { createMockDashboardPages, mockDashboardPages } from "./mock-dashboard-pages";
 import { type MockEmailSeed, mockEmail, mockEmailDemo } from "./mock-email";
@@ -1096,7 +1097,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     installedVersion: null,
     customAgentId: null,
   };
-  let customProviders = clone(
+  let customProviders: CustomProviderSummary[] = clone<CustomProviderSummary[]>(
     options.customProviders ?? [
       {
         id: "studio-local",
@@ -1117,7 +1118,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         models: [{ id: "glm-5-air", name: "GLM-5 Air" }],
       },
     ],
-  );
+  ).map((provider) => ({ usageReadout: null, ...provider }));
   const agentTemplatePublications = new Map<string, AgentTemplatePublication>();
   let messageCounter = 10;
   const sentReceipts = new Map<string, QueuedMessageReceipt>();
@@ -2427,6 +2428,14 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     routineFeed: createMockRoutineFeed(),
     hostedServers: createMockHostedServers(billingPlans),
     customProviders: {
+      ...createMockCustomProviderUsage({
+        providers: () => customProviders,
+        changed: (providers, readings) => {
+          customProviders = providers;
+          usage.customProviders = readings;
+          emitAgentEvent({ type: "custom-provider-usage-changed" });
+        },
+      }),
       list: async () => clone(customProviders),
       listUnreadable: async () => [],
       removeUnreadable: async () => [],
@@ -2444,6 +2453,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
             headerNames: input.headers.map((header) => header.name),
             models: input.models.map((model) => ({ ...model })),
             harness: input.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS,
+            usageReadout: null,
           },
         ];
         emitAgentEvent({ type: "status", status: clone(agentStatus) });
@@ -2478,6 +2488,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
                 headerNames,
                 models: input.models.map((model) => ({ ...model })),
                 harness: input.harness ?? stored.harness ?? DEFAULT_CUSTOM_PROVIDER_HARNESS,
+                usageReadout: stored.usageReadout ?? null,
               }
             : provider,
         );
@@ -2650,6 +2661,10 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       deleteCustomProvider: (input) => api.customProviders.delete(input),
       listUnreadableCustomProviders: () => api.customProviders.listUnreadable(),
       removeUnreadableCustomProvider: (input) => api.customProviders.removeUnreadable(input),
+      saveCustomProviderUsage: (input) => api.customProviders.saveUsage(input),
+      removeCustomProviderUsage: (input) => api.customProviders.removeUsage(input),
+      testCustomProviderUsage: (input) => api.customProviders.testUsage(input),
+      refreshCustomProviderUsage: (input) => api.customProviders.refreshUsage(input),
       providerUse: async () => (agentStatus.providers ?? []).filter((row) => row.off).map((row) => row.id),
       setProviderUse: async (input) =>
         ((await api.setProviderOn(input)).providers ?? []).filter((row) => row.off).map((row) => row.id),

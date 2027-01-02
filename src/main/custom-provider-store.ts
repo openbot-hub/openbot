@@ -9,7 +9,10 @@ import type {
   CustomProviderModel,
   CustomProviderReasoningEffort,
   CustomProviderSummary,
+  CustomProviderUsagePaths,
+  CustomProviderUsageReadout,
   SaveCustomProviderInput,
+  SaveCustomProviderUsageInput,
   UnreadableCustomProvider,
   UpdateCustomProviderInput,
 } from "@openbot/contracts/ipc";
@@ -20,6 +23,8 @@ import {
   isCustomProviderInputs,
   isCustomProviderMaxOutput,
   isCustomProviderModelEfforts,
+  isCustomProviderUsageDivisor,
+  isCustomProviderUsagePaths,
   sameCustomProviderOrigin,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
@@ -27,6 +32,7 @@ import { createOpenBotLogger, replaceSecretValueGroup } from "@openbot/logging";
 import { Effect, Schema, Semaphore } from "effect";
 import { z } from "zod";
 import { decodeStoredText, writeFileAtomically } from "../backend/atomic-json-file";
+import type { CustomProviderUsageSource } from "../backend/custom-provider-usage";
 import { causeHelpers } from "../backend/effect-boundary";
 import { type CustomProviderConfig, customProviderSecretValues } from "../backend/opencode-config";
 
@@ -51,6 +57,15 @@ const modelSchema = z.object({
   inputs: z.custom<CustomProviderInputKind[]>(isCustomProviderInputs).optional().catch(undefined),
 });
 const headerSchema = z.object({ name: z.string(), value: z.string() });
+const usageSchema = z.object({
+  url: z.string(),
+  label: z.string().nullable(),
+  unit: z.string().nullable(),
+  divideBy: z.custom<number>(isCustomProviderUsageDivisor),
+  usesProviderKey: z.boolean(),
+  paths: z.custom<CustomProviderUsagePaths>(isCustomProviderUsagePaths),
+  secret: z.string().nullish(),
+});
 
 const entrySchema = z.object({
   id: z.string(),
@@ -59,6 +74,7 @@ const entrySchema = z.object({
   models: z.array(modelSchema),
   secret: z.string().nullish(),
   harness: z.enum(CUSTOM_PROVIDER_HARNESSES).optional().catch(undefined),
+  usage: usageSchema.optional().catch(undefined),
 });
 
 const fileSchema = z.object({ version: z.literal(1), providers: z.array(z.unknown()) });
@@ -81,6 +97,7 @@ interface ProviderSecret {
 interface Entry {
   readonly stored: StoredEntry;
   readonly secret: ProviderSecret | null;
+  readonly usageHeaders: readonly CustomProviderHeader[];
 }
 
 interface UnreadableEntry {
@@ -91,9 +108,12 @@ interface UnreadableEntry {
 }
 
 function registerProviderSecrets(entries: readonly Entry[]): void {
-  const providers = entries.flatMap(({ stored, secret }) =>
-    secret ? [{ id: stored.id, name: stored.name, ...secret }] : [],
-  );
+  const providers = entries.map(({ stored, secret, usageHeaders }) => ({
+    id: stored.id,
+    name: stored.name,
+    apiKey: secret?.apiKey ?? null,
+    headers: [...(secret?.headers ?? []), ...usageHeaders],
+  }));
   replaceSecretValueGroup("custom-providers", [{ values: customProviderSecretValues(providers) }]);
 }
 
@@ -105,6 +125,7 @@ const NO_SECURE_STORAGE_MESSAGE = sourceText("error.provider.endpointNoSecureSto
 const DUPLICATE_MESSAGE = sourceText("error.provider.endpointDuplicate");
 const NOT_SAVED_MESSAGE = sourceText("error.provider.endpointNotSaved");
 const KEY_FOR_NEW_ADDRESS_MESSAGE = sourceText("error.provider.endpointKeyForNewAddress");
+const USAGE_KEY_OTHER_SERVER_MESSAGE = sourceText("error.provider.usageKeyOtherServer");
 
 const EMPTY_FILE: ProviderFile = { version: 1, providers: [] };
 
@@ -146,7 +167,9 @@ export class CustomProviderStore {
       this.#lock = null;
       const { readable, unreadable } = sortEntries(file.providers);
       const entries = yield* Effect.forEach(readable, (stored) =>
-        this.#openSecret(stored.secret).pipe(Effect.map((secret) => ({ stored, secret }))),
+        Effect.all([this.#openSecret(stored.secret), this.#openSecret(stored.usage?.secret)]).pipe(
+          Effect.map(([secret, usage]): Entry => ({ stored, secret, usageHeaders: usage?.headers ?? [] })),
+        ),
       );
       registerProviderSecrets(entries);
       this.#entries = entries;
@@ -193,7 +216,7 @@ export class CustomProviderStore {
   }
 
   list(): CustomProviderSummary[] {
-    return this.#entries.map(({ stored, secret }) => ({
+    return this.#entries.map(({ stored, secret, usageHeaders }) => ({
       id: stored.id,
       name: stored.name,
       baseUrl: stored.baseUrl,
@@ -201,6 +224,7 @@ export class CustomProviderStore {
       headerNames: (secret?.headers ?? []).map((header) => header.name),
       models: stored.models.map(copyModel),
       harness: harnessOf(stored),
+      usageReadout: stored.usage ? usageReadout(stored.usage, usageHeaders) : null,
     }));
   }
 
@@ -216,6 +240,78 @@ export class CustomProviderStore {
     }));
   }
 
+  usageSources(): CustomProviderUsageSource[] {
+    return this.#entries.flatMap((entry) =>
+      entry.stored.usage ? [usageSource(entry, entry.stored.usage, entry.usageHeaders)] : [],
+    );
+  }
+
+  draftUsageSource(input: SaveCustomProviderUsageInput): CustomProviderUsageSource {
+    const { current, headers } = this.#checkUsage(input);
+    return usageSource(current, input, headers);
+  }
+
+  saveUsage(input: SaveCustomProviderUsageInput): Effect.Effect<CustomProviderSummary[], CustomProviderFailure> {
+    return this.#mutate(() => {
+      const { index, current, headers } = this.#checkUsage(input);
+      const sealed = keepsSavedHeaders(input.headers, current.usageHeaders)
+        ? (current.stored.usage?.secret ?? null)
+        : this.#seal(headers.length > 0 ? { apiKey: null, headers } : null);
+      const next: Entry = {
+        ...current,
+        stored: {
+          ...current.stored,
+          usage: {
+            url: input.url,
+            label: input.label,
+            unit: input.unit,
+            divideBy: input.divideBy,
+            usesProviderKey: input.usesProviderKey,
+            paths: copyPaths(input.paths),
+            secret: sealed,
+          },
+        },
+        usageHeaders: headers,
+      };
+      return this.#entries.map((entry, position) => (position === index ? next : entry));
+    });
+  }
+
+  removeUsage(id: string): Effect.Effect<CustomProviderSummary[], CustomProviderFailure> {
+    return this.#mutate(() => {
+      if (!this.#entries.some((entry) => entry.stored.id === id && entry.stored.usage)) return null;
+      return this.#entries.map((entry) => {
+        if (entry.stored.id !== id) return entry;
+        const { usage: _usage, ...stored } = entry.stored;
+        return { ...entry, stored, usageHeaders: [] };
+      });
+    });
+  }
+
+  #checkUsage(input: SaveCustomProviderUsageInput): {
+    index: number;
+    current: Entry;
+    headers: readonly CustomProviderHeader[];
+  } {
+    const index = this.#entries.findIndex((entry) => entry.stored.id === input.id);
+    const current = this.#entries[index];
+    if (!current) throw new Error(NOT_SAVED_MESSAGE);
+    if (input.usesProviderKey && !sameCustomProviderOrigin(current.stored.baseUrl, input.url))
+      throw new Error(USAGE_KEY_OTHER_SERVER_MESSAGE);
+    if (
+      input.headers.some((header) => header.value === null) &&
+      !sameCustomProviderOrigin(current.stored.usage?.url ?? "", input.url)
+    )
+      throw new Error(KEY_FOR_NEW_ADDRESS_MESSAGE);
+    return { index, current, headers: mergeHeaders(input.headers, current.usageHeaders) };
+  }
+
+  #seal(secret: ProviderSecret | null): string | null {
+    if (!secret) return null;
+    if (!this.#cipher.canPersist()) throw new Error(NO_SECURE_STORAGE_MESSAGE);
+    return this.#cipher.encrypt(JSON.stringify(secret)).toString("base64");
+  }
+
   save(input: SaveCustomProviderInput): Effect.Effect<CustomProviderSummary[], CustomProviderFailure> {
     return this.#mutate(() => {
       if (
@@ -225,7 +321,6 @@ export class CustomProviderStore {
         throw new Error(DUPLICATE_MESSAGE);
       const secret: ProviderSecret | null =
         input.apiKey || input.headers.length > 0 ? { apiKey: input.apiKey || null, headers: input.headers } : null;
-      if (secret && !this.#cipher.canPersist()) throw new Error(NO_SECURE_STORAGE_MESSAGE);
       return [
         ...this.#entries,
         {
@@ -234,10 +329,11 @@ export class CustomProviderStore {
             name: input.name,
             baseUrl: input.baseUrl,
             models: input.models.map(copyModel),
-            secret: secret ? this.#cipher.encrypt(JSON.stringify(secret)).toString("base64") : null,
+            secret: this.#seal(secret),
             ...storedHarness(input.harness),
           },
           secret,
+          usageHeaders: [],
         },
       ];
     });
@@ -252,8 +348,7 @@ export class CustomProviderStore {
       if (!keepKey || !keepHeaders) {
         const apiKey = keepKey ? (current.secret?.apiKey ?? null) : input.apiKey || null;
         secret = apiKey || headers.length > 0 ? { apiKey, headers } : null;
-        if (secret && !this.#cipher.canPersist()) throw new Error(NO_SECURE_STORAGE_MESSAGE);
-        sealed = secret ? this.#cipher.encrypt(JSON.stringify(secret)).toString("base64") : null;
+        sealed = this.#seal(secret);
       }
       const next: Entry = {
         stored: {
@@ -263,8 +358,10 @@ export class CustomProviderStore {
           models: input.models.map(copyModel),
           secret: sealed,
           ...storedHarness(input.harness ?? current.stored.harness),
+          ...(current.stored.usage ? { usage: current.stored.usage } : {}),
         },
         secret,
+        usageHeaders: current.usageHeaders,
       };
       return this.#entries.map((entry, position) => (position === index ? next : entry));
     });
@@ -359,6 +456,51 @@ function harnessOf(stored: StoredEntry): CustomProviderHarness {
 
 function storedHarness(harness: CustomProviderHarness | undefined): { harness?: CustomProviderHarness } {
   return harness && harness !== DEFAULT_CUSTOM_PROVIDER_HARNESS ? { harness } : {};
+}
+
+function copyPaths({ remaining, used, total }: CustomProviderUsagePaths): CustomProviderUsagePaths {
+  return { remaining, used, total };
+}
+
+function usageReadout(
+  { url, label, unit, divideBy, usesProviderKey, paths }: z.infer<typeof usageSchema>,
+  headers: readonly CustomProviderHeader[],
+): CustomProviderUsageReadout {
+  return {
+    url,
+    label,
+    unit,
+    divideBy,
+    usesProviderKey,
+    headerNames: headers.map((header) => header.name),
+    paths: copyPaths(paths),
+  };
+}
+
+function usageSource(
+  { stored, secret }: Entry,
+  usage: Pick<SaveCustomProviderUsageInput, "url" | "label" | "unit" | "divideBy" | "usesProviderKey" | "paths">,
+  headers: readonly CustomProviderHeader[],
+): CustomProviderUsageSource {
+  const providerHeaders = usage.usesProviderKey
+    ? [
+        ...(secret?.headers ?? []),
+        ...(secret?.apiKey ? [{ name: "Authorization", value: `Bearer ${secret.apiKey}` }] : []),
+      ]
+    : [];
+  return {
+    id: stored.id,
+    name: usage.label ?? stored.name,
+    harness: harnessOf(stored),
+    url: usage.url,
+    headers:
+      usage.usesProviderKey && !sameCustomProviderOrigin(stored.baseUrl, usage.url)
+        ? null
+        : [...providerHeaders, ...headers],
+    unit: usage.unit,
+    divideBy: usage.divideBy,
+    paths: copyPaths(usage.paths),
+  };
 }
 
 function copyModel(model: z.infer<typeof modelSchema>): CustomProviderModel {

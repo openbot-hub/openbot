@@ -592,6 +592,11 @@ a host of protocols 1-9. The mobile share extension stays on 9. The
 message when `createdAt` is later than that time. This occurs after the clock of the host was ahead: `createdAt`
 gives the order, and the apps show `sentAt`. The search of messages in threads sends it to each client.
 
+The [usage readout of a custom provider](providers.md#usage-readout-of-a-custom-provider) has no name of its own
+for the same reason. Its routes and the field `usageReadout` go with `custom-provider-all-models-v1`. Its amounts and
+the event `custom-provider-usage-changed` go with `usage-money-v1`. A released client ignores the two fields and the
+event. A client sends a request to the routes only when the host sent `usageReadout`, so a released host never gets one.
+
 A message can have 50 files (`INPUT_LIMITS.messageAttachments`), but the released codecs refuse a
 message, and with it the full chat page, when `attachments` has more than 10. So `attachments` stays at
 10 for each peer. A peer with `message-attachments-v1` gets the other files in `moreAttachments` and

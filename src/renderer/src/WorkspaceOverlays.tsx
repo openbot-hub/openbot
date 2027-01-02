@@ -53,6 +53,7 @@ import { useConversationController } from "./features/conversation/conversation-
 import { composerDraftKey } from "./features/conversation/conversation-keys";
 import { desktopCrmHost } from "./features/crm/crm-port";
 import { useCustomAgents } from "./features/custom-agents/custom-agents-context";
+import { customProviderUsageSettings } from "./features/custom-providers/custom-provider-usage-settings";
 import { useCustomProviders } from "./features/custom-providers/custom-providers-context";
 import { desktopProviderDetectionCalls } from "./features/custom-providers/custom-providers-port";
 import { useProviderDetection } from "./features/custom-providers/provider-detection-context";
@@ -667,6 +668,7 @@ function ServerSettings() {
       () => listAgentsWithoutGames(serverId),
       appPort().providerAdmin.accounts,
     );
+  const { accountUsage } = useAuth();
   const localEndpoints = useCustomProviders();
   const localAgents = useCustomAgents();
   const detection = useProviderDetection();
@@ -878,6 +880,7 @@ function ServerSettings() {
           endpoints.customProviders().every((provider) => provider.headerNames !== undefined);
         return editable ? endpoints.updateCustomProvider : undefined;
       },
+      customProviderUsage: customProviderUsageSettings(endpoints, accountUsage),
       get customProviderHarnessChoice() {
         return !local && serverSupportsCapability(server, "custom-provider-harness-choice-v1");
       },

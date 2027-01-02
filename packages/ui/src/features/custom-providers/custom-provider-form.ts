@@ -1,6 +1,7 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   CustomProviderHarness,
+  CustomProviderHeaderInput,
   CustomProviderInputKind,
   CustomProviderReasoningEffort,
   CustomProviderSummary,
@@ -252,27 +253,39 @@ export function validateCustomProvider(
     }
   });
 
-  const headerNames = new Set<string>();
-  draft.headers.forEach((header, index) => {
-    if (blankHeader(header)) return;
-    const name = header.name.trim();
-    if (!name) errors.headerRows[index] = t("customProvider.error.headerNameRequired");
-    else if (!isCustomProviderHeaderName(name)) errors.headerRows[index] = t("customProvider.error.headerNameInvalid");
-    else if (headerNames.has(name.toLowerCase()))
-      errors.headerRows[index] = t("customProvider.error.headerDuplicate", { name });
-    else if (!header.value.trim() && !keepsHeaderValue(header))
-      errors.headerRows[index] = t("customProvider.error.headerValueRequired");
-    else if (!isCustomProviderHeaderValueText(header.value.trim()))
-      errors.headerRows[index] = t("error.provider.headerValueCharacter");
-    else headerNames.add(name.toLowerCase());
-  });
-  if (draft.headers.filter((header) => !blankHeader(header)).length > CUSTOM_PROVIDER_LIMITS.headers) {
-    errors.headerRows[CUSTOM_PROVIDER_LIMITS.headers] = t("customProvider.error.headersLimit", {
-      max: CUSTOM_PROVIDER_LIMITS.headers,
-    });
-  }
+  errors.headerRows = customHeaderErrors(draft.headers, CUSTOM_PROVIDER_LIMITS.headers, t);
 
   return errors;
+}
+
+export function customHeaderErrors(
+  headers: readonly CustomHeaderDraft[],
+  limit: number,
+  t: AppTranslate,
+): (string | undefined)[] {
+  const errors: (string | undefined)[] = headers.map(() => undefined);
+  const names = new Set<string>();
+  headers.forEach((header, index) => {
+    if (blankHeader(header)) return;
+    const name = header.name.trim();
+    if (!name) errors[index] = t("customProvider.error.headerNameRequired");
+    else if (!isCustomProviderHeaderName(name)) errors[index] = t("customProvider.error.headerNameInvalid");
+    else if (names.has(name.toLowerCase())) errors[index] = t("customProvider.error.headerDuplicate", { name });
+    else if (!header.value.trim() && !keepsHeaderValue(header))
+      errors[index] = t("customProvider.error.headerValueRequired");
+    else if (!isCustomProviderHeaderValueText(header.value.trim()))
+      errors[index] = t("error.provider.headerValueCharacter");
+    else names.add(name.toLowerCase());
+  });
+  if (headers.filter((header) => !blankHeader(header)).length > limit)
+    errors[limit] = t("customProvider.error.headersLimit", { max: limit });
+  return errors;
+}
+
+export function customHeaderInputs(headers: readonly CustomHeaderDraft[]): CustomProviderHeaderInput[] {
+  return headers
+    .filter((header) => !blankHeader(header))
+    .map((header) => ({ name: header.name.trim(), value: header.value.trim() || null }));
 }
 
 function parseUrl(value: string): URL | null {

@@ -65,6 +65,15 @@ export const messages = defineMessages("error.provider", {
   "error.provider.discoveryHttp": "{host} answered with HTTP {status}.",
   "error.provider.discoveryTooLarge": "The model list from {host} is too large.",
   "error.provider.discoveryInvalid": "{host} did not send an OpenAI-compatible model list.",
+  "error.provider.usageUrlInvalid":
+    "Enter a full http:// or https:// URL. Put a credential in a header, not in the URL.",
+  "error.provider.usageKeyOtherServer":
+    "The saved API key and headers go only to the server in the base URL. Use a URL on that server, or send your own headers.",
+  "error.provider.usagePathRequired": "Enter at least one field path.",
+  "error.provider.usagePathInvalid": "Write the path like data.total_credits or balances[0].amount.",
+  "error.provider.usageDivideByInvalid": "Enter a number above 0.",
+  "error.provider.usageTooLarge": "The usage answer from {host} is too large.",
+  "error.provider.usageInvalid": "{host} did not answer with JSON.",
   "error.provider.detectionSettingsReadOnly":
     "The detection settings were written by a newer version of OpenBot, or the file cannot be read. Update OpenBot to change them.",
   "error.provider.detectionEntryInvalid":

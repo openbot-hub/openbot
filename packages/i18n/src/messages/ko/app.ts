@@ -345,6 +345,7 @@ export const messages = {
   "app.rail.usageRings": "{name} 사용량: {windows}. 사용량 열기",
   "app.rail.usageUnavailable": "{name} 사용량을 사용할 수 없음. 사용량 열기",
   "app.rail.usageVerifyAccount": "Google에서 {name}을(를) 인증해야 합니다. 사용량 열기",
+  "app.rail.customProviderUsage": "사용자 지정 제공자 사용량",
   "app.rail.moreUsage": { other: "그 외 계정 {count}개. 사용량 열기" },
   "app.rail.moreUsageCount": "+{count}",
   "app.rail.mediaCredits": "{name}: 남은 크레딧 {credits}. {name} 열기",

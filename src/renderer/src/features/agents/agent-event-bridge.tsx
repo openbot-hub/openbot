@@ -356,7 +356,8 @@ export function AgentEventBridge() {
       case "usage-changed":
         applyAccountUsage(event.usage);
         return;
-      case "usage-credits-changed": {
+      case "usage-credits-changed":
+      case "custom-provider-usage-changed": {
         const target = accountUsageTargetKey();
         if (target) void refreshAccountUsage(target).catch(() => undefined);
         return;

@@ -1,8 +1,11 @@
+import type { CustomProviderUsage } from "@openbot/contracts/ipc";
 import type { PlanLimitListedWindow, PlanLimitRow, PlanLimits } from "@openbot/team-client/plan-limits";
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
 import { Pressable, View, type ViewStyle } from "react-native";
 import { Touchable } from "react-native-gesture-handler";
+import { CustomProviderUsageIcon } from "@/features/servers/components/custom-provider-usage";
+import { customProviderUsageSummary } from "@/features/servers/model/custom-provider-usage";
 import {
   lowestPlanLimitsFirst,
   mostLeftAccountPerProvider,
@@ -33,12 +36,14 @@ function lowestListedWindow(row: PlanLimitRow): PlanLimitListedWindow | undefine
 export function PlanLimitsHeaderButton({
   serverId,
   rows,
+  customProviders,
   accounts,
   disabled,
   androidGlass,
 }: {
   serverId: string;
   rows: readonly PlanLimitRow[];
+  customProviders: readonly CustomProviderUsage[];
   accounts: PlanLimits["accounts"];
   disabled: boolean;
   androidGlass: ViewStyle;
@@ -47,22 +52,24 @@ export function PlanLimitsHeaderButton({
   const { t } = text;
   const lowest = lowestPlanLimitsFirst(rows);
   const shown = mostLeftAccountPerProvider(rows).slice(0, 2);
-  const more = isAndroid ? rows.length - shown.length : 0;
-  const summary = lowest
-    .map((row) => {
-      if (row.unavailable) return `${planLimitName(row, accounts, t)} ${planLimitUnavailableText(row, t)}`;
-      const window = lowestListedWindow(row);
-      if (!window && row.money.length > 0)
-        return `${planLimitName(row, accounts, t)} ${planLimitMoney(row, text)
-          .map(({ label, amount }) => `${label} ${amount}`)
-          .join(", ")}`;
-      return `${planLimitName(row, accounts, t)} ${t("mobile.server.planLimits.windowLeft", {
-        window: window ? planLimitListedWindowLabel(window, t) : planLimitWindowLabel(null, t),
-        percent: window?.remainingPercent ?? row.remainingPercent,
-      })}`;
-    })
-    .join(", ");
-  const single = shown.length === 1 && more === 0;
+  const more = isAndroid && shown.length > 0 ? rows.length - shown.length + customProviders.length : 0;
+  const planSummary = lowest.map((row) => {
+    if (row.unavailable) return `${planLimitName(row, accounts, t)} ${planLimitUnavailableText(row, t)}`;
+    const window = lowestListedWindow(row);
+    if (!window && row.money.length > 0)
+      return `${planLimitName(row, accounts, t)} ${planLimitMoney(row, text)
+        .map(({ label, amount }) => `${label} ${amount}`)
+        .join(", ")}`;
+    return `${planLimitName(row, accounts, t)} ${t("mobile.server.planLimits.windowLeft", {
+      window: window ? planLimitListedWindowLabel(window, t) : planLimitWindowLabel(null, t),
+      percent: window?.remainingPercent ?? row.remainingPercent,
+    })}`;
+  });
+  const customSummary = customProviders.map(
+    (reading) => `${reading.name} ${customProviderUsageSummary(reading, text)}`,
+  );
+  const summary = [...planSummary, ...customSummary].join(", ");
+  const single = shown.length <= 1 && more === 0;
   const content = (
     <View
       className={
@@ -73,6 +80,7 @@ export function PlanLimitsHeaderButton({
           : "h-10 flex-row items-center px-1.5"
       }
     >
+      {shown.length === 0 ? <CustomProviderUsageIcon size={RING_SIZE} /> : null}
       {shown.map((row, index) => (
         <View key={`${row.provider}-${row.accountId ?? ""}`} style={index > 0 ? { marginLeft: -OVERLAP } : undefined}>
           <PlanLimitRing

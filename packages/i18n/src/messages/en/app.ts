@@ -355,6 +355,7 @@ export const messages = defineMessages("app", {
   "app.rail.usageUnavailable": "{name} usage unavailable. Open usage",
   "app.rail.usageVerifyAccount": "Google must verify {name}. Open usage",
   "app.rail.customAgentUsage": "{name} usage. Open usage",
+  "app.rail.customProviderUsage": "Usage of custom providers",
   "app.rail.moreUsage": { one: "{count} more account. Open usage", other: "{count} more accounts. Open usage" },
   "app.rail.moreUsageCount": "+{count}",
   "app.rail.mediaCredits": "{name}: {credits} credits left. Open {name}",

@@ -416,12 +416,15 @@ import type {
   DetectedAcpAgent,
   SaveCustomAgentInput,
 } from "./ipc-custom-agents";
+import type { CustomProviderUsageTest } from "./ipc-custom-provider-usage";
 import type {
   CustomProviderResult,
   CustomProviderSummary,
+  CustomProviderUsageTarget,
   DeleteCustomProviderInput,
   RemoveUnreadableCustomProviderInput,
   SaveCustomProviderInput,
+  SaveCustomProviderUsageInput,
   UnreadableCustomProvider,
   UpdateCustomProviderInput,
 } from "./ipc-custom-providers";
@@ -1423,6 +1426,10 @@ export const IPC_ENDPOINTS = {
     removeUnreadable: request<RemoveUnreadableCustomProviderInput, UnreadableCustomProvider[]>()(
       "custom-providers:remove-unreadable",
     ),
+    saveUsage: request<SaveCustomProviderUsageInput, CustomProviderSummary[]>()("custom-providers:save-usage"),
+    removeUsage: request<CustomProviderUsageTarget, CustomProviderSummary[]>()("custom-providers:remove-usage"),
+    testUsage: request<SaveCustomProviderUsageInput, CustomProviderUsageTest>()("custom-providers:test-usage"),
+    refreshUsage: request<CustomProviderUsageTarget, UsageRefreshResult>()("custom-providers:refresh-usage"),
   },
   providerDetection: {
     scanModelServers: scopedQuery<DetectedModelServer[], "required">()("provider-detection:scan-model-servers"),
@@ -1545,6 +1552,18 @@ export const IPC_ENDPOINTS = {
       UnreadableCustomProvider[],
       "required"
     >()("provider-admin:remove-unreadable-custom-provider"),
+    saveCustomProviderUsage: scopedRequest<SaveCustomProviderUsageInput, CustomProviderSummary[], "required">()(
+      "provider-admin:save-custom-provider-usage",
+    ),
+    removeCustomProviderUsage: scopedRequest<CustomProviderUsageTarget, CustomProviderSummary[], "required">()(
+      "provider-admin:remove-custom-provider-usage",
+    ),
+    testCustomProviderUsage: scopedRequest<SaveCustomProviderUsageInput, CustomProviderUsageTest, "required">()(
+      "provider-admin:test-custom-provider-usage",
+    ),
+    refreshCustomProviderUsage: scopedRequest<CustomProviderUsageTarget, UsageRefreshResult, "required">()(
+      "provider-admin:refresh-custom-provider-usage",
+    ),
     providerUse: scopedQuery<AgentProviderId[], "required">()("provider-admin:provider-use"),
     setProviderUse: scopedRequest<{ provider: AgentProviderId; on: boolean }, AgentProviderId[], "required">()(
       "provider-admin:set-provider-use",

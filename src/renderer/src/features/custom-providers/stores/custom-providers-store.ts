@@ -2,7 +2,9 @@ import type {
   CustomProviderRestart,
   CustomProviderSummary,
   CustomProvidersDesktopApi,
+  CustomProviderUsageTest,
   SaveCustomProviderInput,
+  SaveCustomProviderUsageInput,
   UnreadableCustomProvider,
   UpdateCustomProviderInput,
 } from "@openbot/contracts/ipc";
@@ -100,6 +102,24 @@ export function createCustomProvidersStore(api: () => CustomProvidersDesktopApi 
     return result.restart;
   }
 
+  async function saveCustomProviderUsage(input: SaveCustomProviderUsageInput): Promise<void> {
+    const group = api();
+    if (!group) throw new Error(currentText().t("usageReadout.saveFailed"));
+    apply(await group.saveUsage(input));
+  }
+
+  async function removeCustomProviderUsage(id: string): Promise<void> {
+    const group = api();
+    if (!group) throw new Error(currentText().t("usageReadout.removeFailed"));
+    apply(await group.removeUsage({ id }));
+  }
+
+  async function testCustomProviderUsage(input: SaveCustomProviderUsageInput): Promise<CustomProviderUsageTest> {
+    const group = api();
+    if (!group) throw new Error(currentText().t("usageReadout.testFailed"));
+    return group.testUsage(input);
+  }
+
   async function removeUnreadableCustomProvider(key: string): Promise<void> {
     const group = api();
     if (!group) throw new Error(currentText().t("customProvider.removeUnavailable"));
@@ -122,5 +142,8 @@ export function createCustomProvidersStore(api: () => CustomProvidersDesktopApi 
     saveCustomProvider,
     updateCustomProvider,
     deleteCustomProvider,
+    saveCustomProviderUsage,
+    removeCustomProviderUsage,
+    testCustomProviderUsage,
   };
 }

@@ -75,7 +75,11 @@ export function createWebAccountUsage(options: {
           }),
         );
       }
-      if (event.type === "usage-credits-changed" && untrack(usageTargetKey)) void refreshUsage().catch(() => undefined);
+      if (
+        (event.type === "usage-credits-changed" || event.type === "custom-provider-usage-changed") &&
+        untrack(usageTargetKey)
+      )
+        void refreshUsage().catch(() => undefined);
     }),
   );
   async function refreshUsage(): Promise<AccountUsage> {

@@ -1,0 +1,37 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/usageReadout";
+
+export const messages = {
+  "usageReadout.title": "Indicador de uso",
+  "usageReadout.openLabel": "Indicador de uso de {name}",
+  "usageReadout.description": "Mostre o saldo ou o gasto que {name} informa em JSON.",
+  "usageReadout.url": "URL de uso",
+  "usageReadout.urlHint": "O OpenBot lê esta URL com uma solicitação GET.",
+  "usageReadout.label": "Nome",
+  "usageReadout.labelHint": "Deixe em branco para usar o nome do provedor.",
+  "usageReadout.key": "Enviar a chave da API e os cabeçalhos salvos",
+  "usageReadout.keyHint": "Eles vão só para o servidor da URL de base.",
+  "usageReadout.paths": "Caminhos dos campos",
+  "usageReadout.pathsHint":
+    "O lugar de cada número na resposta, como data.total_credits ou balances[0].amount. Preencha pelo menos um.",
+  "usageReadout.amount.remaining": "Restante",
+  "usageReadout.amount.used": "Usado",
+  "usageReadout.amount.total": "Total",
+  "usageReadout.remainingHint": "Deixe em branco para mostrar Total menos Usado.",
+  "usageReadout.unit": "Unidade",
+  "usageReadout.unitHint": "Um código de moeda como USD, ou uma palavra como créditos.",
+  "usageReadout.divideBy": "Dividir por",
+  "usageReadout.divideByHint": "Use 100 se a resposta vier em centavos.",
+  "usageReadout.test": "Testar",
+  "usageReadout.testing": "Testando…",
+  "usageReadout.missing": "A resposta não tem um número neste caminho.",
+  "usageReadout.found": "Números na resposta",
+  "usageReadout.foundNone": "A resposta não tem números.",
+  "usageReadout.useAs": "Usar {path} como",
+  "usageReadout.remove": "Remover indicador",
+  "usageReadout.removeTitle": "Remover este indicador de uso?",
+  "usageReadout.removeBody": "O OpenBot exclui a URL, os cabeçalhos e os caminhos dos campos.",
+  "usageReadout.saveFailed": "O OpenBot não pôde salvar este indicador de uso.",
+  "usageReadout.removeFailed": "O OpenBot não pôde remover este indicador de uso.",
+  "usageReadout.testFailed": "O OpenBot não pôde ler esta URL.",
+} as const satisfies PartialTranslation<typeof source>;

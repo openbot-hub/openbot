@@ -67,6 +67,15 @@ export const messages = {
   "error.provider.discoveryHttp": "{host}이(가) HTTP {status}(으)로 응답했어요.",
   "error.provider.discoveryTooLarge": "{host}의 모델 목록이 너무 커요.",
   "error.provider.discoveryInvalid": "{host}이(가) OpenAI 호환 모델 목록을 보내지 않았어요.",
+  "error.provider.usageUrlInvalid":
+    "http:// 또는 https://로 시작하는 전체 URL을 입력해 주세요. 자격 증명은 URL이 아닌 헤더에 넣어 주세요.",
+  "error.provider.usageKeyOtherServer":
+    "저장된 API 키와 헤더는 기본 URL의 서버로만 전송돼요. 그 서버의 URL을 사용하거나 직접 입력한 헤더를 보내세요.",
+  "error.provider.usagePathRequired": "필드 경로를 하나 이상 입력해 주세요.",
+  "error.provider.usagePathInvalid": "경로를 data.total_credits 또는 balances[0].amount처럼 써 주세요.",
+  "error.provider.usageDivideByInvalid": "0보다 큰 숫자를 입력해 주세요.",
+  "error.provider.usageTooLarge": "{host}의 응답이 너무 커요.",
+  "error.provider.usageInvalid": "{host}이(가) JSON으로 응답하지 않았어요.",
   "error.provider.detectionSettingsReadOnly":
     "감지 설정이 더 새로운 버전의 OpenBot에서 작성되었거나 파일을 읽을 수 없어요. 변경하려면 OpenBot을 업데이트하세요.",
   "error.provider.detectionEntryInvalid":

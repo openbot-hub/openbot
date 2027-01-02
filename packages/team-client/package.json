@@ -85,6 +85,7 @@
     "./usage-series": "./src/usage-series.ts",
     "./profile-stats": "./src/profile-stats.ts",
     "./plan-limits": "./src/plan-limits.ts",
+    "./custom-provider-usage": "./src/custom-provider-usage.ts",
     "./agent-tasks": "./src/agent-tasks.ts",
     "./stored-files": "./src/stored-files.ts",
     "./workflow-decoding": "./src/workflow-decoding.ts",

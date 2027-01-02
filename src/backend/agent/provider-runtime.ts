@@ -49,6 +49,7 @@ import {
   usageQuotaForModel,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
+import type { UsageRefreshResult } from "@openbot/contracts/team-protocol/usage-refresh-v1";
 import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
@@ -174,6 +175,7 @@ import {
 } from "./codex-login";
 import { readCodexRoutesToOpenai } from "./codex-model-source";
 import type { ConversationRuntime } from "./conversation-runtime";
+import { CustomProviderUsageReads } from "./custom-provider-usage-reads";
 import type { FailureContext } from "./failure-signal";
 import { ModelCatalog, type ModelRefreshScope } from "./model-catalog";
 import { startMuseDeviceLogin } from "./muse-login";
@@ -724,6 +726,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #modelUsage = new PacedUsageReads();
   readonly #customAgentUsage = new Map<string, { prompt: string; text: string | null; readAt: number }>();
   readonly #customAgentUsageLock = Semaphore.makeUnsafe(1);
+  readonly #customProviderUsage: CustomProviderUsageReads;
   #readingCustomAgentUsage = false;
   #idleCheck: NodeJS.Timeout | null = null;
   readonly #signInFiles = new Map<AgentProvider, { paths: readonly string[]; seen: string }>();
@@ -846,6 +849,11 @@ export class ProviderRuntime implements ProviderPort {
     this.#bundledExecutables = { ...options.bundledExecutables };
     if (options.codexWithoutToolHost && this.#codexCopyOnDisk()) setCodexWithoutToolHost(options.codexWithoutToolHost);
     this.#credentials = options.credentials;
+    this.#customProviderUsage = new CustomProviderUsageReads({
+      sources: () => options.credentials.customProviderUsage?.() ?? [],
+      off: (harness) => this.#off.has(harness),
+      changed: () => this.#emit({ type: "custom-provider-usage-changed" }),
+    });
     this.#mcpHandoff = options.mcpHandoff ?? new McpHandoffLog();
     this.#redactMcp = options.redactMcp;
     this.#reportMcpSignIn = options.reportMcpSignIn ?? null;
@@ -2044,7 +2052,7 @@ export class ProviderRuntime implements ProviderPort {
             collected.set(`${provider}:${accountLimit.accountId ?? ""}`, accountLimit);
           if (only === undefined) this.#emit({ type: "usage-changed", usage: { limits: [...collected.values()] } });
         });
-      yield* Effect.forEach(
+      const readProviders = Effect.forEach(
         providers,
         (provider) =>
           Effect.gen(function* () {
@@ -2063,7 +2071,15 @@ export class ProviderRuntime implements ProviderPort {
           }),
         { concurrency: "unbounded", discard: true },
       );
-      return { limits: structuredClone([...collected.values()]) };
+      yield* Effect.all([only === undefined ? this.#readCustomProviderUsage() : Effect.void, readProviders], {
+        concurrency: "unbounded",
+        discard: true,
+      });
+      const customProviders = only === undefined ? this.#customProviderUsage.current() : [];
+      return {
+        limits: structuredClone([...collected.values()]),
+        ...(customProviders.length > 0 ? { customProviders } : {}),
+      };
     }
     if (!agentProviderDescriptor(scope.provider).reportsUsage || !accountUsageCoversModel(scope.provider, scope.model))
       return { limits: [] };
@@ -2375,6 +2391,23 @@ export class ProviderRuntime implements ProviderPort {
         decodeRateLimitResetCreditConsumeResult,
       )
       .pipe(toProviderOperationFailed);
+  }
+
+  readonly #readCustomProviderUsage = Effect.fn("ProviderRuntime.readCustomProviderUsage")(function* (
+    this: ProviderRuntime,
+  ) {
+    const reading = yield* Effect.forkIn(this.#customProviderUsage.readDue(), this.#scope, { startImmediately: true });
+    yield* Fiber.await(reading).pipe(Effect.timeoutOption(HOST_USAGE_READ_WAIT_MS));
+  });
+
+  customProviderUsageChanged(): Effect.Effect<void> {
+    return this.#customProviderUsage
+      .readDue()
+      .pipe(Effect.forkIn(this.#scope, { startImmediately: true }), Effect.asVoid);
+  }
+
+  refreshCustomProviderUsage(id: string): Effect.Effect<UsageRefreshResult> {
+    return this.#customProviderUsage.refresh(id);
   }
 
   readonly customAgentUsage = Effect.fn("ProviderRuntime.customAgentUsage")(function* (

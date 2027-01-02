@@ -342,6 +342,7 @@ export const messages = {
   "app.rail.usageUnavailable": "ไม่มีข้อมูลการใช้งาน {name} เปิดการใช้งาน",
   "app.rail.usageVerifyAccount": "Google ต้องยืนยัน {name} เปิดการใช้งาน",
   "app.rail.customAgentUsage": "การใช้งาน {name} เปิดการใช้งาน",
+  "app.rail.customProviderUsage": "การใช้งานของผู้ให้บริการที่กำหนดเอง",
   "app.rail.moreUsage": { other: "อีก {count} บัญชี เปิดการใช้งาน" },
   "app.rail.moreUsageCount": "+{count}",
   "app.rail.mediaCredits": "{name}: เหลือ {credits} เครดิต เปิด {name}",

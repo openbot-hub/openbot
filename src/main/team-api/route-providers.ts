@@ -46,6 +46,7 @@ import {
   CUSTOM_PROVIDER_UNREADABLE_CAPABILITY,
   CUSTOM_PROVIDER_UNREADABLE_ROUTES,
 } from "@openbot/contracts/team-protocol/custom-provider-unreadable-v1";
+import { CUSTOM_PROVIDER_USAGE_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-usage-v1";
 import { PROVIDERS_ADMIN_CAPABILITY, PROVIDERS_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/providers-v1";
 import {
   PROVIDERS_RUNTIMES_V2_CAPABILITY,
@@ -78,9 +79,12 @@ import { withKeptModelSettings } from "../custom-provider-changes";
 import { parseProviderId } from "../ipc/app-inputs";
 import {
   checkModelOutputFitsWindow,
+  parseCustomProviderUsageTarget,
   parseDeleteCustomProvider,
   parseRemoveUnreadableCustomProvider,
   parseSaveCustomProvider,
+  parseSaveCustomProviderUsage,
+  parseTestCustomProviderUsage,
   parseUpdateCustomProvider,
 } from "../ipc/custom-provider-inputs";
 import { parseProviderApiKeyInput, signInCodexWithApiKey } from "../ipc/provider-handlers";
@@ -280,6 +284,23 @@ export async function routeProviders(
           200,
           await runCauseEffect(customProviders.removeUnreadable(parsed(parseRemoveUnreadableCustomProvider, body).key)),
         );
+      case CUSTOM_PROVIDER_USAGE_ROUTES.usageSave: {
+        const input = parsed(parseSaveCustomProviderUsage, body);
+        const providers = await runCauseEffect(customProviders.saveUsage(input));
+        return json(200, providers.map(wireAllModelsCustomProvider));
+      }
+      case CUSTOM_PROVIDER_USAGE_ROUTES.usageRemove: {
+        const { id } = parsed(parseCustomProviderUsageTarget, body);
+        const providers = await runCauseEffect(customProviders.removeUsage(id));
+        return json(200, providers.map(wireAllModelsCustomProvider));
+      }
+      case CUSTOM_PROVIDER_USAGE_ROUTES.usageTest:
+        return json(200, await runCauseEffect(customProviders.testUsage(parsed(parseTestCustomProviderUsage, body))));
+      case CUSTOM_PROVIDER_USAGE_ROUTES.usageRefresh:
+        return json(
+          200,
+          await Effect.runPromise(customProviders.refreshUsage(parsed(parseCustomProviderUsageTarget, body).id)),
+        );
       case CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES.customList:
         return json(200, customProviders.list().map(wireModelSettingsCustomProvider));
       case CUSTOM_PROVIDER_ALL_MODELS_ROUTES.customList:
@@ -346,6 +367,7 @@ const CHOICE_ROUTES = new Set<string>(Object.values(CUSTOM_PROVIDER_HARNESS_CHOI
 const MODEL_SETTINGS_ROUTES = new Set<string>(Object.values(CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES));
 const ALL_MODELS_ROUTES = new Set<string>(Object.values(CUSTOM_PROVIDER_ALL_MODELS_ROUTES));
 const UNREADABLE_ROUTES = new Set<string>(Object.values(CUSTOM_PROVIDER_UNREADABLE_ROUTES));
+const USAGE_ROUTES = new Set<string>(Object.values(CUSTOM_PROVIDER_USAGE_ROUTES));
 const ROUTES = new Set<string>([
   ...Object.values(PROVIDERS_ADMIN_ROUTES),
   ...V2_ROUTES,
@@ -359,11 +381,12 @@ const ROUTES = new Set<string>([
   ...MODEL_SETTINGS_ROUTES,
   ...ALL_MODELS_ROUTES,
   ...UNREADABLE_ROUTES,
+  ...USAGE_ROUTES,
 ]);
 
 function providersCapability(pathname: string) {
   if (UNREADABLE_ROUTES.has(pathname)) return CUSTOM_PROVIDER_UNREADABLE_CAPABILITY;
-  if (ALL_MODELS_ROUTES.has(pathname)) return CUSTOM_PROVIDER_ALL_MODELS_CAPABILITY;
+  if (ALL_MODELS_ROUTES.has(pathname) || USAGE_ROUTES.has(pathname)) return CUSTOM_PROVIDER_ALL_MODELS_CAPABILITY;
   if (MODEL_SETTINGS_ROUTES.has(pathname)) return CUSTOM_PROVIDER_MODEL_SETTINGS_CAPABILITY;
   if (CHOICE_ROUTES.has(pathname)) return CUSTOM_PROVIDER_HARNESS_CHOICE_CAPABILITY;
   if (EDIT_ROUTES.has(pathname)) return CUSTOM_PROVIDER_EDIT_CAPABILITY;
@@ -383,6 +406,7 @@ function releasedModels({ models }: Pick<CustomProviderSummary, "models">): Cust
 function wireCustomProvider({
   headerNames: _headerNames,
   harness: _harness,
+  usageReadout: _usageReadout,
   ...provider
 }: CustomProviderSummary): CustomProviderSummary {
   return { ...provider, models: releasedModels(provider).map(wireCustomModel) };
@@ -474,6 +498,7 @@ function wireAllModelsCustomProvider(provider: CustomProviderSummary): CustomPro
   return {
     ...wireEditCustomProvider(provider),
     models: provider.models.slice(0, CUSTOM_PROVIDER_LIMITS.listedModels).map(wireModelSettings),
+    usageReadout: provider.usageReadout ?? null,
   };
 }
 

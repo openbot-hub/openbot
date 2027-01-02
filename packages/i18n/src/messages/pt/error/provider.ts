@@ -68,6 +68,15 @@ export const messages = {
   "error.provider.discoveryHttp": "{host} retornou HTTP {status}.",
   "error.provider.discoveryTooLarge": "A lista de modelos de {host} é grande demais.",
   "error.provider.discoveryInvalid": "{host} não enviou uma lista de modelos compatível com a OpenAI.",
+  "error.provider.usageUrlInvalid":
+    "Insira uma URL completa com http:// ou https://. Coloque a credencial em um cabeçalho e não na URL.",
+  "error.provider.usageKeyOtherServer":
+    "A chave da API e os cabeçalhos salvos vão só para o servidor da URL de base. Use uma URL desse servidor ou envie seus próprios cabeçalhos.",
+  "error.provider.usagePathRequired": "Insira pelo menos um caminho de campo.",
+  "error.provider.usagePathInvalid": "Escreva o caminho como data.total_credits ou balances[0].amount.",
+  "error.provider.usageDivideByInvalid": "Insira um número acima de 0.",
+  "error.provider.usageTooLarge": "A resposta de {host} é grande demais.",
+  "error.provider.usageInvalid": "{host} não respondeu com JSON.",
   "error.provider.detectionSettingsReadOnly":
     "As configurações de detecção foram gravadas por uma versão mais nova do OpenBot, ou o arquivo não pode ser lido. Atualize o OpenBot para alterá-las.",
   "error.provider.detectionEntryInvalid":

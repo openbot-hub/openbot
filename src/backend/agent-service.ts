@@ -4687,11 +4687,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           : undefined,
       )
       .pipe(toLifecycleFailed("get usage"));
-    return { limits: usage.limits };
+    return { limits: usage.limits, ...(usage.customProviders ? { customProviders: usage.customProviders } : {}) };
   }).bind(this);
 
   refreshUsage(provider: AgentProvider) {
     return this.#providers.readUsageNow(provider).pipe(toLifecycleFailed("refresh usage"));
+  }
+
+  customProviderUsageChanged() {
+    return this.#providers.customProviderUsageChanged();
+  }
+
+  refreshCustomProviderUsage(id: string) {
+    return this.#providers.refreshCustomProviderUsage(id);
   }
 
   getProviderAccountUsage() {

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SaveCustomProviderInput } from "@openbot/contracts/ipc";
@@ -115,6 +115,36 @@ describe("CustomProviderStore redaction", () => {
     await runCauseEffect(removing.remove("studio"));
 
     expect(redactText(`${apiKey} ${header}`)).toBe(`${apiKey} ${header}`);
+  });
+
+  it("masks a header value of a usage readout after a save and after a load, until the readout is removed", async () => {
+    const header = unprefixed("usage");
+    const file = join(directory, "custom-providers.json");
+    const saving = store();
+    await runCauseEffect(saving.load());
+    await runCauseEffect(saving.save(input(unprefixed("studio"), unprefixed("studio"))));
+    await runCauseEffect(
+      saving.saveUsage({
+        id: "studio",
+        url: "https://billing.example.test/credits",
+        label: null,
+        unit: "USD",
+        divideBy: 1,
+        usesProviderKey: false,
+        headers: [{ name: "X-Billing-Key", value: header }],
+        paths: { remaining: "data.balance", used: null, total: null },
+      }),
+    );
+    expect(redactText(header)).toBe("[redacted]");
+    const saved = await readFile(file, "utf8");
+    expect(saved).not.toContain(header);
+
+    await runCauseEffect(saving.removeUsage("studio"));
+    expect(redactText(header)).toBe(header);
+
+    await writeFile(file, saved);
+    await runCauseEffect(store().load());
+    expect(redactText(header)).toBe("[redacted]");
   });
 
   it("masks the values of a file that a load opens", async () => {

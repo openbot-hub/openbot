@@ -67,6 +67,7 @@ export function usePlanLimits(serverId: string, { poll = true }: { poll?: boolea
   return {
     rows,
     notReported,
+    customProviders: limits.data?.usage.customProviders ?? [],
     usage: limits.data?.usage ?? null,
     accounts: limits.data?.accounts ?? null,
     online,

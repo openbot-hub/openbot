@@ -1,0 +1,37 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/usageReadout";
+
+export const messages = {
+  "usageReadout.title": "Gebruiksweergave",
+  "usageReadout.openLabel": "Gebruiksweergave van {name}",
+  "usageReadout.description": "Toon het saldo of de uitgaven die {name} als JSON meldt.",
+  "usageReadout.url": "Gebruiks-URL",
+  "usageReadout.urlHint": "OpenBot leest deze URL met een GET-verzoek.",
+  "usageReadout.label": "Naam",
+  "usageReadout.labelHint": "Laat leeg om de naam van de aanbieder te gebruiken.",
+  "usageReadout.key": "Opgeslagen API-sleutel en headers meesturen",
+  "usageReadout.keyHint": "Ze gaan alleen naar de server in de basis-URL.",
+  "usageReadout.paths": "Veldpaden",
+  "usageReadout.pathsHint":
+    "De plaats van elk getal in het antwoord, zoals data.total_credits of balances[0].amount. Vul er minstens één in.",
+  "usageReadout.amount.remaining": "Resterend",
+  "usageReadout.amount.used": "Gebruikt",
+  "usageReadout.amount.total": "Totaal",
+  "usageReadout.remainingHint": "Laat leeg om Totaal min Gebruikt te tonen.",
+  "usageReadout.unit": "Eenheid",
+  "usageReadout.unitHint": "Een valutacode zoals USD, of een woord zoals credits.",
+  "usageReadout.divideBy": "Delen door",
+  "usageReadout.divideByHint": "Gebruik 100 als het antwoord centen geeft.",
+  "usageReadout.test": "Testen",
+  "usageReadout.testing": "Testen…",
+  "usageReadout.missing": "Het antwoord heeft geen getal op dit pad.",
+  "usageReadout.found": "Getallen in het antwoord",
+  "usageReadout.foundNone": "Het antwoord heeft geen getallen.",
+  "usageReadout.useAs": "{path} gebruiken als",
+  "usageReadout.remove": "Weergave verwijderen",
+  "usageReadout.removeTitle": "Deze gebruiksweergave verwijderen?",
+  "usageReadout.removeBody": "OpenBot verwijdert de URL, headers en veldpaden.",
+  "usageReadout.saveFailed": "OpenBot kon deze gebruiksweergave niet opslaan.",
+  "usageReadout.removeFailed": "OpenBot kon deze gebruiksweergave niet verwijderen.",
+  "usageReadout.testFailed": "OpenBot kon deze URL niet lezen.",
+} as const satisfies PartialTranslation<typeof source>;

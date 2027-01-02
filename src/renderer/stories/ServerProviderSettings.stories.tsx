@@ -5,6 +5,7 @@ import {
   type ClientAgentModelOption,
   type CustomProviderRestart,
   type CustomProviderSummary,
+  type CustomProviderUsage as CustomProviderUsageReading,
   isManagedRuntimeProvider,
   type ProviderAccountPool,
   type ProviderAccountPoolStrategy,
@@ -16,6 +17,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { Toaster, toast } from "@openbot/ui";
 import type { ProviderAccountActions } from "@openbot/ui/components/provider-accounts";
+import type { CustomProviderUsageSettings } from "@openbot/ui/features/custom-providers/CustomProviderUsageDialog";
 import type { ProviderDetection } from "@openbot/ui/features/custom-providers/detected-providers";
 import type { ProviderDetectionSettingsValue } from "@openbot/ui/features/custom-providers/ProviderDetectionSettings";
 import type { ProviderKeyApi } from "@openbot/ui/features/settings/OpenCodeKeyDialog";
@@ -27,6 +29,7 @@ import { ServerSettingsModal } from "../src/features/servers/ServerSettingsModal
 import type { HostProviderSettings } from "../src/features/settings/ProviderSettingsSection";
 import { LayoutProvider } from "../src/layout";
 import { PlatformProvider } from "../src/platform";
+import { createMockCustomProviderUsage } from "../src/preview/mock-custom-provider-usage";
 import { createStoryDetection, STORY_DETECTED_PROVIDERS } from "./detected-providers-fixture";
 import { STORY_CUSTOM_PROVIDERS } from "./fixtures";
 import { createFakeConnection } from "./provider-connection-fixture";
@@ -255,6 +258,28 @@ const STORY_OVERSIZED_CUSTOM_PROVIDER: CustomProviderSummary = {
   models: Array.from({ length: 112 }, (_, index) => ({ id: `model-${index + 1}`, name: `Model ${index + 1}` })),
 };
 
+function createStoryCustomProviderUsage(
+  providers: () => readonly CustomProviderSummary[],
+  setProviders: (providers: CustomProviderSummary[]) => void,
+): CustomProviderUsageSettings {
+  const [readings, setReadings] = createSignal<CustomProviderUsageReading[]>([]);
+  const calls = createMockCustomProviderUsage({
+    providers,
+    changed: (next, nextReadings) => {
+      setProviders(next);
+      setReadings(nextReadings);
+    },
+  });
+  return {
+    get readings() {
+      return readings();
+    },
+    onSave: async (input) => void (await calls.saveUsage(input)),
+    onRemove: async (id) => void (await calls.removeUsage({ id })),
+    onTest: (input) => calls.testUsage(input),
+  };
+}
+
 function ServerProvidersStory(props: {
   providerDownloads?: boolean;
   providerUpdate?: boolean;
@@ -262,6 +287,7 @@ function ServerProvidersStory(props: {
   providerFirstDownload?: boolean;
   openCodeInstalled?: boolean;
   customProviderList?: boolean;
+  usageReadouts?: boolean;
   oversizedCustomProvider?: boolean;
   unreadableProviders?: readonly UnreadableCustomProvider[];
   codeSignIn?: boolean;
@@ -331,9 +357,16 @@ function ServerProvidersStory(props: {
     props.hostCustomProviders
       ? [...STORY_HOST_CUSTOM_PROVIDERS]
       : props.customProviderList
-        ? [...STORY_CUSTOM_PROVIDERS, ...(props.oversizedCustomProvider ? [STORY_OVERSIZED_CUSTOM_PROVIDER] : [])]
+        ? [
+            ...STORY_CUSTOM_PROVIDERS.map((provider) => ({
+              ...provider,
+              ...(props.usageReadouts ? { usageReadout: null } : {}),
+            })),
+            ...(props.oversizedCustomProvider ? [STORY_OVERSIZED_CUSTOM_PROVIDER] : []),
+          ]
         : [],
   );
+  const customProviderUsage = createStoryCustomProviderUsage(customProviders, setCustomProviders);
   const [unreadable, setUnreadable] = createSignal(props.unreadableProviders ?? []);
   const [detectionSettings, setDetectionSettings] = createSignal(props.detectionSettings);
   const [offProviders, setOffProviders] = createSignal(props.offProviders);
@@ -462,6 +495,7 @@ function ServerProvidersStory(props: {
       get customProviders() {
         return customProviders();
       },
+      customProviderUsage,
       get unreadableCustomProviders() {
         return unreadable();
       },
@@ -614,6 +648,10 @@ export const NothingDetected: Story = {
 
 export const CustomProviderList: Story = {
   render: () => <ServerProvidersStory openCodeInstalled customProviderList />,
+};
+
+export const CustomProviderUsage: Story = {
+  render: () => <ServerProvidersStory openCodeInstalled customProviderList usageReadouts />,
 };
 
 export const OversizedCustomProvider: Story = {

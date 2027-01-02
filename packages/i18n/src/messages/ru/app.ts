@@ -377,6 +377,7 @@ export const messages = {
   "app.rail.usageUnavailable": "Использование {name} недоступно. Открыть использование",
   "app.rail.usageVerifyAccount": "Google нужно подтвердить {name}. Открыть использование",
   "app.rail.customAgentUsage": "Использование {name}. Открыть использование",
+  "app.rail.customProviderUsage": "Использование собственных провайдеров",
   "app.rail.moreUsage": {
     one: "Ещё {count} аккаунт. Открыть использование",
     few: "Ещё {count} аккаунта. Открыть использование",

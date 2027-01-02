@@ -72,6 +72,8 @@ import {
   type CustomProviderResult,
   CUSTOM_PROVIDER_LIMITS,
   type CustomProviderSummary,
+  type CustomProviderUsage,
+  type CustomProviderUsageTest,
   type UnreadableCustomProvider,
   DEFAULT_AGENT_DEFAULTS,
   DEFAULT_MCP_SERVER_ACCESS,
@@ -587,6 +589,7 @@ import {
   CUSTOM_PROVIDER_UNREADABLE_CODECS,
   CUSTOM_PROVIDER_UNREADABLE_ROUTES,
 } from "@openbot/contracts/team-protocol/custom-provider-unreadable-v1";
+import { CUSTOM_PROVIDER_USAGE_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-usage-v1";
 import {
   DASHBOARD_PAGES_CAPABILITY,
   DASHBOARD_PAGES_ROUTES,
@@ -1957,6 +1960,7 @@ let waitingAtLimit: AgentLimitWait[] = [
 ];
 let readFailedUsageLimit: AccountUsageLimit | null = null;
 let moneyUsageLimits: AccountUsageLimit[] = [];
+let customProviderUsage: CustomProviderUsage[] | null = null;
 
 const ANTIGRAVITY_GROUPS = [
   {
@@ -2802,6 +2806,7 @@ const fakeAgents: TeamApiAgents = {
         ...(readFailedUsageLimit ? [readFailedUsageLimit] : []),
         ...moneyUsageLimits,
       ],
+      ...(customProviderUsage ? { customProviders: customProviderUsage } : {}),
     }),
   refreshUsage: (provider) => {
     record("refreshUsage", provider);
@@ -4786,6 +4791,13 @@ let customEndpoints: CustomProviderSummary[] = [
     harness: "pi",
   },
 ];
+const CREDITS_USAGE_TEST: CustomProviderUsageTest = {
+  amounts: { remaining: 82.58, used: 37.42, total: 120 },
+  fields: [
+    { path: "data.total_credits", value: 120 },
+    { path: "data.total_usage", value: 37.42 },
+  ],
+};
 let unreadableEndpoints: UnreadableCustomProvider[] = [
   { key: "unreadable-1", name: "LM Studio" },
   { key: "unreadable-2", name: null },
@@ -5742,6 +5754,34 @@ try {
               unreadableEndpoints = unreadableEndpoints.filter((endpoint) => endpoint.key !== key);
               return unreadableEndpoints;
             }),
+          saveUsage: (input) =>
+            Effect.sync(() => {
+              record("saveCustomProviderUsage", input);
+              const { id, headers, ...readout } = input;
+              const usageReadout = { ...readout, headerNames: headers.map(({ name }) => name) };
+              customEndpoints = customEndpoints.map((endpoint) =>
+                endpoint.id === id ? { ...endpoint, usageReadout } : endpoint,
+              );
+              return customEndpoints;
+            }),
+          removeUsage: (id) =>
+            Effect.sync(() => {
+              record("removeCustomProviderUsage", id);
+              customEndpoints = customEndpoints.map((endpoint) =>
+                endpoint.id === id ? { ...endpoint, usageReadout: null } : endpoint,
+              );
+              return customEndpoints;
+            }),
+          testUsage: (input) =>
+            Effect.sync(() => {
+              record("testCustomProviderUsage", input);
+              return CREDITS_USAGE_TEST;
+            }),
+          refreshUsage: (id) =>
+            Effect.sync(() => {
+              record("refreshCustomProviderUsage", id);
+              return { failed: false };
+            }),
         },
         pasteSignIn: false,
       },
@@ -6587,6 +6627,8 @@ try {
         removeCustomProvider: (_id, persist) => persist(),
         reloadCustomProviderConfig: () => Effect.succeed("not-running"),
         startHarnessForMovedAgents: () => Effect.void,
+        customProviderUsageChanged: () => Effect.void,
+        refreshCustomProviderUsage: () => Effect.succeed({ failed: false }),
         ...service,
       },
       customProviders,
@@ -15005,6 +15047,124 @@ try {
   }
 
   {
+    const path = TEAM_API_ROUTES.agents.usage;
+    const credits: CustomProviderUsage = {
+      id: "spark",
+      name: "Spark credits",
+      unit: "USD",
+      remaining: 82.58,
+      used: 37.42,
+      total: 120,
+    };
+    const failed: CustomProviderUsage = {
+      id: "gateway",
+      name: "Gateway",
+      unit: null,
+      remaining: null,
+      used: null,
+      total: null,
+      readFailed: true,
+      readFailedCause: "refused",
+    };
+    customProviderUsage = [credits, failed];
+    const withoutMoney = capabilitiesWithout(TEAM_USAGE_MONEY_CAPABILITY);
+    const read = (token: string, capabilities: readonly string[]) =>
+      call("GET", path, {
+        token,
+        protocol: TEAM_PROTOCOL_V10,
+        headers: teamCapabilityHeaders(TEAM_PROTOCOL_V10, capabilities),
+      });
+    const admin = await read(adaToken, CLIENT_CAPABILITIES);
+    const others = [
+      await read(bobToken, CLIENT_CAPABILITIES),
+      await read(adaToken, withoutMoney),
+      await call("GET", path, { token: adaToken, protocol: TEAM_PROTOCOL_V9 }),
+    ];
+    customProviderUsage = null;
+    const none = await read(adaToken, CLIENT_CAPABILITIES);
+    const decoded =
+      admin.status === 200 ? decodeTeamProtocolV8CurrentHttpResponse("GET", path, 200, admin.body) : null;
+    check(
+      "an admin with usage-money-v1 reads the amounts of custom providers, and the decoder keeps them",
+      isAccountUsage(decoded) &&
+        decoded.limits.length > 0 &&
+        isDeepStrictEqual(decoded.customProviders, [credits, failed]) &&
+        none.status === 200 &&
+        field(none.body, "customProviders") === undefined,
+      [summary(admin), decoded, summary(none)],
+    );
+    check(
+      "a member, and an admin without usage-money-v1, read no amounts of custom providers",
+      others.every(
+        ({ status, body }) =>
+          status === 200 && list(field(body, "limits")).length > 0 && field(body, "customProviders") === undefined,
+      ),
+      others.map(summary),
+    );
+    const laterCause = decodeTeamProtocolV8CurrentHttpResponse("GET", path, 200, {
+      limits: [],
+      customProviders: [{ ...failed, readFailedCause: "a-later-cause" }],
+    });
+    const { readFailedCause: _refused, ...failedWithoutCause } = failed;
+    check(
+      "the decoder drops a failure cause that it does not know, and keeps the rest of the usage",
+      isAccountUsage(laterCause) && isDeepStrictEqual(laterCause.customProviders, [failedWithoutCause]),
+      laterCause,
+    );
+    const malformed = [
+      { ...credits, used: "37.42" },
+      { ...credits, id: "../spark" },
+      { ...credits, readFailedCause: "refused" },
+      { ...failed, readFailed: undefined },
+    ];
+    check(
+      "the decoder refuses malformed amounts of a custom provider",
+      malformed.every((entry) => {
+        try {
+          decodeTeamProtocolV8CurrentHttpResponse("GET", path, 200, {
+            limits: [],
+            customProviders: [JSON.parse(JSON.stringify(entry))],
+          });
+          return false;
+        } catch {
+          return true;
+        }
+      }),
+      malformed,
+    );
+
+    const changed = { type: "custom-provider-usage-changed" } as const;
+    const isChange = (event: DynamicRecord) => event.type === changed.type;
+    const capableAdmin = await openEventSocket(CLIENT_CAPABILITIES, adaToken);
+    const otherSockets = [
+      await openEventSocket(withoutMoney, adaToken),
+      await openEventSocket(CLIENT_CAPABILITIES),
+      await openEventSocket(null, adaToken),
+    ];
+    const emit = (event: AgentEvent) => {
+      for (const listener of agentEventListeners) listener(event);
+    };
+    for (let attempt = 0; attempt < 20 && !capableAdmin.events.some(isChange); attempt += 1) {
+      emit(changed);
+      await capableAdmin.arrived(isChange, 250);
+    }
+    emit({ type: "conversation-invalidated", agentId: "agent-ada", revision: 91_100 });
+    const isBarrier = (event: DynamicRecord) =>
+      event.type === "conversation-invalidated" && event.revision === 91_100;
+    const barriers = await Promise.all([capableAdmin, ...otherSockets].map(({ arrived }) => arrived(isBarrier, 5_000)));
+    for (const { socket } of [capableAdmin, ...otherSockets]) socket.close();
+    const received = capableAdmin.events.find(isChange);
+    check(
+      "custom-provider-usage-changed has no data, and reaches an admin with usage-money-v1 but no member or older admin",
+      barriers.every(Boolean) &&
+        isDeepStrictEqual(received, changed) &&
+        isDeepStrictEqual(optionalTeamEvent(received), changed) &&
+        otherSockets.every(({ events }) => !events.some(isChange)),
+      [barriers, received, otherSockets.map(({ events }) => events.map((event) => event.type))],
+    );
+  }
+
+  {
     const currentHeaders = teamCapabilityHeaders(TEAM_PROTOCOL_V10, CLIENT_CAPABILITIES);
     const compatibility = await call("GET", TEAM_API_ROUTES.compatibility, {
       protocol: TEAM_PROTOCOL_V10,
@@ -22084,6 +22244,117 @@ try {
         isDeepStrictEqual(unreadableDecoded(CUSTOM_PROVIDER_UNREADABLE_ROUTES.unreadableRemove, wholeListRemoved), []),
       [summary(wholeListed), summary(wholeListOldPeer), summary(wholeListRemoved)],
     );
+
+    {
+      const before = customEndpoints;
+      const endpoint = (id: string): CustomProviderSummary => ({
+        id,
+        name: id,
+        baseUrl: `http://${id}.local:8080/v1`,
+        hasApiKey: true,
+        headerNames: [],
+        models: [{ id: "model", name: "Model" }],
+        harness: "opencode",
+        usageReadout: null,
+      });
+      customEndpoints = [endpoint("spark"), endpoint("other")];
+      const routes = CUSTOM_PROVIDER_USAGE_ROUTES;
+      const admin = {
+        token: adaToken,
+        capabilities: [CUSTOM_PROVIDER_ALL_MODELS_CAPABILITY],
+        protocol: TEAM_PROTOCOL_V10,
+      };
+      const decoded = (route: string, reply: Reply) => optionalRouteCodec(route)?.response(200, reply.body);
+      const readoutsOf = (route: string, reply: Reply) =>
+        decodeCustomProviderModelSettingsSummaries(decoded(route, reply)).map(({ usageReadout }) => usageReadout);
+      const headerValue = "usage-header-value";
+      const readout = {
+        url: "http://spark.local:8080/api/v1/credits",
+        label: "Spark credits",
+        unit: "USD",
+        divideBy: 1,
+        usesProviderKey: true,
+        paths: { remaining: null, used: "data.total_usage", total: "data.total_credits" },
+      };
+      const input = { id: "spark", ...readout, headers: [{ name: "X-Workspace", value: headerValue }] };
+      const saved = { ...readout, headerNames: ["X-Workspace"] };
+      const requests = [
+        [routes.usageTest, input],
+        [routes.usageSave, input],
+        [routes.usageRefresh, { id: "spark" }],
+        [routes.usageRemove, { id: "spark" }],
+      ] as const;
+      const usageMethods = [
+        "testCustomProviderUsage",
+        "saveCustomProviderUsage",
+        "refreshCustomProviderUsage",
+        "removeCustomProviderUsage",
+      ];
+      const refused: Reply[][] = [];
+      for (const [route, json] of requests)
+        refused.push([
+          await call("POST", route, { ...settings, json }),
+          await call("POST", route, { ...admin, token: bobToken, json }),
+        ]);
+      check(
+        "each usage readout route without custom-provider-all-models-v1 gets 400, and a member gets 403",
+        refused.every(
+          ([oldPeer, member]) =>
+            oldPeer !== undefined &&
+            member !== undefined &&
+            errorIs(oldPeer, 400, sourceText("error.team.providersUnsupported")) &&
+            errorIs(member, 403, sourceText("error.team.adminRequired")),
+        ) && usageMethods.every((method) => callsOf(method).length === 0),
+        refused.map((replies) => replies.map(summary)),
+      );
+      const badInputs = [
+        [{ ...input, paths: { remaining: null, used: null, total: null } }, "error.provider.usagePathRequired"],
+        [{ ...input, paths: { ...input.paths, used: "data..total" } }, "error.provider.usagePathInvalid"],
+        [{ ...input, url: "file:///etc/passwd" }, "error.provider.usageUrlInvalid"],
+        [{ ...input, url: "http://ada:secret@spark.local:8080/credits" }, "error.provider.usageUrlInvalid"],
+        [{ ...input, divideBy: 0 }, "error.provider.usageDivideByInvalid"],
+      ] as const;
+      const badReplies: Reply[] = [];
+      for (const [json] of badInputs) badReplies.push(await call("POST", routes.usageSave, { ...admin, json }));
+      check(
+        "a usage readout without a field path, or with a bad path, URL or divisor, is refused and not saved",
+        badInputs.every(([, key], index) => {
+          const reply = badReplies[index];
+          return reply !== undefined && errorIs(reply, 400, sourceText(key));
+        }) && callsOf("saveCustomProviderUsage").length === 0,
+        badReplies.map(summary),
+      );
+      const tested = await call("POST", routes.usageTest, { ...admin, json: input });
+      const savedReply = await call("POST", routes.usageSave, { ...admin, json: input });
+      const listed = await call("POST", CUSTOM_PROVIDER_ALL_MODELS_ROUTES.customList, { ...admin, json: {} });
+      const releasedListed = await call("POST", CUSTOM_PROVIDER_MODEL_SETTINGS_ROUTES.customList, {
+        ...settings,
+        json: {},
+      });
+      const refreshed = await call("POST", routes.usageRefresh, { ...admin, json: { id: "spark" } });
+      const removed = await call("POST", routes.usageRemove, { ...admin, json: { id: "spark" } });
+      customEndpoints = before;
+      check(
+        "an admin tests, saves, refreshes and removes a usage readout through the codecs",
+        isDeepStrictEqual(decoded(routes.usageTest, tested), CREDITS_USAGE_TEST) &&
+          isDeepStrictEqual(readoutsOf(routes.usageSave, savedReply), [saved, null]) &&
+          isDeepStrictEqual(decoded(routes.usageRefresh, refreshed), { failed: false }) &&
+          isDeepStrictEqual(readoutsOf(routes.usageRemove, removed), [null, null]) &&
+          isDeepStrictEqual(
+            usageMethods.map((method) => callsOf(method)),
+            [[[input]], [[input]], [["spark"]], [["spark"]]],
+          ),
+        [[tested, savedReply, refreshed, removed].map(summary), usageMethods.map((method) => callsOf(method))],
+      );
+      check(
+        "the all models list has the usage readout of each endpoint, the released list does not, and no reply has a header value",
+        isDeepStrictEqual(readoutsOf(CUSTOM_PROVIDER_ALL_MODELS_ROUTES.customList, listed), [saved, null]) &&
+          list(releasedListed.body).length === 2 &&
+          !JSON.stringify(releasedListed.body).includes("usageReadout") &&
+          ![tested, savedReply, listed].some(({ body }) => JSON.stringify(body).includes(headerValue)),
+        [summary(listed), summary(releasedListed)],
+      );
+    }
 
     {
       const damagedPath = join(root, "damaged-custom-providers.json");

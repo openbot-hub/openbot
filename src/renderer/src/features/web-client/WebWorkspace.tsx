@@ -1492,6 +1492,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     browser: workspace.runtime.browser,
     agents: () => workspace.profiles(),
     agentsChanged: () => workspace.shownAgents(),
+    accountUsage: usageReading.accountUsage,
   });
   onCleanup(
     workspace.onHostEvent((event) => {
@@ -1524,6 +1525,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       providerAdmin.hostAccounts.refreshUsage(),
       usageReading.usageTargetKey() && usageReading.refreshUsage(),
     ]);
+    if (refreshed?.failed) throw new Error(text.t("account.usage.readFailed"));
+  }
+  async function refreshRailCustomProviderUsage(id: string) {
+    const refreshed = await providerAdmin.refreshCustomProviderUsage(id);
     if (refreshed?.failed) throw new Error(text.t("account.usage.readFailed"));
   }
   createUsageRefreshPoll({
@@ -4545,6 +4550,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               creditModels={creditModels()}
               usageRows={usageRows()}
               onRefreshUsage={refreshRailUsage}
+              customProviderUsage={usageReading.accountUsage()?.customProviders}
+              onRefreshCustomProviderUsage={refreshRailCustomProviderUsage}
               usagePace={{ shown: layout.usagePaceShown(), onChange: layout.setUsagePaceShown }}
               serverResources={serverResources()}
               onAgents={showAgentsPage}

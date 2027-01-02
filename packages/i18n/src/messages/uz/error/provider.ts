@@ -71,6 +71,15 @@ export const messages = {
   "error.provider.discoveryHttp": "{host} HTTP {status} bilan javob berdi.",
   "error.provider.discoveryTooLarge": "{host} dan olingan modellar roʻyxati juda katta.",
   "error.provider.discoveryInvalid": "{host} OpenAIga mos modellar roʻyxatini yubormadi.",
+  "error.provider.usageUrlInvalid":
+    "http:// yoki https:// bilan boshlanadigan toʻliq URL kiriting. Hisob maʼlumotini URLʼga emas, sarlavhaga joylashtiring.",
+  "error.provider.usageKeyOtherServer":
+    "Saqlangan API kaliti va sarlavhalar faqat asosiy URLʼdagi serverga yuboriladi. Shu serverdagi URLʼdan foydalaning yoki oʻz sarlavhalaringizni yuboring.",
+  "error.provider.usagePathRequired": "Kamida bitta maydon yoʻlini kiriting.",
+  "error.provider.usagePathInvalid": "Yoʻlni data.total_credits yoki balances[0].amount kabi yozing.",
+  "error.provider.usageDivideByInvalid": "0 dan katta son kiriting.",
+  "error.provider.usageTooLarge": "{host} dan olingan javob juda katta.",
+  "error.provider.usageInvalid": "{host} JSON bilan javob bermadi.",
   "error.provider.detectionSettingsReadOnly":
     "Aniqlash sozlamalari OpenBotning yangiroq versiyasi tomonidan yozilgan yoki faylni oʻqib boʻlmaydi. Ularni oʻzgartirish uchun OpenBotni yangilang.",
   "error.provider.detectionEntryInvalid":

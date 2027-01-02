@@ -3773,6 +3773,60 @@ refused. Both are local only: `providerAdmin` and the Team API take `PeerCustomP
 store (`features/custom-providers/stores/provider-detection-store.ts`) marks the found rows that are
 saved, and a joined host gets no detection and no Edit.
 
+### Usage readout of a custom provider
+
+A custom provider can have one usage readout: a URL that answers with JSON, and the place of each amount
+in the answer. The readout is configuration, so a new provider needs no code in OpenBot. Owners and admins
+edit it from the custom provider list in Server settings > Providers on the desktop app and the web client,
+and from the custom provider screen of the mobile app.
+
+| Field | Meaning |
+| --- | --- |
+| `url` | OpenBot reads it with `GET`. It starts with `http://` or `https://` and has no user name or password. |
+| `usesProviderKey` | Also send the saved headers of the provider, and its API key as `Authorization: Bearer`. |
+| `headers` | Up to 8 headers of the readout. They replace a provider header with the same name. |
+| `paths` | The field paths of `remaining`, `used` and `total`. At least one has a value. |
+| `divideBy` | OpenBot divides each number by it. Use 100 for an answer in cents. |
+| `unit` | A currency code, or a word such as `credits`. |
+| `label` | The name of the readout. Without it, the clients show the provider name. |
+
+A field path has the keys and the array positions to one value, such as `data.total_credits` or
+`balances[0].amount`. The value is a number, or a string that has only a number. Without a path for
+`remaining`, OpenBot shows `total` minus `used`. For example, Experiential Labs answers
+`GET https://api.experientiallabs.ai/api/v1/credits` with
+`{"data":{"total_credits":120.0,"total_usage":37.42}}`. With `data.total_credits` for `total` and
+`data.total_usage` for `used`, the clients show 82.58 USD remaining.
+
+`src/backend/custom-provider-usage.ts` reads the URL. It follows no redirect, stops after 10 seconds and
+reads at most 1 MiB. The saved key and headers of the provider go only to the origin of its base URL.
+`CustomProviderStore` refuses another origin in a save and in a test. When a later edit moves the base URL
+to another origin, the reader sends no request. A saved header value of the readout stays only while the
+usage URL has the same origin.
+
+The readout is in the `usage` field of the provider in the custom provider file. Its header values are
+encrypted and masked in logs as the provider key is. No answer to a client has a header value, only the
+names. A save of the readout does not restart OpenCode or Pi.
+
+**Test** reads the URL with the values in the form and saves nothing. The result has the three amounts, and up
+to 40 numbers of the answer with their paths, so the user can select a path. It has no text of the answer.
+
+`CustomProviderUsageReads` paces each readout with its own `UsageReadGate`, as in
+[Usage read pacing](#usage-read-pacing). A refresh ends the wait after a failure, but not after HTTP 429.
+After a failed read, the clients keep the last amounts. A refused key (HTTP 401 or 403) removes them. A
+readout with no amounts shows that OpenBot could not read the usage, never a zero amount. OpenBot does not
+read or show the readout of a provider that runs on a harness that is off.
+
+The amounts are in `customProviders` of `AccountUsage`. When they change, `ProviderRuntime` sends
+`custom-provider-usage-changed`, an event with no data, and the client reads the usage again. On a joined
+server, only an owner or an admin with `usage-money-v1` gets the amounts and the event. The usage tool of
+agents, cost estimates, backup models and queue holds do not use the amounts.
+
+`CustomProviderSummary.usageReadout` is the saved readout without the header values, or `null` when the
+provider has none. An older host sends no such field, and the client then shows no readout controls. The routes
+go with `custom-provider-all-models-v1` (see [Admin capabilities](servers.md#admin-capabilities)).
+`bun run test:api-key-usage` checks the reader, the store and the pacing, and `bun run test:team-api-routes`
+checks the routes.
+
 ### Local provider switches
 
 The Providers section can turn each built-in provider off on this computer.

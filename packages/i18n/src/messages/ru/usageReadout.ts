@@ -1,0 +1,37 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/usageReadout";
+
+export const messages = {
+  "usageReadout.title": "Счётчик использования",
+  "usageReadout.openLabel": "Счётчик использования {name}",
+  "usageReadout.description": "Показывает баланс или расходы, которые {name} сообщает в формате JSON.",
+  "usageReadout.url": "URL использования",
+  "usageReadout.urlHint": "OpenBot читает этот URL запросом GET.",
+  "usageReadout.label": "Название",
+  "usageReadout.labelHint": "Оставьте пустым, чтобы использовать имя провайдера.",
+  "usageReadout.key": "Отправлять сохранённые API-ключ и заголовки",
+  "usageReadout.keyHint": "Они отправляются только на сервер из базового URL.",
+  "usageReadout.paths": "Пути к полям",
+  "usageReadout.pathsHint":
+    "Место каждого числа в ответе, например data.total_credits или balances[0].amount. Заполните хотя бы один путь.",
+  "usageReadout.amount.remaining": "Осталось",
+  "usageReadout.amount.used": "Использовано",
+  "usageReadout.amount.total": "Всего",
+  "usageReadout.remainingHint": "Оставьте пустым, чтобы показать «Всего» минус «Использовано».",
+  "usageReadout.unit": "Единица",
+  "usageReadout.unitHint": "Код валюты, например USD, или слово, например кредиты.",
+  "usageReadout.divideBy": "Делить на",
+  "usageReadout.divideByHint": "Укажите 100, если в ответе центы.",
+  "usageReadout.test": "Проверить",
+  "usageReadout.testing": "Проверка…",
+  "usageReadout.missing": "По этому пути в ответе нет числа.",
+  "usageReadout.found": "Числа в ответе",
+  "usageReadout.foundNone": "В ответе нет чисел.",
+  "usageReadout.useAs": "Использовать {path} как",
+  "usageReadout.remove": "Удалить счётчик",
+  "usageReadout.removeTitle": "Удалить этот счётчик использования?",
+  "usageReadout.removeBody": "OpenBot удалит его URL, заголовки и пути к полям.",
+  "usageReadout.saveFailed": "OpenBot не смог сохранить этот счётчик использования.",
+  "usageReadout.removeFailed": "OpenBot не смог удалить этот счётчик использования.",
+  "usageReadout.testFailed": "OpenBot не смог прочитать этот URL.",
+} as const satisfies PartialTranslation<typeof source>;

@@ -1,0 +1,37 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/usageReadout";
+
+export const messages = {
+  "usageReadout.title": "사용량 표시",
+  "usageReadout.openLabel": "{name} 사용량 표시",
+  "usageReadout.description": "{name}에서 JSON으로 알려 주는 잔액이나 사용액을 표시해요.",
+  "usageReadout.url": "사용량 URL",
+  "usageReadout.urlHint": "OpenBot이 GET 요청으로 이 URL을 읽어요.",
+  "usageReadout.label": "이름",
+  "usageReadout.labelHint": "비워 두면 제공자 이름을 사용해요.",
+  "usageReadout.key": "저장된 API 키와 헤더 보내기",
+  "usageReadout.keyHint": "기본 URL의 서버로만 전송돼요.",
+  "usageReadout.paths": "필드 경로",
+  "usageReadout.pathsHint":
+    "응답에서 각 숫자가 있는 위치예요. 예: data.total_credits 또는 balances[0].amount. 하나 이상 입력해 주세요.",
+  "usageReadout.amount.remaining": "남음",
+  "usageReadout.amount.used": "사용",
+  "usageReadout.amount.total": "전체",
+  "usageReadout.remainingHint": "비워 두면 전체에서 사용을 뺀 값을 표시해요.",
+  "usageReadout.unit": "단위",
+  "usageReadout.unitHint": "USD 같은 통화 코드나 크레딧 같은 단어예요.",
+  "usageReadout.divideBy": "나누는 수",
+  "usageReadout.divideByHint": "응답이 센트 단위이면 100을 사용하세요.",
+  "usageReadout.test": "테스트",
+  "usageReadout.testing": "테스트 중…",
+  "usageReadout.missing": "응답의 이 경로에 숫자가 없어요.",
+  "usageReadout.found": "응답에 있는 숫자",
+  "usageReadout.foundNone": "응답에 숫자가 없어요.",
+  "usageReadout.useAs": "{path}을(를) 다음으로 사용",
+  "usageReadout.remove": "표시 제거",
+  "usageReadout.removeTitle": "이 사용량 표시를 제거할까요?",
+  "usageReadout.removeBody": "OpenBot이 URL, 헤더, 필드 경로를 삭제해요.",
+  "usageReadout.saveFailed": "OpenBot이 이 사용량 표시를 저장하지 못했어요.",
+  "usageReadout.removeFailed": "OpenBot이 이 사용량 표시를 제거하지 못했어요.",
+  "usageReadout.testFailed": "OpenBot이 이 URL을 읽지 못했어요.",
+} as const satisfies PartialTranslation<typeof source>;

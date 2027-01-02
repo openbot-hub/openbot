@@ -66,6 +66,15 @@ export const messages = {
   "error.provider.discoveryHttp": "{host} השיב עם HTTP {status}.",
   "error.provider.discoveryTooLarge": "רשימת המודלים מ-{host} גדולה מדי.",
   "error.provider.discoveryInvalid": "{host} לא שלח רשימת מודלים תואמת OpenAI.",
+  "error.provider.usageUrlInvalid":
+    "יש להזין כתובת URL מלאה עם http:// או https://. יש להעביר את פרטי הגישה לכותרת ולא לכתובת ה-URL.",
+  "error.provider.usageKeyOtherServer":
+    "מפתח ה-API והכותרות השמורים נשלחים רק לשרת שבכתובת הבסיס. יש להשתמש בכתובת באותו שרת, או לשלוח כותרות משלך.",
+  "error.provider.usagePathRequired": "יש להזין לפחות נתיב שדה אחד.",
+  "error.provider.usagePathInvalid": "יש לכתוב את הנתיב כמו data.total_credits או balances[0].amount.",
+  "error.provider.usageDivideByInvalid": "יש להזין מספר גדול מ-0.",
+  "error.provider.usageTooLarge": "התשובה מ-{host} גדולה מדי.",
+  "error.provider.usageInvalid": "{host} לא השיב ב-JSON.",
   "error.provider.detectionSettingsReadOnly":
     "הגדרות הזיהוי נכתבו בגרסה חדשה יותר של OpenBot, או שלא ניתן לקרוא את הקובץ. יש לעדכן את OpenBot כדי לשנות אותן.",
   "error.provider.detectionEntryInvalid":

@@ -71,6 +71,15 @@ export const messages = {
   "error.provider.discoveryHttp": "{host} hat mit HTTP {status} geantwortet.",
   "error.provider.discoveryTooLarge": "Die Modellliste von {host} ist zu groß.",
   "error.provider.discoveryInvalid": "{host} hat keine mit OpenAI kompatible Modellliste gesendet.",
+  "error.provider.usageUrlInvalid":
+    "Gib eine vollständige URL mit http:// oder https:// ein. Trage Zugangsdaten in einen Header ein, nicht in die URL.",
+  "error.provider.usageKeyOtherServer":
+    "Der gespeicherte API-Schlüssel und die Header gehen nur an den Server in der Basis-URL. Verwende eine URL auf diesem Server oder sende eigene Header.",
+  "error.provider.usagePathRequired": "Gib mindestens einen Feldpfad ein.",
+  "error.provider.usagePathInvalid": "Schreibe den Pfad wie data.total_credits oder balances[0].amount.",
+  "error.provider.usageDivideByInvalid": "Gib eine Zahl über 0 ein.",
+  "error.provider.usageTooLarge": "Die Antwort von {host} ist zu groß.",
+  "error.provider.usageInvalid": "{host} hat nicht mit JSON geantwortet.",
   "error.provider.detectionSettingsReadOnly":
     "Die Erkennungseinstellungen wurden mit einer neueren OpenBot-Version geschrieben oder die Datei kann nicht gelesen werden. Aktualisiere OpenBot, um sie zu ändern.",
   "error.provider.detectionEntryInvalid":

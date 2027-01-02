@@ -125,6 +125,12 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     await Promise.all([refreshHostAccountUsage(), key && auth.refreshAccountUsage(key)]);
     if (failed) throw new Error(text.t("account.usage.readFailed"));
   }
+  async function refreshCustomProviderUsage(id: string) {
+    const server = activeServer();
+    if (!server) return;
+    const { failed } = await appPort().providerAdmin.refreshCustomProviderUsage({ id }, server.id);
+    if (failed) throw new Error(text.t("account.usage.readFailed"));
+  }
   const mediaCredits = createWorkflowMediaCredits(
     () => (windowPage.page() === "workflows" ? usage.state.serverId : null),
     desktopMediaCredits,
@@ -246,6 +252,8 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       usageRows={usageRows()}
       onRefreshUsage={refreshUsage}
       usagePace={{ shown: layout.usagePaceShown(), onChange: layout.setUsagePaceShown }}
+      customProviderUsage={auth.accountUsage()?.customProviders}
+      onRefreshCustomProviderUsage={refreshCustomProviderUsage}
       customAgentUsage={localAgentUsage()}
       serverResources={serverResources()}
       mediaCredits={mediaCredits()}

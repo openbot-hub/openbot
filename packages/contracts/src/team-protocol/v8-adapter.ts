@@ -40,6 +40,7 @@ import {
   scopedUsageRoute,
 } from "./current-adapter-routes";
 import { toCurrentAgentKeys, toCurrentAgentKeysObjectForPath, toWireAgentKeys } from "./current-agent-keys";
+import { withUsageCustomProviders } from "./custom-provider-usage-v1";
 import { isHistoryExtentRoute, withPageHistoryExtent } from "./history-extent-v1";
 import { decodeHostAnalyticsV1Response } from "./host-analytics-v1";
 import { withConversationMemoryChanges } from "./memory-changes-v1";
@@ -269,7 +270,7 @@ export function encodeTeamProtocolV8CurrentHttpResponseValue(
   if (withGroups) output = withUsageGroups(output, value, true);
   if (withReadFailed) output = withUsageReadFailed(output, value, true);
   if (withReadFailed && usageReadFailedReason) output = withUsageReadFailedReason(output, value);
-  if (withMoney) output = withUsageMoney(output, value, true);
+  if (withMoney) output = withUsageCustomProviders(withUsageMoney(output, value, true), value, true);
   if (withExtent) output = withPageHistoryExtent(output, value);
   if (withBlocks) output = withConversationUiBlocks(output, value);
   if (withSubagents) output = withConversationSubagents(output, value);
@@ -361,9 +362,12 @@ export function decodeTeamProtocolV8CurrentHttpResponse(
       value,
     );
   const withUsage = isUsageRoute(method, path)
-    ? withUsageMoney(
-        withUsageReadFailedReason(
-          withUsageReadFailed(withUsageGroups(withUsageTertiary(decoded, value), value), value),
+    ? withUsageCustomProviders(
+        withUsageMoney(
+          withUsageReadFailedReason(
+            withUsageReadFailed(withUsageGroups(withUsageTertiary(decoded, value), value), value),
+            value,
+          ),
           value,
         ),
         value,

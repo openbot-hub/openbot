@@ -1,0 +1,37 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/usageReadout";
+
+export const messages = {
+  "usageReadout.title": "Kullanım göstergesi",
+  "usageReadout.openLabel": "{name} kullanım göstergesi",
+  "usageReadout.description": "{name} tarafından JSON olarak bildirilen bakiyeyi veya harcamayı gösterin.",
+  "usageReadout.url": "Kullanım URL'si",
+  "usageReadout.urlHint": "OpenBot bu URL'yi bir GET isteğiyle okur.",
+  "usageReadout.label": "Ad",
+  "usageReadout.labelHint": "Sağlayıcının adını kullanmak için boş bırakın.",
+  "usageReadout.key": "Kayıtlı API anahtarını ve üstbilgileri gönder",
+  "usageReadout.keyHint": "Yalnızca taban URL'deki sunucuya gider.",
+  "usageReadout.paths": "Alan yolları",
+  "usageReadout.pathsHint":
+    "Her sayının yanıttaki yeri, örneğin data.total_credits veya balances[0].amount. En az birini doldurun.",
+  "usageReadout.amount.remaining": "Kalan",
+  "usageReadout.amount.used": "Kullanılan",
+  "usageReadout.amount.total": "Toplam",
+  "usageReadout.remainingHint": "Toplam eksi Kullanılan değerini göstermek için boş bırakın.",
+  "usageReadout.unit": "Birim",
+  "usageReadout.unitHint": "USD gibi bir para birimi kodu veya kredi gibi bir sözcük.",
+  "usageReadout.divideBy": "Bölen",
+  "usageReadout.divideByHint": "Yanıt sent veriyorsa 100 kullanın.",
+  "usageReadout.test": "Test et",
+  "usageReadout.testing": "Deneniyor…",
+  "usageReadout.missing": "Yanıtta bu yolda bir sayı yok.",
+  "usageReadout.found": "Yanıttaki sayılar",
+  "usageReadout.foundNone": "Yanıtta sayı yok.",
+  "usageReadout.useAs": "{path} değerini şu olarak kullan",
+  "usageReadout.remove": "Göstergeyi kaldır",
+  "usageReadout.removeTitle": "Bu kullanım göstergesi kaldırılsın mı?",
+  "usageReadout.removeBody": "OpenBot bunun URL'sini, üstbilgilerini ve alan yollarını siler.",
+  "usageReadout.saveFailed": "Bu kullanım göstergesi kaydedilemedi.",
+  "usageReadout.removeFailed": "Bu kullanım göstergesi kaldırılamadı.",
+  "usageReadout.testFailed": "Bu URL okunamadı.",
+} as const satisfies PartialTranslation<typeof source>;
