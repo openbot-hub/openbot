@@ -19,6 +19,7 @@ import { AGENT_COLORS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { supportsTeamCapability } from "@openbot/contracts/team-protocol/current";
 import { FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import type { GEMINI_LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import type { LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/live-voice-v1";
 import {
   NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY,
@@ -157,7 +158,7 @@ export interface WebHostConnections {
   agentNotificationLevels(hostId: string): Promise<AgentNotificationLevelsSnapshot>;
   followUpRequest(
     hostId: string,
-    capability?: FollowUpCapability | typeof LIVE_VOICE_CAPABILITY,
+    capability?: FollowUpCapability | typeof LIVE_VOICE_CAPABILITY | typeof GEMINI_LIVE_VOICE_CAPABILITY,
   ): TeamApiRequest | undefined;
   notificationSettings(hostId: string): Promise<WebHostNotificationSettings>;
   agentPicture(hostId: string, agentId: string, source: string): Promise<string>;
