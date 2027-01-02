@@ -2459,7 +2459,7 @@ export const messages = {
     "أضف تسجيل الدخول إلى تطبيقي على Outer حتى لا يرى لوحة المعلومات إلا فريقي.",
   "marketplace.plugin.plugent.tagline": "التحليلات والإعلانات والمتاجر والفواتير الإلكترونية البولندية",
   "marketplace.plugin.plugent.description":
-    "يربط Plugent وكلاءك بـ Google Analytics وSearch Console وGoogle Ads وWooCommerce وAllegro وShopify وBaseLinker وKSeF وتطبيقات أعمال أخرى عبر خادم MCP واحد. سجّل الدخول بحساب Plugent الخاص بك واربط كل تطبيق هناك. الأدوات التي تغيّر البيانات متوقفة حتى تشغّلها في Plugent. يحتفظ Plugent بمفاتيح الوصول للتطبيقات التي تربطها، وتمر البيانات التي يطلبها وكلاؤك عبر خوادمه.",
+    "يربط Plugent وكلاءك بـ Google Analytics وSearch Console وGoogle Ads وMeta Ads وFacebook وInstagram وLinkedIn وX وWooCommerce وAllegro وShopify وPrestaShop وBaseLinker وInPost وKSeF وتطبيقات أعمال أخرى عبر خادم MCP واحد. سجّل الدخول بحساب Plugent الخاص بك واربط كل تطبيق هناك. الأدوات التي تغيّر البيانات متوقفة حتى تشغّلها في Plugent. يحتفظ Plugent بمفاتيح الوصول للتطبيقات التي تربطها، وتمر البيانات التي يطلبها وكلاؤك عبر خوادمه.",
   "marketplace.plugin.plugent.app": "تطبيقات الأعمال التي تربطها في حساب Plugent الخاص بك.",
   "marketplace.plugin.plugent.prompt.traffic": "قارن زيارات موقعنا حسب القناة بين هذا الأسبوع والأسبوع الماضي.",
   "marketplace.plugin.plugent.prompt.orders": "اعرض طلبات المتجر المدفوعة التي لم تُشحن.",

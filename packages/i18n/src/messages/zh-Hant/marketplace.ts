@@ -2172,7 +2172,7 @@ export const messages = {
   "marketplace.plugin.outer.prompt.addSignIn": "給我的 Outer 應用新增登入功能，讓只有我的團隊能看到儀表板。",
   "marketplace.plugin.plugent.tagline": "分析、廣告、店鋪和波蘭電子發票",
   "marketplace.plugin.plugent.description":
-    "Plugent 通過一個 MCP 伺服器將你的助手連線到 Google Analytics、Search Console、Google Ads、WooCommerce、Allegro、Shopify、BaseLinker、KSeF 及其他業務應用。使用你的 Plugent 帳戶登入，並在那裡連線各個應用。會更改資料的工具預設關閉，直到你在 Plugent 中開啟。Plugent 會儲存你所連線應用的訪問金鑰，你的助手請求的資料會經過其伺服器。",
+    "Plugent 通過一個 MCP 伺服器將你的助手連線到 Google Analytics、Search Console、Google Ads、Meta Ads、Facebook、Instagram、LinkedIn、X、WooCommerce、Allegro、Shopify、PrestaShop、BaseLinker、InPost、KSeF 及其他業務應用。使用你的 Plugent 帳戶登入，並在那裡連線各個應用。會更改資料的工具預設關閉，直到你在 Plugent 中開啟。Plugent 會儲存你所連線應用的訪問金鑰，你的助手請求的資料會經過其伺服器。",
   "marketplace.plugin.plugent.app": "你在 Plugent 帳戶中連線的業務應用。",
   "marketplace.plugin.plugent.prompt.traffic": "按渠道比較我們網站本週和上週的流量。",
   "marketplace.plugin.plugent.prompt.orders": "列出已付款但未發貨的店鋪訂單。",

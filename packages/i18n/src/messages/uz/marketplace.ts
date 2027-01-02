@@ -2729,7 +2729,7 @@ export const messages = {
     "Boshqaruv panelini faqat jamoam koʻra olishi uchun Outer ilovamga kirish qoʻsh.",
   "marketplace.plugin.plugent.tagline": "Tahlil, reklama, doʻkonlar va Polsha elektron hisob-fakturalari",
   "marketplace.plugin.plugent.description":
-    "Plugent agentlaringizni bitta MCP server orqali Google Analytics, Search Console, Google Ads, WooCommerce, Allegro, Shopify, BaseLinker, KSeF va boshqa biznes ilovalariga ulaydi. Plugent hisobingiz bilan kiring va har bir ilovani oʻsha yerda ulang. Maʼlumotlarni oʻzgartiruvchi vositalar siz ularni Plugent da yoqmaguningizcha oʻchiq qoladi. Plugent siz ulagan ilovalarning kirish kalitlarini saqlaydi va agentlaringiz soʻragan maʼlumotlar uning serverlari orqali oʻtadi.",
+    "Plugent agentlaringizni bitta MCP server orqali Google Analytics, Search Console, Google Ads, Meta Ads, Facebook, Instagram, LinkedIn, X, WooCommerce, Allegro, Shopify, PrestaShop, BaseLinker, InPost, KSeF va boshqa biznes ilovalariga ulaydi. Plugent hisobingiz bilan kiring va har bir ilovani oʻsha yerda ulang. Maʼlumotlarni oʻzgartiruvchi vositalar siz ularni Plugent da yoqmaguningizcha oʻchiq qoladi. Plugent siz ulagan ilovalarning kirish kalitlarini saqlaydi va agentlaringiz soʻragan maʼlumotlar uning serverlari orqali oʻtadi.",
   "marketplace.plugin.plugent.app": "Plugent hisobingizda ulagan biznes ilovalaringiz.",
   "marketplace.plugin.plugent.prompt.traffic":
     "Bu hafta va oʻtgan hafta uchun veb-saytimiz trafigini kanallar boʻyicha taqqosla.",

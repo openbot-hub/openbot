@@ -2300,7 +2300,7 @@ export const messages = {
   "marketplace.plugin.outer.prompt.addSignIn": "เพิ่มการลงชื่อเข้าใช้ในแอป Outer ของฉัน เพื่อให้เฉพาะทีมของฉันเห็นแดชบอร์ดได้",
   "marketplace.plugin.plugent.tagline": "การวิเคราะห์ โฆษณา ร้านค้า และใบกำกับภาษีอิเล็กทรอนิกส์ของโปแลนด์",
   "marketplace.plugin.plugent.description":
-    "Plugent เชื่อมต่อเอเจนต์ของคุณกับ Google Analytics, Search Console, Google Ads, WooCommerce, Allegro, Shopify, BaseLinker, KSeF และแอปธุรกิจอื่นๆ ผ่านเซิร์ฟเวอร์ MCP เดียว ลงชื่อเข้าใช้ด้วยบัญชี Plugent ของคุณ แล้วเชื่อมต่อแต่ละแอปที่นั่น เครื่องมือที่เปลี่ยนแปลงข้อมูลจะปิดอยู่จนกว่าคุณจะเปิดใน Plugent ทั้งนี้ Plugent เก็บคีย์การเข้าถึงของแอปที่คุณเชื่อมต่อ และข้อมูลที่เอเจนต์ของคุณขอจะผ่านเซิร์ฟเวอร์ของ Plugent",
+    "Plugent เชื่อมต่อเอเจนต์ของคุณกับ Google Analytics, Search Console, Google Ads, Meta Ads, Facebook, Instagram, LinkedIn, X, WooCommerce, Allegro, Shopify, PrestaShop, BaseLinker, InPost, KSeF และแอปธุรกิจอื่นๆ ผ่านเซิร์ฟเวอร์ MCP เดียว ลงชื่อเข้าใช้ด้วยบัญชี Plugent ของคุณ แล้วเชื่อมต่อแต่ละแอปที่นั่น เครื่องมือที่เปลี่ยนแปลงข้อมูลจะปิดอยู่จนกว่าคุณจะเปิดใน Plugent ทั้งนี้ Plugent เก็บคีย์การเข้าถึงของแอปที่คุณเชื่อมต่อ และข้อมูลที่เอเจนต์ของคุณขอจะผ่านเซิร์ฟเวอร์ของ Plugent",
   "marketplace.plugin.plugent.app": "แอปธุรกิจที่คุณเชื่อมต่อในบัญชี Plugent ของคุณ",
   "marketplace.plugin.plugent.prompt.traffic": "เปรียบเทียบการเข้าชมเว็บไซต์ของเราแยกตามช่องทาง ระหว่างสัปดาห์นี้กับสัปดาห์ที่แล้ว",
   "marketplace.plugin.plugent.prompt.orders": "แสดงรายการคำสั่งซื้อของร้านที่ชำระเงินแล้วแต่ยังไม่ได้จัดส่ง",

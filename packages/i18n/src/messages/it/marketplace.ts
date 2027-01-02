@@ -2748,7 +2748,7 @@ export const messages = {
     "Aggiungi l'accesso alla mia app Outer, in modo che solo il mio team possa vedere la dashboard.",
   "marketplace.plugin.plugent.tagline": "Analisi, annunci, negozi e fatture elettroniche polacche",
   "marketplace.plugin.plugent.description":
-    "Plugent collega i tuoi agenti a Google Analytics, Search Console, Google Ads, WooCommerce, Allegro, Shopify, BaseLinker, KSeF e altre app aziendali tramite un unico server MCP. Accedi con il tuo account Plugent e collega lì ogni app. Gli strumenti che modificano i dati sono disattivati finché non li attivi in Plugent. Plugent conserva le chiavi di accesso delle app che colleghi, e i dati richiesti dai tuoi agenti passano per i suoi server.",
+    "Plugent collega i tuoi agenti a Google Analytics, Search Console, Google Ads, Meta Ads, Facebook, Instagram, LinkedIn, X, WooCommerce, Allegro, Shopify, PrestaShop, BaseLinker, InPost, KSeF e altre app aziendali tramite un unico server MCP. Accedi con il tuo account Plugent e collega lì ogni app. Gli strumenti che modificano i dati sono disattivati finché non li attivi in Plugent. Plugent conserva le chiavi di accesso delle app che colleghi, e i dati richiesti dai tuoi agenti passano per i suoi server.",
   "marketplace.plugin.plugent.app": "Le app aziendali che colleghi nel tuo account Plugent.",
   "marketplace.plugin.plugent.prompt.traffic":
     "Confronta il traffico del nostro sito web per canale tra questa settimana e la scorsa.",

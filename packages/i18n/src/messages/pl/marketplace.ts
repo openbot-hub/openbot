@@ -2648,7 +2648,7 @@ export const messages = {
     "Dodaj logowanie do mojej aplikacji Outer, żeby tylko mój zespół widział panel.",
   "marketplace.plugin.plugent.tagline": "Analityka, reklamy, sklepy i polskie e-faktury",
   "marketplace.plugin.plugent.description":
-    "Plugent łączy Twoich agentów z Google Analytics, Search Console, Google Ads, WooCommerce, Allegro, Shopify, BaseLinker, KSeF i innymi aplikacjami biznesowymi przez jeden serwer MCP. Zaloguj się na swoje konto Plugent i połącz tam każdą aplikację. Narzędzia zmieniające dane są wyłączone, dopóki nie włączysz ich w Plugent. Plugent przechowuje klucze dostępu do połączonych aplikacji, a dane, o które proszą Twoi agenci, przechodzą przez jego serwery.",
+    "Plugent łączy Twoich agentów z Google Analytics, Search Console, Google Ads, Meta Ads, Facebook, Instagram, LinkedIn, X, WooCommerce, Allegro, Shopify, PrestaShop, BaseLinker, InPost, KSeF i innymi aplikacjami biznesowymi przez jeden serwer MCP. Zaloguj się na swoje konto Plugent i połącz tam każdą aplikację. Narzędzia zmieniające dane są wyłączone, dopóki nie włączysz ich w Plugent. Plugent przechowuje klucze dostępu do połączonych aplikacji, a dane, o które proszą Twoi agenci, przechodzą przez jego serwery.",
   "marketplace.plugin.plugent.app": "Aplikacje biznesowe połączone na Twoim koncie Plugent.",
   "marketplace.plugin.plugent.prompt.traffic":
     "Porównaj ruch na naszej stronie według kanałów w tym i zeszłym tygodniu.",

@@ -2341,7 +2341,7 @@ export const messages = {
   "marketplace.plugin.outer.prompt.addSignIn": "우리 팀만 대시보드를 볼 수 있게 내 Outer 앱에 로그인을 추가해 줘.",
   "marketplace.plugin.plugent.tagline": "분석, 광고, 쇼핑몰, 폴란드 전자 청구서",
   "marketplace.plugin.plugent.description":
-    "Plugent는 하나의 MCP 서버를 통해 에이전트를 Google Analytics, Search Console, Google Ads, WooCommerce, Allegro, Shopify, BaseLinker, KSeF 및 기타 업무용 앱에 연결해요. Plugent 계정으로 로그인하고 거기에서 각 앱을 연결하세요. 데이터를 변경하는 도구는 Plugent에서 켜기 전까지 꺼져 있어요. Plugent는 연결한 앱의 액세스 키를 보관하고, 에이전트가 요청하는 데이터는 Plugent 서버를 거쳐요.",
+    "Plugent는 하나의 MCP 서버를 통해 에이전트를 Google Analytics, Search Console, Google Ads, Meta Ads, Facebook, Instagram, LinkedIn, X, WooCommerce, Allegro, Shopify, PrestaShop, BaseLinker, InPost, KSeF 및 기타 업무용 앱에 연결해요. Plugent 계정으로 로그인하고 거기에서 각 앱을 연결하세요. 데이터를 변경하는 도구는 Plugent에서 켜기 전까지 꺼져 있어요. Plugent는 연결한 앱의 액세스 키를 보관하고, 에이전트가 요청하는 데이터는 Plugent 서버를 거쳐요.",
   "marketplace.plugin.plugent.app": "Plugent 계정에서 연결하는 업무용 앱.",
   "marketplace.plugin.plugent.prompt.traffic": "우리 웹사이트의 채널별 트래픽을 이번 주와 지난주로 비교해 줘.",
   "marketplace.plugin.plugent.prompt.orders": "결제됐지만 아직 발송되지 않은 쇼핑몰 주문을 나열해 줘.",

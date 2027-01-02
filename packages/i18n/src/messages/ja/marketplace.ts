@@ -2669,7 +2669,7 @@ export const messages = {
     "私のチームだけがダッシュボードを見られるように、私の Outer アプリにサインインを追加してください。",
   "marketplace.plugin.plugent.tagline": "分析、広告、ショップ、ポーランドの電子請求書",
   "marketplace.plugin.plugent.description":
-    "Plugent は 1 つの MCP サーバーを通じて、エージェントを Google Analytics、Search Console、Google Ads、WooCommerce、Allegro、Shopify、BaseLinker、KSeF などのビジネスアプリに接続します。Plugent アカウントでサインインし、そこで各アプリを接続します。データを変更するツールは、Plugent でオンにするまでオフです。Plugent は接続したアプリのアクセスキーを保管し、エージェントがリクエストするデータは Plugent のサーバーを経由します。",
+    "Plugent は 1 つの MCP サーバーを通じて、エージェントを Google Analytics、Search Console、Google Ads、Meta Ads、Facebook、Instagram、LinkedIn、X、WooCommerce、Allegro、Shopify、PrestaShop、BaseLinker、InPost、KSeF などのビジネスアプリに接続します。Plugent アカウントでサインインし、そこで各アプリを接続します。データを変更するツールは、Plugent でオンにするまでオフです。Plugent は接続したアプリのアクセスキーを保管し、エージェントがリクエストするデータは Plugent のサーバーを経由します。",
   "marketplace.plugin.plugent.app": "Plugent アカウントで接続するビジネスアプリ。",
   "marketplace.plugin.plugent.prompt.traffic": "ウェブサイトのチャネル別トラフィックを、今週と先週で比較してください。",
   "marketplace.plugin.plugent.prompt.orders": "支払い済みでまだ発送していないショップの注文を一覧にしてください。",
