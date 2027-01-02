@@ -51,7 +51,8 @@ Every Claude session also names `routine_no_update` in `CLAUDE_CODE_TERMINAL_MCP
 result tells the agent to end the turn with no text. Without it, the CLI asked again, and after a
 teammate's request the agent wrote its result once more in the user's chat (#7465). Each other result
 of the tool (`shown`, or a refusal) reaches Claude as a failed call, so the CLI still asks for the
-answer that someone waits for.
+answer that someone waits for. OpenBot saves the step of a `shown` result as completed, and only the
+step of a refusal as failed (#41772).
 
 Every Claude session also names `react_to_user_message` in `CLAUDE_CODE_TERMINAL_MCP_TOOLS`. OpenBot
 accepts a turn that has only a reaction (#12401), but the CLI asked for a visible answer, and the agent

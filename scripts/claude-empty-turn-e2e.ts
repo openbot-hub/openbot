@@ -46,6 +46,10 @@ const PAYMENT_ERRORS = {
     `API Error: 402 Usage limit of this key reached. ${"Ask the owner of the gateway for more budget. ".repeat(6)}`.trim(),
   "PAYMENT-KEY": `${PAYMENT_START} https://openrouter.ai/workspaces/default/keys/${"0123456789abcdef".repeat(4)} and adjust the key's daily limit`,
 };
+const NO_UPDATE_RESULTS = {
+  "NO-UPDATE-SHOWN": '{"status":"shown","note":"Someone waits for this answer. Report the result as usual."}',
+  "NO-UPDATE-REFUSED": '{"error":"Use this tool only in a routine run. Give your answer as usual."}',
+};
 const NO_ANSWER_AFTER_STEPS = sourceText("error.provider.stepsWithoutAnswer", { provider: CLAUDE });
 
 process.env.HOME = home;
@@ -184,6 +188,13 @@ const turn = (message) => {
     result(message, "");
     return;
   }
+  const noUpdate = Object.entries(${JSON.stringify(NO_UPDATE_RESULTS)}).find(([name]) => text.includes(name));
+  if (noUpdate) {
+    toolStep(message, "toolu_" + noUpdate[0], "mcp__openbot__routine_no_update", {}, noUpdate[1], true);
+    assistant(message, [{ type: "text", text: "Done." }]);
+    result(message, "Done.");
+    return;
+  }
   if (text.includes("STEP-THEN-EMPTY")) {
     toolStep(message, "toolu_read", "Read", { file_path: "/tmp/screenshot.png" });
     result(message, "");
@@ -273,6 +284,7 @@ const report: {
   cases: Record<string, CaseResult>;
   channelCases: Record<string, ChannelCaseResult>;
   paymentCases: Record<string, PaymentCaseResult>;
+  noUpdateSteps?: { shown: boolean[]; refused: boolean[] };
   passed: boolean;
   failures: string[];
   error?: string;
@@ -376,6 +388,20 @@ try {
   expect("a reply that is only a copied notice", await runCase("COPIED-NOTICE"), "failed", [NO_ANSWER], null, 2);
   expect("a /clear", await runCase("/clear"), "completed", []);
   expect("a message after /clear", await runCase("AFTER-CLEAR"), "completed", [], "Done.");
+  const failedSteps = (step: string) =>
+    database
+      .readConversationPage(agent.id, threadId, { type: "latest" }, 200)
+      .messages.flatMap((message) => message.trace?.steps ?? [])
+      .filter((item) => item.id === step)
+      .map((item) => item.failed === true);
+  expect("an answer after a shown no-update call", await runCase("NO-UPDATE-SHOWN"), "completed", [], "Done.");
+  expect("an answer after a refused no-update call", await runCase("NO-UPDATE-REFUSED"), "completed", [], "Done.");
+  report.noUpdateSteps = {
+    shown: failedSteps("toolu_NO-UPDATE-SHOWN"),
+    refused: failedSteps("toolu_NO-UPDATE-REFUSED"),
+  };
+  if (JSON.stringify(report.noUpdateSteps) !== JSON.stringify({ shown: [false], refused: [true] }))
+    report.failures.push(`the failed marks of the no-update steps are ${JSON.stringify(report.noUpdateSteps)}.`);
   expect("a step and no answer", await runCase("STEP-THEN-EMPTY"), "completed", [NO_ANSWER_AFTER_STEPS]);
   expect("background work and no answer", await runCase("BACKGROUND-THEN-EMPTY"), "completed", []);
   expect(

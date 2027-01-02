@@ -473,7 +473,8 @@ const CLAUDE_TERMINAL_CHANNEL_TOOLS: readonly string[] = [
 ];
 const REACTION_TOOL = "react_to_user_message";
 const CLAUDE_REACTION_TOOL = `mcp__openbot__${REACTION_TOOL}`;
-const CLAUDE_TERMINAL_TOOLS: readonly string[] = [`mcp__openbot__${ROUTINE_NO_UPDATE_TOOL}`, CLAUDE_REACTION_TOOL];
+const CLAUDE_NO_UPDATE_TOOL = `mcp__openbot__${ROUTINE_NO_UPDATE_TOOL}`;
+const CLAUDE_TERMINAL_TOOLS: readonly string[] = [CLAUDE_NO_UPDATE_TOOL, CLAUDE_REACTION_TOOL];
 
 function claudeTerminalTools(channelTools: boolean): readonly string[] {
   return channelTools ? [...CLAUDE_TERMINAL_TOOLS, ...CLAUDE_TERMINAL_CHANNEL_TOOLS] : CLAUDE_TERMINAL_TOOLS;
@@ -489,6 +490,16 @@ function terminalToolRefusal(namespace: string, name: string, content: CallToolR
     return name === ROUTINE_NO_UPDATE_TOOL
       ? value.status !== "quiet"
       : value.accepted === false && value.endTurn !== true;
+  } catch {
+    return false;
+  }
+}
+
+function answerStillDue(tool: string, result: string): boolean {
+  if (tool !== CLAUDE_NO_UPDATE_TOOL) return false;
+  try {
+    const value = JSON.parse(result);
+    return isRecord(value) && value.status === "shown";
   } catch {
     return false;
   }
@@ -5629,14 +5640,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         if (!call) continue;
         turn.toolCalls.delete(toolCallId);
         if (turn.toolCalls.size === 0) turn.modelStep = "working";
+        const failed = isError && !answerStillDue(call.name, text);
         this.#emitToolCall(
           runtime,
           toolCallId,
           call.name,
           true,
           call.input,
-          isError ? text : null,
-          isError ? null : text,
+          failed ? text : null,
+          failed ? null : text,
           returnedPicture,
         );
         const lostServer =
