@@ -590,22 +590,26 @@ export function useAttachmentFile(
 }
 
 export function useAttachmentFiles(serverId: string, attachments: readonly AttachmentSummary[]) {
-  const { downloadAttachment } = useMobileWorkspaceActions();
+  const { downloadAttachment, whenServerBack } = useMobileWorkspaceActions();
   const queryClient = useQueryClient();
   const text = useText();
   const { t } = text;
   const [busy, setBusy] = useState(false);
   const load = (attachment: AttachmentSummary) =>
     requestFile(queryKeys.chatAttachment(serverId, attachment.id), () =>
-      fetchTappedFile(
-        queryClient,
-        attachmentFileQuery(
-          serverId,
-          attachment,
-          downloadAttachment,
-          t("mobile.chat.attachment.tooLargeForMobile", { limit: fileLimitText(text, MOBILE_LARGE_FILE_BYTES) }),
-          true,
-        ),
+      loadAfterBackgroundStop(
+        () =>
+          fetchTappedFile(
+            queryClient,
+            attachmentFileQuery(
+              serverId,
+              attachment,
+              downloadAttachment,
+              t("mobile.chat.attachment.tooLargeForMobile", { limit: fileLimitText(text, MOBILE_LARGE_FILE_BYTES) }),
+              true,
+            ),
+          ),
+        (stop) => whenServerBack(serverId, stop),
       ),
     );
   const fail = (error: unknown, title: string) => showFileFailure(error, title, text);
