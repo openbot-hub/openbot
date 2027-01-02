@@ -33,6 +33,8 @@ const RELEASED_SOURCE_KEYS = new Set([
   "error.agent.deleteFolderLocked",
   "error.agent.deleteFolderNoPermission",
   "error.agent.deleteWhenFolderFree",
+  "error.agent.deletedFolderHeld",
+  "error.agent.deletedFolderRefused",
   "error.team.serverNameHostname",
   "status.agent.feedbackSending",
   "status.agent.deleteAgents",
