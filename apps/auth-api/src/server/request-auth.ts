@@ -472,7 +472,10 @@ export function requestBillingService(): BillingService | null {
 }
 
 export function requestCustomServerOffers(): CustomServerOffers {
-  return new CustomServerOffers({ database: requireWorkerBindings(env).DB, billing: requestBillingService() });
+  return new CustomServerOffers({
+    database: hostD1Rows(requireWorkerBindings(env)),
+    billing: requestBillingService(),
+  });
 }
 
 export function billingErrorResponse(error: unknown): Response {

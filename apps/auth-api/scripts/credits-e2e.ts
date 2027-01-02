@@ -20,6 +20,7 @@ import { createAccountAnalytics } from "../src/server/account-analytics";
 import { licenseHolders } from "../src/server/billing-entitlement";
 import { BillingError, type BillingOperationError } from "../src/server/billing-errors";
 import { BillingSales } from "../src/server/billing-sales";
+import { BillingService } from "../src/server/billing-service";
 import { creditActivity as readCreditActivity } from "../src/server/credit-activity";
 import { CREDIT_AUDIT_RETENTION_MS, CreditAudit } from "../src/server/credit-audit";
 import { CreditBalanceSnapshots, ledgerTenthsSql } from "../src/server/credit-balance-snapshots";
@@ -40,7 +41,8 @@ import {
   CreditSpending,
   type CreditWallet,
 } from "../src/server/credit-spending";
-import { forgetHostD1Truth, type HostD1ModeBindings, withHostD1Truth } from "../src/server/host-d1";
+import { CustomServerOffers } from "../src/server/custom-server-offers";
+import { forgetHostD1Truth, type HostD1ModeBindings, hostD1Rows, withHostD1Truth } from "../src/server/host-d1";
 import { createHostedBilling } from "../src/server/hosted-billing";
 import { assignSeat, preferredSeat, removeSeat, sweepLicenseSeats } from "../src/server/license-seats";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
@@ -2881,10 +2883,114 @@ async function hostWalletAccess() {
   host.close();
 }
 
+async function customServerSplitHostRouting() {
+  const main = migrated("migrations");
+  const host = migrated("migrations-hosts");
+  const now = Date.UTC(2026, 11, 20, 12, 0, 0);
+  const hostId = "custom-split-host";
+  main
+    .prepare("INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (?, ?, ?, 'Owner', 1, 1)")
+    .run(OWNER.id, `email:${OWNER.email}`, OWNER.email);
+  main.exec("UPDATE host_d1_capture SET enabled = 1, closed = 1 WHERE id = 1");
+  host.exec("UPDATE host_d1_state SET truth = 'host', closed = 0, reverse = 1 WHERE id = 1");
+  host
+    .prepare(
+      "INSERT INTO remote_hosts(host_id, owner_user_id, name, created_at, updated_at) VALUES (?, ?, 'Custom', 1, 1)",
+    )
+    .run(hostId, OWNER.id);
+  host
+    .prepare(
+      "INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES ('m-custom-owner', ?, ?, 'owner', 'active', 1, 1)",
+    )
+    .run(hostId, OWNER.id);
+  host
+    .prepare(
+      `INSERT INTO custom_server_offers(
+         host_id, plan_name, amount, currency, billing_interval, vcpu, memory_gb, storage_gb,
+         personalized_support, created_at, updated_at
+       ) VALUES (?, 'Enterprise', 10000, 'eur', 'month', 4, 8, 80, 0, 1, 1)`,
+    )
+    .run(hostId);
+  const sub = {
+    id: "sub_custom_split",
+    customer: "cus_owner",
+    status: "active",
+    currency: "eur",
+    current_period_end: Math.floor((now + 30 * 86_400_000) / 1000),
+    cancel_at_period_end: false,
+    items: {
+      data: [
+        {
+          id: "si_custom_1",
+          price: {
+            id: "price_custom_1",
+            lookup_key: null,
+            metadata: {},
+            unit_amount: 10000,
+            currency: "eur",
+            recurring: { interval: "month" },
+          },
+          quantity: 1,
+        },
+      ],
+    },
+    metadata: { openbot_user_id: OWNER.id, openbot_kind: "custom_server", openbot_server_id: hostId },
+  };
+  const payload = JSON.stringify({
+    id: "evt_custom_split_1",
+    type: "customer.subscription.updated",
+    created: Math.floor(now / 1000),
+    data: { object: sub },
+  });
+  const ts = Math.floor(now / 1000);
+  const sig = createHmac("sha256", WEBHOOK_SECRET).update(`${ts}.${payload}`).digest("hex");
+  const mainD1 = sqliteD1(main);
+  const hostD1 = sqliteD1(host);
+  const hostBindings = { DB: mainD1, HOST_DB: hostD1, HOST_D1_MODE: "write" } as const;
+  forgetHostD1Truth(hostD1);
+  const billing = new BillingService({
+    database: mainD1,
+    billing: mainD1,
+    hosts: hostD1,
+    secretKey: "sk_test_custom",
+    webhookSecret: WEBHOOK_SECRET,
+    fetch: async (input) => {
+      if (String(input).includes(`/v1/subscriptions/${sub.id}`)) return Response.json(sub);
+      return Response.json({ data: [] });
+    },
+    now: () => now,
+  });
+  await run(billing.handleWebhook(payload, `t=${ts},v1=${sig}`));
+  const offerRow = host
+    .prepare("SELECT stripe_subscription_id, subscription_status FROM custom_server_offers WHERE host_id = ?")
+    .get(hostId);
+  const checkout = await withHostD1Truth(hostBindings, async () => {
+    const offers = new CustomServerOffers({ database: hostD1Rows(hostBindings), billing });
+    return run(
+      offers.checkout(
+        { id: OWNER.id, email: OWNER.email, name: "Owner", avatarUrl: null, analyticsEnabled: null, chatColor: null },
+        hostId,
+        { target: "desktop", origin: ORIGIN },
+        {},
+      ),
+    );
+  });
+  check(
+    "custom server webhook updates HOST_DB offer and CustomServerOffers reads from hostD1Rows when main host fence is closed",
+    offerRow?.stripe_subscription_id === sub.id &&
+      offerRow?.subscription_status === "active" &&
+      checkout.checkoutUrl === null,
+    { offerRow, checkout },
+  );
+  main.close();
+  host.close();
+}
+
 let completed = false;
 let passed = false;
 try {
   await hostWalletAccess();
+  await customServerSplitHostRouting();
   await personalCreditAccess();
   await walletsAndTransfers();
   await holdsAndSpending();

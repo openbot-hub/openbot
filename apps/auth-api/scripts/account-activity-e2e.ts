@@ -112,6 +112,40 @@ async function main() {
       ]),
     rows(sqlite),
   );
+  const splitHosts = migratedDatabase();
+  splitHosts
+    .prepare(
+      "INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES ('owner', 'email:owner', 'owner@example.test', 1, 1), ('split-member', 'email:split-member', 'split-member@example.test', 1, 1)",
+    )
+    .run();
+  splitHosts
+    .prepare(
+      "INSERT INTO remote_hosts(host_id, owner_user_id, name, created_at, updated_at) VALUES ('split-host', 'owner', 'Split', 1, 1)",
+    )
+    .run();
+  splitHosts
+    .prepare(
+      "INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES ('m-split', 'split-host', 'split-member', 'member', 'active', 1, 1)",
+    )
+    .run();
+  sqlite
+    .prepare(
+      "INSERT INTO users(id, identity_key, email, created_at, updated_at, analytics_enabled, analytics_answered_at) VALUES ('split-member', 'email:split-member', 'split-member@example.test', 1, 1, 1, 1)",
+    )
+    .run();
+  const splitRecorded = await Effect.runPromise(
+    recordAccountActivity(database, "owner", ["split-member"], LATE_23RD, sqliteD1(splitHosts)),
+  );
+  const splitMemberRecorded = rows(sqlite).some((row) => row.account_id === "split-member");
+  sqlite.prepare("DELETE FROM account_active_days WHERE account_id = 'split-member'").run();
+  sqlite.prepare("DELETE FROM users WHERE id = 'split-member'").run();
+  check(
+    "recordAccountActivity reads owned host memberships from the hosts database when split from DB",
+    splitRecorded.recorded === 1 && splitMemberRecorded,
+    { splitRecorded, splitMemberRecorded },
+  );
+  splitHosts.close();
+
   const strangerOnly = await record("stranger", ["owner"], LATE_23RD);
   check("a caller cannot record an account that is not its member", strangerOnly.recorded === 0, strangerOnly);
 
