@@ -25,9 +25,10 @@ The optional browser client at `/app` connects to the computer that runs OpenBot
 and attachment data travel through the existing encrypted host connection, not through the
 account Worker. The browser keeps chat pages, search results, and file previews in memory;
 it does not create a persistent offline chat cache. It keeps the text of messages that you typed but
-did not send in its `localStorage`, without encryption, so that a reload does not delete it. For
-this text, it does not keep the names or content of attached files. It removes the text when you send
-or clear it, sign out, change to another server, or lose access to the server, and when your session
+did not send in its `localStorage`, without encryption, so that a reload does not delete it. When
+you put a file in this text, for example with paste, the name of the file is part of the saved text.
+The browser does not keep other details or the content of that file, and it does not keep files that
+are only attached to the text. It removes the text when you send or clear it, sign out, change to another server, or lose access to the server, and when your session
 ends. The `localStorage` also keeps, without encryption, messages that wait to be sent or that failed,
 and the edit of a queued message together with the draft that the edit replaced. These include the
 names, sizes, and types of attached files, and can include a very small blurred preview of a picture,
