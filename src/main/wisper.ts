@@ -55,6 +55,7 @@ export interface WisperOptions extends DesktopShortcutOptions {
   getMainWindow: () => WisperMainWindow | null;
   createWindow: (bounds: Rectangle) => BrowserWindow;
   loadWindow: (window: BrowserWindow) => Promise<void>;
+  raiseWindow: (window: BrowserWindow) => void;
   pasteText: (input: { text: string; pressEnter: boolean; keepInClipboard: boolean }) => Promise<WisperPasteResult>;
 }
 
@@ -304,7 +305,7 @@ export class WisperController {
     if (config.idleBehavior === "ambient" && !this.#suspended.size && repositionAmbient) {
       window.setBounds(overlayBoundsFor(display), false);
       window.setIgnoreMouseEvents(true);
-      if (!window.isVisible()) window.showInactive();
+      this.#showWindow(window);
     }
     this.#sendEvent({
       kind: "config",
@@ -361,6 +362,11 @@ export class WisperController {
     void this.#options.loadWindow(window).catch((error) => {
       logger.warn("Unable to load Wisper overlay window:", toLogValue(error));
     });
+  }
+
+  #showWindow(window: BrowserWindow): void {
+    if (!window.isVisible()) window.showInactive();
+    this.#options.raiseWindow(window);
   }
 
   #destroyWindow(): void {
@@ -573,7 +579,7 @@ export class WisperController {
     const bottomInset = bottomInsetFor(display);
     window.setBounds(overlayBoundsFor(display), false);
     window.setIgnoreMouseEvents(true);
-    if (!window.isVisible()) window.showInactive();
+    this.#showWindow(window);
 
     const event: WisperStateEvent = {
       kind: "start",

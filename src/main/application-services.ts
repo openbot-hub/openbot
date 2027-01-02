@@ -6887,8 +6887,13 @@ export async function createApplicationServices({
         isGlideActive: () => screenAsk?.glideRendererId !== undefined,
         isPasteKeyHeld: desktop.isPasteKeyHeld,
         getMainWindow: windows.getMainWindow,
-        createWindow: (bounds) => createWisperWindow(bounds, language.translate),
+        createWindow: (bounds) => {
+          const window = createWisperWindow(bounds, language.translate);
+          topmost?.keep(window);
+          return window;
+        },
         loadWindow: loadWisperRenderer,
+        raiseWindow: (window) => topmost?.raise(window),
         pasteText: (input) =>
           desktop.pasteIntoActiveApp({
             ...input,
