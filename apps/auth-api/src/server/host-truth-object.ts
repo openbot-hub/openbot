@@ -587,6 +587,7 @@ export class HostTruthTables {
   }
 
   read(): HostTruthAnswer {
+    if (!this.#schema && this.#primaryHasNoHost && this.#staleAt() === null) return { state: "deleted" };
     const host = this.#host();
     if (!host) return { state: "unsynced" };
     if (this.#staleAt() !== null) return { state: "stale" };

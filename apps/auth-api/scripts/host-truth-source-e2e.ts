@@ -289,6 +289,31 @@ try {
     !unknownPeer.ok && unknownPeer.status === 404,
     summary(unknownPeer),
   );
+  const unknownAuthFirst = await call(OBJECT, {
+    op: "host",
+    hostId: "h-never-existed",
+    token: "token-h-never-existed",
+  });
+  const unknownAuthSecond = await call(OBJECT, {
+    op: "host",
+    hostId: "h-never-existed",
+    token: "token-h-never-existed",
+  });
+  check(
+    "object source: authenticating an unknown host answers 401 host_unauthorized and does not re-read D1",
+    !unknownAuthFirst.ok &&
+      unknownAuthFirst.status === 401 &&
+      unknownAuthFirst.code === "host_unauthorized" &&
+      !unknownAuthSecond.ok &&
+      unknownAuthSecond.status === 401 &&
+      unknownAuthSecond.code === "host_unauthorized" &&
+      hostRowSessions(unknownAuthSecond).length === 0,
+    {
+      first: summary(unknownAuthFirst),
+      second: summary(unknownAuthSecond),
+      secondHostReads: hostRowSessions(unknownAuthSecond),
+    },
+  );
   const ABSENCE: ProbeOptions = { ...OBJECT, absenceCache: "on" };
   const firstAbsent = await peer(ABSENCE, "h-absent-again");
   const absentReads = await truthReads("h-absent-again");
