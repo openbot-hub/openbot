@@ -8,6 +8,7 @@ import { AIAgentsForContentCreation } from "./ai-agents-for-content-creation";
 import { AIAgentsVsAgenticAI } from "./ai-agents-vs-agentic-ai";
 import { AITeammatesVsAIChatbots } from "./ai-teammates-vs-ai-chatbots";
 import { AIWorkspaceVsChat } from "./ai-workspace-vs-chat";
+import { AppStudioGuide } from "./app-studio";
 import { FixAgentErrors } from "./fix-agent-errors";
 import { ImportGrokBotAgents } from "./import-grok-bot-agents";
 import { ImportHermesAgents } from "./import-hermes-agents";
@@ -23,6 +24,7 @@ import { WhatsAppAIAgent } from "./whatsapp-ai-agent";
 import { WtfIsOpenBot } from "./wtf-is-openbot";
 
 export const GUIDE_BODIES: Readonly<Record<string, ArticleBody>> = {
+  "app-studio": AppStudioGuide,
   "server-links": ServerLinksGuide,
   "ai-agents-for-content-creation": AIAgentsForContentCreation,
   "ai-agent-tutorial": AIAgentTutorial,

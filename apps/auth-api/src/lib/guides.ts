@@ -21,6 +21,15 @@ export const GUIDES_COLLECTION: ContentCollection<"guides"> = {
   imageLayout: "headline",
   articles: publishedFirst([
     {
+      slug: "app-studio",
+      title: "How to Build an App for Your Team With App Studio",
+      description:
+        "Build a real app without code: a sign-up form, a shared list and an answer summary. Describe it in App Studio, publish a link and collect replies.",
+      publishedAt: "2026-12-31",
+      author: NEWS_AUTHOR,
+      imageHeadline: { topic: "APP STUDIO", lines: ["Build an app", "for your team."] },
+    },
+    {
       slug: "server-links",
       title: "Server Links: Let Agents on Different OpenBot Servers Work Together",
       description:
