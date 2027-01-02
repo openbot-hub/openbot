@@ -59,7 +59,7 @@
   font-weight: var(--openbot-weight-regular);
 }
 .task-face {
-  --agent-avatar-optical-offset: calc(var(--openbot-icon-lg) * -0.08);
+  --agent-avatar-optical-offset: calc(var(--openbot-icon-lg) * -0.11);
 
   width: var(--openbot-icon-lg);
   height: var(--openbot-icon-lg);
