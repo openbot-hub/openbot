@@ -17,7 +17,7 @@ import {
 import { estimateLabelWidth } from "./chart-scales";
 import { createSeriesState, type ShownSeries } from "./chart-series";
 import { createElementSize } from "./chart-size";
-import type { ChartFrameProps } from "./chart-types";
+import type { ChartFrameProps, ChartValueFormat } from "./chart-types";
 import { RadialCenter } from "./radial-center";
 import {
   angleFraction,
@@ -36,7 +36,8 @@ import { createRadialHover, createRadialTooltip, type RadialTooltipTarget } from
 import { cellAmount } from "./radial-rows";
 import "./radial-charts.css";
 
-export type RadialBarChartProps = Omit<ChartFrameProps, "aspectRatio">;
+export type RadialBarChartProps = Omit<ChartFrameProps, "aspectRatio"> &
+  Readonly<{ formatShortValue?: ChartValueFormat }>;
 
 type RadialSegment = Readonly<{
   key: string;
@@ -64,6 +65,7 @@ const BIN_PAD = 0.18;
 const CATEGORY_OFFSET = 8;
 const CATEGORY_GAP = 10;
 const VALUE_TICKS = 3;
+const SCALE_LABEL_SPACING = 14;
 const CENTER_INSET = 16;
 const MIN_CENTER = 48;
 const RISE_SPREAD = 600;
@@ -75,8 +77,14 @@ export function RadialBarChart(props: RadialBarChartProps) {
   const [size, measure] = createElementSize();
   const series = createSeriesState(() => props.series);
   const rowTitle = createRowTitle(props);
-  const { axisValueFormat, formatValue: defaultFormatValue } = useChartFormat();
+  const {
+    axisValueFormat,
+    formatShortValue: defaultFormatShortValue,
+    formatValue: defaultFormatValue,
+  } = useChartFormat();
   const format = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
+  const formatShort = (value: number) =>
+    (props.formatShortValue ?? props.formatValue ?? defaultFormatShortValue)(value);
   const animate = () => props.animate !== false;
 
   const amounts = createMemo(() =>
@@ -153,13 +161,20 @@ export function RadialBarChart(props: RadialBarChartProps) {
     const ticks = scale.ticks(VALUE_TICKS).filter((tick) => tick > 0);
     const tickFormat = axisValueFormat(ticks);
     const backward: Point = { x: -1, y: 0 };
+    let limit = frame().outer - SCALE_LABEL_SPACING;
+    const labelled = new Set<number>();
+    for (const tick of [...ticks].reverse()) {
+      if (scale(tick) > limit) continue;
+      labelled.add(tick);
+      limit = scale(tick) - SCALE_LABEL_SPACING;
+    }
     return ticks.map((tick) => {
       const radius = scale(tick);
       const at = polar(0, radius);
       return {
         key: `${tick}`,
         d: circlePath(radius),
-        text: tickFormat(tick),
+        text: labelled.has(tick) ? tickFormat(tick) : "",
         transform: outwardTransform(frame().cx + at.x - 4, frame().cy + at.y, backward),
       };
     });
@@ -238,7 +253,7 @@ export function RadialBarChart(props: RadialBarChartProps) {
 
   const centerValue = () => {
     const row = hover.active();
-    return format(row === null ? grandTotal() : (totals()[row] ?? 0));
+    return formatShort(row === null ? grandTotal() : (totals()[row] ?? 0));
   };
   const centerLabel = () => {
     const row = hover.active();

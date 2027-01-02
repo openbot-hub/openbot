@@ -10,7 +10,7 @@ interface DigitRun {
 
 const NUMBER = /\p{Nd}(?:[\p{Nd}.,\p{Zs}٫٬]*\p{Nd})?/gu;
 
-function digitRuns(text: string): { runs: DigitRun[]; rightToLeft: boolean } {
+export function digitRuns(text: string): { runs: DigitRun[]; rightToLeft: boolean } {
   const runs: DigitRun[] = [];
   let end = 0;
   for (const match of text.matchAll(NUMBER)) {

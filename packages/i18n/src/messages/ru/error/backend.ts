@@ -431,6 +431,8 @@ export const messages = {
   "error.backend.mcpSignInNotWebPage": "Адрес входа не является веб-страницей.",
   "error.backend.mcpSignInRequired": "Этот сервер просит войти. Нажмите «Войти», чтобы продолжить в браузере.",
   "error.backend.mcpSignInOnHost": "Этот сервер просит войти. Войдите в него в OpenBot на компьютере-хосте.",
+  "error.backend.mcpSignInRenewalError":
+    "OpenBot не смог сейчас обновить вход на этот сервер, потому что его служба входа вернула ошибку. Вы по-прежнему вошли в систему. Повторите попытку через несколько минут.",
   "error.backend.mcpSignInRenewalUnreached":
     "OpenBot не смог сейчас обновить вход на этот сервер, потому что его служба входа не ответила. Вы по-прежнему вошли в систему. Повторите попытку через несколько минут.",
   "error.backend.mcpSignInNeedsHttps":

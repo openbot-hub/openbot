@@ -1,7 +1,7 @@
 .openbot-chart-heatmap {
   --chart-heatmap-color: var(--chart-1);
   --chart-heatmap-base: var(--chart-surface, var(--openbot-bg-canvas));
-  --chart-heatmap-0: color-mix(in srgb, var(--chart-foreground) 7%, transparent);
+  --chart-heatmap-0: color-mix(in srgb, var(--chart-foreground) 10%, transparent);
   --chart-heatmap-1: color-mix(in oklab, var(--chart-heatmap-color) 30%, var(--chart-heatmap-base));
   --chart-heatmap-2: color-mix(in oklab, var(--chart-heatmap-color) 52%, var(--chart-heatmap-base));
   --chart-heatmap-3: color-mix(in oklab, var(--chart-heatmap-color) 76%, var(--chart-heatmap-base));
@@ -42,7 +42,7 @@
 .openbot-chart-heatmap-footer {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   gap: var(--openbot-space-2);
   color: var(--chart-label);
   font-size: var(--openbot-text-xs);
@@ -93,6 +93,8 @@
 
 .openbot-chart-scatter-axis-title {
   position: absolute;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--chart-label);
   font-size: var(--openbot-text-xs);
   line-height: var(--openbot-leading-xs);
@@ -102,7 +104,7 @@
 .openbot-chart-radar-ring,
 .openbot-chart-radar-spoke {
   fill: none;
-  stroke: var(--chart-grid);
+  stroke: color-mix(in srgb, var(--chart-foreground) 16%, transparent);
   stroke-width: 1;
   stroke-linejoin: round;
 }
@@ -128,8 +130,8 @@
 }
 
 .openbot-chart-radar-area {
-  fill-opacity: 0.15;
-  stroke-width: 2;
+  fill-opacity: 0.12;
+  stroke-width: 1.5;
   stroke-linejoin: round;
   transition:
     fill-opacity 200ms var(--openbot-ease-out),
@@ -138,12 +140,12 @@
 
 .openbot-chart-radar-series.is-active .openbot-chart-radar-area {
   fill-opacity: var(--chart-focus-fill-opacity);
-  stroke-width: 3;
+  stroke-width: 2;
 }
 
 .openbot-chart-radar-point {
   stroke: var(--chart-surface, var(--openbot-bg-canvas));
-  stroke-width: 2;
+  stroke-width: 1;
   transition: r 200ms var(--openbot-ease-out);
 }
 
@@ -151,10 +153,11 @@
 .openbot-chart-radar-level {
   position: absolute;
   white-space: nowrap;
-  transform: translate(-50%, -50%);
 }
 
 .openbot-chart-radar-metric {
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--chart-label);
   font-weight: var(--openbot-weight-medium);
   font-size: var(--openbot-text-xs);

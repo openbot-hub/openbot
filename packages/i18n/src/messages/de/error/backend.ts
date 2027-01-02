@@ -466,6 +466,8 @@ export const messages = {
     "Dieser Server verlangt eine Anmeldung. Wähle „Anmelden“, um im Browser fortzufahren.",
   "error.backend.mcpSignInOnHost":
     "Dieser Server verlangt eine Anmeldung. Melde dich in OpenBot auf dem Host-Computer bei ihm an.",
+  "error.backend.mcpSignInRenewalError":
+    "OpenBot konnte die Anmeldung bei diesem Server gerade nicht erneuern, weil sein Anmeldedienst einen Fehler gemeldet hat. Du bist weiterhin angemeldet. Versuche es in ein paar Minuten noch einmal.",
   "error.backend.mcpSignInRenewalUnreached":
     "OpenBot konnte die Anmeldung bei diesem Server gerade nicht erneuern, weil sein Anmeldedienst nicht geantwortet hat. Du bist weiterhin angemeldet. Versuche es in ein paar Minuten noch einmal.",
   "error.backend.mcpSignInNeedsHttps":

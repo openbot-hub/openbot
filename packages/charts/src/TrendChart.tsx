@@ -1,7 +1,10 @@
+import { Button } from "@openbot/ui/button";
+import { RollingNumber } from "@openbot/ui/rolling-number";
 import { useText } from "@openbot/ui/text";
 import { area, type CurveFactory, curveLinear, curveMonotoneX, curveStepAfter, line } from "d3-shape";
 import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { type BrushLine, ChartBrush } from "./chart-brush";
+import { NEGATIVE_COLOR, POSITIVE_COLOR, signColor, useChangeText, valueChange } from "./chart-change";
 import { numericCell, useChartFormat } from "./chart-format";
 import { createChartHover } from "./chart-hover";
 import { createIntro, createMorph, createSpring, lerp, mixPoints, SOFT_SPRING, uniqueRowIds } from "./chart-motion";
@@ -13,12 +16,14 @@ import {
   ChartTooltip,
   createRowTitle,
   FadeMask,
+  GRID_FADE,
   type LegendKeys,
   plotStyle,
   showLegend,
   sidePlacement,
   type TooltipNote,
   type TooltipPlacement,
+  type TooltipRow,
   type TooltipState,
   xLabelTransform,
 } from "./chart-parts";
@@ -73,20 +78,20 @@ const BARE_MARGIN = 8;
 const LABEL_GAP = 12;
 const X_LABEL_OFFSET = 10;
 const LABEL_CLEAR_GAP = 16;
-const GRID_FADE = 0.04;
 const LINE_FADE = 0.12;
 const DOT_RADIUS = 4;
 const HALO_RADIUS = DOT_RADIUS * 2.6;
 const END_LABEL_GAP = 8;
-const END_LABEL_SPACING = 16;
+const END_LABEL_SPACING = 18;
 const CLIP_BLEED = 6;
 const HIGHLIGHT_REACH = 1;
 const BRUSH_HEIGHT = 40;
 const BRUSH_PAD = 4;
 const DRAG_ZOOM_THRESHOLD = 6;
 const INTRO_MS = 1200;
-const POSITIVE_COLOR = "var(--chart-positive)";
-const NEGATIVE_COLOR = "var(--chart-negative)";
+const ZOOM_BUTTON_OFFSET = 4;
+const ZOOM_BUTTON_ROOM = 44;
+const DRAG_TIP_ROOM = 220;
 
 const CURVES: Record<ChartCurve, CurveFactory> = {
   monotone: curveMonotoneX,
@@ -107,6 +112,7 @@ export type TrendChartProps = ChartFrameProps &
     forecast?: ChartForecast | undefined;
     trendLine?: ChartTrendLine | undefined;
     profitLoss?: boolean | undefined;
+    gap?: Readonly<{ value: string; reference: string; lowerIsBetter: boolean }> | undefined;
     syncId?: string | undefined;
     onSelectPoint?: ((index: number) => void) | undefined;
   }>;
@@ -115,7 +121,16 @@ type TrendPoint = Readonly<{ id?: string | undefined; x: number; y: number | nul
 
 type TrendLine = Readonly<{ key: string; label: string; color: string; points: readonly TrendPoint[] }>;
 
-type DragRange = Readonly<{ anchor: number; current: number; startX: number; active: boolean }>;
+type GapSide = Readonly<{ side: "positive" | "negative"; id: string; clip: string }>;
+
+type DragRange = Readonly<{
+  anchor: number;
+  current: number;
+  startX: number;
+  plotTop: number;
+  active: boolean;
+  pinned: boolean;
+}>;
 
 type TrendShape = Readonly<{ baseline: number; lines: readonly TrendLine[] }>;
 
@@ -158,6 +173,7 @@ type Stroke = Readonly<{
 export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" | "area" }>) {
   const id = createUniqueId();
   const { t } = useText();
+  const changeText = useChangeText();
   const [size, measure] = createElementSize();
   const series = createSeriesState(() => props.series);
   const [selection, setSelection] = createSignal<RowWindow | null>(null);
@@ -185,8 +201,7 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
   const hasMarkers = () => (props.markers?.length ?? 0) > 0;
   const endMarkerKind = (): ChartEndMarker | undefined => props.endMarker ?? (props.forecast ? "dot" : undefined);
   const forecastLabel = () => props.forecast?.label ?? t("chart.forecast.label");
-  const toneColor = (color: string, value: number) =>
-    profitLoss() ? (value < 0 ? NEGATIVE_COLOR : POSITIVE_COLOR) : color;
+  const toneColor = (color: string, value: number) => (profitLoss() ? signColor(value) : color);
   const [toneFocus, setToneFocus] = createSignal<string | null>(null);
   const values = createMemo(() => [
     ...seriesValues(props.data.slice(range().start, range().end + 1), series.visible()),
@@ -281,11 +296,9 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
   });
 
   const isBandEdge = (key: string) => key === props.band?.lower || key === props.band?.upper;
-  const bandPath = createMemo(() => {
-    const band = props.band;
-    if (!band) return "";
-    const lower = shape().lines.find((entry) => entry.key === band.lower);
-    const upper = shape().lines.find((entry) => entry.key === band.upper);
+  const pathBetween = (from: string, to: string) => {
+    const lower = shape().lines.find((entry) => entry.key === from);
+    const upper = shape().lines.find((entry) => entry.key === to);
     if (!lower || !upper) return "";
     return (
       area<TrendPoint>()
@@ -295,7 +308,31 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
         .y1((_, index) => upper.points[index]?.y ?? 0)
         .curve(CURVES[props.curve ?? "monotone"])(lower.points) ?? ""
     );
+  };
+  const bandPath = createMemo(() => (props.band ? pathBetween(props.band.lower, props.band.upper) : ""));
+  const gapPath = createMemo(() => (props.gap ? pathBetween(props.gap.reference, props.gap.value) : ""));
+  const gapSides = createMemo((): GapSide[] => {
+    const gap = props.gap;
+    const reference = gap && shape().lines.find((entry) => entry.key === gap.reference);
+    if (!gap || !reference) return [];
+    const frame = layout();
+    const far = frame.width + frame.height;
+    const clip = (edge: number) =>
+      area<TrendPoint>()
+        .defined((point) => point.y !== null)
+        .x((point) => point.x)
+        .y0(edge)
+        .y1((point) => point.y ?? 0)
+        .curve(CURVES[props.curve ?? "monotone"])(reference.points) ?? "";
+    return [
+      { side: gap.lowerIsBetter ? "negative" : "positive", id: `${id}-gap-above`, clip: clip(-far) },
+      { side: gap.lowerIsBetter ? "positive" : "negative", id: `${id}-gap-below`, clip: clip(far * 2) },
+    ];
   });
+  const gapTone = (value: number, reference: number) => {
+    const change = valueChange(reference, value);
+    return signColor(props.gap?.lowerIsBetter ? -change : change);
+  };
 
   const endMarkers = createMemo((): EndMarker[] => {
     const current = shape();
@@ -385,32 +422,46 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
       "is-dimmed": isStrokeDimmed(stroke),
       "is-forecast": stroke.forecast,
       "is-band-edge": isBandEdge(stroke.key),
+      "is-reference": stroke.key === props.gap?.reference,
     },
   ];
   const zeroY = () => layout().value(0);
   const toneKeys = (): LegendKeys | undefined => {
-    if (!profitLoss()) return undefined;
+    const gap = props.gap;
+    if (!profitLoss() && !gap) return undefined;
     return {
       items: [
+        ...(gap
+          ? series.all().map((entry) => ({
+              key: entry.key,
+              label: entry.label,
+              color: entry.color,
+              ...(entry.key === gap.reference ? { mark: "dash" as const } : {}),
+            }))
+          : []),
         {
           key: "positive",
-          label: t("chart.profitLoss.positive"),
+          label: t(gap ? "chart.gap.better" : "chart.profitLoss.positive"),
           color: POSITIVE_COLOR,
         },
         {
           key: "negative",
-          label: t("chart.profitLoss.negative"),
+          label: t(gap ? "chart.gap.worse" : "chart.profitLoss.negative"),
           color: NEGATIVE_COLOR,
         },
       ],
       isDimmed: (key) => {
         const focused = toneFocus();
-        return focused !== null && focused !== key;
+        return focused === null ? series.isDimmed(key) : focused !== key;
       },
-      focus: (key) => setToneFocus(key),
+      focus: (key) => {
+        const isTone = key === "positive" || key === "negative";
+        setToneFocus(isTone ? key : null);
+        series.focus(isTone ? null : key);
+      },
     };
   };
-  const legendShown = () => (profitLoss() ? (props.legend ?? true) : showLegend(props));
+  const legendShown = () => (profitLoss() || props.gap ? (props.legend ?? true) : showLegend(props));
 
   const references = createMemo(() => {
     const frame = layout();
@@ -498,6 +549,8 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
   );
   const inRange = (index: number | null) => index !== null && index >= range().start && index <= range().end;
   const activeIndex = () => {
+    const dragged = dragRange();
+    if (dragged?.active) return dragged.current;
     const own = hover.hover.index;
     if (own !== null) return inRange(own) ? own : null;
     const other = followed() ?? props.focusRow ?? null;
@@ -533,9 +586,28 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
   const isActive = () => active() !== undefined;
   const hoverX = createSpring(() => shown()?.x ?? 0, isActive);
   const hoverY = createSpring(() => shown()?.y ?? 0, isActive);
+  const dragBox = createMemo(() => {
+    const current = dragRange();
+    if (!current?.active) return null;
+    const frame = layout();
+    const a = frame.xs[current.anchor] ?? frame.left;
+    const b = frame.xs[current.current] ?? a;
+    return { x: Math.min(a, b), width: Math.abs(b - a) };
+  });
+  const tip = createMemo((): { x: number; placement: TooltipPlacement } => {
+    const point = { x: shown()?.x ?? 0, placement: shown()?.placement ?? "right" };
+    const box = dragBox();
+    if (!box) return point;
+    const end = box.x + box.width;
+    if (layout().width - end >= DRAG_TIP_ROOM) return { x: end, placement: "right" };
+    return box.x >= DRAG_TIP_ROOM ? { x: box.x, placement: "left" } : point;
+  });
+  const tipX = createSpring(() => tip().x, isActive);
   const segment = createMemo(() => {
     const index = shown()?.index ?? 0;
     const frame = layout();
+    const box = dragBox();
+    if (box) return box;
     const { start, end } = range();
     const from = frame.xs[Math.max(start, index - HIGHLIGHT_REACH)] ?? frame.left;
     const to = frame.xs[Math.min(end, index + HIGHLIGHT_REACH)] ?? frame.left;
@@ -556,8 +628,10 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
     isActive() &&
     Math.abs(position - hoverX()) <
       (estimateLabelWidth([shownTitle()]) + estimateLabelWidth([label])) / 2 + LABEL_CLEAR_GAP;
-  const selectRange = (next: RowWindow) =>
+  const selectRange = (next: RowWindow) => {
+    setDragRange(null);
     setSelection(next.start === 0 && next.end === props.data.length - 1 ? null : next);
+  };
   const canDragZoom = () => props.data.length > 3 && layout().plotWidth > 0;
   const nearestHoverable = (clientX: number, bounds: DOMRect) => {
     const indexes = hoverable();
@@ -567,25 +641,58 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
     );
     return nearest === null ? null : (indexes[nearest] ?? null);
   };
-  const dragBox = createMemo(() => {
+  const zoomToDrag = () => {
     const current = dragRange();
-    if (!current?.active) return null;
-    const frame = layout();
-    const a = frame.xs[current.anchor] ?? frame.left;
-    const b = frame.xs[current.current] ?? a;
-    return { x: Math.min(a, b), width: Math.abs(b - a) };
-  });
+    if (!current?.active) return;
+    setDragRange(null);
+    hover.clear();
+    const start = Math.min(current.anchor, current.current);
+    const end = Math.max(current.anchor, current.current);
+    if (end > start) selectRange({ start, end });
+  };
   const finishDrag = (commit: boolean) => {
     const current = dragRange();
-    if (!current) return;
-    setDragRange(null);
-    if (!current.active) return;
-    suppressClick = true;
-    if (!commit) return;
-    const low = Math.min(current.anchor, current.current);
-    const high = Math.max(current.anchor, current.current);
-    if (high > low) selectRange({ start: low, end: high });
+    if (!current || current.pinned) return;
+    if (current.active) suppressClick = true;
+    setDragRange(commit && current.active && current.anchor !== current.current ? { ...current, pinned: true } : null);
   };
+  const stepDrag = (step: number, plotTop: number) => {
+    const indexes = hoverable();
+    const current = dragRange();
+    const anchor = current?.anchor ?? activeIndex() ?? (step < 0 ? indexes.at(-1) : indexes[0]);
+    if (anchor === undefined) return;
+    const from = current?.current ?? anchor;
+    const next = indexes[indexes.indexOf(from) + step] ?? from;
+    hover.select(next, null);
+    setDragRange({ anchor, current: next, startX: 0, plotTop, active: true, pinned: true });
+  };
+  const onKeyDown = (event: KeyboardEvent & { currentTarget: HTMLDivElement }) => {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (event.shiftKey && step !== 0 && canDragZoom()) {
+      event.preventDefault();
+      stepDrag(step, event.currentTarget.offsetTop);
+      return;
+    }
+    if (dragRange()?.active && event.key === "Enter") {
+      event.preventDefault();
+      zoomToDrag();
+      return;
+    }
+    if (event.key === "Escape" || event.key === "Home" || event.key === "End" || event.key.startsWith("Arrow"))
+      setDragRange(null);
+    hover.onKeyDown(event);
+  };
+  const zoomButton = createMemo(() => {
+    const current = dragRange();
+    const box = dragBox();
+    if (!current?.pinned || !box || box.width <= 0) return null;
+    const frame = layout();
+    const center = box.x + box.width / 2;
+    return {
+      left: Math.min(Math.max(center, frame.left + ZOOM_BUTTON_ROOM), frame.width - ZOOM_BUTTON_ROOM),
+      top: current.plotTop + frame.top + ZOOM_BUTTON_OFFSET,
+    };
+  });
 
   const notes = (): TooltipNote[] => {
     const index = shown()?.index ?? null;
@@ -593,21 +700,56 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
     return [...forecastNote, ...markerNotes(glyphs(), index)];
   };
 
+  const dragRows = createMemo((): { title: string; rows: TooltipRow[] } | undefined => {
+    const current = dragRange();
+    if (!current?.active || current.anchor === current.current) return undefined;
+    const first = props.data[Math.min(current.anchor, current.current)];
+    const last = props.data[Math.max(current.anchor, current.current)];
+    if (!first || !last) return undefined;
+    return {
+      title: `${formatRowX(first)} – ${formatRowX(last)}`,
+      rows: series.visible().flatMap((entry) => {
+        const from = numericCell(first[entry.key]);
+        const to = numericCell(last[entry.key]);
+        if (from === null || to === null) return [];
+        return [{ key: entry.key, label: entry.label, color: entry.color, value: changeText(from, to, formatValue) }];
+      }),
+    };
+  });
+  const gapRow = (): TooltipRow[] => {
+    const gap = props.gap;
+    const value = shownPoints().find((point) => point.key === gap?.value)?.value;
+    const reference = shownPoints().find((point) => point.key === gap?.reference)?.value;
+    if (value === undefined || reference === undefined) return [];
+    return [
+      {
+        key: "difference",
+        label: t("chart.difference"),
+        color: gapTone(value, reference),
+        value: changeText(reference, value, formatValue),
+      },
+    ];
+  };
+  const pointRows = (): TooltipRow[] => [
+    ...shownPoints().map((point) => ({
+      key: point.key,
+      label: point.label,
+      color: point.color,
+      value: formatValue(point.value),
+    })),
+    ...gapRow(),
+  ];
+
   const tooltip = createMemo(
     (): TooltipState => ({
-      visible: ownHover() && isActive() && shownPoints().length > 0,
-      x: hoverX(),
+      visible: (ownHover() || dragRange()?.active === true) && isActive() && shownPoints().length > 0,
+      x: tipX(),
       y: hoverY(),
       width: layout().width,
-      placement: shown()?.placement ?? "right",
-      title: shownTitle(),
-      rows: shownPoints().map((point) => ({
-        key: point.key,
-        label: point.label,
-        color: point.color,
-        value: formatValue(point.value),
-      })),
-      notes: notes(),
+      placement: tip().placement,
+      title: dragRows()?.title ?? shownTitle(),
+      rows: dragRows()?.rows ?? pointRows(),
+      notes: dragRows() ? [] : notes(),
     }),
   );
 
@@ -640,13 +782,22 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
           if (selection() !== null) setSelection(null);
         }}
         onPointerDown={(event) => {
-          suppressClick = false;
+          suppressClick = dragRange()?.pinned === true;
+          setDragRange(null);
           if (event.button !== 0 || event.pointerType === "touch" || !canDragZoom()) return;
           const index = nearestHoverable(event.clientX, event.currentTarget.getBoundingClientRect());
           if (index === null) return;
-          setDragRange({ anchor: index, current: index, startX: event.clientX, active: false });
+          setDragRange({
+            anchor: index,
+            current: index,
+            startX: event.clientX,
+            plotTop: event.currentTarget.offsetTop,
+            active: false,
+            pinned: false,
+          });
         }}
         onPointerMove={(event) => {
+          if (dragRange()?.pinned) return;
           const bounds = event.currentTarget.getBoundingClientRect();
           const index = nearestHoverable(event.clientX, bounds);
           hover.select(index, event.clientY - bounds.top);
@@ -668,7 +819,7 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
           hover.clear();
         }}
         onBlur={() => hover.clear()}
-        onKeyDown={(event) => hover.onKeyDown(event)}
+        onKeyDown={onKeyDown}
       >
         <Show when={props.loading !== true} fallback={<ChartSkeleton kind="trend" />}>
           <Show when={layout().plotWidth > 0}>
@@ -713,6 +864,13 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
                   {(cut) => (
                     <clipPath id={cut().id}>
                       <rect x={cut().x} y={cut().y} width={cut().width} height={cut().height} />
+                    </clipPath>
+                  )}
+                </For>
+                <For each={gapSides()} keyed={false}>
+                  {(side) => (
+                    <clipPath id={side().id}>
+                      <path d={side().clip} />
                     </clipPath>
                   )}
                 </For>
@@ -763,7 +921,20 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
                   <Show when={bandPath()}>
                     <path class="openbot-chart-area openbot-chart-range-fill" d={bandPath()} />
                   </Show>
-                  <Show when={props.variant === "area"}>
+                  <For each={gapSides()} keyed={false}>
+                    {(side) => (
+                      <path
+                        class={[
+                          "openbot-chart-gap",
+                          { "is-dimmed": toneFocus() !== null && toneFocus() !== side().side },
+                        ]}
+                        d={gapPath()}
+                        fill={side().side === "positive" ? POSITIVE_COLOR : NEGATIVE_COLOR}
+                        clip-path={`url(#${side().id})`}
+                      />
+                    )}
+                  </For>
+                  <Show when={props.variant === "area" && !props.gap}>
                     <For each={areas()} keyed={false}>
                       {(fill) => (
                         <path
@@ -909,7 +1080,7 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
                         top: `${marker().labelY}px`,
                       }}
                     >
-                      {marker().label}
+                      <RollingNumber value={marker().label} />
                     </span>
                   )}
                 </For>
@@ -929,6 +1100,19 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
           </Show>
         </Show>
       </div>
+      <Show when={zoomButton()}>
+        {(place) => (
+          <Button
+            class="openbot-chart-zoom"
+            variant="ghost"
+            size="xs"
+            style={{ left: `${place().left}px`, top: `${place().top}px` }}
+            onClick={zoomToDrag}
+          >
+            {t("chart.range.zoom")}
+          </Button>
+        )}
+      </Show>
       <Show when={hasBrush() && ready()}>
         <ChartBrush
           lines={brushLines()}

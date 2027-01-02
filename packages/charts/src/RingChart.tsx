@@ -37,6 +37,7 @@ export type RingChartProps = Readonly<{
   animate?: boolean;
   loading?: boolean;
   formatValue?: ChartValueFormat;
+  formatShortValue?: ChartValueFormat;
 }>;
 
 type RingEntry = Readonly<{
@@ -84,8 +85,15 @@ const RING_SPRING: SpringPhysics = { stiffness: 400, damping: 25 };
 export function RingChart(props: RingChartProps) {
   const { t } = useText();
   const [size, measure] = createElementSize();
-  const { formatValue: defaultFormatValue, formatShare, formatX } = useChartFormat();
+  const {
+    formatShortValue: defaultFormatShortValue,
+    formatValue: defaultFormatValue,
+    formatShare,
+    formatX,
+  } = useChartFormat();
   const format = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
+  const formatShort = (value: number) =>
+    (props.formatShortValue ?? props.formatValue ?? defaultFormatShortValue)(value);
   const animate = () => props.animate !== false;
 
   const rings = createMemo((): RingEntry[] => {
@@ -188,7 +196,7 @@ export function RingChart(props: RingChartProps) {
   };
   const tooltip = createRadialTooltip(tooltipTarget, frame, animate);
 
-  const centerValue = () => format(activeRing()?.amount ?? total());
+  const centerValue = () => formatShort(activeRing()?.amount ?? total());
   const centerLabel = () => activeRing()?.label ?? t("chart.radial.total");
   const centerSize = () => frame().base * 2 - CENTER_INSET;
 

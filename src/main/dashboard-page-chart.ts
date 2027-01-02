@@ -1,3 +1,4 @@
+import { insetTreemapBox, type TreemapBox, treemapBoxes, treemapGroups } from "@openbot/contracts/chart-treemap";
 import {
   CHAT_CHART_MAX_SERIES,
   type ChatChartCell,
@@ -16,6 +17,7 @@ const PAD_BOTTOM = 28;
 const LABEL_CHARACTER_WIDTH = 6.6;
 const MAX_X_LABELS = 12;
 const HORIZONTAL_ROW = 26;
+const TREEMAP_HEIGHT = 320;
 const MAX_HORIZONTAL_LABEL = 160;
 
 export const STATIC_CHART_STYLE = `
@@ -42,6 +44,14 @@ export const STATIC_CHART_STYLE = `
 .figure .range { fill: var(--muted-foreground); fill-opacity: 0.1; }
 .figure .increase { --c: var(--good); }
 .figure .decrease { --c: var(--bad); }
+.figure .reference { --c: var(--muted-foreground); }
+.figure .reference .line { stroke-width: 1.5; stroke-dasharray: 5 4; }
+.figure .gap { fill: var(--c); fill-opacity: 0.22; }
+.figure .goal { fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; }
+.figure .goal.outline { stroke: var(--card); stroke-width: 5.5; }
+.figure .cell { fill: var(--c); }
+.figure .cell-name { fill: var(--ink); font-weight: 600; }
+.figure .cell-value { fill: var(--ink); fill-opacity: 0.8; }
 .figure .whisker { fill: none; stroke: var(--c); stroke-width: 1.5; }
 .figure .box { fill: var(--c); fill-opacity: 0.2; stroke: var(--c); }
 .figure .area { fill: var(--c); fill-opacity: 0.14; }
@@ -52,6 +62,8 @@ export const STATIC_CHART_STYLE = `
 .legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0; margin: 10px 0 0; font-size: 13px; color: var(--muted-foreground); }
 .legend li { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; }
 .legend i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; }
+.legend .goal-key { --c: var(--ink); }
+.legend .goal-key i, .legend .reference i { height: 3px; border-radius: 1px; }
 .legend b { color: var(--ink); font-weight: 600; margin-inline-start: auto; padding-inline-start: 12px; }
 .pie { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; }
 .pie svg { width: 200px; max-width: 100%; flex: none; }
@@ -154,9 +166,12 @@ function pointName(label: string, series: string): string {
   return series === "" ? label : `${label} · ${series}`;
 }
 
-function legend(names: readonly string[]): string {
+function legend(names: readonly string[], lastClass?: string): string {
   if (names.length < 2 || names.every((name) => name === "")) return "";
-  const items = names.map((name, index) => `<li class="${seriesClass(index)}"><i></i>${escapeText(name)}</li>`);
+  const items = names.map(
+    (name, index) =>
+      `<li class="${lastClass && index === names.length - 1 ? lastClass : seriesClass(index)}"><i></i>${escapeText(name)}</li>`,
+  );
   return `<ul class="legend">${items.join("")}</ul>`;
 }
 
@@ -273,9 +288,55 @@ function lineShapes(
     .join("");
 }
 
+function gapShapes(spec: ChatChartSpec, values: readonly (readonly (number | null)[])[], x: Position, y: Position) {
+  const plot = spec.plot;
+  if (plot?.kind !== "gap") return "";
+  const above: string[] = [];
+  const below: string[] = [];
+  const shape = (points: readonly (readonly [number, number])[]) =>
+    `M${points.map(([left, top]) => `${round(left)} ${round(top)}`).join("L")}Z`;
+  for (const [index, row] of values.entries()) {
+    const next = values[index + 1];
+    const [value, plan] = row;
+    const [nextValue, nextPlan] = next ?? [];
+    if (typeof value !== "number" || typeof plan !== "number") continue;
+    if (typeof nextValue !== "number" || typeof nextPlan !== "number") continue;
+    const start = x(index);
+    const end = x(index + 1);
+    const before = value - plan;
+    const after = spec.curve === "step" ? before : nextValue - nextPlan;
+    const endValue = spec.curve === "step" ? value : nextValue;
+    const endPlan = spec.curve === "step" ? plan : nextPlan;
+    if (before * after >= 0) {
+      if (before === 0 && after === 0) continue;
+      (before + after > 0 ? above : below).push(
+        shape([
+          [start, y(value)],
+          [end, y(endValue)],
+          [end, y(endPlan)],
+          [start, y(plan)],
+        ]),
+      );
+      continue;
+    }
+    const part = before / (before - after);
+    const cross = [start + (end - start) * part, y(value + (nextValue - value) * part)] as const;
+    (before > 0 ? above : below).push(shape([[start, y(value)], cross, [start, y(plan)]]));
+    (after > 0 ? above : below).push(shape([[end, y(nextValue)], cross, [end, y(nextPlan)]]));
+  }
+  const [good, bad] = plot.lowerIsBetter ? [below, above] : [above, below];
+  return `<g class="increase"><path class="gap" d="${good.join("")}"/></g><g class="decrease"><path class="gap" d="${bad.join("")}"/></g>`;
+}
+
+function goalTick(x1: number, y1: number, x2: number, y2: number, tip: string): string {
+  const d = `M${round(x1)} ${round(y1)}L${round(x2)} ${round(y2)}`;
+  return `<g><path class="goal outline" d="${d}"/><path class="goal" d="${d}"/>${tip}</g>`;
+}
+
 function lineChart(spec: ChatChartSpec, area: boolean): string {
   const { labels, series, values } = categoryLayout(spec);
   const stacked = area && spec.stacked;
+  const gap = spec.plot?.kind === "gap";
   const totals = values.map((row) => {
     if (!stacked) return row;
     let sum = 0;
@@ -286,7 +347,7 @@ function lineChart(spec: ChatChartSpec, area: boolean): string {
   });
   const scale = valueScale(
     [...totals.flat().filter((value): value is number => value !== null), ...referenceValues(spec)],
-    area || spec.plot?.kind === "profit-loss",
+    (area && !gap) || spec.plot?.kind === "profit-loss",
   );
   const left = plotLeft(scale, spec.unit);
   const right = WIDTH - 8;
@@ -313,7 +374,7 @@ function lineChart(spec: ChatChartSpec, area: boolean): string {
         const floor = stacked && seriesIndex > 0 ? (row[seriesIndex - 1] ?? 0) : 0;
         return { index, value, floor };
       });
-      const shapes = lineShapes(spec, samples, x, y, area ? "area" : "line");
+      const shapes = lineShapes(spec, samples, x, y, area && !gap ? "area" : "line");
       const tips = values
         .map((row, index) => {
           const value = row[seriesIndex];
@@ -321,11 +382,11 @@ function lineChart(spec: ChatChartSpec, area: boolean): string {
           return `<circle cx="${round(x(index))}" cy="${round(y(totals[index]?.[seriesIndex] ?? value))}" r="6" fill="transparent">${tooltip(`${pointName(labels[index] ?? "", name)}: ${withUnit(fullNumber.format(value), spec.unit)}`)}</circle>`;
         })
         .join("");
-      return `<g class="${seriesClass(seriesIndex)}">${shapes}${tips}</g>`;
+      return `<g class="${gap && seriesIndex === 1 ? "reference" : seriesClass(seriesIndex)}">${shapes}${tips}</g>`;
     })
     .join("");
   const height = PAD_TOP + PLOT_HEIGHT + PAD_BOTTOM;
-  return `${svgOpen(height)}${yAxis(scale, left, right, y, spec.unit)}${guides(spec, left, right, x, y)}<g class="s1">${band}</g>${marks}${xLabels(labels, x, left, right)}</svg>${legend(series)}`;
+  return `${svgOpen(height)}${yAxis(scale, left, right, y, spec.unit)}${guides(spec, left, right, x, y)}<g class="s1">${band}</g>${gapShapes(spec, values, x, y)}${marks}${xLabels(labels, x, left, right)}</svg>${legend(series, gap ? "reference" : undefined)}`;
 }
 
 function lollipop(series: number, x: number, y: number, endX: number, endY: number, tip: string): string {
@@ -390,7 +451,10 @@ function verticalBars(spec: ChatChartSpec): string {
   const plot = spec.plot;
   const intervals = intervalPlot(spec) !== undefined;
   const mixed = plot?.kind === "composed" ? plot.marks : undefined;
-  const barIndexes = series.flatMap((_, index) => (!mixed || mixed[index] === "bar" ? [index] : []));
+  const hasGoal = plot?.kind === "target";
+  const barIndexes = series.flatMap((_, index) =>
+    hasGoal ? (index === 0 ? [index] : []) : !mixed || mixed[index] === "bar" ? [index] : [],
+  );
   const extents =
     plot?.kind === "waterfall"
       ? plot.intervals.flatMap((step) => [step.from, step.to])
@@ -434,10 +498,22 @@ function verticalBars(spec: ChatChartSpec): string {
             );
             if (plot?.kind === "lollipop")
               return lollipop(seriesIndex, start + barWidth / 2, y(from), start + barWidth / 2, y(to), tip);
-            return `<rect class="bar ${seriesClass(seriesIndex)}" x="${round(start)}" y="${round(top)}" width="${round(Math.max(barWidth - 1, 1))}" height="${round(height)}" rx="2">${tip}</rect>`;
+            const tone = value < 0 ? "decrease" : "increase";
+            return `<rect class="bar ${plot?.kind === "profit-loss" ? tone : seriesClass(seriesIndex)}" x="${round(start)}" y="${round(top)}" width="${round(Math.max(barWidth - 1, 1))}" height="${round(height)}" rx="2">${tip}</rect>`;
           }),
         )
         .join("");
+  const goals = hasGoal
+    ? values
+        .map(([, goal], index) => {
+          if (typeof goal !== "number") return "";
+          const tip = tooltip(
+            `${pointName(labels[index] ?? "", series[1] ?? "")}: ${withUnit(fullNumber.format(goal), spec.unit)}`,
+          );
+          return goalTick(x(index) - group / 2 - 4, y(goal), x(index) + group / 2 + 4, y(goal), tip);
+        })
+        .join("")
+    : "";
   const height = PAD_TOP + PLOT_HEIGHT + PAD_BOTTOM;
   const shown = shownLabelIndexes(labels.length, right - left, labelWidth(labels));
   const baseline = PAD_TOP + PLOT_HEIGHT + 18;
@@ -448,7 +524,7 @@ function verticalBars(spec: ChatChartSpec): string {
         : "",
     )
     .join("");
-  return `${svgOpen(height)}${yAxis(scale, left, right, y, spec.unit)}${guides(spec, left, right, x, y)}${bars}${lines}${names}</svg>${intervals ? "" : legend(series)}`;
+  return `${svgOpen(height)}${yAxis(scale, left, right, y, spec.unit)}${guides(spec, left, right, x, y)}${bars}${goals}${lines}${names}</svg>${intervals ? "" : legend(series, hasGoal ? "goal-key" : undefined)}`;
 }
 
 function horizontalBars(spec: ChatChartSpec): string {
@@ -458,42 +534,49 @@ function horizontalBars(spec: ChatChartSpec): string {
       ? row.reduce<number>((sum, value) => sum + Math.max(value ?? 0, 0), 0)
       : Math.max(0, ...row.map((value) => value ?? 0)),
   );
+  const hasGoal = spec.plot?.kind === "target";
   const max = Math.max(1, ...totals);
   const labelRoom = Math.min(MAX_HORIZONTAL_LABEL, labelWidth(labels) + 8);
   const valueRoom = labelWidth(totals.map((total) => withUnit(compactNumber.format(total), spec.unit))) + 10;
   const left = labelRoom + 4;
   const right = WIDTH - valueRoom;
-  const rowHeight =
-    spec.stacked || series.length === 1 ? HORIZONTAL_ROW : Math.max(HORIZONTAL_ROW, series.length * 10 + 8);
+  const single = spec.stacked || hasGoal || series.length === 1;
+  const rowHeight = single ? HORIZONTAL_ROW : Math.max(HORIZONTAL_ROW, series.length * 10 + 8);
   const rows = values
     .map((row, index) => {
       const top = index * rowHeight + 4;
       const label = `<text x="${labelRoom}" y="${top + rowHeight / 2 - 2}" dy="0.32em" text-anchor="end">${escapeText(labels[index] ?? "")}</text>`;
       let start = left;
-      const thickness = spec.stacked || series.length === 1 ? rowHeight - 10 : (rowHeight - 8) / series.length;
+      const thickness = single ? rowHeight - 10 : (rowHeight - 8) / series.length;
       const bars = row
         .map((value, seriesIndex) => {
-          if (value === null || (value <= 0 && spec.plot?.kind !== "lollipop")) return "";
+          const goal = hasGoal && seriesIndex === 1;
+          if (value === null || (value <= 0 && !goal && spec.plot?.kind !== "lollipop")) return "";
           const width = ((right - left) * value) / max;
           const x = spec.stacked ? start : left;
-          const y = spec.stacked || series.length === 1 ? top : top + thickness * seriesIndex;
+          const y = single ? top : top + thickness * seriesIndex;
           if (spec.stacked) start += width;
           const tip = tooltip(
             `${pointName(labels[index] ?? "", series.length > 1 ? (series[seriesIndex] ?? "") : "")}: ${withUnit(fullNumber.format(value), spec.unit)}`,
           );
+          if (goal) return goalTick(x + width, y - 3, x + width, y + thickness + 2, tip);
           if (spec.plot?.kind === "lollipop")
             return lollipop(seriesIndex, x, y + thickness / 2, x + width, y + thickness / 2, tip);
-          return `<rect class="bar ${seriesClass(seriesIndex)}" x="${round(x)}" y="${round(y)}" width="${round(Math.max(width, 1))}" height="${round(Math.max(thickness - 1, 2))}" rx="2">${tip}</rect>`;
+          return `<rect class="bar ${spec.plot?.kind === "profit-loss" ? "increase" : seriesClass(seriesIndex)}" x="${round(x)}" y="${round(y)}" width="${round(Math.max(width, 1))}" height="${round(Math.max(thickness - 1, 2))}" rx="2">${tip}</rect>`;
         })
         .join("");
       const total = totals[index] ?? 0;
       const end = left + ((right - left) * total) / max;
-      const amount = `<text class="value" x="${round(end + 6)}" y="${top + rowHeight / 2 - 2}" dy="0.32em">${escapeText(withUnit(compactNumber.format(total), spec.unit))}</text>`;
+      const measured = hasGoal ? (row[0] ?? null) : total;
+      const amount =
+        measured === null
+          ? ""
+          : `<text class="value" x="${round(end + 6)}" y="${top + rowHeight / 2 - 2}" dy="0.32em">${escapeText(withUnit(compactNumber.format(measured), spec.unit))}</text>`;
       return `${label}${bars}${amount}`;
     })
     .join("");
   const height = values.length * rowHeight + 8;
-  return `${svgOpen(height)}<line class="base" x1="${left}" x2="${left}" y1="0" y2="${height - 4}"/>${rows}</svg>${legend(series)}`;
+  return `${svgOpen(height)}<line class="base" x1="${left}" x2="${left}" y1="0" y2="${height - 4}"/>${rows}</svg>${legend(series, hasGoal ? "goal-key" : undefined)}`;
 }
 
 function arcPath(cx: number, cy: number, radius: number, start: number, end: number): string {
@@ -539,6 +622,56 @@ function pieChart(spec: ChatChartSpec): string | null {
     })
     .join("");
   return `<div class="pie">${svg}<ul class="legend">${items}</ul></div>`;
+}
+
+function shortenLabel(label: string, room: number): string {
+  if (labelWidth([label]) <= room) return label;
+  const characters = [...label];
+  while (characters.length > 0 && labelWidth([`${characters.join("")}…`]) > room) characters.pop();
+  return characters.length > 0 ? `${characters.join("")}…` : "";
+}
+
+function cellLabel(box: TreemapBox, name: string, value: string): string {
+  const room = box.width - 12;
+  if (box.height < 20 || room < 4 * LABEL_CHARACTER_WIDTH) return "";
+  const left = round(box.x + 7);
+  const amount =
+    box.height >= 36 && labelWidth([value]) <= room
+      ? `<text class="cell-value" x="${left}" y="${round(box.y + 31)}">${escapeText(value)}</text>`
+      : "";
+  return `<text class="cell-name" x="${left}" y="${round(box.y + 16)}">${escapeText(shortenLabel(name, room))}</text>${amount}`;
+}
+
+function treemapChart(spec: ChatChartSpec): string {
+  const groups = treemapGroups(spec.rows);
+  const grouped = groups.some((group) => group.named);
+  const boxes = treemapBoxes(
+    groups.map((group) => group.value),
+    { x: 0, y: 0, width: WIDTH, height: TREEMAP_HEIGHT },
+  );
+  const amount = (value: number) => withUnit(compactNumber.format(value), spec.unit);
+  const shapes = groups.map((group, groupIndex) => {
+    const box = boxes[groupIndex];
+    if (!box) return "";
+    const headed = group.named && box.width >= 56 && box.height >= 52;
+    const heading = headed ? cellLabel({ ...box, x: box.x - 3, height: 22 }, group.label, "") : "";
+    const inner = insetTreemapBox(box, grouped ? 2 : 0, headed ? 22 : 0);
+    const partBoxes = treemapBoxes(
+      group.parts.map((part) => part.value),
+      inner,
+    );
+    const largest = group.parts[0]?.value ?? 1;
+    const cells = group.parts.map((part, index) => {
+      const cell = insetTreemapBox(partBoxes[index] ?? inner, 1, 1);
+      if (cell.width <= 0 || cell.height <= 0) return "";
+      const name = group.named ? `${group.label} / ${part.label}` : part.label;
+      const tint = (0.2 + 0.24 * Math.sqrt(part.value / largest)).toFixed(2);
+      const tip = tooltip(`${name}: ${withUnit(fullNumber.format(part.value), spec.unit)}`);
+      return `<rect class="cell" fill-opacity="${tint}" x="${round(cell.x)}" y="${round(cell.y)}" width="${round(cell.width)}" height="${round(cell.height)}" rx="4">${tip}</rect>${cellLabel(cell, part.label, amount(part.value))}`;
+    });
+    return `<g class="${seriesClass(groupIndex)}">${heading}${cells.join("")}</g>`;
+  });
+  return `${svgOpen(TREEMAP_HEIGHT)}${shapes.join("")}</svg>`;
 }
 
 function funnelChart(spec: ChatChartSpec): string {
@@ -661,7 +794,7 @@ function chartArt(spec: ChatChartSpec): string | null {
         ? horizontalBars(spec)
         : verticalBars(spec);
     case "pie":
-      return pieChart(spec);
+      return spec.plot?.kind === "treemap" ? treemapChart(spec) : pieChart(spec);
     case "funnel":
       return funnelChart(spec);
     case "gauge":
@@ -676,7 +809,7 @@ function chartArt(spec: ChatChartSpec): string | null {
 function chartBody(spec: ChatChartSpec, forecastLabel: string): string {
   const art = chartArt(spec);
   if (art === null) return dataTable(spec, forecastLabel);
-  const scaled = spec.type === "pie" ? "" : " scaled";
+  const scaled = spec.type === "pie" && spec.plot?.kind !== "treemap" ? "" : " scaled";
   return `<div class="chart-art${scaled}">${art}</div><div class="chart-data">${dataTable(spec, forecastLabel)}</div>`;
 }
 

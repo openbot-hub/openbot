@@ -1,6 +1,9 @@
+import { RollingNumber } from "@openbot/ui/rolling-number";
+import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { scaleBand } from "d3-scale";
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, createUniqueId, For, Show } from "solid-js";
+import { signColor, useChangeText } from "./chart-change";
 import { type ChartFormat, numericCell, useChartFormat } from "./chart-format";
 import { createChartHover } from "./chart-hover";
 import { createIntro, createMorph, createSpring, uniqueRowIds } from "./chart-motion";
@@ -13,6 +16,8 @@ import {
   ChartTooltip,
   createRowTick,
   createRowTitle,
+  GridLines,
+  type LegendKeys,
   plotStyle,
   showLegend,
   sidePlacement,
@@ -37,6 +42,8 @@ import type {
   ChartFrameProps,
   ChartReferenceArea,
   ChartReferenceLine,
+  ChartRow,
+  ChartSeries,
   ChartTrendLine,
 } from "./chart-types";
 import { type BarInterval, IntervalBars, intervalValues } from "./interval-bars";
@@ -45,10 +52,10 @@ import {
   type BarShape,
   bandTotal,
   barGroup,
+  barMax,
   barPath,
   groupSegments,
   mixBars,
-  SINGLE_BAR_MAX,
   stackSegments,
   stackSpans,
   stackTotals,
@@ -74,8 +81,8 @@ const BARE_MARGIN = 8;
 const LABEL_GAP = 12;
 const X_LABEL_OFFSET = 10;
 const CATEGORY_LABEL_MAX = 160;
-const PADDING_INNER = 0.32;
-const PADDING_OUTER = 0.16;
+const PADDING_INNER = 0.2;
+const PADDING_OUTER = 0.1;
 const STACK_GAP = 2;
 const GROW_STAGGER = 35;
 const GROW_STAGGER_MAX = 400;
@@ -86,6 +93,8 @@ const LOLLIPOP_RADIUS = 6;
 const LOLLIPOP_ACTIVE_RADIUS = 7.5;
 const LOLLIPOP_HALO = 12;
 const LOLLIPOP_GAP = 3;
+const TARGET_OVERHANG = 4;
+const TARGET_COLOR = "var(--chart-foreground)";
 
 type BarOrientation = "vertical" | "horizontal";
 
@@ -96,6 +105,8 @@ export type BarChartProps = ChartFrameProps &
     valueLabels?: boolean | undefined;
     variant?: ChartBarVariant;
     intervals?: readonly BarInterval[] | undefined;
+    signColors?: boolean | undefined;
+    target?: ChartSeries | undefined;
     referenceLines?: readonly ChartReferenceLine[];
     referenceAreas?: readonly ChartReferenceArea[];
     trendLine?: ChartTrendLine | undefined;
@@ -108,6 +119,8 @@ type Bar = Readonly<{ band: number; key: string; color: string; d: string; style
 type EndLabel = Readonly<{ band: number; key: string; text: string; style: JSX.CSSProperties }>;
 
 type Line = Readonly<{ x1: number; x2: number; y1: number; y2: number }>;
+
+type TargetTick = Line & Readonly<{ band: number }>;
 
 type Lollipop = Readonly<{
   band: number;
@@ -125,6 +138,9 @@ type Label = Readonly<{ text: string; band: number; style: JSX.CSSProperties }>;
 type ActiveState = Readonly<{ band: number; x: number; y: number; placement: TooltipPlacement; title: string }>;
 
 export function BarChart(props: BarChartProps) {
+  const id = createUniqueId();
+  const { t } = useText();
+  const changeText = useChangeText();
   const [size, measure] = createElementSize();
   const series = createSeriesState(() => props.series);
   const hover = createChartHover(() => ({ start: 0, end: props.data.length - 1 }));
@@ -137,6 +153,8 @@ export function BarChart(props: BarChartProps) {
   const formatValue = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
   const formatRowX = createRowTitle(props);
   const formatRowTick = createRowTick(props);
+  const targetValue = (row: ChartRow | undefined) => (props.target ? numericCell(row?.[props.target.key]) : null);
+  const barColor = (value: number, color: string) => (props.signColors ? signColor(value) : color);
   const includeZero = () => !props.intervals?.[0]?.whiskers;
   const values = createMemo(() => [
     ...(props.intervals
@@ -144,6 +162,7 @@ export function BarChart(props: BarChartProps) {
       : stacked()
         ? stackTotals(props.data, series.visible())
         : seriesValues(props.data, series.visible())),
+    ...(props.target ? props.data.flatMap((row) => targetValue(row) ?? []) : []),
     ...referenceValues(props.referenceLines, props.referenceAreas),
   ]);
   const endTexts = createMemo(() =>
@@ -204,7 +223,7 @@ export function BarChart(props: BarChartProps) {
     const frame = layout();
     const visible = series.visible();
     const ids = rowIds();
-    const group = barGroup(frame.bandwidth, stacked() ? 1 : visible.length);
+    const group = barGroup(frame.bandwidth, stacked() ? 1 : visible.length, horizontal());
     const segments = stacked() ? stackSegments(props.data, visible) : groupSegments(props.data, visible);
     return {
       bars: segments.map((segment) => {
@@ -219,7 +238,7 @@ export function BarChart(props: BarChartProps) {
           id: `${ids[segment.band] ?? segment.band}:${seriesId}`,
           band: segment.band,
           key: segment.series.key,
-          color: segment.series.color,
+          color: barColor(segment.to, segment.series.color),
           crossStart: center - group.width / 2 + offset,
           thickness: group.thickness,
           from,
@@ -327,6 +346,16 @@ export function BarChart(props: BarChartProps) {
     });
   });
 
+  const clearOfTarget = (end: number, positive: boolean, text: string, row: ChartRow | undefined) => {
+    const target = targetValue(row);
+    if (target === null) return end;
+    const frame = layout();
+    const at = frame.value(target);
+    const distance = frame.horizontal === positive ? at - end : end - at;
+    const reach = labelGap() + (frame.horizontal ? estimateLabelWidth([text]) : VALUE_LABEL_HEIGHT);
+    return distance > 0 && distance <= reach ? at : end;
+  };
+
   const endLabels = createMemo((): EndLabel[] => {
     if (!props.valueLabels) return [];
     const frame = layout();
@@ -339,18 +368,36 @@ export function BarChart(props: BarChartProps) {
       const cross = bar.crossStart + bar.thickness / 2;
       const positive = rises(bar, frame.horizontal);
       const offset = positive ? labelGap() : -labelGap();
+      const text = formatValue(value);
+      const end = clearOfTarget(bar.to, positive, text, row);
       const style: JSX.CSSProperties = frame.horizontal
         ? {
-            left: `${bar.to + offset}px`,
+            left: `${end + offset}px`,
             top: `${cross}px`,
             transform: positive ? "translateY(-50%)" : "translate(-100%, -50%)",
           }
         : {
             left: `${cross}px`,
-            top: `${bar.to - offset}px`,
+            top: `${end - offset}px`,
             transform: positive ? "translate(-50%, -100%)" : "translateX(-50%)",
           };
-      return [{ band: bar.band, key: stacked() ? "" : bar.key, text: formatValue(value), style }];
+      return [{ band: bar.band, key: stacked() ? "" : bar.key, text, style }];
+    });
+  });
+
+  const targets = createMemo((): TargetTick[] => {
+    const frame = layout();
+    const { width } = barGroup(frame.bandwidth, stacked() ? 1 : series.visible().length, horizontal());
+    return props.data.flatMap((row, band) => {
+      const value = targetValue(row);
+      const center = frame.centers[band];
+      if (value === null || center === undefined || width <= 0) return [];
+      const at = frame.value(value);
+      const start = center - width / 2 - TARGET_OVERHANG;
+      const end = center + width / 2 + TARGET_OVERHANG;
+      return [
+        frame.horizontal ? { band, x1: at, x2: at, y1: start, y2: end } : { band, x1: start, x2: end, y1: at, y2: at },
+      ];
     });
   });
 
@@ -456,11 +503,23 @@ export function BarChart(props: BarChartProps) {
     const rows = series.visible().flatMap((entry) => {
       const value = numericCell(row?.[entry.key]);
       if (value === null) return [];
-      const color = interval ? (interval.color ?? "var(--chart-1)") : entry.color;
+      const color = interval ? (interval.color ?? "var(--chart-1)") : barColor(value, entry.color);
       return [{ key: entry.key, label: entry.label, color, value: formatValue(value) }];
     });
     if (interval?.endLabel)
       rows.push({ key: "end", label: interval.endLabel, color: "var(--chart-1)", value: formatValue(interval.to) });
+    const target = targetValue(row);
+    if (props.target && target !== null) {
+      rows.push({ key: "target", label: props.target.label, color: TARGET_COLOR, value: formatValue(target) });
+      const value = numericCell(row?.[props.series[0]?.key ?? ""]);
+      if (value !== null)
+        rows.push({
+          key: "difference",
+          label: t("chart.difference"),
+          color: "transparent",
+          value: changeText(target, value, formatValue),
+        });
+    }
     return {
       visible: ownHover() && isActive(),
       x: tooltipX(),
@@ -471,6 +530,20 @@ export function BarChart(props: BarChartProps) {
       rows,
     };
   });
+
+  const legendKeys = createMemo((): LegendKeys | undefined => {
+    const first = series.all()[0];
+    if (!props.target || !first) return undefined;
+    return {
+      items: [
+        { key: first.key, label: first.label, color: first.color },
+        { key: props.target.key, label: props.target.label, color: TARGET_COLOR, mark: "tick" },
+      ],
+      isDimmed: () => false,
+      focus: () => undefined,
+    };
+  });
+  const tableSeries = () => (props.target ? [...props.series, props.target] : props.series);
 
   const intro = createIntro(() => layout().right > layout().left && props.loading !== true, INTRO_MS);
   const grows = () => props.animate !== false && intro();
@@ -495,7 +568,11 @@ export function BarChart(props: BarChartProps) {
 
   return (
     <figure class="openbot-chart" aria-busy={ariaFlag(props.loading === true)}>
-      <ChartHeader legend={!props.intervals && showLegend(props)} series={series} />
+      <ChartHeader
+        legend={!props.intervals && (props.target ? (props.legend ?? true) : showLegend(props))}
+        series={series}
+        keys={legendKeys()}
+      />
       <div
         ref={measure}
         class="openbot-chart-plot"
@@ -532,18 +609,21 @@ export function BarChart(props: BarChartProps) {
                 height={bandHighlight().height}
                 rx="6"
               />
-              <For each={gridLines()} keyed={false}>
-                {(line) => (
-                  <line class="openbot-chart-grid-line" x1={line().x1} x2={line().x2} y1={line().y1} y2={line().y2} />
-                )}
-              </For>
+              <GridLines
+                lines={gridLines()}
+                id={`${id}-grid`}
+                x={layout().left}
+                width={layout().right - layout().left}
+                height={layout().height}
+                fades={!horizontal()}
+              />
               <ReferenceMarks shapes={referenceAreas()} />
               <Show when={props.intervals}>
                 {(intervals) => (
                   <IntervalBars
                     intervals={intervals()}
                     frame={layout()}
-                    maxWidth={SINGLE_BAR_MAX}
+                    maxWidth={barMax(false)}
                     active={activeBand()}
                     reveal={grows()}
                   />
@@ -566,7 +646,7 @@ export function BarChart(props: BarChartProps) {
               </Show>
               <Show when={includeZero()}>
                 <line
-                  class="openbot-chart-baseline"
+                  class={["openbot-chart-baseline", { "is-zero": props.signColors === true }]}
                   x1={baselineLine().x1}
                   x2={baselineLine().x2}
                   y1={baselineLine().y1}
@@ -616,6 +696,19 @@ export function BarChart(props: BarChartProps) {
                   </g>
                 )}
               </For>
+              <For each={targets()} keyed={false}>
+                {(tick) => (
+                  <g
+                    class={[
+                      "openbot-chart-target",
+                      { "openbot-chart-end-intro": grows(), "is-dimmed": isMuted(tick().band) },
+                    ]}
+                  >
+                    <line class="is-outline" x1={tick().x1} x2={tick().x2} y1={tick().y1} y2={tick().y2} />
+                    <line x1={tick().x1} x2={tick().x2} y1={tick().y1} y2={tick().y2} />
+                  </g>
+                )}
+              </For>
               <ReferenceMarks shapes={referenceLines()} />
               <TrendMarks segments={trends()} isDimmed={series.isDimmed} intro={grows()} contrast />
             </svg>
@@ -653,7 +746,7 @@ export function BarChart(props: BarChartProps) {
                     ]}
                     style={label().style}
                   >
-                    {label().text}
+                    <RollingNumber value={label().text} />
                   </span>
                 )}
               </For>
@@ -662,7 +755,7 @@ export function BarChart(props: BarChartProps) {
           </Show>
         </Show>
       </div>
-      <ChartDataTable {...props} />
+      <ChartDataTable {...props} series={tableSeries()} />
       <OverlayList
         lines={props.referenceLines}
         areas={props.referenceAreas}
