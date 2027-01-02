@@ -329,6 +329,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "توقّف OpenCode لأن أحد الوكلاء فتح ملفًا أكبر مما يستطيع التعامل معه. أوقف هذا عمل جميع وكلاء OpenCode في الوقت نفسه. أرسل رسالتك مرة أخرى. اطلب من وكلائك ألا يفتحوا ملفات أكبر من 7 ميغابايت تقريبًا.",
   "error.provider.opencodeStillStarting": "لم ينتهِ OpenCode من التحميل في الوقت المحدد. سيحاول OpenBot مرة أخرى.",
+  "error.provider.opencodeModelsNotListed":
+    "لم يعرض OpenCode أي نماذج بعد. انتظر قليلًا، ثم حاول مرة أخرى. إذا استمرت المشكلة، فالصق مفتاح OpenCode Go في إعدادات OpenCode.",
   "error.provider.opencodeLocalServiceBlocked":
     "لا يستطيع OpenCode الوصول إلى خدمته المحلية على الكمبيوتر الذي يعمل عليه. قد يمنعه جدار حماية أو تطبيق أمان أو تطبيق وكيل أو VPN. اسمح لـ OpenCode في ذلك التطبيق، ثم أعد المحاولة.",
   "error.provider.opencodeRateLimited":

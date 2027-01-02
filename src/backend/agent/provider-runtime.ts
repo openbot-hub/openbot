@@ -412,6 +412,7 @@ function userMustFixStart(reason: string | null | undefined): reason is string {
 function keepsStartReason(reason: string | null | undefined): reason is string {
   return (
     reason === sourceText("error.provider.opencodeLocalServiceBlocked") ||
+    reason === sourceText("error.provider.opencodeModelsNotListed") ||
     reason === sourceText("error.provider.hermesBackgroundTaskOff") ||
     reason === sourceText("error.provider.hermesBackgroundServiceUnavailable") ||
     reason === sourceText("error.provider.kimiNeedsGit") ||
@@ -6096,7 +6097,8 @@ export class ProviderRuntime implements ProviderPort {
       if (status?.message === sourceText("error.provider.realtimeLimitZero")) return;
       if (
         (status?.message === OPENCODE_INTERNAL_FAILURE ||
-          status?.message === sourceText("error.provider.opencodeStillStarting")) &&
+          status?.message === sourceText("error.provider.opencodeStillStarting") ||
+          status?.message === sourceText("error.provider.opencodeModelsNotListed")) &&
         this.#restartTimers.has(provider)
       )
         return;
@@ -6680,7 +6682,12 @@ export class ProviderRuntime implements ProviderPort {
                     this.#scheduleRestart(provider, 5_000 * 2 ** ((this.#startFailures.get(provider) ?? 1) - 1), true);
                 }
               }
-              if (provider === "opencode" && isOpenCodeInternalFailure(failed)) {
+              if (
+                provider === "opencode" &&
+                (isOpenCodeInternalFailure(failed) ||
+                  isOpenCodeStarting(failed) ||
+                  message === sourceText("error.provider.opencodeModelsNotListed"))
+              ) {
                 const retryMessage = this.#retryAfterTimeout(provider, !disposed());
                 if (isOpenCodeStarting(failed)) return this.#showOpenCodeStillStarting(failure, retryMessage);
               }

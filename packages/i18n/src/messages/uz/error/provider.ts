@@ -361,6 +361,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "Agent uning uchun juda katta faylni ochgani sababli OpenCode toʻxtadi. Bu barcha OpenCode agentlarining ishini bir vaqtda toʻxtatdi. Xabaringizni qayta yuboring. Agentlaringizga taxminan 7 MB dan katta fayllarni ochmaslikni ayting.",
   "error.provider.opencodeStillStarting": "OpenCode oʻz vaqtida yuklanib boʻlmadi. OpenBot qayta urinadi.",
+  "error.provider.opencodeModelsNotListed":
+    "OpenCode hali hech qanday modelni koʻrsatmadi. Biroz kuting, soʻng qayta urinib koʻring. Muammo davom etsa, OpenCode sozlamalariga OpenCode Go kalitini joylashtiring.",
   "error.provider.opencodeLocalServiceBlocked":
     "OpenCode oʻzi ishlayotgan kompyuterdagi mahalliy xizmatiga ulana olmayapti. Xavfsizlik devori, xavfsizlik ilovasi yoki proksi yo VPN ilovasi uni bloklayotgan boʻlishi mumkin. Oʻsha ilovada OpenCode ga ruxsat bering, soʻng qayta urinib koʻring.",
   "error.provider.opencodeRateLimited":

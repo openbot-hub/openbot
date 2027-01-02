@@ -346,6 +346,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "OpenCode zatrzymał się, ponieważ agent otworzył plik zbyt duży dla OpenCode. Zatrzymało to pracę wszystkich agentów OpenCode jednocześnie. Wyślij wiadomość ponownie. Poproś agentów, aby nie otwierali plików większych niż około 7 MB.",
   "error.provider.opencodeStillStarting": "OpenCode nie zakończył ładowania na czas. OpenBot spróbuje ponownie.",
+  "error.provider.opencodeModelsNotListed":
+    "OpenCode nie podał jeszcze żadnych modeli. Poczekaj chwilę, a potem spróbuj ponownie. Jeśli problem się powtarza, wklej klucz OpenCode Go w ustawieniach OpenCode.",
   "error.provider.opencodeLocalServiceBlocked":
     "OpenCode nie może połączyć się z własną usługą lokalną na komputerze, na którym działa. Może to blokować zapora, aplikacja zabezpieczająca albo aplikacja proxy lub VPN. Zezwól na OpenCode w tej aplikacji, a potem spróbuj ponownie.",
   "error.provider.opencodeRateLimited":

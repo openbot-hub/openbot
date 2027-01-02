@@ -351,6 +351,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "OpenCode se zastavilo, protože agent otevřel soubor, který je pro něj příliš velký. Tím se současně zastavila práce všech agentů OpenCode. Odešlete zprávu znovu. Řekněte agentům, aby neotvírali soubory větší než zhruba 7 MB.",
   "error.provider.opencodeStillStarting": "OpenCode se včas nenačetlo. OpenBot to zkusí znovu.",
+  "error.provider.opencodeModelsNotListed":
+    "OpenCode zatím nenabídl žádné modely. Chvíli počkejte a pak to zkuste znovu. Pokud problém trvá, vložte klíč OpenCode Go v nastavení OpenCode.",
   "error.provider.opencodeLocalServiceBlocked":
     "OpenCode se nemůže spojit se svou lokální službou na počítači, kde běží. Může ji blokovat firewall, bezpečnostní aplikace, proxy nebo VPN. Povolte OpenCode v dané aplikaci a zkuste to znovu.",
   "error.provider.opencodeRateLimited":

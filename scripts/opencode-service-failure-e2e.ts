@@ -106,6 +106,9 @@ interface Report {
   slowPlugins?: StartReport;
   stuckPlugins?: StartReport;
   blockedLocalService?: StartReport;
+  slowModelList?: StartReport;
+  restartedModelList?: StartReport;
+  pausedModelList?: StartReport;
   loadingModel?: ModelReport;
   goneModel?: ModelReport;
   stuckModel?: ModelReport;
@@ -341,7 +344,7 @@ async function startWithActivationFailures(
   requestTimeoutMs: number,
   activationDelayMs: number,
   settled: (row: { state: string; message: string | null } | undefined) => boolean,
-  activationError?: "server-unavailable",
+  activationError?: "server-unavailable" | "no-models",
   startCount = 1,
 ): Promise<StartReport> {
   const folder = join(root, name);
@@ -766,6 +769,31 @@ try {
   );
   assert.equal(report.stuckPlugins.starts, 1, "The model list is asked again inside the same start.");
   assert.ok(report.stuckPlugins.activationFailures > 1, "The start asks again before it gives up.");
+
+  let noModelsShown = false;
+  [report.slowModelList, report.restartedModelList, report.pausedModelList] = await Promise.all([
+    startWithActivationFailures("slow-model-list", 2, 10_000, 0, (row) => row?.state !== "starting", "no-models"),
+    startWithActivationFailures(
+      "restarted-model-list",
+      -1,
+      3_000,
+      0,
+      (row) => {
+        noModelsShown ||= row?.state === "error";
+        return noModelsShown && row?.state !== "error";
+      },
+      "no-models",
+    ),
+    startWithActivationFailures("paused-model-list", -1, 3_000, 0, (row) => row?.state === "error", "no-models", 3),
+  ]);
+  assert.equal(report.slowModelList.state, "available", "OpenCode starts once its first model shows.");
+  assert.equal(report.slowModelList.starts, 1, "The first start waits for the models; it does not fail.");
+  assert.equal(report.slowModelList.activationFailures, 2);
+  assert.equal(
+    report.pausedModelList.message,
+    sourceText("error.provider.opencodeModelsNotListed"),
+    "An OpenCode with no models says so in plain text, also after many starts.",
+  );
 
   report.blockedLocalService = await startWithActivationFailures(
     "blocked-local-service",

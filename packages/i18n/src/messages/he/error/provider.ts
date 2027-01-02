@@ -329,6 +329,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "OpenCode נעצר כי סוכן פתח קובץ גדול מדי עבורו. זה עצר את העבודה של כל סוכני OpenCode באותו זמן. יש לשלוח את ההודעה שוב. יש לבקש מהסוכנים לא לפתוח קבצים גדולים מכ-7 MB.",
   "error.provider.opencodeStillStarting": "OpenCode לא סיים להיטען בזמן. OpenBot ינסה שוב.",
+  "error.provider.opencodeModelsNotListed":
+    "OpenCode עדיין לא הציג מודלים. יש להמתין רגע ואז לנסות שוב. אם הבעיה נמשכת, יש להדביק מפתח OpenCode Go בהגדרות OpenCode.",
   "error.provider.opencodeLocalServiceBlocked":
     "OpenCode לא מצליח להגיע לשירות המקומי שלו במחשב שבו הוא פועל. חומת אש, אפליקציית אבטחה או אפליקציית פרוקסי או VPN עלולות לחסום אותו. יש לאשר את OpenCode באפליקציה הזו ולנסות שוב.",
   "error.provider.opencodeRateLimited":

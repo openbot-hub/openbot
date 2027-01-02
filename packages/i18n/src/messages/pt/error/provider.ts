@@ -355,6 +355,8 @@ export const messages = {
   "error.provider.opencodeEventTooLarge":
     "O OpenCode parou porque um agente abriu um arquivo grande demais para ele. Isso parou o trabalho de todos os agentes do OpenCode ao mesmo tempo. Envie sua mensagem novamente. Peça aos seus agentes que não abram arquivos maiores que cerca de 7 MB.",
   "error.provider.opencodeStillStarting": "O OpenCode não terminou de carregar a tempo. O OpenBot vai tentar de novo.",
+  "error.provider.opencodeModelsNotListed":
+    "O OpenCode ainda não listou nenhum modelo. Aguarde um momento e tente novamente. Se o problema continuar, cole uma chave do OpenCode Go nas configurações do OpenCode.",
   "error.provider.opencodeLocalServiceBlocked":
     "O OpenCode não consegue acessar o próprio serviço local no computador em que ele roda. Um firewall, um app de segurança ou um app de proxy ou VPN pode bloquear o acesso. Libere o OpenCode nesse app e tente de novo.",
   "error.provider.opencodeRateLimited":

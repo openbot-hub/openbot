@@ -219,7 +219,14 @@ function hasOpenCodeErrorName(error: unknown, errorName: string): boolean {
 }
 
 export function isOpenCodeStarting(error: unknown): boolean {
-  return hasOpenCodeErrorName(error, "ServiceUnavailableError");
+  return hasOpenCodeErrorName(error, "ServiceUnavailableError") || hasOpenCodeErrorName(error, "CatalogNotReady");
+}
+
+function openCodeStartFailure(error: RequestError): string | null {
+  if (isOpenCodeServerLost(error)) return sourceText("error.provider.opencodeLocalServiceBlocked");
+  return hasOpenCodeErrorName(error, "CatalogNotReady") && /\bno models are available\b/iu.test(error.message)
+    ? sourceText("error.provider.opencodeModelsNotListed")
+    : null;
 }
 
 function isOpenCodeServiceFailure(error: unknown): boolean {
@@ -936,8 +943,7 @@ export const OPENCODE_ACP_FLAVOR: AcpFlavor = {
   refusedRequest: isGenericOpenCodeRefusal,
   keepsFailureCause: isOpenCodeNotFoundRequest,
   serverLost: isOpenCodeServerLost,
-  startUnreachable: (error) =>
-    isOpenCodeServerLost(error) ? sourceText("error.provider.opencodeLocalServiceBlocked") : null,
+  startUnreachable: openCodeStartFailure,
   emptyAnswerFailure: ({ reasoned }) =>
     sourceText(reasoned ? "error.provider.opencodeReasoningWithoutAnswer" : "error.provider.opencodeNoAnswer"),
   emptyReasonedReply: /^[\p{Terminal_Punctuation}\p{Dash_Punctuation}…]{1,5}$/u,
