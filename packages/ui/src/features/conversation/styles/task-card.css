@@ -3,6 +3,7 @@
   min-width: 0;
 }
 .message-shell .task-card {
+  order: 1;
   margin-top: var(--openbot-space-1);
 }
 .chat-action-status .task-card {
@@ -20,7 +21,9 @@
 .message-entry-user .message-shell .task-card {
   width: auto;
   flex: 0 0 calc(100% - var(--message-author-column, 0px) - var(--openbot-space-2));
-  order: 1;
+}
+.virtual-chat-row[data-next-grouped="agent"] .message-shell .task-card {
+  margin-bottom: var(--openbot-space-1-5);
 }
 .channel-task-others {
   padding-bottom: var(--openbot-space-1-5);
