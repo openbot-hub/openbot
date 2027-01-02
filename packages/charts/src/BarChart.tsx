@@ -11,6 +11,7 @@ import {
   ChartHeader,
   ChartSkeleton,
   ChartTooltip,
+  createRowTick,
   createRowTitle,
   plotStyle,
   showLegend,
@@ -135,6 +136,7 @@ export function BarChart(props: BarChartProps) {
   const { axisValueFormat, formatValue: defaultFormatValue, formatX: defaultFormatX } = useChartFormat();
   const formatValue = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
   const formatRowX = createRowTitle(props);
+  const formatRowTick = createRowTick(props);
   const includeZero = () => !props.intervals?.[0]?.whiskers;
   const values = createMemo(() => [
     ...(props.intervals
@@ -150,7 +152,7 @@ export function BarChart(props: BarChartProps) {
 
   const layout = createMemo(() => {
     const { width, height } = size();
-    const categories = props.data.map(formatRowX);
+    const categories = props.data.map(formatRowTick);
     const isHorizontal = horizontal();
     const labelRoom = props.valueLabels ? VALUE_LABEL_HEIGHT + labelGap() - VALUE_LABEL_GAP : 0;
     const endRoom = props.valueLabels ? estimateLabelWidth(endTexts()) + labelGap() : 0;

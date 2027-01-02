@@ -12,6 +12,7 @@ import {
   ChartHeader,
   ChartSkeleton,
   ChartTooltip,
+  createRowTick,
   createRowTitle,
   plotStyle,
   showLegend,
@@ -96,6 +97,7 @@ export function ComposedChart(props: ComposedChartProps) {
   const { axisValueFormat, formatValue: defaultFormatValue, formatX: defaultFormatX } = useChartFormat();
   const formatValue = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
   const formatRowX = createRowTitle(props);
+  const formatRowTick = createRowTick(props);
   const kinds = createMemo(() => new Map(props.series.map((entry) => [entry.key, entry.kind])));
   const kindOf = (key: string): ComposedKind => kinds().get(key) ?? "line";
   const barSeries = createMemo(() => series.visible().filter((entry) => kindOf(entry.key) === "bar"));
@@ -109,7 +111,7 @@ export function ComposedChart(props: ComposedChartProps) {
 
   const layout = createMemo(() => {
     const { width, height } = size();
-    const categories = props.data.map(formatRowX);
+    const categories = props.data.map(formatRowTick);
     const top =
       MARGIN_TOP + (hasStandingLabels(props.referenceLines, props.referenceAreas, false) ? STANDING_LABEL_ROOM : 0);
     const bottom = Math.max(top, height - MARGIN_BOTTOM);

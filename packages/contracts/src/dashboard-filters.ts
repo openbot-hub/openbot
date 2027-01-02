@@ -1,4 +1,15 @@
 import type { ChatChartCell, ChatChartRow, ChatChartSpec, ChatChartView } from "./chat-chart";
+import {
+  dashboardWeekAt,
+  dashboardWeekEnd,
+  dashboardWeekIndex,
+  dashboardWeekInYear,
+  dashboardWeekMonth,
+  dashboardWeekOfDay,
+  dashboardWeekStart,
+  MAX_DASHBOARD_WEEK,
+  MIN_DASHBOARD_WEEK,
+} from "./dashboard-weeks";
 import type { DashboardFilter } from "./ipc-dashboard";
 
 const ISO_YEAR_MONTH = /^((?:19\d{2}|[2-9]\d{3}))[-/](0[1-9]|1[0-2])(?:[-/](\d{2})(?:[T\s].*)?)?$/u;
@@ -29,6 +40,7 @@ interface ParsedPeriod {
   year?: number;
   month?: number;
   day?: number;
+  week?: number;
 }
 
 function monthFromWord(word: string): number | undefined {
@@ -44,6 +56,8 @@ function parseCellPeriod(cell: ChatChartCell | undefined): ParsedPeriod | null {
     const day = iso[3] ? Number(iso[3]) : undefined;
     return { year: Number(iso[1]), month: Number(iso[2]), ...(day === undefined ? {} : { day }) };
   }
+  const week = dashboardWeekIndex(text);
+  if (week !== null) return { ...dashboardWeekMonth(week), week };
   const yearOnly = YEAR_ONLY.exec(text);
   if (yearOnly?.[1]) return { year: Number(yearOnly[1]) };
   const monthYear = MONTH_NAME_YEAR.exec(text);
@@ -59,12 +73,20 @@ function parseCellPeriod(cell: ChatChartCell | undefined): ParsedPeriod | null {
   return null;
 }
 
+function periodWeek(period: ParsedPeriod | null): number | null {
+  if (period?.week !== undefined) return period.week;
+  if (period?.year === undefined || period.month === undefined || period.day === undefined) return null;
+  return dashboardWeekOfDay(period.year, period.month, period.day);
+}
+
 function periodStartMs(period: ParsedPeriod): number | null {
+  if (period.week !== undefined) return dashboardWeekStart(period.week);
   if (period.year === undefined) return null;
   return Date.UTC(period.year, (period.month ?? 1) - 1, period.day ?? 1);
 }
 
 function periodEndMs(period: ParsedPeriod): number | null {
+  if (period.week !== undefined) return dashboardWeekEnd(period.week);
   if (period.year === undefined) return null;
   if (period.day !== undefined && period.month !== undefined)
     return Date.UTC(period.year, period.month - 1, period.day, 23, 59, 59, 999);
@@ -77,8 +99,31 @@ function parseTargetMonth(value: string): { year: number; month: number } | null
   return match?.[1] && match[2] ? { year: Number(match[1]), month: Number(match[2]) } : null;
 }
 
+function parseTargetDay(value: string): Date | null {
+  const match = /^((?:19\d{2}|[2-9]\d{3})-(?:0[1-9]|1[0-2]))-(\d{2})$/u.exec(value);
+  if (!match) return null;
+  const day = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(day.getTime()) && day.getUTCDate() === Number(match[2]) ? day : null;
+}
+
 function parseTargetYear(value: string): number | null {
   return /^(?:19\d{2}|[2-9]\d{3})$/u.test(value) ? Number(value) : null;
+}
+
+function ganttRowOverlaps(row: ChatChartRow, targetStart: number, targetEnd: number): boolean | null {
+  const start = parseCellPeriod(row[1]);
+  const end = parseCellPeriod(row[2]);
+  const startMs = start ? periodStartMs(start) : null;
+  const endMs = end ? periodEndMs(end) : null;
+  if (startMs === null || endMs === null) return null;
+  return startMs <= targetEnd && endMs >= targetStart;
+}
+
+function rowPeriodMatchesWeek(spec: ChatChartSpec, row: ChatChartRow, target: number): boolean | null {
+  if (PERIOD_SKIP_TYPES.has(spec.type)) return null;
+  if (spec.type === "gantt") return ganttRowOverlaps(row, dashboardWeekStart(target), dashboardWeekEnd(target));
+  const week = periodWeek(parseCellPeriod(row[0]));
+  return week === null ? null : week === target;
 }
 
 function rowPeriodMatchesMonth(
@@ -87,16 +132,12 @@ function rowPeriodMatchesMonth(
   target: { year: number; month: number },
 ): boolean | null {
   if (PERIOD_SKIP_TYPES.has(spec.type)) return null;
-  if (spec.type === "gantt") {
-    const start = parseCellPeriod(row[1]);
-    const end = parseCellPeriod(row[2]);
-    const startMs = start ? periodStartMs(start) : null;
-    const endMs = end ? periodEndMs(end) : null;
-    if (startMs === null || endMs === null) return null;
-    const targetStart = Date.UTC(target.year, target.month - 1, 1);
-    const targetEnd = Date.UTC(target.year, target.month, 0, 23, 59, 59, 999);
-    return startMs <= targetEnd && endMs >= targetStart;
-  }
+  if (spec.type === "gantt")
+    return ganttRowOverlaps(
+      row,
+      Date.UTC(target.year, target.month - 1, 1),
+      Date.UTC(target.year, target.month, 0, 23, 59, 59, 999),
+    );
   const period = parseCellPeriod(row[0]);
   if (!period || period.month === undefined || period.year === undefined) return null;
   return period.year === target.year && period.month === target.month;
@@ -246,6 +287,10 @@ type RowTest = (row: ChatChartRow) => boolean | null;
 
 function periodTest(spec: ChatChartSpec, filter: DashboardFilter): RowTest | null {
   if (filter.value === null) return null;
+  if (filter.kind === "week") {
+    const target = dashboardWeekIndex(filter.value);
+    return target === null ? null : (row) => rowPeriodMatchesWeek(spec, row, target);
+  }
   if (filter.kind === "month") {
     const target = parseTargetMonth(filter.value);
     return target ? (row) => rowPeriodMatchesMonth(spec, row, target) : null;
@@ -262,6 +307,13 @@ function canFocusRow(spec: ChatChartSpec): boolean {
   return spec.type === "bar" && spec.plot?.kind !== "rings" && spec.plot?.kind !== "radial";
 }
 
+function rowUnit(rows: readonly ChatChartRow[], period: ParsedPeriod | null): "day" | "week" | "month" | "year" {
+  if (period?.week !== undefined) return "week";
+  if (period?.day === undefined) return period?.month === undefined ? "year" : "month";
+  const weeks = rows.map((row) => periodWeek(parseCellPeriod(row[0])));
+  return new Set(weeks).size === weeks.length ? "week" : "day";
+}
+
 function focusedPeriod(spec: ChatChartSpec, filter: DashboardFilter): string | undefined {
   const test = canFocusRow(spec) ? periodTest(spec, filter) : null;
   if (!test || spec.views?.some((view) => test([view.label]) !== null)) return undefined;
@@ -269,9 +321,7 @@ function focusedPeriod(spec: ChatChartSpec, filter: DashboardFilter): string | u
     const matches = rows.filter((row) => test(row) === true);
     const label = matches[0]?.[0];
     if (matches.length !== 1 || rows.length < 2 || typeof label !== "string") return undefined;
-    const period = parseCellPeriod(label);
-    const unit = period?.day !== undefined ? "day" : period?.month !== undefined ? "month" : "year";
-    return unit === filter.kind ? label : undefined;
+    return rowUnit(rows, parseCellPeriod(label)) === filter.kind ? label : undefined;
   });
   const first = labels[0];
   return labels.every((label) => label === first) ? first : undefined;
@@ -368,18 +418,34 @@ function chartColorNames(spec: ChatChartSpec): string[] {
   return spec.columns.slice(1);
 }
 
+function monthKey(year: number, month: number): string {
+  return `${year}-${String(month).padStart(2, "0")}`;
+}
+
+function weekMonthKey(week: number): string {
+  const { year, month } = dashboardWeekMonth(week);
+  return monthKey(year, month);
+}
+
 export function dashboardChartPeriods(spec: ChatChartSpec): string[] {
   if (PERIOD_SKIP_TYPES.has(spec.type) || spec.type === "gantt") return [];
   const rows = [...spec.rows, ...(spec.views?.flatMap((view) => view.rows) ?? [])];
   const periods = rows.flatMap((row) => {
     const period = parseCellPeriod(row[0]);
     if (period?.year === undefined) return [];
-    return [period.month === undefined ? `${period.year}` : `${period.year}-${String(period.month).padStart(2, "0")}`];
+    if (period.month === undefined) return [`${period.year}`];
+    const week = periodWeek(period);
+    return [monthKey(period.year, period.month), ...(week === null ? [] : [dashboardWeekAt(week)])];
   });
   return [...new Set(periods)];
 }
 
-const FILTER_ORDER: Readonly<Record<DashboardFilter["kind"], number>> = { month: 0, year: 1, select: 2 };
+const FILTER_ORDER: Readonly<Record<DashboardFilter["kind"], number>> = {
+  week: 0,
+  month: 1,
+  year: 2,
+  select: 3,
+};
 
 export function orderDashboardFilters(filters: readonly DashboardFilter[]): DashboardFilter[] {
   return [...filters].sort((left, right) => FILTER_ORDER[left.kind] - FILTER_ORDER[right.kind]);
@@ -392,13 +458,64 @@ export function dashboardFilterChanges(
 ): { filterId: string; value: string | null }[] {
   const change = { filterId: filter.id, value };
   if (value === null || filter.kind === "select") return [change];
-  const months = filters.filter((entry) => entry.kind === "month");
-  const years = filters.filter((entry) => entry.kind === "year");
-  const other = filter.kind === "month" ? years[0] : months[0];
-  if (months.length !== 1 || years.length !== 1 || !other || other.value === null) return [change];
-  const year = value.slice(0, 4);
-  if (other.value.slice(0, 4) === year) return [change];
-  return [change, { filterId: other.id, value: `${year}${other.value.slice(4)}` }];
+  const only = (kind: DashboardFilter["kind"]) => {
+    const matches = filters.filter((entry) => entry.kind === kind);
+    return matches.length === 1 ? matches[0] : undefined;
+  };
+  if (!only(filter.kind)) return [change];
+  const week = only("week");
+  const month = only("month");
+  const year = only("year");
+  const index = dashboardWeekIndex((filter.kind === "week" ? value : week?.value) ?? "");
+  const wantedYear = value.slice(0, 4);
+  const linked: { filter: DashboardFilter | undefined; value: string | null }[] = [];
+  if (filter.kind === "week") {
+    if (index !== null) linked.push({ filter: month, value: weekMonthKey(index) });
+    linked.push({ filter: year, value: wantedYear });
+  } else if (filter.kind === "month") {
+    linked.push({ filter: year, value: wantedYear });
+    linked.push({
+      filter: week,
+      value: index !== null && weekMonthKey(index) === value ? (week?.value ?? null) : null,
+    });
+  } else {
+    const wantedMonth = month?.value ? `${wantedYear}${month.value.slice(4)}` : null;
+    const nextWeek = index === null ? null : dashboardWeekInYear(index, Number(wantedYear));
+    const fits = nextWeek !== null && (wantedMonth === null || weekMonthKey(nextWeek) === wantedMonth);
+    linked.push(
+      { filter: month, value: wantedMonth },
+      { filter: week, value: fits ? dashboardWeekAt(nextWeek) : null },
+    );
+  }
+  return [
+    change,
+    ...linked.flatMap((next) =>
+      !next.filter || next.filter.value === null || next.filter.value === next.value
+        ? []
+        : [{ filterId: next.filter.id, value: next.value }],
+    ),
+  ];
+}
+
+function weekCoversFilter(week: number, filter: DashboardFilter): boolean {
+  const month = weekMonthKey(week);
+  return (
+    (filter.kind === "month" && filter.value === month) ||
+    (filter.kind === "year" && filter.value === month.slice(0, 4))
+  );
+}
+
+function wholeWeekFilters(
+  spec: ChatChartSpec,
+  filters: readonly DashboardFilter[],
+  focus: boolean,
+): readonly DashboardFilter[] {
+  const filter = filters.find((entry) => entry.kind === "week" && entry.value !== null);
+  const week = filter?.value ? dashboardWeekIndex(filter.value) : null;
+  if (!filter || week === null || (focus && focusedPeriod(spec, filter) !== undefined)) return filters;
+  const test = periodTest(spec, filter);
+  const applies = [spec, ...(spec.views ?? [])].some(({ rows }) => rows.some((row) => test?.(row) != null));
+  return applies ? filters.filter((entry) => !weekCoversFilter(week, entry)) : filters;
 }
 
 export function filterDashboardChart(
@@ -410,7 +527,7 @@ export function filterDashboardChart(
   let current = spec;
   let changed = false;
   const focused = new Set<string>();
-  for (const filter of filters) {
+  for (const filter of wholeWeekFilters(spec, filters, options.focus === true)) {
     if (filter.value === null) continue;
     const period = options.focus ? focusedPeriod(current, filter) : undefined;
     if (period !== undefined) {
@@ -449,8 +566,12 @@ export function filterDashboardChart(
     : { spec: null, filtered: true, empty: true };
 }
 
+export function currentDashboardWeek(now: Date = new Date()): string {
+  return dashboardWeekAt(dashboardWeekOfDay(now.getFullYear(), now.getMonth() + 1, now.getDate()));
+}
+
 export function currentDashboardMonth(now: Date = new Date()): string {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  return monthKey(now.getFullYear(), now.getMonth() + 1);
 }
 
 export function currentDashboardYear(now: Date = new Date()): string {
@@ -459,6 +580,11 @@ export function currentDashboardYear(now: Date = new Date()): string {
 
 const MIN_MONTH_INDEX = 1900 * 12;
 const MAX_MONTH_INDEX = 9999 * 12 + 11;
+
+export function stepDashboardWeek(value: string | null, delta: number, now: Date = new Date()): string {
+  const base = (value ? dashboardWeekIndex(value) : null) ?? dashboardWeekIndex(currentDashboardWeek(now)) ?? 0;
+  return dashboardWeekAt(Math.min(MAX_DASHBOARD_WEEK, Math.max(MIN_DASHBOARD_WEEK, base + delta)));
+}
 
 export function stepDashboardMonth(value: string | null, delta: number, now: Date = new Date()): string {
   const base = value ? parseTargetMonth(value) : null;
@@ -476,24 +602,40 @@ export function stepDashboardYear(value: string | null, delta: number, now: Date
   return String(Math.min(9999, Math.max(1900, year + delta)));
 }
 
-export function formatDashboardMonth(
-  value: string,
-  formatDate: (date: Date, options?: Intl.DateTimeFormatOptions) => string,
-): string {
-  const parsed = parseTargetMonth(value);
-  if (!parsed) return value;
-  return formatDate(new Date(Date.UTC(parsed.year, parsed.month - 1, 15)), {
+export interface DashboardDateFormat {
+  date: (date: Date, options?: Intl.DateTimeFormatOptions) => string;
+  dateRange: (from: Date, to: Date, options?: Intl.DateTimeFormatOptions) => string;
+}
+
+export function formatDashboardPeriod(value: string, format: DashboardDateFormat): string {
+  const week = dashboardWeekIndex(value);
+  if (week !== null)
+    return format.dateRange(new Date(dashboardWeekStart(week)), new Date(dashboardWeekEnd(week)), {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  const day = parseTargetDay(value);
+  if (day) return format.date(day, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const month = parseTargetMonth(value);
+  if (!month) return value;
+  return format.date(new Date(Date.UTC(month.year, month.month - 1, 15)), {
     month: "short",
     year: "numeric",
     timeZone: "UTC",
   });
 }
 
-const MONTH_IN_TEXT = /(?<=^|[\s(])(?:19\d{2}|2\d{3})-(?:0[1-9]|1[0-2])(?=$|[\s),.:;])/gu;
+export function formatDashboardPeriodTick(value: string, format: DashboardDateFormat): string {
+  const week = dashboardWeekIndex(value);
+  const day = week === null ? parseTargetDay(value) : new Date(dashboardWeekStart(week));
+  if (!day) return formatDashboardPeriod(value, format);
+  return format.date(day, { month: "short", day: "numeric", timeZone: "UTC" });
+}
 
-export function formatDashboardMonthsIn(
-  text: string,
-  formatDate: (date: Date, options?: Intl.DateTimeFormatOptions) => string,
-): string {
-  return text.replace(MONTH_IN_TEXT, (month) => formatDashboardMonth(month, formatDate));
+const PERIOD_IN_TEXT = /(?<=^|[\s(])(?:19\d{2}|2\d{3})-(?:0[1-9]|1[0-2]|W[0-5]\d)(?=$|[\s),.:;])/gu;
+
+export function formatDashboardPeriodsIn(text: string, format: DashboardDateFormat): string {
+  return text.replace(PERIOD_IN_TEXT, (period) => formatDashboardPeriod(period, format));
 }

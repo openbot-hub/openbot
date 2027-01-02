@@ -6,13 +6,18 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { parseChatChart } from "@openbot/contracts/chat-chart";
 import {
+  type DashboardDateFormat,
   dashboardChartPeriods,
   dashboardFilterChanges,
   filterDashboardChart,
-  formatDashboardMonthsIn,
+  formatDashboardPeriod,
+  formatDashboardPeriodsIn,
+  formatDashboardPeriodTick,
   orderDashboardFilters,
   stepDashboardMonth,
+  stepDashboardWeek,
 } from "@openbot/contracts/dashboard-filters";
+import { dashboardWeekAt, dashboardWeekIndex } from "@openbot/contracts/dashboard-weeks";
 import {
   type DashboardCard,
   type DashboardFilter,
@@ -779,6 +784,33 @@ assert.equal(invalidYearMonth.success, false);
 assert.match(JSON.stringify(invalidYearMonth), /YYYY-MM for month/u);
 assert.equal(stepDashboardMonth("1900-01", -1), "1900-01");
 
+const weekFilter = await call("add a week filter on Finance tab", {
+  action: "set-filter",
+  tab: "Finance",
+  filter: { key: "week", label: "Week", kind: "week", value: "2026-W53" },
+});
+assert.equal(weekFilter.success, true);
+assert.equal(weekFilter.result.filter?.envVar, "OPENBOT_FILTER_WEEK");
+assert.equal(weekFilter.result.filter?.value, "2026-W53");
+for (const value of ["2025-W53", "2026-W54", "2026-W00", "2026-W5", "2026-12"]) {
+  const refused = await call(`refuse week value ${value}`, {
+    action: "set-filter",
+    tab: "Finance",
+    filter: { key: "week", value },
+  });
+  assert.equal(refused.success, false);
+  assert.match(JSON.stringify(refused), /YYYY-Www \(ISO week\) for week/u);
+}
+const reloadedWeekStore = new DashboardStore(join(userData, DASHBOARD_FILE));
+await runCauseEffect(reloadedWeekStore.initialize());
+assert.deepEqual(reloadedWeekStore.getSnapshot(), store.getSnapshot());
+const removedWeek = await call("remove the week filter", {
+  action: "remove-filter",
+  tab: "Finance",
+  filter: { key: "week" },
+});
+assert.equal(removedWeek.success, true);
+
 const monthOnlySpec = parseChatChart("type: bar\nMonth,Orders\nOct,10\nNov,20");
 const monthOnlyFiltered = filterDashboardChart(monthOnlySpec, [
   { id: "m", key: "month", label: "Month", kind: "month", value: "2019-11" },
@@ -932,9 +964,19 @@ assert.deepEqual(
 );
 assert.equal(filterDashboardChart(chartSpec, [focusMonth("2025-12"), focusYear], { focus: true }).empty, true);
 assert.equal(filterDashboardChart(chartSpec, [focusMonth("2026-01")], { focus: true }).empty, true);
-const englishDate = (date: Date, options?: Intl.DateTimeFormatOptions) => date.toLocaleDateString("en-US", options);
-assert.equal(formatDashboardMonthsIn("2026-12 · net", englishDate), "Dec 2026 · net");
-assert.equal(formatDashboardMonthsIn("2026-12-05, INV-2026-12", englishDate), "2026-12-05, INV-2026-12");
+const english: DashboardDateFormat = {
+  date: (date, options) => date.toLocaleDateString("en-US", options),
+  dateRange: (from, to, options) => new Intl.DateTimeFormat("en-US", options).formatRange(from, to),
+};
+const periodsIn = (text: string) => formatDashboardPeriodsIn(text, english).replace(/[\u2009\u202f]/gu, " ");
+assert.equal(periodsIn("2026-12 · net"), "Dec 2026 · net");
+assert.equal(periodsIn("2026-12-05, INV-2026-12"), "2026-12-05, INV-2026-12");
+assert.equal(periodsIn("Net of 2026-W50"), "Net of Dec 7 – 13, 2026");
+assert.equal(formatDashboardPeriod("2026-11-30", english), "Nov 30, 2026");
+assert.equal(formatDashboardPeriodTick("2026-11-30", english), "Nov 30");
+assert.equal(formatDashboardPeriodTick("2026-W49", english), "Nov 30");
+assert.equal(formatDashboardPeriodTick("2026-02-30", english), "2026-02-30");
+assert.equal(periodsIn("2026-W53 · net, 2025-W53"), "Dec 28, 2026 – Jan 3, 2027 · net, 2025-W53");
 const dailySpec = parseChatChart("type: bar\nDay,Orders\n2026-10-31,1\n2026-11-01,2\n2026-11-02,3");
 const dailyFiltered = filterDashboardChart(dailySpec, [focusMonth("2026-10")], { focus: true });
 assert.equal(dailyFiltered.focus, undefined);
@@ -959,6 +1001,69 @@ assert.deepEqual(dashboardFilterChanges(syncFilters, syncMonth, "2027-01"), [
 ]);
 assert.deepEqual(dashboardFilterChanges(syncFilters, syncMonth, "2026-10"), [{ filterId: "m", value: "2026-10" }]);
 assert.deepEqual(dashboardFilterChanges(syncFilters, syncYear, null), [{ filterId: "y", value: null }]);
+
+const focusWeek = (value: string | null): DashboardFilter => ({ id: "w", key: "w", label: "W", kind: "week", value });
+const firstCells = (result: ReturnType<typeof filterDashboardChart>) => result.spec?.rows.map((row) => row[0]);
+const yearEndDays = parseChatChart(
+  "type: bar\nDay,Orders\n2026-12-27,1\n2026-12-28,2\n2026-12-31,3\n2027-01-03,4\n2027-01-04,5",
+);
+const fullWeek = ["2026-12-28", "2026-12-31", "2027-01-03"];
+assert.deepEqual(firstCells(filterDashboardChart(yearEndDays, [focusWeek("2026-W53")])), fullWeek);
+assert.deepEqual(
+  firstCells(
+    filterDashboardChart(yearEndDays, [focusYear, focusMonth("2026-12"), focusWeek("2026-W53")], { focus: true }),
+  ),
+  fullWeek,
+);
+assert.ok(yearEndDays);
+assert.equal(filterDashboardChart(yearEndDays, [focusMonth("2026-11"), focusWeek("2026-W53")]).empty, true);
+assert.deepEqual(dashboardChartPeriods(yearEndDays), ["2026-12", "2026-W52", "2026-W53", "2027-01", "2027-W01"]);
+assert.equal(filterDashboardChart(chartSpec, [focusWeek("2026-W50")]).filtered, false);
+const weeklySpec = parseChatChart("type: bar\nWeek,Orders\n2026-W48,1\n2026-W49,2\n2026-W50,3\n2026-W53,4");
+const focusedWeek = filterDashboardChart(weeklySpec, [focusWeek("2026-W50"), focusMonth("2026-12")], { focus: true });
+assert.equal(focusedWeek.focus, "2026-W50");
+assert.deepEqual(firstCells(focusedWeek), ["2026-W49", "2026-W50", "2026-W53"]);
+const mondaySpec = parseChatChart("type: line\nWeek,Orders\n2026-11-30,1\n2026-12-07,2\n2026-12-14,3");
+assert.equal(filterDashboardChart(mondaySpec, [focusWeek("2026-W50")], { focus: true }).focus, "2026-12-07");
+const planSpec = parseChatChart("type: gantt\nTask,Start,End\nBuild,2026-12-01,2026-12-07\nTest,2026-12-14,2026-12-20");
+assert.deepEqual(firstCells(filterDashboardChart(planSpec, [focusWeek("2026-W50")])), ["Build"]);
+
+assert.equal(stepDashboardWeek("2026-W53", 1), "2027-W01");
+assert.equal(stepDashboardWeek("2026-W01", -1), "2025-W52");
+assert.equal(stepDashboardWeek("1900-W01", -1), "1900-W01");
+for (const value of ["2020-W53", "2024-W01", "2026-W53", "9999-W52"])
+  assert.equal(dashboardWeekAt(dashboardWeekIndex(value) ?? 0), value);
+
+const weekSync = (week: string | null, month: string | null, year: string | null) => [
+  focusWeek(week),
+  { ...syncMonth, value: month },
+  { ...syncYear, value: year },
+];
+const changed = (filters: DashboardFilter[], id: string, value: string) =>
+  dashboardFilterChanges(filters, filters.find((entry) => entry.id === id) ?? syncMonth, value).map((change) => [
+    change.filterId,
+    change.value,
+  ]);
+assert.deepEqual(changed(weekSync(null, "2026-11", "2025"), "w", "2026-W53"), [
+  ["w", "2026-W53"],
+  ["m", "2026-12"],
+  ["y", "2026"],
+]);
+assert.deepEqual(changed(weekSync(null, null, null), "w", "2026-W53"), [["w", "2026-W53"]]);
+assert.deepEqual(changed(weekSync("2026-W50", "2026-11", "2026"), "m", "2026-12"), [["m", "2026-12"]]);
+assert.deepEqual(changed(weekSync("2026-W50", "2026-12", "2026"), "m", "2026-11"), [
+  ["m", "2026-11"],
+  ["w", null],
+]);
+assert.deepEqual(changed(weekSync("2026-W53", null, "2026"), "y", "2025"), [
+  ["y", "2025"],
+  ["w", "2025-W52"],
+]);
+assert.deepEqual(changed(weekSync("2026-W49", "2026-12", "2026"), "y", "2022"), [
+  ["y", "2022"],
+  ["m", "2022-12"],
+  ["w", "2022-W49"],
+]);
 
 await runCauseEffect(store.mutate({ type: "clear-filters", tabId: financeTabId ?? null }));
 const clearedRefresh = await runCauseEffect(refresher.runNow(sheetCardId));

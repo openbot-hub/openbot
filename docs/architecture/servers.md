@@ -262,7 +262,7 @@ no route (`dashboard-search.ts`). The header has a search button when the list i
 
 ### Dashboard filters
 
-A Dashboard view (Overview or a named tab) can hold shared `month`, `year`, or custom `select` filters
+A Dashboard view (Overview or a named tab) can hold shared `week`, `month`, `year`, or custom `select` filters
 (`filters` in the snapshot, up to 16 total; stored as version 6 of `openbot-dashboard-v1.json`).
 Only agents add or remove a filter or change its label and choices, with the `openbot.dashboard` tool.
 The managed skill `openbot-charts` tells them how to write filters and card commands that follow them.
@@ -276,6 +276,10 @@ command environment. Before a command result is saved, the refresher confirms th
 did not change while the command ran. Clients also apply active filters to date and option-matching charts
 in place (`packages/contracts/src/dashboard-filters.ts`). A filtered chart keeps the series colors of the full
 chart. When a tab has one month and one year filter with values, the client changes both to the same year.
+A week is an ISO week (`YYYY-Www`, Monday to Sunday) and belongs to the month and year of its Thursday
+(`packages/contracts/src/dashboard-weeks.ts`). A new week moves the month and year filters to that month and
+year. A new month or year sets the week to All when the week is not in it. A chart with days shows the full
+week, also when it crosses two months.
 
 ### Dashboard pages
 

@@ -149,7 +149,7 @@ type DashboardToolArguments = z.infer<typeof dashboardToolSchema>;
 const IGNORED_FIELDS_NAMED = 5;
 const IGNORED_FIELD_LENGTH = 40;
 const DASHBOARD_LIST_PREVIEW_CHARS = 200;
-const FILTER_RULES = `OpenBot did not save the filter. key: a letter, then a-z, 0-9 or _ (${DASHBOARD_LIMITS.filterKey} characters at most). label: 1 to ${DASHBOARD_LIMITS.filterLabel} characters. options: only for select, 1 to ${DASHBOARD_LIMITS.filterOptions} different texts of at most ${DASHBOARD_LIMITS.filterOptionValue} characters. value: YYYY-MM for month, YYYY for year, one of the options for select, or null for All.`;
+const FILTER_RULES = `OpenBot did not save the filter. key: a letter, then a-z, 0-9 or _ (${DASHBOARD_LIMITS.filterKey} characters at most). label: 1 to ${DASHBOARD_LIMITS.filterLabel} characters. options: only for select, 1 to ${DASHBOARD_LIMITS.filterOptions} different texts of at most ${DASHBOARD_LIMITS.filterOptionValue} characters. value: YYYY-Www (ISO week) for week, YYYY-MM for month, YYYY for year, one of the options for select, or null for All.`;
 const DASHBOARD_LIST_MAX_BYTES = 32_000;
 const SAVE_FAILED = "OpenBot could not save the Dashboard.";
 const REFRESH_NEEDED =
@@ -522,7 +522,8 @@ function filterChangeFor(
   const existing = lookup.found;
   const label = input.label ?? existing?.label;
   const kind = input.kind ?? existing?.kind;
-  if (!label || !kind) return { error: "A new filter needs filter.label and filter.kind (month, year or select)." };
+  if (!label || !kind)
+    return { error: "A new filter needs filter.label and filter.kind (week, month, year or select)." };
   const options =
     input.options !== undefined
       ? input.options.map((value) => ({ value }))

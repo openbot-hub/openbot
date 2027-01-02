@@ -5,6 +5,7 @@ import {
   chatChartHeading,
   parseChatChart,
 } from "./chat-chart";
+import { dashboardWeekIndex } from "./dashboard-weeks";
 import {
   decodeBoundedText,
   decodeExactRecord,
@@ -132,7 +133,7 @@ export interface DashboardCardTab {
   name: string;
 }
 
-export const DASHBOARD_FILTER_KINDS = ["month", "year", "select"] as const;
+export const DASHBOARD_FILTER_KINDS = ["week", "month", "year", "select"] as const;
 
 export type DashboardFilterKind = (typeof DASHBOARD_FILTER_KINDS)[number];
 
@@ -699,6 +700,8 @@ function cleanFilterValue(
   if (trimmed === "") return null;
   if (hasControlChar(trimmed)) refuse("content");
   switch (kind) {
+    case "week":
+      return dashboardWeekIndex(trimmed) === null ? refuse("content") : trimmed;
     case "month":
       return FILTER_MONTH_PATTERN.test(trimmed) ? trimmed : refuse("content");
     case "year":
@@ -1383,6 +1386,8 @@ function decodeFilterValue(
   if (value === null) return null;
   if (!isString(value) || value.length === 0 || hasControlChar(value)) invalid("dashboard filter value");
   switch (kind) {
+    case "week":
+      return dashboardWeekIndex(value) === null ? invalid("dashboard filter value") : value;
     case "month":
       return FILTER_MONTH_PATTERN.test(value) ? value : invalid("dashboard filter value");
     case "year":

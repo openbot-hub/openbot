@@ -1,12 +1,24 @@
 import {
   currentDashboardMonth,
+  currentDashboardWeek,
   currentDashboardYear,
   dashboardFilterChanges,
-  formatDashboardMonth,
+  formatDashboardPeriod,
   orderDashboardFilters,
   stepDashboardMonth,
+  stepDashboardWeek,
   stepDashboardYear,
 } from "@openbot/contracts/dashboard-filters";
+import {
+  dashboardWeekAt,
+  dashboardWeekIndex,
+  dashboardWeekInYear,
+  dashboardWeekMonth,
+  dashboardWeekOfDay,
+  dashboardWeekStart,
+  MAX_DASHBOARD_WEEK,
+  MIN_DASHBOARD_WEEK,
+} from "@openbot/contracts/dashboard-weeks";
 import type { DashboardFilter } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import {
@@ -29,7 +41,7 @@ export interface DashboardFiltersControl {
   onClear: (tabId: string | null) => void;
 }
 
-type PeriodKind = "month" | "year";
+type PeriodKind = "week" | "month" | "year";
 
 interface FilterControlProps {
   filter: DashboardFilter;
@@ -37,61 +49,138 @@ interface FilterControlProps {
   onSet: (value: string | null) => void;
 }
 
-const KIND_LABELS = {
-  month: "dashboard.filters.kind.month",
-  year: "dashboard.filters.kind.year",
-} as const satisfies Record<PeriodKind, AppTextKey>;
-
 const PAGE_SIZE = 12;
-const GRID_COLUMNS = 3;
+const WEEK_ROWS = 6;
 const MIN_YEAR = 1900;
 const MAX_YEAR = 9999;
+const DAY_MS = 86_400_000;
+const WEEK_DAYS = [0, 1, 2, 3, 4, 5, 6] as const;
 
-const PERIODS = {
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function monthIndex(year: number, month: number): number {
+  return year * 12 + month - 1;
+}
+
+function readWeek(key: string): number {
+  return dashboardWeekIndex(key) ?? 0;
+}
+
+interface PeriodPicker {
+  min: number;
+  max: number;
+  maxPage: number;
+  minPage: number;
+  columns: number;
+  label: AppTextKey;
+  pageLabel: AppTextKey;
+  nowLabel: AppTextKey;
+  read: (key: string) => number;
+  write: (index: number) => string;
+  pageOf: (index: number) => number;
+  cells: (page: number) => number[];
+  turn: (page: number, direction: number) => number;
+  known: (period: string) => string | null;
+  near: (today: string, scope: string) => number;
+  current: () => string;
+  step: (value: string, delta: number) => string;
+}
+
+function gridCells(page: number): number[] {
+  return Array.from({ length: PAGE_SIZE }, (_, offset) => page + offset);
+}
+
+const PERIODS: Readonly<Record<PeriodKind, PeriodPicker>> = {
+  week: {
+    min: MIN_DASHBOARD_WEEK,
+    max: MAX_DASHBOARD_WEEK,
+    minPage: monthIndex(MIN_YEAR, 1),
+    maxPage: monthIndex(MAX_YEAR, 12),
+    columns: 1,
+    label: "dashboard.filters.kind.week",
+    pageLabel: "dashboard.filters.kind.month",
+    nowLabel: "dashboard.filters.thisWeek",
+    read: readWeek,
+    write: dashboardWeekAt,
+    pageOf: (index) => {
+      const { year, month } = dashboardWeekMonth(index);
+      return monthIndex(year, month);
+    },
+    cells: (page) => {
+      const first = dashboardWeekOfDay(Math.floor(page / 12), (page % 12) + 1, 1);
+      return Array.from({ length: WEEK_ROWS }, (_, offset) => first + offset);
+    },
+    turn: (page, direction) => page + direction,
+    known: (period) => (dashboardWeekIndex(period) === null ? null : period),
+    near: (today, scope) => {
+      const year = Number(scope.slice(0, 4));
+      if (scope.length === 4) return dashboardWeekInYear(readWeek(today), year);
+      return dashboardWeekOfDay(year, Number(scope.slice(5)), 4);
+    },
+    current: () => currentDashboardWeek(),
+    step: (value, delta) => stepDashboardWeek(value, delta),
+  },
   month: {
-    min: MIN_YEAR * 12,
-    max: MAX_YEAR * 12 + 11,
-    read: (key: string) => Number(key.slice(0, 4)) * 12 + Number(key.slice(5, 7)) - 1,
-    write: (index: number) => `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`,
-    pageOf: (index: number) => index - (index % 12),
+    min: monthIndex(MIN_YEAR, 1),
+    max: monthIndex(MAX_YEAR, 12),
+    minPage: monthIndex(MIN_YEAR, 1),
+    maxPage: monthIndex(MAX_YEAR, 1),
+    columns: 3,
+    label: "dashboard.filters.kind.month",
+    pageLabel: "dashboard.filters.kind.year",
+    nowLabel: "dashboard.filters.thisMonth",
+    read: (key) => monthIndex(Number(key.slice(0, 4)), Number(key.slice(5, 7))),
+    write: (index) => `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`,
+    pageOf: (index) => index - (index % 12),
+    cells: gridCells,
+    turn: (page, direction) => page + direction * PAGE_SIZE,
+    known: (period) => (period.length === 7 ? period : null),
+    near: (today, scope) => monthIndex(Number(scope.slice(0, 4)), Number(today.slice(5, 7))),
     current: () => currentDashboardMonth(),
-    step: (value: string, delta: number) => stepDashboardMonth(value, delta),
+    step: (value, delta) => stepDashboardMonth(value, delta),
   },
   year: {
     min: MIN_YEAR,
     max: MAX_YEAR,
-    read: (key: string) => Number(key.slice(0, 4)),
-    write: (index: number) => String(index),
-    pageOf: (index: number) => Math.min(MAX_YEAR - PAGE_SIZE + 1, index - (index % 10)),
+    minPage: MIN_YEAR,
+    maxPage: MAX_YEAR - PAGE_SIZE + 1,
+    columns: 3,
+    label: "dashboard.filters.kind.year",
+    pageLabel: "dashboard.filters.kind.year",
+    nowLabel: "dashboard.filters.thisYear",
+    read: (key) => Number(key.slice(0, 4)),
+    write: (index) => String(index),
+    pageOf: (index) => Math.min(MAX_YEAR - PAGE_SIZE + 1, index - (index % 10)),
+    cells: gridCells,
+    turn: (page, direction) => page + direction * PAGE_SIZE,
+    known: (period) => (dashboardWeekIndex(period) === null ? period.slice(0, 4) : null),
+    near: (today) => Number(today),
     current: () => currentDashboardYear(),
-    step: (value: string, delta: number) => stepDashboardYear(value, delta),
+    step: (value, delta) => stepDashboardYear(value, delta),
   },
-} as const;
-
-const PERIOD_KEY_MOVES: Readonly<Record<string, number>> = {
-  ArrowUp: -GRID_COLUMNS,
-  ArrowDown: GRID_COLUMNS,
-  PageUp: -PAGE_SIZE,
-  PageDown: PAGE_SIZE,
 };
 
 function PeriodFilterControl(
-  props: FilterControlProps & { kind: PeriodKind; fallbackYear: string | null; periods: readonly string[] },
+  props: FilterControlProps & { kind: PeriodKind; scope: string | null; periods: readonly string[] },
 ) {
   const { t, format } = useText();
   const period = () => PERIODS[props.kind];
+  const known = createMemo(
+    () => new Set(props.periods.map((value) => period().known(value)).filter((value) => value !== null)),
+  );
   const openAt = () => {
     if (props.filter.value !== null) return period().read(props.filter.value);
     const today = period().current();
-    const wanted =
-      props.kind === "month" && props.fallbackYear !== null ? `${props.fallbackYear}${today.slice(4)}` : today;
-    const start = period().pageOf(period().read(wanted));
-    const known = props.periods
-      .filter((value) => props.kind === "year" || value.length > 4)
-      .map((value) => period().read(value));
-    if (props.fallbackYear !== null || known.length === 0) return period().read(wanted);
-    if (known.some((index) => index >= start && index < start + PAGE_SIZE)) return period().read(wanted);
-    return Math.max(...known);
+    const now = period().read(today);
+    if (props.scope !== null) {
+      const near = period().near(today, props.scope);
+      return period().pageOf(near) === period().pageOf(now) ? now : near;
+    }
+    const indexes = [...known()].map((value) => period().read(value));
+    const shownNow = period().cells(period().pageOf(now));
+    return indexes.length === 0 || indexes.some((index) => shownNow.includes(index)) ? now : Math.max(...indexes);
   };
   const [open, setOpen] = createSignal(false);
   const [page, setPage] = createSignal(untrack(() => period().pageOf(openAt())));
@@ -100,35 +189,43 @@ function PeriodFilterControl(
   let trigger: HTMLElement | undefined;
 
   const active = () => props.filter.value !== null;
-  const defaultLabel = () => props.filter.label === t(KIND_LABELS[props.kind]);
+  const defaultLabel = () => props.filter.label === t(period().label);
   const shown = () => {
     if (props.filter.value === null) return t("dashboard.filters.all");
-    return props.kind === "month" ? formatDashboardMonth(props.filter.value, format.date) : props.filter.value;
+    return formatDashboardPeriod(props.filter.value, format);
   };
-  const yearMonths = createMemo(() => {
+  const stableLabels = createMemo(() => {
     const value = props.filter.value;
-    if (value === null || props.kind !== "month") return [];
-    const first = PERIODS.month.pageOf(PERIODS.month.read(value));
-    return Array.from({ length: 12 }, (_, index) =>
-      formatDashboardMonth(PERIODS.month.write(first + index), format.date),
+    if (value === null || props.kind === "year") return [];
+    const year = Number(value.slice(0, 4));
+    const samples = gridCells(0).map((month) =>
+      props.kind === "month"
+        ? PERIODS.month.write(monthIndex(year, month + 1))
+        : dashboardWeekAt(dashboardWeekOfDay(year, Math.max(2, month + 1), 1)),
     );
+    return [...new Set([value, ...samples])].map((sample) => formatDashboardPeriod(sample, format));
   });
   const cells = createMemo(() =>
-    Array.from({ length: PAGE_SIZE }, (_, offset) => page() + offset).filter((index) => index <= period().max),
+    period()
+      .cells(page())
+      .filter((index) => index >= period().min && index <= period().max),
   );
   const cellText = (index: number) =>
     props.kind === "month"
       ? format.date(new Date(Date.UTC(Math.floor(index / 12), index % 12, 15)), { month: "short", timeZone: "UTC" })
       : String(index);
-  const pageTitle = () =>
-    props.kind === "month"
-      ? String(Math.floor(page() / 12))
-      : `${page()}–${Math.min(MAX_YEAR, page() + PAGE_SIZE - 1)}`;
-  const knowsPeriods = () => props.periods.length >= 2;
-  const hasData = (index: number) => {
-    const key = period().write(index);
-    return props.periods.some((known) => (props.kind === "month" ? known === key : known.startsWith(key)));
+  const weekDays = (index: number) => WEEK_DAYS.map((day) => new Date(dashboardWeekStart(index) + day * DAY_MS));
+  const pageTitle = () => {
+    if (props.kind === "month") return String(Math.floor(page() / 12));
+    if (props.kind === "year") return `${page()}–${page() + PAGE_SIZE - 1}`;
+    return format.date(new Date(Date.UTC(Math.floor(page() / 12), page() % 12, 15)), {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    });
   };
+  const knowsPeriods = () => known().size >= 2;
+  const hasData = (index: number) => known().has(period().write(index));
   const tabStop = () => (cells().includes(cursor()) ? cursor() : cells()[0]);
   const focusCell = (index: number) =>
     grid?.querySelector<HTMLElement>(`[data-period="${period().write(index)}"]`)?.focus({ preventScroll: true });
@@ -149,11 +246,8 @@ function PeriodFilterControl(
     }
     setOpen(next);
   };
-  const turnPage = (direction: number) =>
-    setPage((start) => {
-      const last = period().pageOf(period().max);
-      return Math.min(last, Math.max(period().min, start + direction * PAGE_SIZE));
-    });
+  const turnedPage = (direction: number) => clamp(period().turn(page(), direction), period().minPage, period().maxPage);
+  const turnPage = (direction: number) => setPage(turnedPage(direction));
   const choose = (value: string | null) => {
     props.onSet(value);
     setOpen(false);
@@ -164,17 +258,25 @@ function PeriodFilterControl(
     if (value !== null) props.onSet(period().step(value, delta));
   };
   const moveCursor = (event: KeyboardEvent & { currentTarget: HTMLElement }) => {
-    const forward = getComputedStyle(event.currentTarget).direction === "rtl" ? -1 : 1;
-    const move =
-      event.key === "ArrowLeft" ? -forward : event.key === "ArrowRight" ? forward : PERIOD_KEY_MOVES[event.key];
     const from = tabStop();
-    if (move === undefined || from === undefined) return;
+    if (from === undefined) return;
+    const forward = getComputedStyle(event.currentTarget).direction === "rtl" ? -1 : 1;
+    const { columns, min, max } = period();
+    const turn = event.key === "PageUp" ? -1 : event.key === "PageDown" ? 1 : 0;
+    const moves: Readonly<Record<string, number>> = {
+      ArrowUp: -columns,
+      ArrowDown: columns,
+      ...(columns > 1 ? { ArrowLeft: -forward, ArrowRight: forward } : {}),
+    };
+    const move = moves[event.key];
+    if (turn === 0 && move === undefined) return;
     event.preventDefault();
-    const next = Math.min(period().max, Math.max(period().min, from + move));
+    const target = turn === 0 ? from + (move ?? 0) : period().cells(turnedPage(turn))[cells().indexOf(from)];
+    const next = clamp(target ?? from, min, max);
     flush(() => {
       setCursor(next);
-      if (next < page()) turnPage(-1);
-      else if (next >= page() + PAGE_SIZE) turnPage(1);
+      if (turn !== 0) turnPage(turn);
+      else if (!cells().includes(next)) turnPage(Math.sign(next - from));
     });
     focusCell(next);
   };
@@ -198,8 +300,8 @@ function PeriodFilterControl(
           </Show>
           <Show when={active()} fallback={<ChevronDown aria-hidden="true" />}>
             <span class="dashboard-filter-value">
-              <Show when={yearMonths().length > 0} fallback={shown()}>
-                <StableLabel labels={yearMonths()} active={Math.max(0, yearMonths().indexOf(shown()))} />
+              <Show when={stableLabels().length > 0} fallback={shown()}>
+                <StableLabel labels={stableLabels()} active={Math.max(0, stableLabels().indexOf(shown()))} />
               </Show>
             </span>
           </Show>
@@ -237,8 +339,8 @@ function PeriodFilterControl(
               variant="ghost"
               size="icon-xs"
               class="dashboard-picker-page"
-              label={t("dashboard.filters.previous", { label: t("dashboard.filters.kind.year") })}
-              disabled={page() <= period().min}
+              label={t("dashboard.filters.previous", { label: t(period().pageLabel) })}
+              disabled={page() <= period().minPage}
               onClick={() => turnPage(-1)}
             >
               <ChevronLeft aria-hidden="true" />
@@ -247,15 +349,23 @@ function PeriodFilterControl(
               variant="ghost"
               size="icon-xs"
               class="dashboard-picker-page"
-              label={t("dashboard.filters.next", { label: t("dashboard.filters.kind.year") })}
-              disabled={page() + PAGE_SIZE > period().max}
+              label={t("dashboard.filters.next", { label: t(period().pageLabel) })}
+              disabled={page() >= period().maxPage}
               onClick={() => turnPage(1)}
             >
               <ChevronRight aria-hidden="true" />
             </IconButton>
           </div>
+          <Show when={props.kind === "week"}>
+            <div class="dashboard-picker-weekdays" aria-hidden="true">
+              <For each={weekDays(0)}>
+                {(day) => <span>{format.date(day, { weekday: "narrow", timeZone: "UTC" })}</span>}
+              </For>
+            </div>
+          </Show>
           <fieldset
             class="dashboard-picker-grid"
+            data-kind={props.kind}
             aria-label={props.filter.label}
             ref={(element) => {
               grid = element;
@@ -277,11 +387,20 @@ function PeriodFilterControl(
                     data-known={knowsPeriods() && hasData(index) ? "" : undefined}
                     data-empty={knowsPeriods() && !hasData(index) ? "" : undefined}
                     tabindex={tabStop() === index ? 0 : -1}
+                    aria-label={props.kind === "week" ? formatDashboardPeriod(key(), format) : undefined}
                     aria-pressed={selected() ? "true" : "false"}
                     aria-current={period().current() === key() ? "date" : undefined}
                     onClick={() => choose(key())}
                   >
-                    {cellText(index)}
+                    <Show when={props.kind === "week"} fallback={cellText(index)}>
+                      <For each={weekDays(index)}>
+                        {(day) => (
+                          <span data-outside={day.getUTCMonth() === page() % 12 ? undefined : ""}>
+                            {format.date(day, { day: "numeric", timeZone: "UTC" })}
+                          </span>
+                        )}
+                      </For>
+                    </Show>
                   </Button>
                 );
               }}
@@ -294,7 +413,7 @@ function PeriodFilterControl(
               class="dashboard-picker-shortcut"
               onClick={() => choose(period().current())}
             >
-              {t(props.kind === "month" ? "dashboard.filters.thisMonth" : "dashboard.filters.thisYear")}
+              {t(period().nowLabel)}
             </Button>
             <Show when={active()}>
               <Button variant="ghost" size="xs" class="dashboard-picker-shortcut" onClick={() => choose(null)}>
@@ -368,7 +487,12 @@ export function DashboardFilterBar(props: {
     return orderDashboardFilters(props.control.filters.filter((filter) => filter.tabId === scope));
   });
   const visible = () => (props.canChange ? scoped() : scoped().filter((filter) => filter.value !== null));
-  const activeYear = () => scoped().find((filter) => filter.kind === "year" && filter.value !== null)?.value ?? null;
+  const activeValue = (kind: PeriodKind) =>
+    scoped().find((filter) => filter.kind === kind && filter.value !== null)?.value ?? null;
+  const scopeFor = (kind: PeriodKind) => {
+    if (kind === "year") return null;
+    return (kind === "week" ? activeValue("month") : null) ?? activeValue("year");
+  };
   const set = (filter: DashboardFilter, value: string | null) => {
     for (const change of dashboardFilterChanges(scoped(), filter, value))
       props.control.onSet(change.filterId, change.value);
@@ -393,7 +517,7 @@ export function DashboardFilterBar(props: {
                     kind={kind()}
                     filter={filter()}
                     canChange={props.canChange}
-                    fallbackYear={activeYear()}
+                    scope={scopeFor(kind())}
                     periods={props.periods}
                     onSet={change}
                   />

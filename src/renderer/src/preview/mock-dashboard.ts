@@ -757,6 +757,7 @@ export const MOCK_DASHBOARD_FILTERS: DashboardSnapshot = {
   revision: 1,
   tabs: [{ id: "finance", name: "Costs & Income" }],
   filters: [
+    { id: "week", key: "week", label: "Week", kind: "week", value: null, tabId: "finance" },
     { id: "month", key: "month", label: "Month", kind: "month", value: null, tabId: "finance" },
     { id: "year", key: "year", label: "Year", kind: "year", value: "2026", tabId: "finance" },
     {
@@ -813,6 +814,38 @@ export const MOCK_DASHBOARD_FILTERS: DashboardSnapshot = {
         "2026-12,7100,4050",
       ]),
       4,
+      2,
+    ),
+    groupedCard(
+      "finance",
+      "finance-weekly",
+      "chief",
+      "Orders by week",
+      chart(["type: bar", "title: Orders by week"], "Week,Orders", [
+        "2026-W46,42",
+        "2026-W47,51",
+        "2026-W48,67",
+        "2026-W49,58",
+        "2026-W50,63",
+        "2026-W51,71",
+        "2026-W52,39",
+      ]),
+      2,
+      2,
+    ),
+    groupedCard(
+      "finance",
+      "finance-daily",
+      "chief",
+      "Orders by day",
+      chart(
+        ["type: line", "title: Orders by day"],
+        "Day,Orders",
+        [6, 9, 11, 8, 12, 7, 5, 8, 10, 12, 9, 11, 8, 5, 9, 12, 13, 10, 14, 8, 5, 4, 6, 9, 3, 2, 7, 8].map(
+          (orders, day) => `2026-${day === 0 ? "11-30" : `12-${String(day).padStart(2, "0")}`},${orders}`,
+        ),
+      ),
+      2,
       2,
     ),
   ],

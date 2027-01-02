@@ -49,11 +49,14 @@ export function buildXAxis(
   format?: ChartXFormat,
   window?: RowWindow,
 ): CategoryAxis {
-  const labelFor = format ?? chartFormat.formatX;
+  const labelFor = format ?? chartFormat.formatXTick;
   const values = rows.map((row) => xCell(row, key));
   const tickCount = Math.max(2, Math.floor(width / X_TICK_SPACING));
   if (rows.length === 1) {
-    return { positions: [width / 2], ticks: [{ position: width / 2, label: labelFor(values[0] ?? "") }] };
+    return {
+      positions: [width / 2],
+      ticks: [{ position: width / 2, label: (format ?? chartFormat.formatX)(values[0] ?? "") }],
+    };
   }
   const first = Math.max(0, window?.start ?? 0);
   const last = Math.min(rows.length - 1, window?.end ?? rows.length - 1);

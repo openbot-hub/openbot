@@ -1,4 +1,4 @@
-import { formatDashboardMonth } from "@openbot/contracts/dashboard-filters";
+import { formatDashboardPeriod, formatDashboardPeriodTick } from "@openbot/contracts/dashboard-filters";
 import type { AppFormat } from "@openbot/i18n";
 import { useText } from "@openbot/ui/text";
 import type { ChartCell, ChartX } from "./chart-types";
@@ -21,6 +21,7 @@ const FULL_DATE = { month: "short", day: "numeric", year: "numeric" } as const;
 export type ChartFormat = Readonly<{
   formatValue: (value: number) => string;
   formatX: (value: ChartX) => string;
+  formatXTick: (value: ChartX) => string;
   axisValueFormat: (ticks: readonly number[]) => (value: number) => string;
   timeTickFormat: (spanMs: number) => (value: Date) => string;
   titleFormat: (values: readonly ChartX[]) => (value: ChartX) => string;
@@ -37,11 +38,12 @@ function createChartFormat(format: AppFormat): ChartFormat {
   const formatX = (value: ChartX) => {
     if (value instanceof Date) return format.date(value, FULL_DATE);
     if (typeof value === "number") return formatValue(value);
-    return formatDashboardMonth(value, format.date);
+    return formatDashboardPeriod(value, format);
   };
   return {
     formatValue,
     formatX,
+    formatXTick: (value) => (typeof value === "string" ? formatDashboardPeriodTick(value, format) : formatX(value)),
     axisValueFormat: (ticks) => {
       const largest = Math.max(0, ...ticks.map((tick) => Math.abs(tick)));
       return largest >= COMPACT_FROM ? (value) => format.number(value, COMPACT_NUMBER) : formatValue;

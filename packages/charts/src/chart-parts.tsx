@@ -116,6 +116,16 @@ export function createRowTitle(props: Pick<ChartFrameProps, "data" | "x" | "form
   return (row) => (props.formatX ?? fallback())(xCell(row, props.x) ?? "");
 }
 
+export function createRowTick(props: Pick<ChartFrameProps, "data" | "x" | "formatX">): (row: ChartRow) => string {
+  const { formatXTick } = useChartFormat();
+  const title = createRowTitle(props);
+  return (row) => {
+    const value = xCell(row, props.x);
+    if (props.formatX || props.data.length === 1 || typeof value !== "string") return title(row);
+    return formatXTick(value);
+  };
+}
+
 export function ChartHeader(props: {
   legend: boolean;
   series: SeriesState;

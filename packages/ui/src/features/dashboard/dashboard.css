@@ -2222,6 +2222,42 @@
   font-weight: var(--openbot-weight-medium);
 }
 
+.dashboard-picker-grid[data-kind="week"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.dashboard-picker-weekdays,
+.dashboard-picker-grid[data-kind="week"] > .dashboard-picker-cell {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: center;
+  justify-items: center;
+  padding-inline: var(--openbot-space-1) var(--openbot-space-3);
+}
+
+.dashboard-picker-weekdays {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-xs);
+}
+
+.dashboard-picker-grid[data-kind="week"] > .dashboard-picker-cell {
+  height: 30px;
+}
+
+.dashboard-picker-cell > [data-outside] {
+  opacity: 0.45;
+}
+
+.dashboard-picker-cell[aria-pressed="true"] > [data-outside] {
+  opacity: 0.7;
+}
+
+.dashboard-picker-grid[data-kind="week"] > .dashboard-picker-cell[data-known]::after {
+  inset-block: 0;
+  inset-inline: auto var(--openbot-space-2);
+  margin-block: auto;
+}
+
 .dashboard-picker-footer {
   display: flex;
   align-items: center;

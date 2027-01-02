@@ -34621,6 +34621,12 @@ try {
     });
     const filterRemoveRefused = await actFilters(adaToken, { type: "remove-filter", filterId: "filter-month" });
     await Effect.runPromise(dashboardStore.mutate({ type: "remove-filter", filterId: "filter-month" }));
+    await putFilter({ id: "filter-week", key: "week", label: "Week", kind: "week", value: null });
+    const setWeek = (value: string) => actFilters(bobToken, { type: "set-filter", filterId: "filter-week", value });
+    const weekUpdated = await setWeek("2026-W53");
+    const weekRefused = await setWeek("2025-W53");
+    const weekAfterRefusal = await readFilters(bobToken);
+    await Effect.runPromise(dashboardStore.mutate({ type: "remove-filter", filterId: "filter-week" }));
 
     await actTabs(adaToken, { type: "add-tab", tabId: "tab-scoped", name: "Scoped" });
     await putFilter({
@@ -34693,6 +34699,11 @@ try {
         errorIs(filterRefusedOlder, 400, sourceText("error.team.dashboardUnsupported")) &&
         errorIs(filterUnknown, 404, sourceText("error.backend.dashboardFilterGone")) &&
         filterRemoveRefused.status === 400 &&
+        weekUpdated.status === 200 &&
+        weekRefused.status === 400 &&
+        isDeepStrictEqual(filtersIn(weekAfterRefusal), [
+          { id: "filter-week", key: "week", label: "Week", kind: "week", value: "2026-W53" },
+        ]) &&
         errorIs(tabFilterMutatedNoTabs, 400, sourceText("error.team.dashboardUnsupported")) &&
         isDeepStrictEqual(filtersIn(tabFilterHiddenRead), []) &&
         !JSON.stringify(hiddenFilterRead.body).includes("filter-hidden-tab") &&
@@ -34705,6 +34716,9 @@ try {
         filterRefusedOlder,
         filterUnknown,
         filterRemoveRefused,
+        weekUpdated,
+        weekRefused,
+        weekAfterRefusal,
         tabFilterMutatedNoTabs,
         tabFilterHiddenRead,
         hiddenFilterRead,

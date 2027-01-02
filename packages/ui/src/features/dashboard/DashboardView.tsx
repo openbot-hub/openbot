@@ -2,7 +2,7 @@ import type { ChatChartSpec } from "@openbot/contracts/chat-chart";
 import {
   dashboardChartPeriods,
   filterDashboardChart,
-  formatDashboardMonthsIn,
+  formatDashboardPeriodsIn,
 } from "@openbot/contracts/dashboard-filters";
 import {
   activeDashboardView,
@@ -690,7 +690,7 @@ function StatBody(props: { stat: DashboardStatBody; title: string; selection: Tr
                 <Show when={props.stat.change}>{(change) => <StatChange change={change()} />}</Show>
                 <Show when={props.stat.caption}>
                   {(caption) => (
-                    <span class="dashboard-stat-caption">{formatDashboardMonthsIn(caption(), format.date)}</span>
+                    <span class="dashboard-stat-caption">{formatDashboardPeriodsIn(caption(), format)}</span>
                   )}
                 </Show>
               </div>
@@ -721,7 +721,7 @@ function NumbersBody(props: { numbers: DashboardNumbersBody }) {
         <For each={props.numbers.items}>
           {(item) => (
             <div class="dashboard-number">
-              <dt class="dashboard-number-label">{formatDashboardMonthsIn(item.label, format.date)}</dt>
+              <dt class="dashboard-number-label">{formatDashboardPeriodsIn(item.label, format)}</dt>
               <dd class="dashboard-number-value">{item.value}</dd>
             </div>
           )}

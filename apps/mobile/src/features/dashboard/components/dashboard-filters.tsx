@@ -1,10 +1,13 @@
 import {
   currentDashboardMonth,
+  currentDashboardWeek,
   currentDashboardYear,
+  type DashboardDateFormat,
   dashboardFilterChanges,
-  formatDashboardMonth,
+  formatDashboardPeriod,
   orderDashboardFilters,
   stepDashboardMonth,
+  stepDashboardWeek,
   stepDashboardYear,
 } from "@openbot/contracts/dashboard-filters";
 import type { DashboardFilter } from "@openbot/contracts/ipc";
@@ -21,35 +24,32 @@ import { RotateCcw } from "@/shared/ui/icons";
 const ALL_ACTION = "__all__";
 const VALUE_PREFIX = "val:";
 
-function displayValue(
-  filter: DashboardFilter,
-  allText: string,
-  formatDate: (date: Date, options?: Intl.DateTimeFormatOptions) => string,
-): string {
+function displayValue(filter: DashboardFilter, allText: string, format: DashboardDateFormat): string {
   if (filter.value === null) return allText;
-  if (filter.kind === "month") return formatDashboardMonth(filter.value, formatDate);
   if (filter.kind === "select") {
     return filter.options?.find((option) => option.value === filter.value)?.label ?? filter.value;
   }
-  return filter.value;
+  return formatDashboardPeriod(filter.value, format);
 }
 
-function monthChoices(
+function nearChoices(
+  kind: "week" | "month",
   current: string | null,
   t: ReturnType<typeof useText>["t"],
-  formatDate: ReturnType<typeof useText>["format"]["date"],
+  format: DashboardDateFormat,
 ): MenuAction[] {
-  const now = currentDashboardMonth();
-  const prev = stepDashboardMonth(now, -1);
-  const next = stepDashboardMonth(current ?? now, 1);
-  const back = stepDashboardMonth(current ?? now, -1);
+  const now = kind === "week" ? currentDashboardWeek() : currentDashboardMonth();
+  const step = kind === "week" ? stepDashboardWeek : stepDashboardMonth;
+  const prev = step(now, -1);
+  const next = step(current ?? now, 1);
+  const back = step(current ?? now, -1);
   const values = [now, prev, back, next].filter((value, index, list) => list.indexOf(value) === index);
   return [
     { id: ALL_ACTION, title: t("dashboard.filters.all"), state: current === null ? "on" : "off" },
     ...values.map(
       (value): MenuAction => ({
         id: `${VALUE_PREFIX}${value}`,
-        title: formatDashboardMonth(value, formatDate),
+        title: formatDashboardPeriod(value, format),
         state: current === value ? "on" : "off",
       }),
     ),
@@ -96,12 +96,12 @@ function FilterChip({
 }) {
   const { t, format } = useText();
   const { theme } = useUniwind();
-  const shown = displayValue(filter, t("dashboard.filters.all"), format.date);
+  const shown = displayValue(filter, t("dashboard.filters.all"), format);
   const actions = useMemo<MenuAction[]>(() => {
-    if (filter.kind === "month") return monthChoices(filter.value, t, format.date);
+    if (filter.kind === "week" || filter.kind === "month") return nearChoices(filter.kind, filter.value, t, format);
     if (filter.kind === "year") return yearChoices(filter.value, t);
     return selectChoices(filter, t);
-  }, [filter, t, format.date]);
+  }, [filter, t, format]);
   const label = `${filter.label}: ${shown}`;
   const chip = (
     <Button
