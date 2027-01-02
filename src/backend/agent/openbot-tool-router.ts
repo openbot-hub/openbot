@@ -713,6 +713,8 @@ const BROWSER_COMPUTER_NO_CARD_NEXT: Partial<Record<BrowserConnection, string>> 
 };
 const BROWSER_COMPUTER_LIMITS =
   "Only the owner or an admin can change it. It helps with many sites but not all, so do not promise that it works, and do not say that you turned it on. When the user says that it is ready, load the page again.";
+const BROWSER_COMPUTER_APP_VERSION =
+  "Then add one short sentence: if they do not see the card or the switch, the desktop app on their computer must be version 0.99.0 or later, and they update it there in Settings > Updates. That is the app, not the server: Server settings > Updates does not update it. You do not know the version of their app, so do not say that it is old.";
 
 function browserComputerNext(offline: boolean, inChannel: boolean): string {
   const card = inChannel
@@ -720,7 +722,7 @@ function browserComputerNext(offline: boolean, inChannel: boolean): string {
     : "The card is in the chat. Its Open button shows the switch in your agent settings. The OpenBot phone app shows no card.";
   return offline
     ? `${card} The switch is on, but that computer is offline, so you browse from the server. In one or two sentences, tell the user that the site refuses the connection of the server, and ask for OpenBot to be opened on that computer. ${BROWSER_COMPUTER_LIMITS}`
-    : `${card} In one or two sentences, tell the user that the site refuses the connection of the server, and that they can turn on Browse through my computer in the OpenBot desktop app on their computer: then all agents on this server use the internet connection of that computer while OpenBot is open there. ${BROWSER_COMPUTER_LIMITS}`;
+    : `${card} In one or two sentences, tell the user that the site refuses the connection of the server, and that they can turn on Browse through my computer in the OpenBot desktop app on their computer: then all agents on this server use the internet connection of that computer while OpenBot is open there. ${BROWSER_COMPUTER_APP_VERSION} ${BROWSER_COMPUTER_LIMITS}`;
 }
 
 const X_MARKETPLACE_APP_ID = "x";

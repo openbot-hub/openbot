@@ -675,7 +675,7 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
   },
   "agent.browser-computer": {
     title: "Browse through my computer",
-    place: `${AGENT} > Browser, and Server settings > Browser profiles. Joined server only. The user turns it on in the OpenBot desktop app on the computer to use; the web and phone apps show it and can turn it off. Only the owner or an admin can change this.`,
+    place: `${AGENT} > Browser, and Server settings > Browser profiles. Joined server only. The user turns it on in the OpenBot desktop app on the computer to use, version 0.99.0 or later: an older desktop app shows neither the switch nor its card, until the user updates that app in its Settings > Updates. The web and phone apps show it and can turn it off. Only the owner or an admin can change this.`,
     about:
       "When on, all agents on the server browse through the internet connection of the computer of the person who turned it on, while OpenBot is open there, and from the server when it is offline. It can help when a site refuses the connection of the server. A browser profile with its own proxy keeps that proxy.",
     words:
