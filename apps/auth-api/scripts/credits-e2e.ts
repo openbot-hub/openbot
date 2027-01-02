@@ -19,7 +19,7 @@ import { Effect } from "effect";
 import { createAccountAnalytics } from "../src/server/account-analytics";
 import { type BillingCopyNamespace, billingWalletCopy } from "../src/server/billing-copy";
 import { licenseHolders } from "../src/server/billing-entitlement";
-import { BillingError, type BillingOperationError } from "../src/server/billing-errors";
+import { BillingError, BillingOperationError } from "../src/server/billing-errors";
 import { BillingSales } from "../src/server/billing-sales";
 import { BillingService } from "../src/server/billing-service";
 import { creditActivity as readCreditActivity } from "../src/server/credit-activity";
@@ -46,8 +46,9 @@ import { CustomServerOffers } from "../src/server/custom-server-offers";
 import { forgetHostD1Truth, type HostD1ModeBindings, hostD1Rows, withHostD1Truth } from "../src/server/host-d1";
 import { createHostedBilling } from "../src/server/hosted-billing";
 import { assignSeat, preferredSeat, removeSeat, sweepLicenseSeats } from "../src/server/license-seats";
+import { NearIntentsRelay, NearIntentsRelayError } from "../src/server/near-intents-relay";
 import { observedD1 } from "../src/server/observed-d1";
-import { RemoteControlPlane } from "../src/server/remote-control-plane";
+import { RemoteControlPlane, RemoteControlPlaneError } from "../src/server/remote-control-plane";
 import { SalesAnalyticsDelivery } from "../src/server/sales-analytics-delivery";
 import { EARLY_START_METADATA } from "../src/server/stripe-client";
 import { createChecks, reportChecks } from "./e2e-checks";
@@ -3076,6 +3077,67 @@ async function billingCopySplitAndOverload() {
       overloadResult.failure.status === 500,
     overloadResult,
   );
+
+  const overloadedDb = observedD1(overloadedSource);
+  const relay = new NearIntentsRelay({ database: overloadedDb, partnerKey: "pk_test", now: () => now });
+  const nearOverload = await Effect.runPromise(
+    Effect.result(
+      relay.handle(
+        new Request(`${ORIGIN}/v1/near/v1/generate-intent`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ type: "agent_create" }),
+        }),
+        { kind: "user", userId: OWNER.id },
+      ),
+    ),
+  );
+  check(
+    "NearIntentsRelay returns 500 instead of 503 when D1 is overloaded",
+    nearOverload._tag === "Failure" &&
+      nearOverload.failure instanceof NearIntentsRelayError &&
+      nearOverload.failure.status === 500,
+    nearOverload._tag === "Failure" ? nearOverload.failure : nearOverload.success,
+  );
+
+  const licSql = migrated("migrations");
+  licSql
+    .prepare(
+      "INSERT INTO users(id, identity_key, email, created_at, updated_at) VALUES (?, ?, ?, 1, 1), (?, ?, ?, 1, 1)",
+    )
+    .run(OWNER.id, `email:${OWNER.email}`, OWNER.email, MEMBER.id, `email:${MEMBER.email}`, MEMBER.email);
+  licSql
+    .prepare(
+      "INSERT INTO licenses(stripe_subscription_id, user_id, stripe_customer_id, users, currency, status, updated_at) VALUES ('sub_overload', ?, 'cus_1', 5, 'eur', 'active', 1)",
+    )
+    .run(OWNER.id);
+  licSql
+    .prepare("INSERT INTO license_seats(owner_user_id, seat, email, role, created_at) VALUES (?, 1, ?, 'member', 1)")
+    .run(OWNER.id, MEMBER.email);
+  const licD1 = sqliteD1(licSql);
+  const licenseService = new BillingService({
+    database: licD1,
+    billing: licD1,
+    hosts: licD1,
+    secretKey: "sk_test_overload",
+    webhookSecret: WEBHOOK_SECRET,
+    fetch: async () => Response.json({}),
+    now: () => now,
+    onPersonRemoved: () =>
+      Effect.tryPromise({
+        try: () => overloadedDb.prepare("SELECT 1").first(),
+        catch: () => new RemoteControlPlaneError(500, "remote_failed", "Remote operation failed."),
+      }).pipe(Effect.asVoid),
+  }).license;
+  const licOverload = await Effect.runPromise(
+    Effect.result(licenseService.changeSeat(OWNER, { action: "remove", email: MEMBER.email })),
+  );
+  check(
+    "LicenseService.changeSeat returns BillingOperationError (500) instead of 503 on D1 overload during member removal",
+    licOverload._tag === "Failure" && licOverload.failure instanceof BillingOperationError,
+    licOverload._tag === "Failure" ? licOverload.failure : licOverload.success,
+  );
+  licSql.close();
   main.close();
   billing.close();
 }

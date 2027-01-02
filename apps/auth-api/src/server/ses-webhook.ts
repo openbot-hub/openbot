@@ -2,6 +2,7 @@ import { Effect, Option, Schema } from "effect";
 import { base64Bytes } from "./crypto";
 import { eventTime, type MailDeliveryKind, recordMailDelivery } from "./mail-delivery-record";
 import type { MailAddressHash, MailSuppressionReason } from "./mail-guard";
+import { d1OverloadedRecently } from "./observed-d1";
 
 const MESSAGE_TOLERANCE_MS = 60 * 60_000;
 const FUTURE_TOLERANCE_MS = 5 * 60_000;
@@ -112,7 +113,13 @@ export const handleSesWebhook = Effect.fn("SesWebhook.handle")(function* (
     recipients: delivery.recipients,
     occurredAt: eventTime(delivery.occurredAt, now),
     now,
-  }).pipe(Effect.mapError(() => unavailable("store_unavailable")));
+  }).pipe(
+    Effect.mapError(() =>
+      d1OverloadedRecently(Date.now())
+        ? new SesWebhookError({ status: 500, code: "store_unavailable", message: "Try the event again later." })
+        : unavailable("store_unavailable"),
+    ),
+  );
   return "recorded" satisfies SesWebhookOutcome;
 });
 

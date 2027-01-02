@@ -2,6 +2,7 @@ import { Effect, Option, Schema } from "effect";
 import { base64Bytes, constantTimeEqual } from "./crypto";
 import { eventTime, type MailDeliveryKind, recordMailDelivery } from "./mail-delivery-record";
 import type { MailAddressHash, MailSuppressionReason } from "./mail-guard";
+import { d1OverloadedRecently } from "./observed-d1";
 
 const SIGNATURE_TOLERANCE_SECONDS = 5 * 60;
 const SECRET_PREFIX = "whsec_";
@@ -67,7 +68,11 @@ export const handleResendWebhook = Effect.fn("ResendWebhook.handle")(function* (
 });
 
 function storeFailure() {
-  return new ResendWebhookError({ status: 503, code: "store_unavailable", message: "Try the event again later." });
+  return new ResendWebhookError({
+    status: d1OverloadedRecently(Date.now()) ? 500 : 503,
+    code: "store_unavailable",
+    message: "Try the event again later.",
+  });
 }
 
 const verifySignature = Effect.fn("ResendWebhook.verifySignature")(function* (

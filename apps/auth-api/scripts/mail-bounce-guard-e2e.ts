@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { createSign, generateKeyPairSync, type KeyObject } from "node:crypto";
+import { createHmac, createSign, generateKeyPairSync, type KeyObject } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -13,6 +13,7 @@ import { EmailDeliveryError } from "../src/server/email-delivery";
 import { HumanCheckError, recordHumanCheck } from "../src/server/human-check";
 import { createD1MailGuard, humanCheckTokens, mailAddressHasher } from "../src/server/mail-guard";
 import { checkMailReputation } from "../src/server/mail-reputation-alert";
+import { observedD1 } from "../src/server/observed-d1";
 import { handleResendWebhook, ResendWebhookError } from "../src/server/resend-webhook";
 import { handleSesWebhook, SesWebhookError } from "../src/server/ses-webhook";
 import { createChecks, reportChecks } from "./e2e-checks";
@@ -1295,6 +1296,60 @@ try {
       (await countRows("SELECT COUNT(*) AS n FROM mail_suppressions WHERE reason = 'bounce'")) === 0 &&
       (await countRows("SELECT COUNT(*) AS n FROM mail_suppressions WHERE reason = 'complaint'")) === 2,
     pruned,
+  );
+
+  const failOverload = () => Promise.reject(new Error("D1_ERROR: D1 DB is overloaded"));
+  const wrapPrepare = (source: Pick<D1Database, "prepare">) => (query: string) => {
+    const wrap = (stmt: D1PreparedStatement): D1PreparedStatement => ({
+      bind: (...values) => wrap(stmt.bind(...values)),
+      first: failOverload,
+      run: failOverload,
+      all: failOverload,
+      raw: stmt.raw.bind(stmt),
+    });
+    return wrap(source.prepare(query));
+  };
+  const overloadedDb = observedD1({
+    prepare: wrapPrepare(database),
+    batch: failOverload,
+    exec: (query) => database.exec(query),
+    withSession: (constraint) => {
+      const session = database.withSession(constraint);
+      return { prepare: wrapPrepare(session), batch: failOverload, getBookmark: () => session.getBookmark() };
+    },
+    dump: () => database.dump(),
+  });
+  const overloadNow = Date.now();
+  const rawSecret = Buffer.from("0123456789abcdef0123456789abcdef");
+  const overloadSecret = `whsec_${rawSecret.toString("base64")}`;
+  const overloadPayload = JSON.stringify({
+    type: "email.bounced",
+    data: { to: ["overloaded@example.test"], bounce: { type: "Permanent" } },
+  });
+  const overloadTs = String(Math.floor(overloadNow / 1_000));
+  const overloadSig = createHmac("sha256", rawSecret)
+    .update(`msg_overload.${overloadTs}.${overloadPayload}`)
+    .digest("base64");
+  const overloadOutcome = await Effect.runPromise(
+    Effect.result(
+      handleResendWebhook(
+        {
+          database: overloadedDb,
+          secret: overloadSecret,
+          addressHash: mailAddressHasher("a".repeat(64)),
+          now: () => overloadNow,
+        },
+        { id: "msg_overload", timestamp: overloadTs, signature: `v1,${overloadSig}` },
+        overloadPayload,
+      ),
+    ),
+  );
+  check(
+    "Resend webhook returns 500 instead of 503 when D1 is overloaded",
+    overloadOutcome._tag === "Failure" &&
+      overloadOutcome.failure instanceof ResendWebhookError &&
+      overloadOutcome.failure.status === 500,
+    overloadOutcome._tag === "Failure" ? overloadOutcome.failure : overloadOutcome.success,
   );
 } finally {
   await local.dispose();
