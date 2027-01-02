@@ -506,6 +506,8 @@ Swiggy (#43589; Instamart, Food and Dineout) is in the same list: it registers t
 Base44 (#44975) is in the list too: it registers the hosted address with 201, and its sign-in page
 then answers `Redirect URI not allowed for this client`. It also refuses an `https` address that a
 client document lists, so the document does not help there.
+PicPay (#47309) is in the list too: it registers the hosted address with 201, and its sign-in page
+then answers `does not match allowed patterns`.
 
 GoDaddy (#22921) lists its tools with no sign-in, but lets only the apps that it knows sign in. It
 answers OpenBot's registration with 401 and refuses the client document with `client_id`. For the

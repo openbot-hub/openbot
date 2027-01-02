@@ -1471,6 +1471,11 @@ async function main(): Promise<void> {
       issuer: "https://app.base44.com",
       scopesSupported: ["apps:read"],
     };
+    const picpay = {
+      mcpUrl: "https://mcp.svc.picpay.com/v2/mcp",
+      issuer: "https://mcp.svc.picpay.com/v2/mcp",
+      scopesSupported: ["openid", "offline_access", "wallet.read"],
+    };
     const link = "openbot://mcp-auth";
     const tries = (...addresses: string[]) =>
       addresses.flatMap((address) => [`register ${address}`, `page ${address}`]).concat(`token ${addresses.at(-1)}`);
@@ -1645,6 +1650,15 @@ async function main(): Promise<void> {
       octoparseCases.push({
         entry: await newRelicCase(`base44-${client}-skips-hosted-return`, {
           ...base44,
+          offeredRedirect: MCP_SIGN_IN_RETURN_URLS[client],
+          storedClientRedirects: [MCP_SIGN_IN_RETURN_URLS[client]],
+        }),
+        expected: tries(loopback),
+        scope: null,
+      });
+      octoparseCases.push({
+        entry: await newRelicCase(`picpay-${client}-skips-hosted-return`, {
+          ...picpay,
           offeredRedirect: MCP_SIGN_IN_RETURN_URLS[client],
           storedClientRedirects: [MCP_SIGN_IN_RETURN_URLS[client]],
         }),

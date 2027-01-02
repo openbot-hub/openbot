@@ -146,6 +146,7 @@ const LOOPBACK_ONLY_MCP_SERVERS: readonly McpSignInServer[] = [
   { resource: "https://mcp.swiggy.com/im", issuer: "https://mcp.swiggy.com/auth" },
   { resource: "https://mcp.swiggy.com/food", issuer: "https://mcp.swiggy.com/auth" },
   { resource: "https://mcp.swiggy.com/dineout", issuer: "https://mcp.swiggy.com/auth" },
+  { resource: "https://mcp.svc.picpay.com/v2/mcp", issuer: "https://mcp.svc.picpay.com/v2/mcp" },
 ];
 
 const LOCALHOST_FIRST_MCP_SERVERS: readonly McpSignInServer[] = [
