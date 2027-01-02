@@ -841,8 +841,6 @@ export class AttachmentFiles {
       }
       expectedCanonicalCtimeNs = afterLock.ctimeNs;
       if (isSettled(canonicalNow)) rememberVerifiedFile(fileFingerprint(canonical.path, canonical.sha256, afterLock));
-    } else if ((Number(canonicalNow.mode) & WRITE_MODE_BITS) !== 0) {
-      return { outcome: "skip" };
     }
     const temporaryPath = join(dirname(duplicate.path), `.dedup-${randomUUID()}`);
     const fullInodes = this.#fullInodes;
@@ -1382,16 +1380,9 @@ function rememberFullInode(fullInodes: Set<string>, inodeKey: string): void {
 
 const lockStoredTransferModeEffect = Effect.fn("Attachments.lockStoredTransferMode")(function* (
   path: string,
-  knownMode?: number,
+  mode: number,
 ): Effect.fn.Return<"already-locked" | "locked" | "failed"> {
   if (process.platform === "win32") return "failed";
-  const mode =
-    knownMode ??
-    (yield* attachmentCall(() => stat(path)).pipe(
-      Effect.map((info) => info.mode),
-      Effect.catch(() => Effect.succeed(null)),
-    ));
-  if (mode === null) return "failed";
   if ((mode & WRITE_MODE_BITS) === 0) return "already-locked";
   const readOnlyMode = mode & 0o777 & ~WRITE_MODE_BITS;
   const changed = yield* Effect.result(attachmentCall(() => chmod(path, readOnlyMode)));
@@ -1450,8 +1441,6 @@ const tryLinkExistingEffect = Effect.fn("Attachments.tryLinkExisting")(function*
         continue;
       }
       if (isSettled(confirmed)) rememberVerifiedFile(fileFingerprint(resolved.path, sha256, afterLock));
-    } else if ((Number(confirmed.mode) & WRITE_MODE_BITS) !== 0) {
-      continue;
     }
     const linked = yield* Effect.result(attachmentCall(() => link(resolved.path, targetPath)));
     if (Result.isFailure(linked)) {
