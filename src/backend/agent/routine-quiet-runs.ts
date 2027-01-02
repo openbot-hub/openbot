@@ -336,6 +336,26 @@ export function settleQuietChannelTurn(snapshot: ConversationSnapshot, turnId: s
   return true;
 }
 
+export function settleQuietReactionTurn(snapshot: ConversationSnapshot, turnId: string): boolean {
+  let kept = 0;
+  for (const message of snapshot.messages) {
+    if (
+      message.author === "assistant" &&
+      message.turnId === turnId &&
+      (message.itemType === undefined ||
+        message.itemType === "agentMessage" ||
+        message.itemType === "final_answer" ||
+        message.itemType === "commentary") &&
+      !hasNonTextContent(message)
+    ) {
+      continue;
+    }
+    snapshot.messages[kept++] = message;
+  }
+  snapshot.messages.length = kept;
+  return true;
+}
+
 export function isNoUpdateMarkerText(message: ConversationMessage): boolean {
   if (message.author !== "assistant" || !isTextAnswer(message)) return false;
   const text = message.text.trim();

@@ -6,9 +6,10 @@ import {
   AGENT_PROVIDERS,
   AGENT_WELCOME_ITEM_TYPE,
   type ConversationMessage,
+  NO_ANSWER_NOTICE_ITEM_TYPE,
   TURN_FAILURE_NOTICE_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
-import { Effect } from "effect";
+import { Deferred, Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentClient, DiagnosticOrigin } from "../agent-client";
 import { AgentService } from "../agent-service";
@@ -26,6 +27,7 @@ import {
   type ResponseDecoder,
 } from "../protocol";
 import { providerSync } from "../provider-client-effects";
+import { StoredStateFailure } from "../stored-state-effects";
 import { deliveryPromptInput, reactionTurn } from "./delivery-content";
 import { ROUTINE_NO_UPDATE_MARKER, ROUTINE_NO_UPDATE_TOOL } from "./routine-quiet-runs";
 import type { AgentBrowserHost } from "./turn-lifecycle";
@@ -56,6 +58,7 @@ const idleBrowser: AgentBrowserHost = {
 type FakeTurnAction =
   | { kind: "reply"; text: string }
   | { kind: "empty" }
+  | { kind: "tool-only" }
   | { kind: "no-update-tool"; textAfter?: string }
   | { kind: "hold"; text: string; onHeld: (release: () => void) => void };
 
@@ -189,6 +192,30 @@ class FakeCodexClient extends EventEmitter<FakeClientEvents> implements AgentCli
       return;
     }
     if (action.kind === "empty") {
+      this.emit("notification", {
+        method: "turn/completed",
+        params: { threadId, turn: { id: turnId, status: "completed" } },
+      });
+      return;
+    }
+    if (action.kind === "tool-only") {
+      const itemId = `cmd-${turnId}`;
+      this.emit("notification", {
+        method: "item/started",
+        params: {
+          threadId,
+          turnId,
+          item: { type: "commandExecution", id: itemId, command: "true", status: "inProgress" },
+        },
+      });
+      this.emit("notification", {
+        method: "item/completed",
+        params: {
+          threadId,
+          turnId,
+          item: { type: "commandExecution", id: itemId, command: "true", status: "completed" },
+        },
+      });
       this.emit("notification", {
         method: "turn/completed",
         params: { threadId, turn: { id: turnId, status: "completed" } },
@@ -457,7 +484,8 @@ describe("hidden reaction delivery", () => {
       return (
         snapshot.activeTurnId === null &&
         queue.every((item) => item.status !== "queued" && item.status !== "running") &&
-        mailbox.queuedReactionDeliveryIds(agentId, "").length === 0
+        !mailbox.hasStartedDelivery(agentId) &&
+        mailbox.nextQueued(agentId, null) === null
       );
     };
 
@@ -511,8 +539,8 @@ describe("hidden reaction delivery", () => {
       ]);
       expect(store.list().find((item) => item.id === agent.id)?.preview).toBe(previewBeforeReaction);
 
-      // 2. Silent reaction via openbot.routine_no_update tool call.
-      client.queueAction({ kind: "no-update-tool" });
+      // 2. Silent reaction via openbot.routine_no_update tool call (including trailing provider text).
+      client.queueAction({ kind: "no-update-tool", textAfter: "Noted, no reply needed." });
       await runCauseEffect(agents.setMessageReaction({ agentId: agent.id, messageId: summaryMessage.id, emoji: "❤️" }));
       await waitFor(
         "tool silent reaction turn to complete",
@@ -525,6 +553,8 @@ describe("hidden reaction delivery", () => {
         "All done with the summary.",
       ]);
       expect(shown.some((message) => message.itemType === TURN_FAILURE_NOTICE_ITEM_TYPE)).toBe(false);
+      expect(shown.some((message) => message.itemType === NO_ANSWER_NOTICE_ITEM_TYPE)).toBe(false);
+      expect(store.list().find((item) => item.id === agent.id)?.preview).toBe(previewBeforeReaction);
 
       // 3. Silent reaction via completely empty response (no no-answer notice).
       client.queueAction({ kind: "empty" });
@@ -539,13 +569,30 @@ describe("hidden reaction delivery", () => {
         "All done with the summary.",
       ]);
       expect(shown.some((message) => message.itemType === TURN_FAILURE_NOTICE_ITEM_TYPE)).toBe(false);
+      expect(shown.some((message) => message.itemType === NO_ANSWER_NOTICE_ITEM_TYPE)).toBe(false);
+
+      // 3b. Tool-only silent reaction turn (running.acted === true, no text output): exits quietly with no empty_answer warning.
+      client.queueAction({ kind: "tool-only" });
+      await runCauseEffect(agents.setMessageReaction({ agentId: agent.id, messageId: summaryMessage.id, emoji: "👀" }));
+      await waitFor(
+        "tool-only silent reaction turn to complete",
+        async () => client.startedTurns.length >= 5 && (await isIdle(agent.id)),
+      );
+
+      shown = visibleMessages((await readConversation(agent.id)).messages);
+      expect(shown.filter((message) => message.author === "assistant").map((message) => message.text)).toEqual([
+        "All done with the summary.",
+      ]);
+      expect(shown.some((message) => message.itemType === TURN_FAILURE_NOTICE_ITEM_TYPE)).toBe(false);
+      expect(shown.some((message) => message.itemType === NO_ANSWER_NOTICE_ITEM_TYPE)).toBe(false);
+      expect(store.list().find((item) => item.id === agent.id)?.preview).toBe(previewBeforeReaction);
 
       // 4. Actionable reaction: agent asks confirmation, user reacts 👍, agent replies without any visible 👍 bubble.
       client.queueAction({ kind: "reply", text: "Should I deploy now?" });
       await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Ready to ship?" }));
       await waitFor(
         "confirmation prompt turn to complete",
-        async () => client.startedTurns.length >= 5 && (await isIdle(agent.id)),
+        async () => client.startedTurns.length >= 6 && (await isIdle(agent.id)),
       );
       const confirmMessage = visibleMessages((await readConversation(agent.id)).messages).findLast(
         (message) => message.author === "assistant",
@@ -557,7 +604,7 @@ describe("hidden reaction delivery", () => {
       await runCauseEffect(agents.setMessageReaction({ agentId: agent.id, messageId: confirmMessage.id, emoji: "👍" }));
       await waitFor(
         "actionable reaction turn to complete",
-        async () => client.startedTurns.length >= 6 && (await isIdle(agent.id)),
+        async () => client.startedTurns.length >= 7 && (await isIdle(agent.id)),
       );
 
       shown = visibleMessages((await readConversation(agent.id)).messages);
@@ -603,9 +650,9 @@ describe("hidden reaction delivery", () => {
       releaseBusyTurn?.();
       await waitFor(
         "queued reaction after busy turn to complete",
-        async () => client.startedTurns.length >= 8 && (await isIdle(agent.id)),
+        async () => client.startedTurns.length >= 9 && (await isIdle(agent.id)),
       );
-      expect(client.startedTurns[7]?.text).toContain(`The user reacted 🎉 to your message ${confirmMessage.id}.`);
+      expect(client.startedTurns[8]?.text).toContain(`The user reacted 🎉 to your message ${confirmMessage.id}.`);
       expect(
         client.startedTurns.some((turn) =>
           turn.text.includes(`The user reacted ❤️ to your message ${confirmMessage.id}.`),
@@ -642,6 +689,161 @@ describe("hidden reaction delivery", () => {
       expect(
         client.startedTurns.some((turn) =>
           turn.text.includes(`The user reacted 😂 to your message ${confirmMessage.id}.`),
+        ),
+      ).toBe(false);
+
+      // 6. Concurrent add + remove while busy: per-(agentId, messageId) lock ensures removal cancels the newly queued reaction.
+      let releaseRaceTurn: (() => void) | undefined;
+      client.queueAction({
+        kind: "hold",
+        text: "Finished race task.",
+        onHeld: (release) => {
+          releaseRaceTurn = release;
+        },
+      });
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Run race task." }));
+      await waitFor("race busy turn to be held", () => releaseRaceTurn !== undefined);
+
+      const originalEnqueue = mailbox.enqueue;
+      const pauseAdd = Deferred.makeUnsafe<void>();
+      const addPaused = Deferred.makeUnsafe<void>();
+      const enqueueSpy = vi.spyOn(mailbox, "enqueue").mockImplementation((input) => {
+        if (input.reaction && input.text === "🔥") {
+          return Effect.gen(function* () {
+            yield* Deferred.succeed(addPaused, undefined);
+            yield* Deferred.await(pauseAdd);
+            return yield* originalEnqueue(input);
+          });
+        }
+        return originalEnqueue(input);
+      });
+      try {
+        const addPromise = runCauseEffect(
+          agents.setMessageReaction({ agentId: agent.id, messageId: confirmMessage.id, emoji: "🔥" }),
+        );
+        await runCauseEffect(Deferred.await(addPaused));
+        const removePromise = runCauseEffect(
+          agents.setMessageReaction({ agentId: agent.id, messageId: confirmMessage.id, emoji: null }),
+        );
+        await runCauseEffect(Deferred.succeed(pauseAdd, undefined));
+        await Promise.all([addPromise, removePromise]);
+      } finally {
+        enqueueSpy.mockRestore();
+      }
+      expect(mailbox.queuedReactionDeliveryIds(agent.id, confirmMessage.id)).toEqual([]);
+      expect(mailbox.reactionFor(agent.id, confirmMessage.id)).toBeNull();
+
+      const turnsBeforeRaceRelease = client.startedTurns.length;
+      releaseRaceTurn?.();
+      await waitFor("race busy turn to finish", () => isIdle(agent.id));
+      expect(client.startedTurns.length).toBe(turnsBeforeRaceRelease);
+      expect(
+        client.startedTurns.some((turn) =>
+          turn.text.includes(`The user reacted 🔥 to your message ${confirmMessage.id}.`),
+        ),
+      ).toBe(false);
+
+      // 7. Replacing a queued reaction holds the stale delivery so drain cannot start it if the active turn ends mid-send.
+      let releaseReplaceTurn: (() => void) | undefined;
+      client.queueAction(
+        {
+          kind: "hold",
+          text: "Finished replace task.",
+          onHeld: (release) => {
+            releaseReplaceTurn = release;
+          },
+        },
+        { kind: "reply", text: ROUTINE_NO_UPDATE_MARKER },
+      );
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Run replace task." }));
+      await waitFor("replace busy turn to be held", () => releaseReplaceTurn !== undefined);
+
+      await runCauseEffect(agents.setMessageReaction({ agentId: agent.id, messageId: confirmMessage.id, emoji: "🙏" }));
+      expect(mailbox.queuedReactionDeliveryIds(agent.id, confirmMessage.id)).toHaveLength(1);
+
+      const pauseReplace = Deferred.makeUnsafe<void>();
+      const replacePaused = Deferred.makeUnsafe<void>();
+      const replaceSpy = vi.spyOn(mailbox, "enqueue").mockImplementation((input) => {
+        if (input.reaction && input.text === "🚀") {
+          return Effect.gen(function* () {
+            yield* Deferred.succeed(replacePaused, undefined);
+            yield* Deferred.await(pauseReplace);
+            return yield* originalEnqueue(input);
+          });
+        }
+        return originalEnqueue(input);
+      });
+      const turnsBeforeReplaceRelease = client.startedTurns.length;
+      try {
+        const replacePromise = runCauseEffect(
+          agents.setMessageReaction({ agentId: agent.id, messageId: confirmMessage.id, emoji: "🚀" }),
+        );
+        await runCauseEffect(Deferred.await(replacePaused));
+        // End the active turn while the replacement is paused: held 🙏 must NOT start!
+        releaseReplaceTurn?.();
+        await waitFor(
+          "replace busy turn to complete while stale reaction stays held",
+          async () => (await readConversation(agent.id)).activeTurnId === null,
+        );
+        expect(client.startedTurns.length).toBe(turnsBeforeReplaceRelease);
+        await runCauseEffect(Deferred.succeed(pauseReplace, undefined));
+        await replacePromise;
+      } finally {
+        replaceSpy.mockRestore();
+      }
+      await waitFor(
+        "replacement reaction turn to complete",
+        async () => client.startedTurns.length >= turnsBeforeReplaceRelease + 1 && (await isIdle(agent.id)),
+      );
+      expect(client.startedTurns.at(-1)?.text).toContain(`The user reacted 🚀 to your message ${confirmMessage.id}.`);
+      expect(
+        client.startedTurns.some((turn) =>
+          turn.text.includes(`The user reacted 🙏 to your message ${confirmMessage.id}.`),
+        ),
+      ).toBe(false);
+
+      // 8. If replacement enqueue fails, the previous reaction badge and held queued delivery both roll back cleanly.
+      let releaseRollbackTurn: (() => void) | undefined;
+      client.queueAction(
+        {
+          kind: "hold",
+          text: "Finished rollback task.",
+          onHeld: (release) => {
+            releaseRollbackTurn = release;
+          },
+        },
+        { kind: "reply", text: ROUTINE_NO_UPDATE_MARKER },
+      );
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Run rollback task." }));
+      await waitFor("rollback busy turn to be held", () => releaseRollbackTurn !== undefined);
+
+      await runCauseEffect(agents.setMessageReaction({ agentId: agent.id, messageId: confirmMessage.id, emoji: "👍" }));
+      const failSpy = vi.spyOn(mailbox, "enqueue").mockImplementation((input) => {
+        if (input.reaction && input.text === "👎") {
+          return Effect.fail(new StoredStateFailure({ cause: new Error("simulated failure") }));
+        }
+        return originalEnqueue(input);
+      });
+      try {
+        await expect(
+          runCauseEffect(agents.setMessageReaction({ agentId: agent.id, messageId: confirmMessage.id, emoji: "👎" })),
+        ).rejects.toThrow();
+      } finally {
+        failSpy.mockRestore();
+      }
+      expect(mailbox.reactionFor(agent.id, confirmMessage.id)).toBe("👍");
+      expect(mailbox.queuedReactionDeliveryIds(agent.id, confirmMessage.id)).toHaveLength(1);
+
+      const turnsBeforeRollbackRelease = client.startedTurns.length;
+      releaseRollbackTurn?.();
+      await waitFor(
+        "rolled-back queued reaction to run after busy turn ends",
+        async () => client.startedTurns.length >= turnsBeforeRollbackRelease + 1 && (await isIdle(agent.id)),
+      );
+      expect(client.startedTurns.at(-1)?.text).toContain(`The user reacted 👍 to your message ${confirmMessage.id}.`);
+      expect(
+        client.startedTurns.some((turn) =>
+          turn.text.includes(`The user reacted 👎 to your message ${confirmMessage.id}.`),
         ),
       ).toBe(false);
     } finally {
