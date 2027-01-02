@@ -28,6 +28,7 @@ import {
   type WAVersion,
 } from "@openbot/whatsapp/baileys";
 import { Effect } from "effect";
+import type { HttpsProxyAgent } from "https-proxy-agent";
 import { rememberNewestEntry } from "../../remember-newest";
 import {
   MessagingAdapterError,
@@ -40,6 +41,15 @@ import {
 } from "../messaging-types";
 import type { WhatsAppUpsertWindow } from "./whatsapp-events";
 import { FAILURE_NOTICE_SUFFIX, groupPostId } from "./whatsapp-loop-guard";
+import {
+  createWhatsAppFetchProxy,
+  createWhatsAppProxyAgent,
+  resolveWhatsAppProxyUrl,
+  WHATSAPP_MEDIA_PROXY_URL,
+  WHATSAPP_SOCKET_PROXY_URL,
+  WHATSAPP_WEB_VERSION_URL,
+  type WhatsAppProxyResolver,
+} from "./whatsapp-proxy";
 
 const logger = createOpenBotLogger("whatsapp");
 
@@ -180,10 +190,11 @@ export interface WhatsAppSessionOptions {
   createSocket: WhatsAppSocketFactory;
   makeSignalRepository: SocketConfig["makeSignalRepository"];
   pairing?: boolean;
-  fetchVersion?: (timeoutMs: number) => Promise<WAVersion | null>;
+  fetchVersion?: (timeoutMs: number, proxyUrl?: string | null) => Promise<WAVersion | null>;
   versionMemory?: WhatsAppVersionMemory;
   now?: () => number;
   readOnly?: (jid: string) => boolean;
+  resolveProxy?: WhatsAppProxyResolver;
 }
 
 type UpsertListener = (event: { messages: WAMessage[]; type: string }) => void;
@@ -195,10 +206,11 @@ export class WhatsAppSession {
   readonly #createSocket: WhatsAppSocketFactory;
   readonly #makeSignalRepository: SocketConfig["makeSignalRepository"];
   #pairing: boolean;
-  readonly #fetchVersion: (timeoutMs: number) => Promise<WAVersion | null>;
+  readonly #fetchVersion: (timeoutMs: number, proxyUrl?: string | null) => Promise<WAVersion | null>;
   readonly #versionMemory: WhatsAppVersionMemory | undefined;
   readonly #now: () => number;
   readonly #readOnly: (jid: string) => boolean;
+  readonly #resolveProxy: WhatsAppProxyResolver | undefined;
   readonly #stateListeners = new Set<(state: WhatsAppSessionState) => void>();
   readonly #upsertListeners = new Set<UpsertListener>();
   readonly #unread: Array<{ messages: WAMessage[]; type: string }> = [];
@@ -216,6 +228,9 @@ export class WhatsAppSession {
   #stalls: number[] = [];
   #socket: WhatsAppSocket | null = null;
   #signalKeys: CacheStore | null = null;
+  #proxyAgents: Array<HttpsProxyAgent<string>> = [];
+  #connectGeneration = 0;
+  #connectAbort: AbortController | null = null;
   #state: WhatsAppSessionState = "stopped";
   #started = false;
   #browserName = "OpenBot";
@@ -242,6 +257,7 @@ export class WhatsAppSession {
     this.#versionMemory = options.versionMemory;
     this.#now = options.now ?? Date.now;
     this.#readOnly = options.readOnly ?? (() => false);
+    this.#resolveProxy = options.resolveProxy;
     this.#shownInUseAt = Number(this.#store.getMeta(SHOWN_IN_USE_META) ?? 0);
   }
 
@@ -255,6 +271,10 @@ export class WhatsAppSession {
 
   socket(): WhatsAppSocket | null {
     return this.#state === "open" ? this.#socket : null;
+  }
+
+  resolveProxyUrl(url: string, signal?: AbortSignal): Promise<string | null> {
+    return resolveWhatsAppProxyUrl(this.#resolveProxy, url, signal ? { signal } : undefined);
   }
 
   onState(listener: (state: WhatsAppSessionState) => void): () => void {
@@ -439,39 +459,75 @@ export class WhatsAppSession {
 
   async #connect(): Promise<void> {
     if (!this.#started) return;
-    const version = await this.#waVersion();
-    if (!this.#started || this.#socket) return;
+    const generation = ++this.#connectGeneration;
+    this.#connectAbort?.abort();
+    const connectAbort = new AbortController();
+    this.#connectAbort = connectAbort;
+    const version = await this.#waVersion(generation, connectAbort.signal);
+    if (generation !== this.#connectGeneration || !this.#started || this.#socket) return;
+    const [socketProxyUrl, mediaProxyUrl] = this.#resolveProxy
+      ? await Promise.all([
+          resolveWhatsAppProxyUrl(this.#resolveProxy, WHATSAPP_SOCKET_PROXY_URL, { signal: connectAbort.signal }),
+          resolveWhatsAppProxyUrl(this.#resolveProxy, WHATSAPP_MEDIA_PROXY_URL, { signal: connectAbort.signal }),
+        ])
+      : [null, null];
+    if (generation !== this.#connectGeneration || !this.#started || this.#socket) return;
+    const agent = socketProxyUrl ? createWhatsAppProxyAgent(socketProxyUrl) : undefined;
+    const fetchAgent = mediaProxyUrl
+      ? mediaProxyUrl === socketProxyUrl && agent
+        ? agent
+        : createWhatsAppProxyAgent(mediaProxyUrl)
+      : undefined;
+    const proxyAgents =
+      agent && fetchAgent && fetchAgent !== agent
+        ? [agent, fetchAgent]
+        : agent
+          ? [agent]
+          : fetchAgent
+            ? [fetchAgent]
+            : [];
     const signalKeys: CacheStore = new NodeCache<never>({
       stdTTL: DEFAULT_CACHE_TTLS.SIGNAL_STORE,
       useClones: false,
       deleteOnExpire: true,
     });
     this.#signalKeys = signalKeys;
-    const socket = this.#createSocket({
-      auth: {
-        creds: this.#store.creds,
-        keys: makeCacheableSignalKeyStore(this.#store.state.keys, baileysLogger, signalKeys),
-      },
-      makeSignalRepository: this.#makeSignalRepository,
-      logger: baileysLogger,
-      version,
-      browser: Browsers.macOS(this.#browserName),
-      syncFullHistory: false,
-      markOnlineOnConnect: false,
-      emitOwnEvents: false,
-      fireInitQueries: true,
-      generateHighQualityLinkPreview: false,
-      keepAliveIntervalMs: KEEP_ALIVE_MS,
-      connectTimeoutMs: CONNECT_TIMEOUT_MS,
-      defaultQueryTimeoutMs: QUERY_TIMEOUT_MS,
-      shouldSyncHistoryMessage: ({ syncType }) =>
-        syncType !== null && syncType !== undefined && HISTORY_KEPT.has(syncType),
-      getMessage: async (key) => (key.id ? this.#store.getOutbound(key.id) : undefined),
-      cachedGroupMetadata: async (jid) => {
-        const cached = this.#groups.get(jid);
-        return cached && this.#now() - cached.at < GROUP_CACHE_MS ? cached.metadata : undefined;
-      },
-    });
+    this.#proxyAgents = proxyAgents;
+    let socket: WhatsAppSocket;
+    try {
+      socket = this.#createSocket({
+        auth: {
+          creds: this.#store.creds,
+          keys: makeCacheableSignalKeyStore(this.#store.state.keys, baileysLogger, signalKeys),
+        },
+        makeSignalRepository: this.#makeSignalRepository,
+        logger: baileysLogger,
+        version,
+        browser: Browsers.macOS(this.#browserName),
+        ...(agent ? { agent } : {}),
+        ...(fetchAgent ? { fetchAgent } : {}),
+        syncFullHistory: false,
+        markOnlineOnConnect: false,
+        emitOwnEvents: false,
+        fireInitQueries: true,
+        generateHighQualityLinkPreview: false,
+        keepAliveIntervalMs: KEEP_ALIVE_MS,
+        connectTimeoutMs: CONNECT_TIMEOUT_MS,
+        defaultQueryTimeoutMs: QUERY_TIMEOUT_MS,
+        shouldSyncHistoryMessage: ({ syncType }) =>
+          syncType !== null && syncType !== undefined && HISTORY_KEPT.has(syncType),
+        getMessage: async (key) => (key.id ? this.#store.getOutbound(key.id) : undefined),
+        cachedGroupMetadata: async (jid) => {
+          const cached = this.#groups.get(jid);
+          return cached && this.#now() - cached.at < GROUP_CACHE_MS ? cached.metadata : undefined;
+        },
+      });
+    } catch (error) {
+      this.#signalKeys.close?.();
+      this.#signalKeys = null;
+      for (const entry of this.#proxyAgents.splice(0)) entry.destroy();
+      throw error;
+    }
     this.#socket = socket;
     this.#lastFrameAt = this.#now();
     socket.ev.on("creds.update", (update) => {
@@ -641,6 +697,9 @@ export class WhatsAppSession {
   }
 
   #dropSocket(): void {
+    this.#connectGeneration += 1;
+    this.#connectAbort?.abort();
+    this.#connectAbort = null;
     if (this.#retryTimer) clearTimeout(this.#retryTimer);
     this.#retryTimer = null;
     if (this.#watchdog) clearInterval(this.#watchdog);
@@ -651,11 +710,13 @@ export class WhatsAppSession {
     this.#signalKeys = null;
     const socket = this.#socket;
     this.#socket = null;
-    if (!socket) return;
-    for (const finish of this.#acks.values()) finish("closed");
-    try {
-      socket.end(undefined);
-    } catch {}
+    if (socket) {
+      for (const finish of this.#acks.values()) finish("closed");
+      try {
+        socket.end(undefined);
+      } catch {}
+    }
+    for (const entry of this.#proxyAgents.splice(0)) entry.destroy();
   }
 
   #setState(state: WhatsAppSessionState): void {
@@ -664,24 +725,37 @@ export class WhatsAppSession {
     for (const listener of this.#stateListeners) listener(state);
   }
 
-  async #waVersion(): Promise<WAVersion> {
+  async #waVersion(generation: number, signal: AbortSignal): Promise<WAVersion> {
     if (this.#version) return this.#version;
     const fallback = newestVersion(
       DEFAULT_CONNECTION_CONFIG.version,
       parseVersion(this.#store.getMeta(VERSION_META)),
       parseVersion(this.#versionMemory?.read()),
     );
-    const fetched = await this.#fetchVersion(VERSION_TIMEOUT_MS).catch(() => null);
+    const proxyUrl = this.#resolveProxy
+      ? await resolveWhatsAppProxyUrl(this.#resolveProxy, WHATSAPP_WEB_VERSION_URL, { signal })
+      : null;
+    if (generation !== this.#connectGeneration || !this.#started || this.#socket) return fallback;
+    const fetched = await this.#fetchVersion(VERSION_TIMEOUT_MS, proxyUrl).catch(() => null);
+    if (generation !== this.#connectGeneration || !this.#started || this.#socket) return fallback;
     const version = fetched ?? fallback;
     this.#version = version;
-    if (fetched && this.#started) this.#store.setMeta(VERSION_META, JSON.stringify(version));
+    if (fetched) this.#store.setMeta(VERSION_META, JSON.stringify(version));
     return version;
   }
 
   async #recheckVersion(): Promise<void> {
+    const generation = ++this.#connectGeneration;
+    this.#connectAbort?.abort();
+    const connectAbort = new AbortController();
+    this.#connectAbort = connectAbort;
     const declined = this.#version;
-    const fetched = await this.#fetchVersion(VERSION_RECHECK_TIMEOUT_MS).catch(() => null);
-    if (!this.#started || this.#socket) return;
+    const proxyUrl = this.#resolveProxy
+      ? await resolveWhatsAppProxyUrl(this.#resolveProxy, WHATSAPP_WEB_VERSION_URL, { signal: connectAbort.signal })
+      : null;
+    if (generation !== this.#connectGeneration || !this.#started || this.#socket) return;
+    const fetched = await this.#fetchVersion(VERSION_RECHECK_TIMEOUT_MS, proxyUrl).catch(() => null);
+    if (generation !== this.#connectGeneration || !this.#started || this.#socket) return;
     if (!fetched || (declined && compareVersions(fetched, declined) === 0)) {
       logger.warn("WhatsApp declined the link, and no newer WhatsApp Web version was found.");
       this.#started = false;
@@ -861,9 +935,17 @@ function onKey<K extends WAMessageKey>(key: K, jid: string, address: string): K 
   return key.remoteJid === jid ? { ...key, remoteJid: address } : key;
 }
 
-async function webVersion(timeoutMs: number): Promise<WAVersion | null> {
-  const result = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(timeoutMs) });
-  return result.isLatest ? result.version : null;
+export async function webVersion(timeoutMs: number, proxyUrl?: string | null): Promise<WAVersion | null> {
+  const dispatcher = proxyUrl ? createWhatsAppFetchProxy(proxyUrl) : undefined;
+  try {
+    const result = await fetchLatestWaWebVersion({
+      signal: AbortSignal.timeout(timeoutMs),
+      ...(dispatcher ? { dispatcher } : {}),
+    });
+    return result.isLatest ? result.version : null;
+  } finally {
+    await dispatcher?.destroy().catch(() => undefined);
+  }
 }
 
 const afterSocketEvents = Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)));

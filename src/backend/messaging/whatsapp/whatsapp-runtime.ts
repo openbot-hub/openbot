@@ -6,6 +6,7 @@ import type { SocketConfig, WAVersion } from "@openbot/whatsapp/baileys";
 import { SavedMessagingFiles } from "../saved-files";
 import type { WhatsAppHistory } from "./whatsapp-archive";
 import { WhatsAppChatState } from "./whatsapp-chats";
+import type { WhatsAppProxyResolver } from "./whatsapp-proxy";
 import { isReadOnlyChat, type WhatsAppSenderRules } from "./whatsapp-senders";
 import { WhatsAppSession, type WhatsAppSocketFactory, type WhatsAppVersionMemory } from "./whatsapp-session";
 
@@ -26,8 +27,9 @@ export interface WhatsAppRuntimeOptions {
   root: string;
   createSocket: WhatsAppSocketFactory;
   makeSignalRepository: SocketConfig["makeSignalRepository"];
-  fetchVersion?: (timeoutMs: number) => Promise<WAVersion | null>;
+  fetchVersion?: (timeoutMs: number, proxyUrl?: string | null) => Promise<WAVersion | null>;
   now?: () => number;
+  resolveProxy?: WhatsAppProxyResolver;
 }
 
 const VERSION_FILE = "web-version.json";
@@ -115,6 +117,7 @@ export class WhatsAppRuntime {
       readOnly: (jid) => this.#readOnly(store, jid),
       ...(this.#options.fetchVersion ? { fetchVersion: this.#options.fetchVersion } : {}),
       ...(this.#options.now ? { now: this.#options.now } : {}),
+      ...(this.#options.resolveProxy ? { resolveProxy: this.#options.resolveProxy } : {}),
     });
   }
 

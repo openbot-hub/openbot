@@ -4,9 +4,10 @@ import { extname } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { VOICE_AUDIO_LIMITS } from "@openbot/contracts/ipc";
-import { downloadMediaMessage, type WAMessage } from "@openbot/whatsapp/baileys";
+import { downloadMediaMessage, extractMessageContent, getContentType, type WAMessage } from "@openbot/whatsapp/baileys";
 import { Effect } from "effect";
 import type { VoiceWaveformReader } from "../voice-notes";
+import { createWhatsAppFetchProxy, WHATSAPP_MEDIA_PROXY_URL } from "./whatsapp-proxy";
 import type { WhatsAppSession } from "./whatsapp-session";
 
 const OGG_EXTENSIONS: ReadonlySet<string> = new Set([".ogg", ".oga", ".opus"]);
@@ -45,20 +46,36 @@ export async function downloadWhatsAppMedia(
   signal?: AbortSignal,
 ): Promise<void> {
   const socket = session.socket();
-  const stream = await downloadMediaMessage(message, "stream", signal ? { options: { signal } } : {}, {
-    logger: silentLogger,
-    reuploadRequest: (stale) =>
-      socket ? socket.updateMediaMessage(stale) : Promise.reject(new Error("not_connected")),
-  });
-  let total = 0;
-  const limit = new Transform({
-    transform(chunk: Buffer, _encoding, done) {
-      total += chunk.byteLength;
-      done(total > maxBytes ? new Error("file_too_large") : null, chunk);
-    },
-  });
-  const file = createWriteStream(destination, { mode: 0o600 });
-  await (signal ? pipeline(stream, limit, file, { signal }) : pipeline(stream, limit, file));
+  const proxyUrl = await session.resolveProxyUrl(mediaProxyTarget(message), signal);
+  signal?.throwIfAborted();
+  const dispatcher = proxyUrl ? createWhatsAppFetchProxy(proxyUrl) : undefined;
+  const requestOptions: RequestInit = {
+    ...(signal ? { signal } : {}),
+    ...(dispatcher ? { dispatcher } : {}),
+  };
+  try {
+    const stream = await downloadMediaMessage(
+      message,
+      "stream",
+      signal || dispatcher ? { options: requestOptions } : {},
+      {
+        logger: silentLogger,
+        reuploadRequest: (stale) =>
+          socket ? socket.updateMediaMessage(stale) : Promise.reject(new Error("not_connected")),
+      },
+    );
+    let total = 0;
+    const limit = new Transform({
+      transform(chunk: Buffer, _encoding, done) {
+        total += chunk.byteLength;
+        done(total > maxBytes ? new Error("file_too_large") : null, chunk);
+      },
+    });
+    const file = createWriteStream(destination, { mode: 0o600 });
+    await (signal ? pipeline(stream, limit, file, { signal }) : pipeline(stream, limit, file));
+  } finally {
+    await dispatcher?.destroy().catch(() => undefined);
+  }
 }
 
 const silentLogger = {
@@ -70,3 +87,14 @@ const silentLogger = {
   warn: () => undefined,
   error: () => undefined,
 };
+
+function mediaProxyTarget(message: WAMessage): string {
+  const content = extractMessageContent(message.message);
+  const type = getContentType(content);
+  const media = content && type ? content[type] : undefined;
+  if (media && typeof media === "object" && "url" in media && typeof media.url === "string") {
+    const parsed = URL.parse(media.url);
+    if (parsed && (parsed.protocol === "https:" || parsed.protocol === "http:")) return parsed.toString();
+  }
+  return WHATSAPP_MEDIA_PROXY_URL;
+}
