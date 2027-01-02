@@ -236,7 +236,7 @@ export const FALLBACK_MODELS: AgentModelOption[] = [
     id: "claude-opus-5-6",
     name: "Claude Opus 5.6",
     description: "Most capable Claude model for complex work.",
-    defaultReasoningEffort: "medium",
+    defaultReasoningEffort: "high",
     supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
   },
   {
@@ -244,7 +244,7 @@ export const FALLBACK_MODELS: AgentModelOption[] = [
     id: "claude-sonnet-5-6",
     name: "Claude Sonnet 5.6",
     description: "Balanced Claude model for general agent work.",
-    defaultReasoningEffort: "medium",
+    defaultReasoningEffort: "high",
     supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
   },
   {

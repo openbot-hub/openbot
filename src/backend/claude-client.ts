@@ -189,6 +189,7 @@ import {
   claudeExcludedWriteMessage,
   claudeHomeSkillPlugin,
   claudeSandboxBlockedConnection,
+  claudeUserSetupSkillPlugin,
   claudeWorkspaceHooks,
   claudeWorkspaceSandbox,
   claudeWorkspaceSkillPlugin,
@@ -209,7 +210,7 @@ import {
 import { claudeUpdateText, LOST_BACKGROUND_WORK_TAG } from "./conversation-snapshots";
 import { runCauseEffect } from "./effect-boundary";
 import { encodedAfterProvider, listedModelValue } from "./encoded-model-id";
-import { skillFolderNames } from "./home-skills";
+import { homeSkillRoot, skillFolderNames } from "./home-skills";
 import { IdleThreadPool } from "./idle-thread-pool";
 import { rememberedServerKey } from "./mcp-http-lists";
 import { MCP_STDIO_PROBE_TIMEOUT_MS, mcpServerAnswer } from "./mcp-probe";
@@ -330,6 +331,7 @@ const claudeFlagSettings = Effect.fn("claudeFlagSettings")(function* (
   processEnvironment: NodeJS.ProcessEnv,
   excludedInstructionFiles: readonly string[],
   usesToolFilter: boolean,
+  extraSkillDirectories: readonly string[],
 ) {
   const projectFiles = [
     ...(sources.includes("project") ? [join(cwd, ".claude", "settings.json")] : []),
@@ -348,10 +350,18 @@ const claudeFlagSettings = Effect.fn("claudeFlagSettings")(function* (
   const sharedApiHost = customClaudeApiHost(
     projectSettings.map(settingsBaseUrl).filter(isString).at(-1) ?? processEnvironment.ANTHROPIC_BASE_URL,
   );
-  const ownSkills = new Set([
-    ...(sources.includes("user") ? yield* skillFolderNames(join(configDirectory, "skills")) : []),
-    ...(sources.includes("project") ? yield* skillFolderNames(join(cwd, ".claude", "skills")) : []),
-  ]);
+  const pluginSkillDirectories = sources.includes("user")
+    ? (yield* claudeEnabledPluginPaths(configDirectory, userSettings)).map((path) => join(path, "skills"))
+    : [];
+  const skillDirectories = [
+    ...new Set([
+      ...(sources.includes("user") ? [join(configDirectory, "skills")] : []),
+      ...(sources.includes("project") ? [join(cwd, ".claude", "skills")] : []),
+      ...extraSkillDirectories,
+      ...pluginSkillDirectories,
+    ]),
+  ];
+  const ownSkills = new Set((yield* Effect.forEach(skillDirectories, skillFolderNames)).flatMap((names) => [...names]));
   const ownOverride = (skill: string) =>
     ownSettings.some((file) => isDynamicRecord(file.skillOverrides) && Object.hasOwn(file.skillOverrides, skill));
   const overrides: Array<[string, "off" | "name-only"]> = [
@@ -1298,8 +1308,10 @@ function claudeUserPluginPath(record: unknown): string | null {
   return record.scope === undefined || record.scope === "user" ? record.installPath : null;
 }
 
-const readClaudeHomeSetup = Effect.fn("readClaudeHomeSetup")(function* (directory: string) {
-  const settings = yield* readClaudeSettingsFile(join(directory, "settings.json"));
+const claudeEnabledPluginPaths = Effect.fn("claudeEnabledPluginPaths")(function* (
+  directory: string,
+  settings: DynamicRecord,
+) {
   const enabled = isDynamicRecord(settings.enabledPlugins)
     ? Object.entries(settings.enabledPlugins).flatMap(([id, on]) => (on === true ? [id] : []))
     : [];
@@ -1314,12 +1326,18 @@ const readClaudeHomeSetup = Effect.fn("readClaudeHomeSetup")(function* (director
   const present = yield* Effect.forEach(paths, (path) =>
     Effect.tryPromise(() => stat(path)).pipe(Effect.option, Effect.map(Option.isSome)),
   );
+  return paths.filter((_, index) => present[index]);
+});
+
+const readClaudeHomeSetup = Effect.fn("readClaudeHomeSetup")(function* (directory: string) {
+  const settings = yield* readClaudeSettingsFile(join(directory, "settings.json"));
+  const paths = yield* claudeEnabledPluginPaths(directory, settings);
   const setup: ClaudeHomeSetup = {
     hooks:
       settings.disableAllHooks !== true && isDynamicRecord(settings.hooks) && Object.keys(settings.hooks).length > 0
         ? settings.hooks
         : null,
-    plugins: paths.filter((_, index) => present[index]).map((path) => ({ type: "local", path })),
+    plugins: paths.map((path) => ({ type: "local", path })),
   };
   return setup;
 });
@@ -3309,9 +3327,37 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           yield* readClaudeWorkspaceRoute(config.claudeSettingsFolder),
           this.#userSetup(),
         );
+    const externalUserSetupDirectory =
+      userSetup &&
+      this.#userSetupDirectory &&
+      (() => {
+        const directory = this.#userSetupDirectory();
+        return directory && resolvePath(directory) !== resolvePath(configDirectory) ? directory : null;
+      })();
+    const userSkillPlugin =
+      stateDirectory && externalUserSetupDirectory
+        ? yield* claudeUserSetupSkillPlugin(
+            stateDirectory,
+            externalUserSetupDirectory,
+            configDirectory,
+            config.cwd,
+          ).pipe(
+            Effect.catch((error) =>
+              Effect.sync(() => {
+                queryLogger.warn("Claude starts without the skills in ~/.claude/skills.", { error: error.cause });
+                return null;
+              }),
+            ),
+          )
+        : null;
     const homeSkillPlugin =
       stateDirectory && userSetup
-        ? yield* claudeHomeSkillPlugin(stateDirectory, configDirectory, config.cwd).pipe(
+        ? yield* claudeHomeSkillPlugin(
+            stateDirectory,
+            configDirectory,
+            config.cwd,
+            externalUserSetupDirectory ? [join(externalUserSetupDirectory, "skills")] : [],
+          ).pipe(
             Effect.catch((error) =>
               Effect.sync(() => {
                 queryLogger.warn("Claude starts without the skills in ~/.agents/skills.", { error: error.cause });
@@ -3322,7 +3368,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
         : null;
     const homeSetup = userSetup ? yield* this.#homeSetupEffect() : null;
     const sideloadFlagsRefused = this.#sideloadFlagsRefused;
-    const skillPlugins = [skillPlugin, homeSkillPlugin, ...(homeSetup?.plugins ?? [])].filter(
+    const skillPlugins = [skillPlugin, userSkillPlugin, homeSkillPlugin, ...(homeSetup?.plugins ?? [])].filter(
       (plugin) => plugin !== null,
     );
     const plugins = sideloadFlagsRefused ? [] : skillPlugins;
@@ -3403,6 +3449,15 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
           cliEnvironment,
           config.excludedInstructionFiles,
           usesLocalMcpRelay,
+          [
+            ...(skillPlugin ? [join(config.cwd, ".claude", "skills")] : []),
+            ...(homeSkillPlugin ? [homeSkillRoot()] : []),
+            ...(externalUserSetupDirectory ? [join(externalUserSetupDirectory, "skills")] : []),
+            ...(settingSources.includes("project")
+              ? config.additionalDirectories.map((directory) => join(directory, ".claude", "skills"))
+              : []),
+            ...(homeSetup?.plugins ?? []).map((plugin) => join(plugin.path, "skills")),
+          ],
         );
     const openBotFlagEnvironment = { ...openBotSettings.env, ...pinnedSettings.env };
     const flagSettings: Settings = {
