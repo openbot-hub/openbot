@@ -91,7 +91,8 @@ const MAX_INITIALIZE_BYTES = 64 * 1024;
 const MAX_AGENT_NAME_LENGTH = 80;
 const ADDRESS_ID_LENGTH = 16;
 const RELEASED_ADDRESS_ID_LENGTH = 32;
-const PROXY_ADDRESS = /^\/mcp\/([0-9a-f]{16}|[0-9a-f]{32})(?:\/([0-9a-f]{16}|[0-9a-f]{32}))?(?:\?[^#]*)?$/u;
+const PROXY_ADDRESS =
+  /^\/mcp\/([0-9a-f]{16}|[0-9a-f]{32})(?:\/([0-9a-f]{16}|[0-9a-f]{32}))?(?:\/attempt-\d+)?(?:\?[^#]*)?$/u;
 
 const FORWARDED_REQUEST_HEADERS = [
   "accept",
@@ -206,7 +207,7 @@ export class McpOAuthProxy {
     if (releasedBearer !== null) registerSecretValue(releasedBearer);
     let attempt = this.#attempts.get(path) ?? 0;
     if (this.#failedStarts.delete(path)) this.#attempts.set(path, ++attempt);
-    const url = `http://127.0.0.1:${port}/mcp/${path}${attempt > 0 ? `?attempt=${attempt}` : ""}`;
+    const url = `http://127.0.0.1:${port}/mcp/${path}${attempt > 0 ? `/attempt-${attempt}` : ""}`;
     return { url, bearer, releasedBearer };
   });
 

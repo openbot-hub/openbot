@@ -28,6 +28,7 @@ export type PieChartProps = Readonly<{
   animate?: boolean;
   loading?: boolean;
   formatValue?: ChartValueFormat;
+  formatShortValue?: ChartValueFormat;
 }>;
 
 type PieEntry = Readonly<{ key: string; label: string; amount: number; color: string }>;
@@ -52,8 +53,15 @@ const SLICE_SPRING: SpringPhysics = { stiffness: 400, damping: 25 };
 export function PieChart(props: PieChartProps) {
   const { t } = useText();
   const [size, measure] = createElementSize();
-  const { formatValue: defaultFormatValue, formatShare, formatX } = useChartFormat();
+  const {
+    formatShortValue: defaultFormatShortValue,
+    formatValue: defaultFormatValue,
+    formatShare,
+    formatX,
+  } = useChartFormat();
   const format = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
+  const formatShort = (value: number) =>
+    (props.formatShortValue ?? props.formatValue ?? defaultFormatShortValue)(value);
   const animate = () => props.animate !== false;
 
   const slices = createMemo((): PieSlice[] => {
@@ -115,9 +123,12 @@ export function PieChart(props: PieChartProps) {
     return found?.index ?? null;
   };
 
+  const centerSize = () => frame().inner * 2 - CENTER_INSET;
+  const showsCenter = () => frame().inner > 0 && centerSize() >= MIN_CENTER;
+
   const tooltipTarget = (): RadialTooltipTarget | null => {
     const index = hover.own();
-    if (index === null) return null;
+    if (index === null || showsCenter()) return null;
     const slice = slices()[index];
     if (!slice) return null;
     const view = frame();
@@ -134,10 +145,19 @@ export function PieChart(props: PieChartProps) {
   };
   const tooltip = createRadialTooltip(tooltipTarget, frame, animate);
 
-  const centerFormat = (value: number) => (props.centerUnit ? defaultFormatValue(value) : format(value));
-  const centerValue = () => centerFormat(activeSlice()?.amount ?? total());
-  const centerLabel = () => activeSlice()?.label ?? t("chart.radial.total");
-  const centerSize = () => frame().inner * 2 - CENTER_INSET;
+  const showsLegend = () => (props.legend ?? true) && props.loading !== true;
+  const centerValue = () => {
+    const slice = activeSlice();
+    if (slice && !showsLegend()) return props.centerUnit ? defaultFormatValue(slice.amount) : format(slice.amount);
+    const value = slice?.amount ?? total();
+    return props.centerUnit ? defaultFormatShortValue(value) : formatShort(value);
+  };
+  const centerLabel = () => {
+    const slice = activeSlice();
+    if (!slice) return t("chart.radial.total");
+    const share = formatShare(slice.share);
+    return format(slice.amount) === share ? slice.label : `${slice.label} · ${share}`;
+  };
 
   const legendItems = createMemo((): LegendListItem[] => {
     const shareIsValue = slices().every((slice) => format(slice.amount) === formatShare(slice.share));
@@ -190,7 +210,7 @@ export function PieChart(props: PieChartProps) {
                   </For>
                 </g>
               </svg>
-              <Show when={frame().inner > 0 && centerSize() >= MIN_CENTER}>
+              <Show when={showsCenter()}>
                 <div class="openbot-chart-labels" aria-hidden="true">
                   <RadialCenter
                     x={frame().cx}
@@ -206,7 +226,7 @@ export function PieChart(props: PieChartProps) {
             </Show>
           </Show>
         </div>
-        <Show when={(props.legend ?? true) && props.loading !== true}>
+        <Show when={showsLegend()}>
           <ChartLegendList
             items={legendItems()}
             active={hover.active()}

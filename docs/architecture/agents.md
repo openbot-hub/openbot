@@ -429,7 +429,8 @@ it is missing (`restoreRunPermission`); when it cannot, the start fails and wake
 workspace-only agent's script runs in the same macOS sandbox as its
 provider (`confineSpawnTarget`), so the script has the agent's access, not the host's. When the last
 non-empty output line is the JSON object `{"wakeAgent": false}`, `RoutineScheduler` marks the run
-`succeeded` with no delivery, no model turn and no chat message. Any other output, an exit code other
+`succeeded` with no delivery, no model turn and no chat message. Such a run wakes no open wait, and the result of
+`await_event` says so when a routine that can wake the wait has a check script (#47571). Any other output, an exit code other
 than 0, a time-out, a missing file, or an agent that cannot be confined wakes the agent as before.
 Manual, Test, script and webhook runs never run the check script. When the script wakes the agent with
 non-empty output, OpenBot redacts secrets (`redactForAgent` / `redactSecrets`, keeping emails and large
@@ -3399,6 +3400,12 @@ turn ends after `ACP_QUIET_RUN_SETTLE_MS` (20 s) with no reply step. This is bef
 any other turn. No wake is planned and the chat shows no waiting row, so a report that the CLI writes after the
 command is not shown. A later turn with an answer in the agent's own chat plans the wake for it. The held command
 does not hold the next run in that session: a turn with no command of its own ends at its reply.
+
+An accepted `channel_result` tells an agent with `quietAnswerMarker` to answer only `[[no-update]]`, as
+`routine_no_update` does, and each other agent to write no more text. Before, the CLI refused the empty
+answer, and the model wrote a filler such as "Done.", which stayed in the channel history as a work note
+(#47585). `ChannelService` does not show a marker of a turn that posted its result, also in a routine run that
+shows a marker from its instructions.
 
 An accepted `channel_result` is the complete result of a channel task. So the turn that posted it also ends while
 its command runs (`channelResultPosted`, #44434): 3 s after the `usage_update` of the next response, also when that

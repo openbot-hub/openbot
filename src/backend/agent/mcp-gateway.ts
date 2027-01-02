@@ -718,7 +718,15 @@ export class McpGateway {
     if (rejected === null) return outcome;
     const renewed = yield* stored.refreshAccessToken(config.url, rejected).pipe(toMcpGatewayFailed);
     if (renewed === null && stored.signedIn(config.url) && !stored.needsSignIn(config.url))
-      return { ...outcome, needs: null, error: sourceText("error.backend.mcpSignInRenewalUnreached") };
+      return {
+        ...outcome,
+        needs: null,
+        error: sourceText(
+          stored.renewalGotError?.(config.url)
+            ? "error.backend.mcpSignInRenewalError"
+            : "error.backend.mcpSignInRenewalUnreached",
+        ),
+      };
     if (renewed === null) return outcome;
     const retried = yield* probe;
     if (retried.needs !== "sign_in" || retried.scopeRefused) return retried;

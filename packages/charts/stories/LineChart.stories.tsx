@@ -20,6 +20,7 @@ import {
   migrationDay,
   monthlyNet,
   releaseMarkers,
+  revenueAgainstPlan,
   tokenForecast,
 } from "./trend-data";
 
@@ -248,5 +249,19 @@ export const ProfitLoss: Story = {
     series: [{ key: "net", label: "Net credits" }],
     formatValue: credits,
     profitLoss: true,
+  },
+};
+
+export const AgainstPlan: Story = {
+  args: {
+    title: "Revenue against plan, thousands",
+    data: revenueAgainstPlan,
+    x: "month",
+    xLabel: "Month",
+    series: [
+      { key: "revenue", label: "Revenue" },
+      { key: "plan", label: "Plan", color: "var(--chart-label)" },
+    ],
+    gap: { value: "revenue", reference: "plan", lowerIsBetter: false },
   },
 };

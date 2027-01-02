@@ -53,6 +53,7 @@ import {
   markdownBlocks,
   markdownPlainText,
 } from "@openbot/ui/features/conversation/MarkdownMessageText";
+import { RollingNumber } from "@openbot/ui/rolling-number";
 import { useText } from "@openbot/ui/text";
 import { type JSX, Portal } from "@solidjs/web";
 import {
@@ -1283,7 +1284,9 @@ export function DashboardPageDocument(props: DashboardPageDocumentProps) {
                   tone={stat().tile.tone}
                 >
                   <span class="dashboard-doc-stat-label">{stat().tile.label}</span>
-                  <span class="dashboard-doc-stat-value">{stat().tile.value}</span>
+                  <span class="dashboard-doc-stat-value">
+                    <RollingNumber value={stat().tile.value} />
+                  </span>
                   <Show when={stat().tile.note}>{(note) => <span class="dashboard-doc-stat-note">{note()}</span>}</Show>
                 </PartFrame>
               )}

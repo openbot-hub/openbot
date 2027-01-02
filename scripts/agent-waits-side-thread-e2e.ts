@@ -115,6 +115,7 @@ const waits = new AgentWaits({
     emit: (event) => events.push(event),
     ownsRoutine: () => true,
     hasRoutine: () => true,
+    hasCheckScript: () => false,
     requireKnownAgent: (agentId) => {
       conversation.requireKnownAgent(agentId);
     },

@@ -53,6 +53,16 @@
   fill: var(--chart-radial-track);
 }
 
+.openbot-chart-gauge-rule {
+  fill: none;
+  stroke: color-mix(in srgb, var(--chart-foreground) 20%, transparent);
+  stroke-width: 1;
+}
+
+.openbot-chart-gauge-rule.is-lit {
+  stroke: color-mix(in srgb, var(--chart-foreground) 62%, transparent);
+}
+
 .openbot-chart-gauge-track {
   animation: openbot-chart-fade-in var(--chart-radial-track-intro) var(--openbot-ease-out) both;
 }
@@ -141,7 +151,7 @@
 .openbot-chart-gauge-center .openbot-chart-radial-center-value {
   font-size: clamp(
     var(--openbot-text-md),
-    min(20cqw, 150cqw / var(--radial-center-length)),
+    min(26cqw, 150cqw / var(--radial-center-length)),
     var(--openbot-text-display)
   );
 }
