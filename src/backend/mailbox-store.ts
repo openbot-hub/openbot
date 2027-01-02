@@ -219,6 +219,7 @@ interface StoredMessage {
   reminder?: true;
   reminderRef?: ReminderReference;
   takeoverAnswer?: true;
+  reaction?: true;
   fromScript?: true;
   workflowRunReport?: WorkflowRunReport;
   createdAt: string;
@@ -510,6 +511,7 @@ interface EnqueueInput {
   agentSetup?: boolean;
   reminder?: { ref?: ReminderReference; current(): boolean };
   takeoverAnswer?: boolean;
+  reaction?: boolean;
   fromScript?: boolean;
   workflowRunReport?: WorkflowRunReport;
   draftIds?: string[];
@@ -562,6 +564,7 @@ export interface DeliveryContext extends UsageLimitState {
   turnStarts?: DeliveryTurnStarts;
   waitClosed?: true;
   takeoverAnswer?: true;
+  reaction?: true;
   workflowRunReport?: WorkflowRunReport;
 }
 
@@ -1307,6 +1310,7 @@ export class MailboxStore {
           ? { reminder: true as const, ...(input.reminder.ref ? { reminderRef: input.reminder.ref } : {}) }
           : {}),
         ...(input.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
+        ...(input.reaction ? { reaction: true as const } : {}),
         ...(input.fromScript ? { fromScript: true as const } : {}),
         ...(input.workflowRunReport ? { workflowRunReport: input.workflowRunReport } : {}),
         createdAt,
@@ -1753,6 +1757,20 @@ export class MailboxStore {
 
   isTakeoverAnswerDelivery(deliveryId: string): boolean {
     return this.#messageOfDelivery(deliveryId)?.takeoverAnswer === true;
+  }
+
+  isReactionDelivery(deliveryId: string): boolean {
+    return this.#messageOfDelivery(deliveryId)?.reaction === true;
+  }
+
+  queuedReactionDeliveryIds(agentId: string, replyToMessageId: string): string[] {
+    const messages = this.#messagesById();
+    return this.#queuedFor(agentId)
+      .filter((delivery) => {
+        const message = messages.get(delivery.messageId);
+        return message?.reaction === true && message.replyToMessageId === replyToMessageId;
+      })
+      .map((delivery) => delivery.id);
   }
 
   isHiddenTriggerDelivery(deliveryId: string): boolean {
@@ -6823,6 +6841,7 @@ export class MailboxStore {
       ...(delivery.startingAt ? { startingAt: delivery.startingAt } : {}),
       ...(delivery.waitClosed ? { waitClosed: true as const } : {}),
       ...(message.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
+      ...(message.reaction ? { reaction: true as const } : {}),
       ...(message.workflowRunReport ? { workflowRunReport: message.workflowRunReport } : {}),
       managedAttachments: message.attachments.map((attachment) => ({
         ...toAttachmentSummary(attachment),
@@ -8053,6 +8072,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     (value.reminder === undefined || value.reminder === true) &&
     (value.reminderRef === undefined || (value.reminder === true && isReminderReference(value.reminderRef))) &&
     (value.takeoverAnswer === undefined || value.takeoverAnswer === true) &&
+    (value.reaction === undefined || value.reaction === true) &&
     (value.fromScript === undefined || value.fromScript === true) &&
     (value.workflowRunReport === undefined || isWorkflowRunReport(value.workflowRunReport)) &&
     isString(value.createdAt)
@@ -8183,7 +8203,12 @@ function recordFinishedQueueEdit(delivery: StoredDelivery, editId: string, outco
 }
 
 function isHiddenTrigger(message: StoredMessage): boolean {
-  return message.welcome === true || message.reminder === true || message.takeoverAnswer === true;
+  return (
+    message.welcome === true ||
+    message.reminder === true ||
+    message.takeoverAnswer === true ||
+    message.reaction === true
+  );
 }
 
 function isChatMessageFromPerson(message: StoredMessage): boolean {
@@ -8191,6 +8216,7 @@ function isChatMessageFromPerson(message: StoredMessage): boolean {
     message.sender.kind === "user" &&
     message.welcome !== true &&
     message.reminder !== true &&
+    message.reaction !== true &&
     message.channelId === undefined &&
     message.messaging === undefined &&
     message.messagingReturn === undefined

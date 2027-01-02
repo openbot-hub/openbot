@@ -2536,6 +2536,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         );
       },
       takeoverAnswerDelivery: (deliveryId) => mailbox.isTakeoverAnswerDelivery(deliveryId),
+      reactionDelivery: (deliveryId) => mailbox.isReactionDelivery(deliveryId),
       sendLateAnswer: (
         agentId,
         { taskId, untilNextRun, requestTurnId, workflowStepId },
@@ -13397,6 +13398,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...(welcome ? { welcome } : {}),
         ...(agentSetup ? { agentSetup } : {}),
         ...(takeoverAnswer ? { takeoverAnswer } : {}),
+        ...(reaction ? { reaction } : {}),
         ...(requestTurnId ? { requestTurnId } : {}),
         ...(fromScript ? { fromScript } : {}),
       })
@@ -13444,9 +13446,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const targetThreadId = task?.threadId ?? agent.threadId;
     const snapshot = this.#conversation.ensureSnapshot(agent.id, targetThreadId);
     if (!task) this.#mailboxSync.syncMailboxMessages(snapshot);
-    if (!welcome && !agentSetup && !takeoverAnswer && delivery.delivery.sender.kind === "user")
+    if (!welcome && !agentSetup && !takeoverAnswer && !reaction && delivery.delivery.sender.kind === "user")
       this.#checkFeedback(snapshot);
-    if (!task && !welcome && !takeoverAnswer) {
+    if (!task && !welcome && !takeoverAnswer && !reaction) {
       const { text, attachments } = delivery.delivery;
       yield* this.#updateMessagePreview(
         agent.id,
@@ -13472,7 +13474,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const compacts = this.#drain.compactsTypedCommand(runAgent, delivery.delivery.id);
     if (targetThreadId) {
       if (fromScript) this.#attention.cancelReleasedTakeovers(agent.id, targetThreadId);
-      else if (!welcome && !agentSetup && !lateAnswer && !compacts)
+      else if (!welcome && !agentSetup && !lateAnswer && !reaction && !compacts)
         this.#attention.closeDetachedForUserMessage(agent.id, targetThreadId, privileged, spoken);
       this.#noteClosedQuestions(
         delivery.delivery.id,
@@ -13483,17 +13485,23 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     }
     const releaseQuestions = Effect.sync(() => {
-      if (!targetThreadId || fromScript || continuesStep) return;
+      if (!targetThreadId || fromScript || continuesStep || reaction) return;
       if (waitingTurnId && !this.#stopHolds(agent.id, task?.taskId ?? null, waitingTurnId))
         this.#attention.releaseForUserMessage(agent.id, targetThreadId, waitingTurnId, privileged, spoken, fromOwner);
     });
     const openWelcome =
-      !task && !welcome && !agentSetup && !lateAnswer && !answersQuestion && delivery.delivery.sender.kind === "user"
+      !task &&
+      !welcome &&
+      !agentSetup &&
+      !lateAnswer &&
+      !reaction &&
+      !answersQuestion &&
+      delivery.delivery.sender.kind === "user"
         ? this.#mailbox.openWelcomeDelivery(agent.id)
         : undefined;
     if (openWelcome) yield* this.#skipWelcome(agent.id, openWelcome, snapshot.activeTurnId);
     if (!runsOnClaude && !compacts) yield* releaseQuestions;
-    const waitsForTurn = fromScript || openWelcome || compacts || continuesStep;
+    const waitsForTurn = fromScript || openWelcome || compacts || continuesStep || reaction;
     const busyMessageMode = waitsForTurn ? "queue" : relayed?.steers ? "steer" : agent.busyMessageMode;
     yield* this.#steerWhenBusy(
       busyMessageMode ? { ...agent, busyMessageMode } : agent,
@@ -14001,6 +14009,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       });
     }
     const previous = this.#mailbox.reactionFor(agent.id, input.messageId);
+    const staleQueuedIds =
+      input.emoji !== previous ? this.#mailbox.queuedReactionDeliveryIds(agent.id, input.messageId) : [];
     const answer =
       message.author === "assistant" && message.status === "completed" && input.emoji !== previous ? input.emoji : null;
     const saveReaction = (emoji: SetMessageReactionInput["emoji"]) =>
@@ -14014,20 +14024,25 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       );
     yield* saveReaction(input.emoji);
-    if (!answer) return;
-    yield* this.#sendUserMessage(
-      { agentId: agent.id, text: answer, replyToMessageId: input.messageId },
-      sender,
-      undefined,
-      undefined,
-      false,
-      false,
-      undefined,
-      false,
-      false,
-      privileged,
-      true,
-    ).pipe(Effect.tapError(() => saveReaction(previous).pipe(Effect.ignore)));
+    if (answer) {
+      yield* this.#sendUserMessage(
+        { agentId: agent.id, text: answer, replyToMessageId: input.messageId },
+        sender,
+        undefined,
+        undefined,
+        false,
+        false,
+        undefined,
+        false,
+        false,
+        privileged,
+        true,
+      ).pipe(Effect.tapError(() => saveReaction(previous).pipe(Effect.ignore)));
+    }
+    for (const deliveryId of staleQueuedIds) {
+      if (this.#mailbox.getDelivery(deliveryId)?.delivery.status === "queued")
+        yield* this.cancelQueuedMessage(agent.id, deliveryId).pipe(Effect.ignore);
+    }
   }, Effect.uninterruptible).bind(this);
 
   #deliveryThreadId(deliveryId: string): string | null {

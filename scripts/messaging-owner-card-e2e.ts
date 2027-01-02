@@ -243,7 +243,16 @@ try {
       initialMessage: "Hello.",
     }),
   );
-  const idle = () => waitForIdle(agents, agent.id);
+  const idle = async () => {
+    await waitForIdle(agents, agent.id);
+    await waitFor(
+      "hidden chat turns to finish",
+      () =>
+        !mailbox.hasStartedDelivery(agent.id) &&
+        mailbox.nextQueued(agent.id, null) === null &&
+        !(agents.getRuntimeSnapshot().workingAgents ?? []).some((row) => row.agentId === agent.id),
+    );
+  };
   await idle();
 
   const connection = agents.messaging.store.ensureConnection("discord", "guild-e2e", "OpenBot e2e");

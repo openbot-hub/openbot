@@ -86,6 +86,7 @@ import {
   type OpenThreadNote,
   openThreadsNote,
   prependPromptText,
+  reactionTurn,
   readPastedTexts,
   restartedResultInput,
   restatedContinuationInput,
@@ -2365,6 +2366,7 @@ export class DrainScheduler {
           startsOwnThreadTurn &&
           taskId === null &&
           !informationalTaskTurn(batch) &&
+          !reactionTurn(batch) &&
           current !== undefined &&
           agentNewChatAllowed(current, this.#store.agentDefaults()) &&
           this.#conversation.publicThreadId(agent.id, providerThreadId) === current.threadId &&
@@ -2560,6 +2562,7 @@ export class DrainScheduler {
             ...(taskUpdate ? { taskUpdate: true } : {}),
             answerOptional:
               (continuationMayEndEmpty && client.provider === "acp") ||
+              reactionTurn(batch) ||
               batch.every(
                 ({ delivery: item, informationalTaskUpdate, senderTaskId, workflowRunReport }) =>
                   item.sender.kind === "agent" &&
