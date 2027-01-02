@@ -33,7 +33,7 @@ import {
   type WhisperLanguage,
   type XaiSpeechVoice,
 } from "@openbot/contracts/ipc";
-import { TINYASR_DEFAULT_PACK_ID, tinyAsrPackForLanguage } from "@openbot/contracts/tinyasr-models";
+import { tinyAsrPackForLanguage, tinyAsrPackRemovable } from "@openbot/contracts/tinyasr-models";
 import { translateFor } from "@openbot/i18n";
 import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
@@ -418,7 +418,7 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
   function removeTinyAsrLanguage(language: WhisperLanguage, chosen: readonly WhisperLanguage[]): void {
     const current = state.settings;
     const pack = tinyAsrPackForLanguage(language);
-    if (!current || !pack || pack.id === TINYASR_DEFAULT_PACK_ID) return;
+    if (!current || !pack || !tinyAsrPackRemovable(pack.id, state.tinyAsrPacks)) return;
     const remaining = chosen.filter((entry) => !pack.languages.includes(entry));
     const nextLanguages: WhisperLanguage[] = remaining.length === 0 && !canBeAutomatic() ? ["en"] : remaining;
     const nextLanguage =

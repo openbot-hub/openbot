@@ -16,7 +16,7 @@ import {
   ZIPFORMER_THAI_MODEL_DIRECTORY,
   ZIPFORMER_THAI_MODEL_FILES,
 } from "@openbot/contracts/speech-models";
-import { TINYASR_MODEL_DIRECTORY } from "@openbot/contracts/tinyasr-models";
+import { TINYASR_MODEL_DIRECTORY, TINYASR_PREVIOUS_DEFAULT_PACK } from "@openbot/contracts/tinyasr-models";
 import * as Device from "expo-device";
 import { useDictationLanguage } from "@/features/settings/model/dictation-language";
 import { createModelDownload, type ModelDownload } from "./model-download";
@@ -31,6 +31,7 @@ const unload = async () => {
 const tinyAsrModel = createModelDownload({
   directory: TINYASR_MODEL_DIRECTORY,
   files: tinyAsrFiles,
+  previousFiles: [TINYASR_PREVIOUS_DEFAULT_PACK],
   unload,
   isUsable: (isStored) => tinyAsrRecognizerFiles(isStored) !== null,
 });
