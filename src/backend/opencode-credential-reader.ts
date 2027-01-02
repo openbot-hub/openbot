@@ -4,18 +4,27 @@ import { pooledWorker } from "./pooled-worker";
 const READ_LIMIT_MS = 10_000;
 
 const READ_WORKER_SOURCE = `
-const { existsSync } = require("node:fs");
+const { existsSync, readFileSync } = require("node:fs");
 const { DatabaseSync } = require("node:sqlite");
 const { parentPort } = require("node:worker_threads");
 
-function read({ databasePath, busyTimeoutMs, queries }) {
-  if (!existsSync(databasePath)) return { results: null };
+function readText(path) {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (error) {
+    if (error?.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+function readRows({ databasePath, busyTimeoutMs, queries }) {
+  if (!databasePath || !existsSync(databasePath)) return null;
   const database = new DatabaseSync(databasePath, { readOnly: true });
   try {
     database.exec("PRAGMA busy_timeout = " + busyTimeoutMs);
     if (!database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'credential'").get())
-      return { results: null };
-    return { results: queries.map(({ sql, values }) => database.prepare(sql).all(...values)) };
+      return null;
+    return queries.map(({ sql, values }) => database.prepare(sql).all(...values));
   } finally {
     database.close();
   }
@@ -24,7 +33,7 @@ function read({ databasePath, busyTimeoutMs, queries }) {
 parentPort.on("message", (request) => {
   let reply;
   try {
-    reply = read(request);
+    reply = { authText: request.authFile ? readText(request.authFile) : null, results: readRows(request) };
   } catch (error) {
     reply = { error: String(error?.message ?? error) };
   }
@@ -34,6 +43,7 @@ parentPort.on("message", (request) => {
 
 const isReply = Schema.is(
   Schema.Struct({
+    authText: Schema.NullOr(Schema.String),
     results: Schema.NullOr(Schema.Array(Schema.Array(Schema.Record(Schema.String, Schema.Unknown)))),
   }),
 );
@@ -46,10 +56,11 @@ const credentialWorker = pooledWorker(READ_WORKER_SOURCE, 1);
 let heldReads = 0;
 
 const databaseHeld = () =>
-  new OpenCodeDatabaseHeld({ message: "The OpenCode database did not open in time. OpenBot reads it again later." });
+  new OpenCodeDatabaseHeld({ message: "The OpenCode sign-in did not open in time. OpenBot reads it again later." });
 
-export const readOpenCodeCredentialRows = Effect.fn("OpenCode.readCredentialRows")(function* (request: {
-  readonly databasePath: string;
+export const readOpenCodeCredentials = Effect.fn("OpenCode.readCredentials")(function* (request: {
+  readonly authFile?: string;
+  readonly databasePath: string | null;
   readonly busyTimeoutMs: number;
   readonly queries: readonly { readonly sql: string; readonly values: readonly string[] }[];
 }) {
@@ -59,7 +70,7 @@ export const readOpenCodeCredentialRows = Effect.fn("OpenCode.readCredentialRows
     { startImmediately: true },
   );
   const reply = yield* Fiber.join(read).pipe(Effect.timeoutOption(READ_LIMIT_MS));
-  if (Option.isSome(reply)) return reply.value.results;
+  if (Option.isSome(reply)) return reply.value;
   heldReads += 1;
   read.addObserver(() => {
     heldReads -= 1;

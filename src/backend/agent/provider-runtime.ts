@@ -339,7 +339,7 @@ function filesVersion(paths: readonly string[]): string {
 interface WatchedModelFiles {
   readonly paths: readonly string[];
   readonly signIns: Effect.Effect<string>;
-  seen: string;
+  seen: string | null;
   readWhileRunning?: string | undefined;
   pending?: string;
 }
@@ -361,9 +361,7 @@ const readFilesVersion = (paths: readonly string[]) =>
     ),
   ).pipe(Effect.map((versions) => versions.join("|")));
 
-const readModelFilesVersion = Effect.fn("ProviderRuntime.readModelFilesVersion")(function* (
-  files: Pick<WatchedModelFiles, "paths" | "signIns">,
-) {
+const readModelFilesVersion = Effect.fn("ProviderRuntime.readModelFilesVersion")(function* (files: WatchedModelFiles) {
   return `${yield* readFilesVersion(files.paths)}|${yield* files.signIns}`;
 });
 
@@ -2706,8 +2704,8 @@ export class ProviderRuntime implements ProviderPort {
     files: WatchedModelFiles,
   ) {
     const cli = this.#cli.get(provider);
-    if (!cli || this.#relisting.has(provider) || !this.#canReadModelFiles(provider) || this.#providerInUse(provider))
-      return;
+    if (!cli || files.seen === null) return;
+    if (this.#relisting.has(provider) || !this.#canReadModelFiles(provider) || this.#providerInUse(provider)) return;
     const version = yield* readModelFilesVersion(files);
     const stable = files.pending === version;
     files.pending = version;
@@ -2727,19 +2725,25 @@ export class ProviderRuntime implements ProviderPort {
     );
   });
 
-  readonly #watchModelFiles = Effect.fn("ProviderRuntime.watchModelFiles")(function* (
-    this: ProviderRuntime,
-    provider: AgentProvider,
-  ) {
-    const files = yield* providerStep(() => {
-      const driver = requireProviderDriver(provider);
-      const environment = { ...process.env, ...this.#credentials.agentEnvironment?.() };
-      const paths = driver.modelFiles?.(environment);
-      return paths && { paths, signIns: driver.storedSignIns?.(environment) ?? Effect.succeed("") };
-    });
-    if (!files) return;
-    this.#modelFiles.set(provider, { ...files, seen: yield* readModelFilesVersion(files) });
-  });
+  #watchModelFiles(provider: AgentProvider): void {
+    const driver = requireProviderDriver(provider);
+    const environment = { ...process.env, ...this.#credentials.agentEnvironment?.() };
+    const paths = driver.modelFiles?.(environment);
+    if (!paths) return;
+    const signIns = driver.storedSignIns?.(environment) ?? Effect.succeed("");
+    const files: WatchedModelFiles = { paths, signIns, seen: null };
+    this.#modelFiles.set(provider, files);
+    Effect.runFork(
+      readModelFilesVersion(files).pipe(
+        Effect.tap((version) =>
+          Effect.sync(() => {
+            files.seen = version;
+          }),
+        ),
+        Effect.forkIn(this.#scope),
+      ),
+    );
+  }
 
   #canReadModelFiles(provider: AgentProvider): boolean {
     return !this.#ownSignedOut.has(provider) && this.#canReadModels(provider);
@@ -6464,7 +6468,7 @@ export class ProviderRuntime implements ProviderPort {
           });
           stage = "initialize";
           stageStartedAt = performance.now();
-          yield* this.#watchModelFiles(provider);
+          yield* providerStep(() => this.#watchModelFiles(provider));
           const candidate = yield* providerStep(() =>
             this.#clientFactory
               ? this.#clientFactory(provider, resolvedCli)

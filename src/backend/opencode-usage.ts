@@ -10,7 +10,7 @@ import type { AcpProviderRefusal } from "./acp-flavor";
 import { isMissingFileError } from "./file-errors";
 import { databaseStatVersion } from "./file-stat-version";
 import { OPENCODE_GO_PROVIDER } from "./opencode-config";
-import { readOpenCodeCredentialRows } from "./opencode-credential-reader";
+import { readOpenCodeCredentials } from "./opencode-credential-reader";
 import { openCodeDataDirectory } from "./process-confinement";
 import {
   type AccountRateLimitsReadResult,
@@ -231,29 +231,19 @@ const readStoredCredentialProviders = Effect.fn("OpenCode.readStoredCredentialPr
 
 const STORED_SIGN_INS_QUERY = "SELECT id, integration_id, active IS NOT 0 AS active FROM credential ORDER BY id";
 
-const unlessMissing = <A>(read: () => Promise<A>) =>
+const fileVersion = (path: string) =>
   Effect.tryPromise({
     try: () =>
-      read().catch((error: unknown) => {
+      stat(path).catch((error: unknown) => {
         if (isMissingFileError(error)) return null;
         throw error;
       }),
     catch: (cause) => new OpenCodeUsageFailed({ cause }),
-  });
+  }).pipe(Effect.map((stats) => (stats ? `${stats.ino}:${stats.size}:${stats.mtimeMs}` : "missing")));
 
-const fileVersion = (path: string) =>
-  unlessMissing(() => stat(path)).pipe(
-    Effect.map((stats) => (stats ? `${stats.ino}:${stats.size}:${stats.mtimeMs}` : "missing")),
-  );
-
-const authFileSignIns = Effect.fn("OpenCode.authFileSignIns")(function* (path: string) {
-  const text = yield* unlessMissing(() => readFile(path, "utf8"));
+function authFileSignIns(text: string | null): string[] {
   if (text === null) return [];
-  const entries = yield* Effect.try({
-    try: () => decodeAuthFileEntriesSync(text),
-    catch: (cause) => new OpenCodeUsageFailed({ cause }),
-  });
-  return Object.entries(entries)
+  return Object.entries(decodeAuthFileEntriesSync(text))
     .flatMap(([provider, entry]) =>
       Option.match(decodeAuthFileEntry(entry), {
         onNone: () => [],
@@ -261,16 +251,20 @@ const authFileSignIns = Effect.fn("OpenCode.authFileSignIns")(function* (path: s
       }),
     )
     .sort();
-});
+}
 
-const databaseSignIns = Effect.fn("OpenCode.databaseSignIns")(function* (databasePath: string | null) {
-  if (!databasePath) return [];
-  const results = yield* readOpenCodeCredentialRows({
+const readSignIns = Effect.fn("OpenCode.readSignIns")(function* (authFile: string, databasePath: string | null) {
+  const { authText, results } = yield* readOpenCodeCredentials({
+    authFile,
     databasePath,
     busyTimeoutMs: OPENCODE_DB_BUSY_TIMEOUT_MS,
     queries: [{ sql: STORED_SIGN_INS_QUERY, values: [] }],
   });
-  return (results?.[0] ?? []).map((row) => `${row.id}:${row.integration_id}:${row.active}`);
+  const stored = (results?.[0] ?? []).map((row) => `${row.id}:${row.integration_id}:${row.active}`);
+  return yield* Effect.try({
+    try: () => JSON.stringify([authFileSignIns(authText), stored]),
+    catch: (cause) => new OpenCodeUsageFailed({ cause }),
+  });
 });
 
 export function openCodeSignInsReader(env: NodeJS.ProcessEnv): Effect.Effect<string> {
@@ -281,11 +275,7 @@ export function openCodeSignInsReader(env: NodeJS.ProcessEnv): Effect.Effect<str
   let known = { files: "", signIns: "" };
   return Effect.gen(function* () {
     const version = (yield* Effect.forEach(files, fileVersion)).join("|");
-    if (version !== known.files)
-      known = {
-        files: version,
-        signIns: JSON.stringify([yield* authFileSignIns(authFile), yield* databaseSignIns(database)]),
-      };
+    if (version !== known.files) known = { files: version, signIns: yield* readSignIns(authFile, database) };
     return known.signIns;
   }).pipe(Effect.catch(() => Effect.succeed(known.signIns)));
 }
@@ -696,7 +686,7 @@ const readConsoleServedCredentials = Effect.fn("OpenCode.readConsoleServedCreden
   if (version === null) return { consoleCredential: undefined, storedGoCredential: undefined };
   let entry = storedGoCredentialsCache;
   if (!entry || entry.path !== databasePath || entry.version !== version) {
-    const loaded = yield* readOpenCodeCredentialRows({
+    const loaded = yield* readOpenCodeCredentials({
       databasePath,
       busyTimeoutMs: OPENCODE_DB_BUSY_TIMEOUT_MS,
       queries: ["opencode", OPENCODE_GO_PROVIDER].map((integration) => ({
@@ -704,6 +694,7 @@ const readConsoleServedCredentials = Effect.fn("OpenCode.readConsoleServedCreden
         values: [integration],
       })),
     }).pipe(
+      Effect.map(({ results }) => results),
       Effect.catchTag("PooledWorkerUnavailable", () => Effect.succeed(null)),
       Effect.mapError((cause) => new OpenCodeUsageFailed({ cause })),
     );
