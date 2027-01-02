@@ -161,7 +161,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "저장된 기억 표시",
   "mobile.settings.appearance.showAcpNotes": "ACP 에이전트 메모 표시",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "Gemini, Grok 및 기타 ACP 에이전트가 단계 사이에 쓰는 메모를 채팅 메시지로 표시합니다. 일부 메모에는 에이전트의 생각이 들어 있습니다.",
+    "Grok 및 기타 ACP 에이전트가 단계 사이에 쓰는 메모를 채팅 메시지로 표시합니다. 일부 메모에는 에이전트의 생각이 들어 있습니다.",
   "mobile.settings.appearance.fullVisuals": "시각 자료 미리보기 전체 표시",
   "mobile.settings.gestures.title": "제스처 및 햅틱",
   "mobile.settings.gestures.drawerSwipe": "뒤로 스와이프하여 사이드바 열기",

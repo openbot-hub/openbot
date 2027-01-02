@@ -753,11 +753,113 @@ export async function mockCardRefresh(card: DashboardCard): Promise<DashboardCha
   return null;
 }
 
+export const MOCK_DASHBOARD_FILTERS: DashboardSnapshot = {
+  revision: 1,
+  tabs: [{ id: "finance", name: "Costs & Income" }],
+  filters: [
+    { id: "week", key: "week", label: "Week", kind: "week", value: null, tabId: "finance" },
+    { id: "month", key: "month", label: "Month", kind: "month", value: null, tabId: "finance" },
+    { id: "year", key: "year", label: "Year", kind: "year", value: "2026", tabId: "finance" },
+    {
+      id: "stream",
+      key: "stream",
+      label: "Stream",
+      kind: "select",
+      value: null,
+      options: [{ value: "Income" }, { value: "Costs" }],
+      tabId: "finance",
+    },
+  ],
+  cards: [
+    groupedCard(
+      "finance",
+      "finance-net",
+      "chief",
+      "Net balance",
+      {
+        kind: "stat",
+        value: "$24,800",
+        caption: "From budget sheet",
+        change: { text: "14%", direction: "up", tone: "good" },
+      },
+      2,
+      1,
+    ),
+    groupedCard(
+      "finance",
+      "finance-totals",
+      "chief",
+      "Sheet totals",
+      {
+        kind: "numbers",
+        items: [
+          { value: "$68,400", label: "Income" },
+          { value: "$43,600", label: "Costs" },
+        ],
+      },
+      2,
+      1,
+    ),
+    groupedCard(
+      "finance",
+      "finance-monthly",
+      "chief",
+      "Income vs Costs",
+      chart(["type: bar", "title: Income vs Costs", "unit: USD"], "Month,Income,Costs", [
+        "2025-11,4800,3100",
+        "2025-12,5200,3600",
+        "2026-09,5400,3300",
+        "2026-10,5900,3450",
+        "2026-11,6400,3800",
+        "2026-12,7100,4050",
+      ]),
+      4,
+      2,
+    ),
+    groupedCard(
+      "finance",
+      "finance-weekly",
+      "chief",
+      "Orders by week",
+      chart(["type: bar", "title: Orders by week"], "Week,Orders", [
+        "2026-W46,42",
+        "2026-W47,51",
+        "2026-W48,67",
+        "2026-W49,58",
+        "2026-W50,63",
+        "2026-W51,71",
+        "2026-W52,39",
+      ]),
+      2,
+      2,
+    ),
+    groupedCard(
+      "finance",
+      "finance-daily",
+      "chief",
+      "Orders by day",
+      chart(
+        ["type: line", "title: Orders by day"],
+        "Day,Orders",
+        [6, 9, 11, 8, 12, 7, 5, 8, 10, 12, 9, 11, 8, 5, 9, 12, 13, 10, 14, 8, 5, 4, 6, 9, 3, 2, 7, 8].map(
+          (orders, day) => `2026-${day === 0 ? "11-30" : `12-${String(day).padStart(2, "0")}`},${orders}`,
+        ),
+      ),
+      2,
+      2,
+    ),
+  ],
+};
+
 export function createMockDashboard(
   seed: DashboardSnapshot,
   onChanged: (cards: number) => void,
 ): Pick<StorageDesktopApi, "getDashboard" | "changeDashboard" | "refreshDashboardCard"> {
-  let dashboard: DashboardSnapshot = structuredClone({ ...seed, tabs: seed.tabs ?? [] });
+  let dashboard: DashboardSnapshot = structuredClone({
+    ...seed,
+    tabs: seed.tabs ?? [],
+    filters: seed.filters ?? [],
+  });
   return {
     getDashboard: async () => structuredClone(dashboard),
     refreshDashboardCard: async ({ cardId }) => {

@@ -2383,7 +2383,7 @@ function branchTitle(sourceTitle: string, titles: readonly string[]): string {
 }
 
 const ROUTINE_TASK_REPORT_NOTE =
-  "OpenBot wakes you with a task report to continue this routine. The user does not get the answer of the task from OpenBot, so give the result in your answer to the report.";
+  "OpenBot wakes you with a task report to continue this routine; the user does not see it, so include the result in your reply.";
 
 function startedTaskResult(
   task: AgentThreadRecord,
@@ -2395,9 +2395,9 @@ function startedTaskResult(
 ): OpenBotToolResponse {
   const start =
     hold === null
-      ? "The task runs in its own conversation beside this chat, and the user can follow it in its tab."
-      : `The task is queued and does not run yet: it ${TASK_HOLD_REASON[hold]}.${hold === "task-limit" ? ` This agent can run ${limit} at the same time.` : ""} OpenBot starts it by itself, in its own conversation beside this chat, so do not start it again. Tell the user that it waits and why.`;
-  const note = `${start} When its turn ends, ${inRoutineRun ? ROUTINE_TASK_REPORT_NOTE : "OpenBot shows its final answer to the user in your main chat and wakes you with a task report."} When you start more than one task in a turn, their answers come back to you only as task reports. Start the other independent tasks now, do the quick parts yourself, tell the user in one sentence what runs, and end your turn. Do not wait for the task or read it to check progress.`;
+      ? "Runs in its own thread (visible to the user in its tab)."
+      : `Queued (${TASK_HOLD_REASON[hold]}${hold === "task-limit" ? `; limit ${limit}` : ""}). Starts by itself—do not start it again; tell the user why it waits.`;
+  const note = `${start} When done, ${inRoutineRun ? ROUTINE_TASK_REPORT_NOTE : "OpenBot shows its final answer to the user and wakes you with a task report."} Multiple tasks return only as task reports. Start any other independent tasks now, finish quick work, tell the user in 1 sentence what runs, and end your turn—do not wait or poll it.`;
   return openBotToolResult({
     taskId: task.taskId,
     title: task.title,
@@ -2406,7 +2406,7 @@ function startedTaskResult(
     note:
       waiting.length === 0
         ? note
-        : `${note} ${waiting.join(", ")} still wait for the result of their request: OpenBot sends them your answer to the task report as your reply. Do not send them a status or a result now.`,
+        : `${note} ${waiting.join(", ")} wait for this result: OpenBot sends them your reply to the task report—do not message them status or results now.`,
   });
 }
 
@@ -2428,8 +2428,8 @@ function messagedTaskResult(
     note: !expectsReply
       ? "Information sent. No reply is required."
       : inRoutineRun
-        ? `The task answers in its own conversation. When its turn ends, ${ROUTINE_TASK_REPORT_NOTE} Continue with other work or end your turn.`
-        : "The task answers in its own conversation, and OpenBot shows that answer to the user in your main chat and wakes you with a task report. Continue with other work or end your turn.",
+        ? `Answers in its own thread. When done, ${ROUTINE_TASK_REPORT_NOTE} Continue other work or end your turn.`
+        : "Answers in its own thread; OpenBot shows its answer to the user and wakes you with a task report. Continue other work or end your turn.",
   });
 }
 

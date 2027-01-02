@@ -617,6 +617,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "タブが存在しないか、すでに削除されています。",
   "error.backend.dashboardTabAccess":
     "このタブには、あなたが使用できないエージェントのカードがあります。管理者に変更を依頼してください。",
+  "error.backend.dashboardFilterLimit": "ダッシュボードには最大 {limit} 個のフィルターしか置けません。",
+  "error.backend.dashboardFilterGone": "このフィルターは存在しないか、すでに削除されています。",
   "error.backend.dashboardPageLimit": "ダッシュボードに置けるページは {limit} 件までです。",
   "error.backend.dashboardPageGone": "ページが存在しないか、すでに削除されています。",
   "error.backend.dashboardPagePublishUnavailable": "ページを公開するには OpenBot にサインインしてください。",
@@ -624,6 +626,8 @@ export const messages = {
     "ページのタイトルまたは本文が空か長すぎます。または、ソースかルーティンが無効です。",
   "error.backend.dashboardPageMasked":
     "OpenBot はページを表示するときにシークレットを隠すため、{field} のテキストの {line} 行目 {column} 文字目からの部分が隠されます。そこでは、保存したパスワード、PIN、またはキーが単語や色の一部になっているか、フィールドに key などのシークレット名が付いている可能性があります。その部分を変更してから、ページをもう一度書き込んでください。",
+  "error.backend.dashboardPageMaskedLabel":
+    "OpenBot はページを表示するときにシークレットを隠すため、{field} のテキストの {line} 行目 {column} 文字目にある「{label}」の次の単語が隠されます。token、secret、cookie、password、credential、authorization を含むラベルにコロンが続くと、その次の単語は必ず隠されます。その単語が本当のシークレットなら、削除してください。普通の文章なら、同じような他の箇所も含めて、コロンを使わずに書くか、別のラベルを使ってください。その後、ページをもう一度書き込んでください。",
   "error.backend.workflowFolderLimit": "1 つのサーバーに置けるワークフローのフォルダーは {limit} 個までです。",
   "error.backend.workflowFolderPlacementLimit": "フォルダー内のワークフローが多すぎます。",
   "error.backend.sectionNameDuplicate": "セクション名は重複しないようにしてください。",

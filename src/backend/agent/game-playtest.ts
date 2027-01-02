@@ -41,26 +41,32 @@ const step = z.discriminatedUnion("action", [
 const playtestSchema = z.strictObject({
   width: z.number().int().min(240).max(1280).optional(),
   height: z.number().int().min(150).max(900).optional(),
-  players: z
-    .literal([1, 2])
-    .optional()
-    .describe(
-      "2 opens the app side by side for two people on one shared link. width (default 480) and height are for each. player in a step is 1 (left, default) or 2; x and y start at that person's top left.",
-    ),
+  players: z.literal([1, 2]).optional().describe("2 = side-by-side (default width 480); step.player 1|2."),
   steps: z
     .array(step)
     .max(20)
     .optional()
+    .describe("press(key,withKey?,ms?)|click/move(x,y)|drag(x,y,toX,toY,ms)|wait(ms); <=8000ms total."),
+});
+
+const advertisedPlaytestSchema = z.object({
+  width: z.number().int().optional().describe("240-1280 (default 800, or 480 for 2 players)."),
+  height: z.number().int().optional().describe("150-900 (default 450)."),
+  players: z.number().int().optional().describe("1|2; step.player 1|2."),
+  steps: z
+    .array(z.unknown().meta({ type: "object" }))
+    .optional()
     .describe(
-      "press: a letter, digit, Arrow key, Space, Enter, Escape or Shift; withKey holds a second key. click, move, drag: x and y in screenshot pixels from the top left. drag also needs toX, toY and ms. ms is 1 to 3000, 8000 in total.",
+      "<=20 steps, <=8000ms total, ms 1-3000: press(key,withKey?,ms?,player?)|click(x,y,ms?,player?)|move(x,y,player?)|drag(x,y,toX,toY,ms,player?)|wait(ms). key: [a-zA-Z0-9]|ArrowLeft/Right/Up/Down|Space|Enter|Escape|Shift.",
     ),
 });
 
 export const PLAYTEST_GAME_TOOL = {
   name: "playtest_game",
   description:
-    "Build and test the current App Studio app in a fresh, isolated copy, 800 by 450 by default. Returns before and after screenshots, visible text and printed lines after each step, and errors.",
+    "Build and test current App Studio app in isolated copy (default 800x450); returns screenshots, text, output, errors.",
   shape: playtestSchema.shape,
+  advertisedSchema: advertisedPlaytestSchema,
 };
 
 export type GameInput = z.infer<typeof step>;

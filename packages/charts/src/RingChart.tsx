@@ -32,6 +32,7 @@ export type RingChartProps = Readonly<{
   valueLabel?: string;
   maxLabel?: string;
   legend?: boolean;
+  palette?: readonly string[] | undefined;
   height?: number;
   animate?: boolean;
   loading?: boolean;
@@ -101,7 +102,7 @@ export function RingChart(props: RingChartProps) {
         amount,
         limit,
         progress: limit > 0 ? clamp01(amount / limit) : 0,
-        color: entityColor(label, index),
+        color: entityColor(label, index, props.palette),
       };
     });
   });

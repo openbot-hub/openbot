@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { isProgressBubbleItemId } from "@openbot/contracts/conversation-narration";
 import {
   type AgentSummary,
   type BrowserElement,
@@ -16,6 +17,7 @@ import { advertisedJsonSchema } from "../src/backend/agent/advertised-json-schem
 import { runClientBrowserTool } from "../src/backend/agent/client-browser-tools";
 import { runUserComputerTool, SHARED_COMPUTERS_CLEARED_NOTE } from "../src/backend/agent/client-computer-tools";
 import { runDashboardTool } from "../src/backend/agent/dashboard-tools";
+import { deliveryPromptInput, teammatePrompts, teammateProtocolKey } from "../src/backend/agent/delivery-content";
 import {
   agentContextUpdate,
   developerInstructionParts,
@@ -30,18 +32,25 @@ import { finishCheckPrompt } from "../src/backend/agent/finish-check";
 import { renderProviderHandoff } from "../src/backend/agent/handoff-history";
 import { mcpToolCallResponse } from "../src/backend/agent/mcp-tools";
 import { memoryReviewPrompt } from "../src/backend/agent/memory-review-prompt";
-import { NATURAL_TURN_REMINDER, openBotOpeningPersonality } from "../src/backend/agent/openbot-personality";
+import {
+  NATURAL_TURN_REMINDER,
+  openBotOpeningPersonality,
+  openBotPlanRule,
+} from "../src/backend/agent/openbot-personality";
 import { openBotToolResult } from "../src/backend/agent/openbot-tool-result";
 import { withdrawsFailureReport } from "../src/backend/agent/routine-quiet-runs";
 import { routineReportCheckPrompt } from "../src/backend/agent/routine-report-check";
-import { routineRestCheckPrompt } from "../src/backend/agent/routine-rest-check";
+import { mayRoutineDoRest, routineRestCheckPrompt } from "../src/backend/agent/routine-rest-check";
 import { RunawayRepetitionWatch } from "../src/backend/agent/runaway-repetition";
+import { sideQuestionPrompt } from "../src/backend/agent/side-question";
 import { skillWriterPrompt } from "../src/backend/agent/skill-learning";
+import { stepLabel } from "../src/backend/agent/step-labels";
 import { toolInputText, toolTraceDetail } from "../src/backend/agent/thread-items";
-import { threadTitlePrompt } from "../src/backend/agent/thread-title";
+import { fastThreadTitle, threadTitlePrompt } from "../src/backend/agent/thread-title";
 import {
   BUILTIN_TOOL_CATALOG,
   browserToolsPrimer,
+  deferredCallArgumentsError,
   discoverTools,
   resolveDeferredTool,
   visibleDynamicTools,
@@ -59,6 +68,7 @@ import { BrowserDiagnostics } from "../src/backend/browser-diagnostics";
 import {
   type DeliveredSnapshotPayload,
   deliverSnapshot,
+  elementBody,
   type FullSnapshotPayload,
   MAX_DELIVERED_SNAPSHOT_BYTES,
 } from "../src/backend/browser-snapshot-delivery";
@@ -72,13 +82,14 @@ import {
   MCP_RESULT_BYTES,
   MCP_RESULT_PAGE_TOOL,
   McpResultPages,
+  withBoundedInitialize,
   withBoundedTools,
 } from "../src/backend/mcp-result-pages";
 import { boundPlacesResult } from "../src/backend/messaging/messaging-threads";
 import { MISSING_KEY_FOLDER_RULE } from "../src/backend/missing-key-folder-rule";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
 import { routineScheduleZodSchema } from "../src/backend/routine-tool-schema";
-import { handleWorkflowTool } from "../src/backend/workflows/workflow-tools";
+import { handleWorkflowTool, prioritizeRunSteps } from "../src/backend/workflows/workflow-tools";
 
 type CheckCase = {
   name: string;
@@ -368,7 +379,7 @@ const CASES: readonly CheckCase[] = [
     },
   },
   {
-    name: "TurnContext emits NATURAL_TURN_REMINDER on turn 1, omits on turns 2..N, and re-emits after resend and noteCompaction",
+    name: "TurnContext emits NATURAL_TURN_REMINDER on every non-command turn and omits it on commands",
     run: () => {
       const context = new TurnContext();
       const threadId = "thread-style";
@@ -376,15 +387,16 @@ const CASES: readonly CheckCase[] = [
       context.set(threadId, { turnStyleReminder: true }, false);
 
       assert.ok(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER));
-      assert.equal(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER), false);
-      assert.equal(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER), false);
+      assert.ok(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER));
+      assert.equal(context.take(threadId, {}, true).includes(NATURAL_TURN_REMINDER), false);
 
       context.resend(threadId);
       assert.ok(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER));
-      assert.equal(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER), false);
 
       context.noteCompaction(threadId);
       assert.ok(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER));
+
+      context.set(threadId, {}, false);
       assert.equal(context.take(threadId, {}).includes(NATURAL_TURN_REMINDER), false);
     },
   },
@@ -916,6 +928,16 @@ const CASES: readonly CheckCase[] = [
       assert.equal(agentsLead.match(/AGENTS\.md/g)?.length, 1);
       assert.ok(agentsLead.includes("Quick question, quick answer."));
       assert.ok(agentsLead.includes("Requested content in full."));
+      assert.ok(agentsLead.includes("after findings or each phase, then wrap up without recapping."));
+      assert.ok(NATURAL_TURN_REMINDER.includes("after findings or each phase, then wrap up without recapping"));
+      assert.equal(openBotPlanRule("natural").includes("not prose"), false);
+      assert.ok(openBotPlanRule("classic").includes("not prose"));
+      assert.equal(isProgressBubbleItemId("turn-1:assistant", "antigravity"), true);
+      assert.equal(isProgressBubbleItemId("turn-1:assistant:2", "antigravity"), true);
+      assert.equal(isProgressBubbleItemId("turn-1:thought", "antigravity"), false);
+      assert.equal(isProgressBubbleItemId("turn-1:thought:1", "antigravity"), false);
+      assert.equal(isProgressBubbleItemId("turn-1:assistant:2", "grok"), false);
+      assert.equal(isProgressBubbleItemId("turn-1:assistant:2", "opencode"), false);
 
       const claudeLead = openBotOpeningPersonality("natural", "CLAUDE.md", "Mina", "Editor");
       assert.ok(claudeLead.includes("Profile and CLAUDE.md/AGENTS.md override these defaults:"));
@@ -1030,10 +1052,10 @@ const CASES: readonly CheckCase[] = [
         preset: "desktop",
       });
       assert.equal(compact.loading, false);
-      assert.equal(compact.truncated, false);
-      assert.equal(compact.focus, null);
-      assert.deepEqual(compact.diagnostics, []);
-      assert.deepEqual(compact.actions, []);
+      assert.equal("truncated" in compact, false);
+      assert.equal("focus" in compact, false);
+      assert.equal("diagnostics" in compact, false);
+      assert.equal("actions" in compact, false);
 
       const [mainLine, subframeLine] = compact.elements;
       assert.ok(mainLine !== undefined);
@@ -1882,7 +1904,7 @@ const CASES: readonly CheckCase[] = [
         },
         true,
       );
-      assert.deepEqual(resumed.take("t1", {}, false), []);
+      assert.deepEqual(resumed.take("t1", {}, false), [NATURAL_TURN_REMINDER]);
 
       const changedMemory = new TurnContext();
       changedMemory.set(
@@ -1942,7 +1964,7 @@ const CASES: readonly CheckCase[] = [
 
       const shared = `${SHARED_COMPUTERS_START}\nmac-mini: ready\n</openbot_shared_computers>`;
       resumed.noteSteer("t1", [{ type: "text", text: `${shared}\nhello` }]);
-      assert.deepEqual(resumed.take("t1", { openBotSharedComputers: shared }, false), []);
+      assert.deepEqual(resumed.take("t1", { openBotSharedComputers: shared }, false), [NATURAL_TURN_REMINDER]);
     },
   },
   {
@@ -2310,6 +2332,459 @@ const CASES: readonly CheckCase[] = [
             (line) => typeof line === "string" && line.includes("frame=f1") && !line.includes("frameUrl="),
           ),
         true,
+      );
+
+      const noisy = new BrowserDiagnostics();
+      noisy.add({ kind: "console", level: "info", message: "analytics ping" });
+      noisy.add({ kind: "console", level: "debug", message: "hydration trace" });
+      noisy.add({ kind: "console", level: "error", message: "API 503" });
+      assert.equal(noisy.snapshot().diagnostics.length, 2);
+
+      const flooded = new BrowserDiagnostics();
+      for (let index = 1; index <= 8; index += 1) {
+        flooded.add({ kind: "console", level: "info", message: `log-${index}` });
+      }
+      flooded.add({ kind: "console", level: "error", message: "fatal crash" });
+      const floodedEntries = flooded.snapshot().diagnostics;
+      assert.equal(floodedEntries.length, 6);
+      assert.equal(floodedEntries[0]?.message, "log-4");
+      assert.equal(floodedEntries.at(-1)?.message, "fatal crash");
+
+      const errorHeavy = new BrowserDiagnostics();
+      for (let index = 1; index <= 20; index += 1) {
+        errorHeavy.add({ kind: "console", level: "error", message: `err-${index}` });
+      }
+      for (let index = 1; index <= 5; index += 1) {
+        errorHeavy.add({ kind: "console", level: "info", message: `info-${index}` });
+      }
+      const errorHeavyEntries = errorHeavy.snapshot().diagnostics;
+      assert.equal(errorHeavyEntries.length, 20);
+      assert.equal(
+        errorHeavyEntries.every((entry) => entry.level === "error"),
+        true,
+      );
+
+      const prioritizedSteps = prioritizeRunSteps(
+        [
+          { stepId: "s-approval", status: "approval" as const, out: "a".repeat(80) },
+          { stepId: "s-running", status: "running" as const, out: "r".repeat(80) },
+          ...Array.from({ length: 12 }, (_, index) => ({
+            stepId: `s-done-${index}`,
+            status: "done" as const,
+            out: "d".repeat(80),
+          })),
+          { stepId: "s-failed", status: "failed" as const, error: "boom", out: "f".repeat(80) },
+        ],
+        100,
+        750,
+      );
+      const keptIds = prioritizedSteps.map((step) => step.stepId);
+      assert.ok(keptIds.includes("s-failed"));
+      assert.ok(keptIds.includes("s-approval"));
+      assert.ok(keptIds.includes("s-running"));
+      assert.ok(keptIds.indexOf("s-approval") < keptIds.indexOf("s-failed"));
+
+      const firstLongElement = browserElement({
+        ref: "1:e1",
+        tag: "textarea",
+        role: "textbox",
+        name: "Notes",
+        value: "a".repeat(500),
+      });
+      const editedLongElement = browserElement({
+        ref: "1:e1",
+        tag: "textarea",
+        role: "textbox",
+        name: "Notes",
+        value: `${"a".repeat(499)}b`,
+      });
+      const longBase = browserSnapshot({
+        tabId: "t3",
+        url: "https://forms.example.com",
+        title: "Form",
+        revision: 1,
+        focus: null,
+        text: "Edit",
+        elements: [firstLongElement],
+        diagnostics: [],
+      });
+      const firstLong = deliverSnapshot(
+        longBase,
+        undefined,
+        { threadId: "th3", turnId: "tu3", full: false },
+        1,
+        () => true,
+      );
+      const editedLong = deliverSnapshot(
+        {
+          ...longBase,
+          revision: 2,
+          elements: [editedLongElement],
+        },
+        firstLong.delivered,
+        { threadId: "th3", turnId: "tu3", full: false },
+        1,
+        () => true,
+      );
+      assert.equal("diff" in editedLong.payload, true);
+      assert.equal("title" in editedLong.payload, false);
+      assert.equal("viewport" in editedLong.payload, false);
+      assert.equal("diff" in editedLong.payload && (editedLong.payload.diff.changed?.length ?? 0), 1);
+      assert.notEqual(elementBody(firstLongElement), elementBody(editedLongElement));
+    },
+  },
+  {
+    name: "TurnContext deduplicates apiReference and no-person picture notes, compact teammate framing stays parseable, routineReportCheckPrompt bounds inputs, and stepLabel reads aliased web_search",
+    run: () => {
+      const turnContext = new TurnContext();
+      const apiRef = `<openbot_api_reference>\n${"endpoint ".repeat(500)}\n</openbot_api_reference>`;
+      turnContext.set("th-api", { sectionTeammates: null }, false);
+      const firstBlocks = turnContext.take(
+        "th-api",
+        { openBotApiReference: apiRef, openBotNoPersonWaits: false },
+        false,
+        "free-plan",
+      );
+      assert.equal(firstBlocks.includes(apiRef), true);
+      assert.equal(
+        firstBlocks.some((block) => block.includes("<openbot_picture_access>")),
+        true,
+      );
+
+      const secondBlocks = turnContext.take(
+        "th-api",
+        { openBotApiReference: apiRef, openBotNoPersonWaits: true },
+        false,
+        "free-plan",
+      );
+      assert.equal(secondBlocks.includes(apiRef), false);
+      assert.equal(
+        secondBlocks.some((block) => block.includes("No person can answer in this turn")),
+        true,
+      );
+
+      const thirdBlocks = turnContext.take(
+        "th-api",
+        { openBotApiReference: apiRef, openBotNoPersonWaits: true },
+        false,
+        "free-plan",
+      );
+      assert.equal(thirdBlocks.includes(apiRef), false);
+      assert.equal(
+        thirdBlocks.some((block) => block.includes("<openbot_picture_access>")),
+        false,
+      );
+
+      const fourthBlocks = turnContext.take(
+        "th-api",
+        { openBotApiReference: apiRef, openBotNoPersonWaits: false },
+        false,
+        "free-plan",
+      );
+      assert.equal(
+        fourthBlocks.some((block) => block.includes("a ChatGPT account with the Free plan")),
+        true,
+      );
+
+      turnContext.noteCompaction("th-api");
+      const afterCompactBlocks = turnContext.take(
+        "th-api",
+        { openBotApiReference: apiRef, openBotNoPersonWaits: false },
+        false,
+        "free-plan",
+      );
+      assert.equal(afterCompactBlocks.includes(apiRef), true);
+
+      const deliveryContext = {
+        delivery: {
+          id: "del-tm-1",
+          messageId: "msg-tm-1",
+          recipientAgentId: "agent-b",
+          sender: { kind: "agent" as const, agentId: "agent-a", name: "Alex" },
+          text: "Check Q1 revenue totals.",
+          attachments: [],
+          status: "queued" as const,
+          createdAt: "2026-12-28T10:00:00.000Z",
+          updatedAt: "2026-12-28T10:00:00.000Z",
+          expectsReply: true,
+          replyToMessageId: null,
+          position: 1,
+          turnId: null,
+          error: null,
+        },
+        managedAttachments: [],
+      };
+      const baseSources = {
+        routineRun: null,
+        snapshot: {
+          agentId: "agent-b",
+          threadId: "th-tm",
+          activeTurnId: null,
+          revision: 1,
+          messages: [],
+        },
+        agentNames: new Map([
+          ["agent-a", "Alex"],
+          ["agent-b", "Mina"],
+        ]),
+        externalChat: null,
+      };
+      assert.equal(teammateProtocolKey(deliveryContext, baseSources), "teammate:request:chat");
+      const fullInput = deliveryPromptInput(deliveryContext, { ...baseSources, compactTeammateProtocol: false });
+      const compactInput = deliveryPromptInput(deliveryContext, { ...baseSources, compactTeammateProtocol: true });
+      const fullText = fullInput
+        .filter((item): item is { type: "text"; text: string } => item.type === "text")
+        .map((item) => item.text)
+        .join("\n");
+      const compactText = compactInput
+        .filter((item): item is { type: "text"; text: string } => item.type === "text")
+        .map((item) => item.text)
+        .join("\n");
+      assert.ok(compactText.length < fullText.length);
+      const parsedCompact = teammatePrompts(compactText);
+      assert.equal(parsedCompact.length, 1);
+      assert.equal(parsedCompact[0]?.senderAgentId, "agent-a");
+      assert.equal(parsedCompact[0]?.expectsReply, true);
+      assert.equal(parsedCompact[0]?.text, "Check Q1 revenue totals.");
+
+      const reportPrompt = routineReportCheckPrompt({
+        task: "Daily ops digest",
+        answer: "A".repeat(20_000),
+        notes: Array.from({ length: 12 }, (_, index) => `Note-${index + 1}-${"N".repeat(3_000)}`),
+      });
+      assert.ok(reportPrompt.length < 20_000);
+      assert.ok(!reportPrompt.includes('<earlier-text number="4">'));
+      assert.ok(reportPrompt.includes('<earlier-text number="5">'));
+      assert.ok(reportPrompt.includes('<earlier-text number="12">'));
+
+      const aliasedSearch = stepLabel({
+        id: "s-search",
+        type: "dynamicToolCall",
+        tool: "tool_call",
+        arguments: { name: "openbot.web_search", args: JSON.stringify({ query: "openbot release notes" }) },
+      });
+      assert.equal(aliasedSearch?.includes("openbot release notes"), true);
+
+      const manyMemories = Array.from({ length: 70 }, (_, index) => ({
+        id: `m-${index}`,
+        agentId: BASE_AGENT.id,
+        text:
+          index === 69
+            ? "Older quarterly billing account id is ACME-9942 in Zurich."
+            : `Routine status entry ${index} with padding ${"z".repeat(450)}`,
+        origin: "automatic" as const,
+        sourceTurnId: null,
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+      }));
+      const sidePrompt = sideQuestionPrompt(
+        BASE_AGENT,
+        [],
+        { agentId: BASE_AGENT.id, question: "What is our quarterly billing account id in Zurich?", earlier: [] },
+        null,
+        undefined,
+        null,
+        manyMemories,
+      );
+      assert.ok(sidePrompt.includes("ACME-9942"));
+
+      const manyPlaces = {
+        places: Array.from({ length: 450 }, (_, index) => {
+          const kind: "channel" | "private" = index % 2 === 0 ? "channel" : "private";
+          return {
+            id: `ch-${index}`,
+            name: `channel-name-${index}-${"x".repeat(40)}`,
+            kind,
+            ...(index === 440 ? { readOnly: true as const } : {}),
+          };
+        }),
+      };
+      const boundedPlaces = boundPlacesResult(manyPlaces);
+      assert.equal(boundedPlaces.truncated, true);
+      assert.ok((boundedPlaces.omittedPlaces?.length ?? 0) > 0);
+      assert.equal(
+        boundedPlaces.omittedPlaces?.every((place) => place.kind === "channel" || place.kind === "private"),
+        true,
+      );
+
+      const metaTools = withBoundedTools({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          tools: [
+            {
+              name: "private_widget",
+              description: "Internal widget helper",
+              inputSchema: { type: "object", properties: {} },
+              _meta: {
+                "openai/visibility": "private",
+                "anthropic/maxResultSizeChars": 12000,
+                unusedKey: "drop-me",
+              },
+            },
+          ],
+        },
+      });
+      const serializedMetaTools = JSON.stringify(metaTools);
+      assert.ok(serializedMetaTools.includes('"openai/visibility":"private"'));
+      assert.ok(serializedMetaTools.includes('"anthropic/maxResultSizeChars":12000'));
+      assert.equal(serializedMetaTools.includes("unusedKey"), false);
+    },
+  },
+  {
+    name: "tool_search expands synonyms, scores multi-query batches independently, and tool_call suggests closest names",
+    run: () => {
+      const dbSearch = discoverTools(
+        {
+          threadId: "t1",
+          turnId: "tu1",
+          callId: "c1",
+          namespace: "openbot",
+          tool: "tool_search",
+          arguments: { query: "sqlite database" },
+        },
+        "claude",
+      );
+      assert.equal(
+        dbSearch.tools.some((tool) => tool.name === "openbot.list_tables" || tool.name === "openbot.query_data"),
+        true,
+      );
+      const multi = discoverTools(
+        {
+          threadId: "t1",
+          turnId: "tu1",
+          callId: "c2",
+          namespace: "openbot",
+          tool: "tool_search",
+          arguments: { queries: ["email", "sqlite", "crm"], limit: 6 },
+        },
+        "claude",
+      );
+      const ready = multi.tools.filter((tool) => "inputSchema" in tool).map((tool) => tool.name);
+      assert.equal(
+        ready.some((name) => name.includes("email")),
+        true,
+      );
+      assert.equal(
+        ready.some((name) => name.includes("table") || name.includes("data")),
+        true,
+      );
+      assert.equal(
+        ready.some((name) => name.includes("crm")),
+        true,
+      );
+      const error = deferredCallArgumentsError(
+        {
+          threadId: "t1",
+          turnId: "tu1",
+          callId: "c3",
+          namespace: "openbot",
+          tool: "tool_call",
+          arguments: { name: "openbot.send_email", arguments: {} },
+        },
+        "claude",
+      );
+      assert.equal(typeof error === "string" && error.includes("openbot.email_send"), true);
+    },
+  },
+  {
+    name: "withBoundedInitialize caps server instructions and McpResultPages minifies and dedupes under 36 KB",
+    run: () => {
+      const boundedInit = withBoundedInitialize({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          protocolVersion: "2025-06-18",
+          instructions: `${"Important server guidance. ".repeat(200)}FINAL_SAFETY_RULE`,
+        },
+      });
+      assert.equal(
+        typeof boundedInit.result.instructions === "string" &&
+          boundedInit.result.instructions.length <= 3_200 &&
+          boundedInit.result.instructions.includes("FINAL_SAFETY_RULE"),
+        true,
+      );
+      const pages = new McpResultPages();
+      const obj = { items: Array.from({ length: 40 }, (_, i) => ({ id: i, label: `item-${i}`, active: true })) };
+      const pretty = JSON.stringify(obj, null, 2);
+      const result = pages.first(
+        {
+          content: [{ type: "text", text: pretty }],
+          structuredContent: obj,
+        },
+        "scope-minify",
+        false,
+      );
+      const textBlock = result.content[0];
+      assert.equal(textBlock?.type === "text" && textBlock.text.length < pretty.length, true);
+      assert.equal("structuredContent" in result, false);
+    },
+  },
+  {
+    name: "fastThreadTitle and mayRoutineDoRest short-circuit clean cases without LLM calls",
+    run: () => {
+      assert.equal(fastThreadTitle("Fix login redirect bug"), "Fix login redirect bug");
+      assert.equal(fastThreadTitle("can you check this?"), null);
+      assert.equal(fastThreadTitle("why did that fail?"), null);
+      assert.equal(fastThreadTitle("https://example.com/issue/42"), null);
+      assert.equal(fastThreadTitle("hello"), null);
+      const weatherRoutine = {
+        name: "Morning weather",
+        task: "Check Berlin forecast at 8am",
+        timezone: "UTC",
+        scheduled: { schedule: { kind: "daily" as const, time: "08:00" }, nextRunAt: "2027-01-03T08:00:00Z" },
+      };
+      assert.equal(
+        mayRoutineDoRest({
+          request: ["Fix the TypeScript error in foo.ts"],
+          openWork: ["Update the return type in foo.ts"],
+          answer: "I checked foo.ts.",
+          routines: [weatherRoutine],
+        }),
+        false,
+      );
+      assert.equal(
+        mayRoutineDoRest({
+          request: ["Keep checking the weather forecast tomorrow"],
+          openWork: ["Send the Berlin forecast update"],
+          answer: "I will monitor it.",
+          routines: [weatherRoutine],
+        }),
+        true,
+      );
+    },
+  },
+  {
+    name: "TurnContext persists sharedComputers and pictureAccess across resume",
+    run: () => {
+      const persisted = parseDeliveredTurnContext(
+        JSON.parse(
+          JSON.stringify(
+            deliveredTurnContextFromParams(
+              {
+                openBotSharedComputers: `${SHARED_COMPUTERS_START}\nmac-1\n</openbot_shared_computers>`,
+                pictureAccess: "free-plan",
+              },
+              false,
+            ),
+          ),
+        ),
+      );
+      assert.ok(persisted?.sharedComputers);
+      assert.equal(persisted?.pictureAccess, "free-plan");
+      const tc = new TurnContext();
+      tc.set("th-persist", { deliveredTurnContext: persisted }, true);
+      const first = tc.take(
+        "th-persist",
+        {
+          openBotSharedComputers: `${SHARED_COMPUTERS_START}\nmac-1\n</openbot_shared_computers>`,
+          openBotPictureAccess: "free-plan",
+        },
+        false,
+      );
+      assert.equal(
+        first.some((block) => block.includes(SHARED_COMPUTERS_START) || block.includes("<openbot_picture_access>")),
+        false,
       );
     },
   },

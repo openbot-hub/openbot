@@ -14,7 +14,7 @@ import { BarChart } from "./BarChart";
 import { CandlestickChart } from "./CandlestickChart";
 import { ComposedChart, type ComposedSeries } from "./ComposedChart";
 import { useChartFormat } from "./chart-format";
-import { ExternalChartTable, hasNamedSeries } from "./chart-parts";
+import { ExternalChartTable, hasNamedSeries, paletteIndex, seriesColor } from "./chart-parts";
 import type {
   ChartCell,
   ChartMarker,
@@ -46,6 +46,8 @@ export type ChatChartFit = Readonly<{
   narrow: boolean;
   externalTable?: boolean;
   spreadLabels?: boolean;
+  palette?: readonly string[] | undefined;
+  focus?: string | undefined;
 }>;
 
 export type ChatChartProps = Readonly<{
@@ -121,6 +123,14 @@ function valueSeries(spec: ChatChartSpec): ChartSeries[] {
   return spec.columns.slice(1).map((label, index) => ({ key: columnKey(index + 1), label }));
 }
 
+function withPalette(series: ChartSeries[], palette: readonly string[] | undefined): ChartSeries[] {
+  if (!palette) return series;
+  return series.map((entry, index) => ({
+    ...entry,
+    color: seriesColor(entry, paletteIndex(palette, entry.label, index)),
+  }));
+}
+
 function barIntervals(spec: ChatChartSpec): readonly BarInterval[] | undefined {
   const plot = spec.plot;
   if (plot?.kind === "boxplot") {
@@ -156,6 +166,10 @@ function chartMarkers(spec: ChatChartSpec, rows: readonly ChartRow[]): ChartMark
 
 function chartForecast(spec: ChatChartSpec, rows: readonly ChartRow[]) {
   if (spec.forecastAfter === undefined) return undefined;
+  if (spec.forecastAfter < 0) {
+    const first = rows[0]?.[columnKey(0)];
+    return first == null ? undefined : { from: first, all: true as const };
+  }
   const from = rows[spec.forecastAfter]?.[columnKey(0)];
   return from == null ? undefined : { from };
 }
@@ -306,19 +320,24 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
   };
   const datedRows = createMemo(() => chartRows(props.spec, true), { lazy: true });
   const rows = createMemo(() => chartRows(props.spec, false), { lazy: true });
-  const series = createMemo(() => valueSeries(props.spec));
+  const series = createMemo(() => withPalette(valueSeries(props.spec), props.fit?.palette));
   const funnel = createMemo(() => funnelStages(props.spec), { lazy: true });
   const sankey = createMemo(() => sankeyData(props.spec), { lazy: true });
   const scatterSeries = createMemo(
     () =>
       props.spec.columns.length > 2
-        ? distinctGroups(props.spec, 2)
+        ? withPalette(distinctGroups(props.spec, 2), props.fit?.palette)
         : [{ key: columnKey(1), label: props.spec.columns[1] ?? "" }],
     { lazy: true },
   );
-  const ganttGroups = createMemo(() => distinctGroups(props.spec, 3), { lazy: true });
+  const ganttGroups = createMemo(() => withPalette(distinctGroups(props.spec, 3), props.fit?.palette), { lazy: true });
   const tasks = createMemo(() => ganttTasks(props.spec), { lazy: true });
   const column = (index: number) => props.spec.columns[index] ?? "";
+  const focusRow = () => {
+    const focus = props.fit?.focus;
+    const index = focus === undefined ? -1 : props.spec.rows.findIndex((row) => row[0] === focus);
+    return index < 0 ? undefined : index;
+  };
   const xLabel = () => column(0);
   const seriesSize = () => plotSize(props.fit, hasNamedSeries(series()));
   const references = createMemo(() => chatChartReferences(props.spec, format()));
@@ -373,6 +392,7 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
           profitLoss={profitLoss()}
           trendLine={props.spec.trend}
           brush={brush()}
+          focusRow={focusRow()}
           syncId={effectiveSyncId()}
           animate={animate()}
           onSelectPoint={selectRow()}
@@ -390,6 +410,7 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
           referenceLines={lines()}
           referenceAreas={areas()}
           formatValue={format()}
+          focusRow={focusRow()}
           syncId={effectiveSyncId()}
           animate={animate()}
           onSelectPoint={selectRow()}
@@ -398,6 +419,7 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
       <Match when={props.spec.plot?.kind === "rings"}>
         <RingChart
           title={props.title}
+          palette={props.fit?.palette}
           data={rows()}
           label={columnKey(0)}
           value={columnKey(1)}
@@ -437,6 +459,7 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
           referenceAreas={areas()}
           trendLine={props.spec.trend}
           formatValue={format()}
+          focusRow={focusRow()}
           syncId={effectiveSyncId()}
           animate={animate()}
           onSelectPoint={selectRow()}
@@ -458,6 +481,7 @@ function ChartDrawing(props: ChatChartProps & Readonly<{ viewLabel?: string | un
       <Match when={props.spec.type === "pie"}>
         <PieChart
           title={props.title}
+          palette={props.fit?.palette}
           data={rows()}
           label={columnKey(0)}
           value={columnKey(1)}

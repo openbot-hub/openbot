@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -90,6 +90,9 @@ const turn = (message) => {
   fs.appendFileSync(${JSON.stringify(claudeMessages)}, JSON.stringify({ pid: process.pid, sessionId, text }) + "\\n");
   const id = "msg_" + process.pid + "_" + (++requests);
   const usage = { input_tokens: 10, cache_read_input_tokens: 100, output_tokens: 20 };
+  if (text.endsWith("turn-that-fails"))
+    return write({ type: "result", subtype: "error_during_execution", is_error: true, errors: ["The stand-in failed."], session_id: sessionId,
+      uuid: randomUUID(), duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage, permission_denials: [] });
   write({ type: "assistant", message: { id, type: "message", role: "assistant", model: ${JSON.stringify(CLAUDE_MODEL)},
     content: [{ type: "text", text: "Done." }], stop_reason: null, usage }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
   write({ type: "result", subtype: "success", is_error: false, result: "Done.", session_id: sessionId, uuid: randomUUID(),
@@ -209,6 +212,7 @@ interface CaseDetails {
   references?: boolean[];
   sessionRows?: { session: string; state: string }[];
   spawns?: { resume: string | null; sessionId: string }[];
+  instructionNotes?: Record<string, string>;
   secondTurnHasHandoff?: boolean | null;
   serverKey?: string;
   threadStarts?: { afterTurn1: number; afterGrantTurn2: number; afterRevokeTurn3: number; afterPromptTurn4: number };
@@ -505,6 +509,87 @@ try {
       assert.equal(details.secondTurnHasHandoff, false, "The second message has no history handoff.");
     },
     (_provider, cli) => new ClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL),
+  );
+
+  await runCase(
+    "claude-own-instruction-file-is-not-gone",
+    "claude",
+    async (profile, details) => {
+      const agent = await createAgent(profile.agents, "Claude file", "claude", CLAUDE_MODEL);
+      const agentsFile = join(agent.workspacePath, "AGENTS.md");
+      const claudeFile = join(agent.workspacePath, "CLAUDE.md");
+      const turns: Record<string, string> = {};
+      details.instructionNotes = turns;
+      let current = profile;
+      const restart = async (keepRecord = true) => {
+        current = { ...profile, agents: await profile.restart() };
+        if (!keepRecord)
+          await rm(join(profile.store.database.userDataPath, "provider-turn-context"), {
+            recursive: true,
+            force: true,
+          });
+      };
+      const send = async (step: string, expected: "nothing" | "text" | "gone" | "loaded", agentId = agent.id) => {
+        const before = readJsonLines(claudeMessages).length;
+        const turn = sendTurn(current, agentId, step);
+        if (step.endsWith("turn-that-fails")) await assert.rejects(turn);
+        else await turn;
+        await waitFor(`${step}: the queue to be idle`, () => isIdle(current.agents, agentId));
+        const text = readJsonLines<{ text: string }>(claudeMessages)
+          .slice(before)
+          .map((message) => message.text)
+          .join("\n");
+        turns[step] = !text.includes("<openbot_agent_instructions>")
+          ? "nothing"
+          : text.includes("gone or empty")
+            ? "gone"
+            : text.includes("is loaded from your workspace now")
+              ? "loaded"
+              : "text";
+        if (turns[step] !== expected) wrong.push(`${step}: ${turns[step]}, not ${expected}`);
+      };
+      const wrong: string[] = [];
+
+      await rm(agentsFile, { force: true });
+      await writeFile(claudeFile, "- Use metric units.\n");
+      await send("own-file-written-in-chat", "nothing");
+      await send("turn-that-fails", "nothing");
+      await send("own-file-after-failed-turn", "nothing");
+      await restart();
+      await send("own-file-after-restart", "nothing");
+      await restart(false);
+      await send("own-file-with-no-record", "nothing");
+
+      await runCauseEffect(current.agents.updateAgent({ agentId: agent.id, access: "workspace" }));
+      await send("workspace-only", "text");
+      await runCauseEffect(current.agents.updateAgent({ agentId: agent.id, access: "full" }));
+      await send("full-access-again", "loaded");
+      await send("full-access-next-turn", "nothing");
+
+      await rm(claudeFile);
+      await writeFile(agentsFile, "- Answer in short sentences.\n");
+      await send("other-file", "text");
+      await rm(agentsFile);
+      await writeFile(claudeFile, "- Use metric units.\n");
+      await restart();
+      await send("other-file-replaced-before-restart", "loaded");
+      await rm(claudeFile);
+      await writeFile(agentsFile, "- Answer in short sentences.\n");
+      await send("other-file-again", "text");
+      await rm(agentsFile);
+      await restart();
+      await send("other-file-removed-before-restart", "gone");
+
+      const linked = await createAgent(current.agents, "Claude link", "claude", CLAUDE_MODEL);
+      await writeFile(join(linked.workspacePath, "AGENTS.md"), "- Use metric units.\n");
+      await symlink("AGENTS.md", join(linked.workspacePath, "CLAUDE.md"));
+      await send("linked-file-written-in-chat", "nothing", linked.id);
+      await send("linked-turn-that-fails", "nothing", linked.id);
+      await send("linked-file-after-failed-turn", "nothing", linked.id);
+      assert.deepEqual(wrong, []);
+    },
+    (_provider, cli) =>
+      Object.assign(new ClaudeStandIn(new ClaudeAgentClient(cli), CLAUDE_MODEL), { turnContext: true as const }),
   );
 
   await runCase("codex-approval-grant-keeps-session", "codex", async (profile, details) => {
@@ -1122,7 +1207,7 @@ try {
   const stopService = (profile: Profile) => runCauseEffect(profile.agents.stop());
   await runGroupCase("codex-stop-ends-process-group", "codex", stopService);
 
-  report.passed = report.cases.length === 16 && report.cases.every((entry) => entry.passed);
+  report.passed = report.cases.length === 17 && report.cases.every((entry) => entry.passed);
 } finally {
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

@@ -305,6 +305,11 @@ describe("team decoders", () => {
     ["custom server that waits for payment", decodeServer, { ...remoteServer, paymentRequired: true }],
     ["custom server with its plan", decodeServer, { ...remoteServer, paymentRequired: true, customPlan }],
     ["invite preview", decodeInvitePreview, invitePreview],
+    [
+      "invite preview with a server shape and colour",
+      decodeInvitePreview,
+      { ...invitePreview, appearance: { shape: "capsule", color: "#123456" } } satisfies InvitePreview,
+    ],
     ["invite link", decodeInviteUrl, "openbot://join/invite-1"],
     ["pending invite", decodePendingInvite, "openbot://join/invite-1"],
     ["missing pending invite", decodePendingInvite, null],

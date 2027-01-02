@@ -15,6 +15,7 @@ import {
   mcpSignInEvent,
   settingLinkEvent,
 } from "@openbot/contracts/ipc";
+import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Context, Effect, Layer } from "effect";
@@ -44,6 +45,7 @@ export type ChannelTextModel = (
   prompt: string,
   fallbacks?: readonly AgentSummary[],
   background?: boolean,
+  outputSchema?: DynamicRecord | null,
 ) => Effect.Effect<string, ChannelOperationError>;
 export interface DeliveredChannelContext {
   throughSequence: number;
@@ -56,6 +58,7 @@ const CONTEXT_CHARACTERS = 120_000;
 const SUMMARY_CHARACTERS = 12_000;
 const SUMMARY_TARGET_CHARACTERS = 8_000;
 const REPEATED_ASSIGNMENT_CHARACTERS = 2_000;
+const REPEATED_CLOSING_CHARACTERS = 400;
 const LAST_MESSAGE_PAGE = 50;
 const ISOLATED_MEMORY_RULE = "Isolated channel: openbot.remember saves a channel memory here, not your private memory.";
 const SHARED_MEMORY_RULE = "Channel no longer isolated: openbot.remember saves your own memory again.";
@@ -689,7 +692,7 @@ export class ChannelHistory {
                   : quote
             }`
           : requested;
-      const repeated = [assignment, requested].find((text) => text.length <= REPEATED_ASSIGNMENT_CHARACTERS);
+      const repeated = [assignment, requested].find((text) => text.length <= REPEATED_CLOSING_CHARACTERS);
       const withoutAssignment = (list: ChannelMessage[]): RenderedChannelMessage[] =>
         list.map((message) => {
           let shown: RenderedChannelMessage = message;
@@ -836,7 +839,7 @@ export class ChannelHistory {
             : []),
         ].join("\n\n");
         const closing =
-          repeated !== undefined
+          seen === null && repeated !== undefined
             ? `Current assignment, again:\n${repeated}`
             : 'Answer the assignment under "Current assignment" above.';
         const text = `${beforeClosing}\n\n${closing}`;

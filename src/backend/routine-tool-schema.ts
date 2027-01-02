@@ -65,22 +65,36 @@ export const routineScheduleZodSchema = z
   .describe("HH:mm local; weekday 0=Sun..6=Sat; >=3 min.");
 
 export const advertisedRoutineScheduleZodSchema = z
-  .object({
+  .strictObject({
     kind: z.enum(["hourly", "daily", "weekdays", "weekly", "monthly", "interval", "advanced", "custom", "once"]),
     minute: z.number().int().optional(),
+    time: z
+      .unknown()
+      .optional()
+      .describe(
+        "HH:mm local, or for advanced: {kind:'at-time',time:'HH:mm'}|{kind:'every',amount,unit:'minutes'|'hours'}.",
+      ),
     weekday: z.number().int().optional(),
     day: z.number().int().optional(),
     amount: z.number().int().optional(),
+    unit: z.enum(["minutes", "hours", "days"]).optional().describe("For interval."),
+    anchorAt: z.string().optional().describe("ISO 8601 anchor (for interval)."),
     months: z.array(z.number().int()).optional(),
-    days: z.object({ kind: z.string(), days: z.array(z.number().int()).optional() }).optional(),
+    days: z
+      .strictObject({
+        kind: z.enum(["every-day", "days-of-week", "days-of-month"]),
+        days: z.array(z.number().int()).optional(),
+      })
+      .optional()
+      .describe("For advanced."),
+    expression: z.string().optional().describe("Cron expression (for custom)."),
+    date: z.string().optional().describe("YYYY-MM-DD (for once)."),
   })
-  .catchall(z.unknown())
   .describe(
-    "HH:mm local, >=3m, weekday 0=Sun..6=Sat: hourly{minute}, daily|weekdays{time}, weekly{weekday,time}, monthly{day,time}, interval{amount,unit:minutes|hours|days,anchorAt}, advanced{months,days:{kind:every-day|days-of-week|days-of-month,days?},time:{kind:at-time,time}|{kind:every,amount,unit}}, custom{expression}, once{date:YYYY-MM-DD,time}.",
+    "HH:mm,>=3m,0=Sun: hourly(minute),daily/weekdays(time),weekly(weekday,time),monthly(day,time),interval(amount,unit,anchorAt),advanced(months,days,time),custom(expression),once(date,time).",
   );
 
-export const ROUTINE_INSTRUCTION_RULE =
-  "Self-contained; runs may see some recent chat. Name tools, tabs, accounts, steps, report target, when silent. Runs cannot create routines.";
+export const ROUTINE_INSTRUCTION_RULE = "Self-contained: tools, tabs, steps, report target, quiet rule.";
 
 export const routineInstructionZodSchema = z
   .string()
@@ -88,24 +102,15 @@ export const routineInstructionZodSchema = z
   .max(INPUT_LIMITS.routineInstruction)
   .describe(ROUTINE_INSTRUCTION_RULE);
 
-export const routineLimitPolicyZodSchema = z
-  .enum(ROUTINE_LIMIT_POLICIES)
-  .describe("At quota limit: wait (default, always for once).");
+export const routineLimitPolicyZodSchema = z.enum(ROUTINE_LIMIT_POLICIES);
 
-const ROUTINE_MISSED_POLICY_MEANING = "Offline missed runs: skip or run-once (newest).";
+export const routineMissedPolicyZodSchema = z.enum(ROUTINE_MISSED_POLICIES);
 
-export const routineMissedPolicyZodSchema = z
-  .enum(ROUTINE_MISSED_POLICIES)
-  .describe("Offline missed runs: skip (default) or run-once (default for once).");
+export const routineMissedPolicyUpdateZodSchema = z.enum(ROUTINE_MISSED_POLICIES);
 
-export const routineMissedPolicyUpdateZodSchema = z
-  .enum(ROUTINE_MISSED_POLICIES)
-  .describe(ROUTINE_MISSED_POLICY_MEANING);
+export const routineRunPlaceZodSchema = z.enum(ROUTINE_RUN_PLACES);
 
-export const routineRunPlaceZodSchema = z.enum(ROUTINE_RUN_PLACES).describe("Report place only; default chat.");
-
-const ROUTINE_CHECK_SCRIPT_RULE =
-  'Executable in workspace scripts/ (Win: .exe .cmd .bat .ps1). Stdout passes to the run; last line {"wakeAgent":false} skips. Own only.';
+const ROUTINE_CHECK_SCRIPT_RULE = "scripts/ executable.";
 
 const routineCheckScriptNameZodSchema = z
   .string()
@@ -118,23 +123,26 @@ export const routineCheckScriptZodSchema = routineCheckScriptNameZodSchema.descr
 export const routineCheckScriptUpdateZodSchema = routineCheckScriptNameZodSchema
   .or(z.literal(""))
   .nullable()
-  .describe("Executable file name in workspace scripts/; null removes.");
+  .describe("scripts/ file; null removes.");
 
-export const webhookEventTypeZodSchema = z
-  .string()
-  .min(1)
-  .max(WEBHOOK_EVENT_TYPE_MAX_LENGTH)
-  .nullable()
-  .describe('Match body "type"; null/omit accepts all.');
+export const webhookEventTypeZodSchema = z.string().min(1).max(WEBHOOK_EVENT_TYPE_MAX_LENGTH).nullable();
 
 export const webhookFiltersZodSchema = z
   .array(
     z
       .object({
-        pointer: z.string().max(2048).describe('JSON Pointer into "data" ("" = all).'),
+        pointer: z.string().max(2048),
         value: z.union([z.string(), z.number(), z.boolean(), z.null()]),
       })
       .strict(),
   )
-  .max(WEBHOOK_FILTERS_LIMIT)
+  .max(WEBHOOK_FILTERS_LIMIT);
+
+export const advertisedWebhookFiltersZodSchema = z
+  .array(
+    z.strictObject({
+      pointer: z.string().describe('JSON Pointer into "data", e.g. /foo/bar ("" for all).'),
+      value: z.unknown().describe("Scalar value (string, number, boolean, or null)."),
+    }),
+  )
   .describe("All filters must match.");

@@ -159,7 +159,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "显示已保存的记忆",
   "mobile.settings.appearance.showAcpNotes": "显示 ACP 智能体的笔记",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "将 Gemini、Grok 和其他 ACP 智能体在步骤之间写的笔记显示为聊天消息。部分笔记包含智能体的思考。",
+    "将 Grok 和其他 ACP 智能体在步骤之间写的笔记显示为聊天消息。部分笔记包含智能体的思考。",
   "mobile.settings.appearance.fullVisuals": "完整显示可视化预览",
   "mobile.settings.gestures.title": "手势与震动",
   "mobile.settings.gestures.drawerSwipe": "侧滑返回时打开侧边栏",

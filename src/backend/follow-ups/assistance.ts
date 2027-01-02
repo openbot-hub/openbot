@@ -255,10 +255,6 @@ export class Assistance {
     return clean;
   }
 
-  primary(memberId: string, agentId: string) {
-    return this.store.read(memberId, this.host.now())?.settings.agentId === agentId;
-  }
-
   canPromise(memberId: string, agent: AgentSummary, text: string) {
     const now = this.host.now();
     const saved = this.store.read(memberId, now);
@@ -275,6 +271,17 @@ export class Assistance {
     )
       return false;
     return !this.store.budgetIssue(primary, account, estimateMicros(choice, text, false));
+  }
+
+  savesBudget(memberId: string, agent: AgentSummary) {
+    const now = this.host.now();
+    const saved = this.store.read(memberId, now);
+    if (saved?.settings.agentId !== agent.id) return false;
+    return (
+      saved.settings.dailyLimitCents !== null ||
+      this.store.account(assistanceAccountKey(agent), now).dailyLimitCents !== null ||
+      reserveBlocksReview(this.#choice(agent)?.remainingPercent ?? null, saved.settings.reservePercent)
+    );
   }
 
   forget(memberId: string) {

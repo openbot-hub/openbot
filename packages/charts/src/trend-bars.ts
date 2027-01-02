@@ -105,20 +105,35 @@ export function stackSegments(rows: readonly ChartRow[], series: readonly ShownS
 }
 
 export function mixBars(from: BarShape, to: BarShape, progress: number): BarShape {
-  return {
-    bars: to.bars.map((target) => {
-      const source = from.bars.find((bar) => bar.id === target.id);
-      const start = source ?? { ...target, to: target.from };
-      return {
-        ...target,
-        crossStart: lerp(start.crossStart, target.crossStart, progress),
-        thickness: lerp(start.thickness, target.thickness, progress),
-        from: lerp(start.from, target.from, progress),
-        to: lerp(start.to, target.to, progress),
-        growth: lerp(start.growth, target.growth, progress),
-      };
-    }),
-  };
+  const fromById = new Map(from.bars.map((bar) => [bar.id, bar]));
+  const toIds = new Set(to.bars.map((bar) => bar.id));
+  const active = to.bars.map((target) => {
+    const source = fromById.get(target.id);
+    const start = source ?? { ...target, to: target.from, growth: 0 };
+    return {
+      ...target,
+      crossStart: lerp(start.crossStart, target.crossStart, progress),
+      thickness: lerp(start.thickness, target.thickness, progress),
+      from: lerp(start.from, target.from, progress),
+      to: lerp(start.to, target.to, progress),
+      growth: lerp(start.growth, target.growth, progress),
+    };
+  });
+  if (progress >= 1) return { bars: active };
+  const exiting = from.bars.flatMap((source, index) => {
+    if (toIds.has(source.id)) return [];
+    const nextTo = lerp(source.to, source.from, progress);
+    if (Math.abs(nextTo - source.from) < 0.5) return [];
+    return [
+      {
+        ...source,
+        band: -2 - index,
+        to: nextTo,
+        growth: lerp(source.growth, 0, progress),
+      },
+    ];
+  });
+  return { bars: [...exiting, ...active] };
 }
 
 export function stackSpans(bars: readonly BarGeometry[]): Span[] {

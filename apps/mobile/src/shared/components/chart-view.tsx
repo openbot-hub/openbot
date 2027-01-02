@@ -1,4 +1,5 @@
 import type { ChatChartType } from "@openbot/contracts/chat-chart";
+import type { DashboardFilter } from "@openbot/contracts/ipc";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, View } from "react-native";
 import { WebView } from "react-native-webview";
@@ -17,12 +18,14 @@ export function chartScrolls(type: ChatChartType | null): boolean {
   return type !== null && SCROLLED_CHART_TYPES.has(type);
 }
 
+const NO_FILTERS: readonly DashboardFilter[] = [];
 const HIDDEN_FRAME = { height: 0, overflow: "hidden" } as const;
 
 type ChartPhase = "loading" | "shown" | "unavailable";
 
 interface ChartViewInput {
   source: string;
+  filters: readonly DashboardFilter[];
   title: string;
   height: number;
   narrow: boolean;
@@ -38,12 +41,14 @@ function showScript(input: ChartViewInput): string {
 
 export function ChartView({
   source,
+  filters = NO_FILTERS,
   title,
   height,
   scroll,
   unavailable,
 }: {
   source: string;
+  filters?: readonly DashboardFilter[] | undefined;
   title: string;
   height: number;
   scroll: boolean;
@@ -61,6 +66,7 @@ export function ChartView({
   const input = useMemo<ChartViewInput>(
     () => ({
       source,
+      filters: filters.map(({ tabId: _tabId, ...filter }) => filter),
       title,
       height,
       narrow: false,
@@ -69,7 +75,7 @@ export function ChartView({
       formatLocale: locale,
       scheme: theme === "dark" ? "dark" : "light",
     }),
-    [source, title, height, scroll, locale, theme],
+    [source, filters, title, height, scroll, locale, theme],
   );
 
   useEffect(() => {

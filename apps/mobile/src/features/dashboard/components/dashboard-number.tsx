@@ -1,4 +1,5 @@
 import { CHART_THEME_COLORS } from "@openbot/contracts/chat-visual";
+import { formatDashboardPeriodsIn } from "@openbot/contracts/dashboard-filters";
 import {
   type DashboardChangeDirection,
   type DashboardChangeTone,
@@ -340,7 +341,7 @@ export function DashboardStat({ stat, title }: { stat: DashboardStatBody; title:
               ) : null}
               {stat.caption ? (
                 <Typography.Paragraph className="shrink text-grouped-secondary" style={typeScale.caption}>
-                  {stat.caption}
+                  {formatDashboardPeriodsIn(stat.caption, format)}
                 </Typography.Paragraph>
               ) : null}
             </View>
@@ -364,6 +365,7 @@ export function DashboardStat({ stat, title }: { stat: DashboardStatBody; title:
 }
 
 export function DashboardNumbers({ numbers }: { numbers: DashboardNumbersBody }) {
+  const { format } = useText();
   return (
     <View className="flex-row gap-3">
       {numbers.items.map((item, index) => (
@@ -383,7 +385,7 @@ export function DashboardNumbers({ numbers }: { numbers: DashboardNumbersBody })
             {item.value}
           </Typography.Paragraph>
           <Typography.Paragraph className="text-grouped-secondary" style={typeScale.caption} numberOfLines={1}>
-            {item.label}
+            {formatDashboardPeriodsIn(item.label, format)}
           </Typography.Paragraph>
         </View>
       ))}

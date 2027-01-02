@@ -535,6 +535,7 @@ When a dev command or the dev app does not behave as expected, read
 | `bun run remote:update` | Update Signal, then drain and update the single coturn instance. |
 | `bun run dev:all` | Start the Auth API, Signal service, and single local Electron instance. |
 | `bun run dev --tunnel` | Start the same stack with two `cloudflared` quick tunnels, one to Signal and one to the local account API, and give their HTTPS addresses to Mobile Connect and to the Signal tickets. The Apple Watch direct link accepts only HTTPS, so use it to test that link locally. Install `cloudflared` first. It cannot be used with `--slack` or `--hosting=test`. The tunnels get new addresses at each start, so a phone or simulator must sign out and pair again after a restart; keep the stack running while you rebuild the app. |
+| `bun run dev --tailscale` | Start the same stack and let a phone on your tailnet reach it. See [Use a phone over Tailscale](#use-a-phone-over-tailscale). It cannot be used with `--tunnel`, `--slack` or `--hosting=test`. |
 | `bun run dev:slack` | Start the same stack as `bun run dev`, with two `cloudflared` quick tunnels, one to Signal and one to the local account API, so that Slack can send the development Slack app's events and install return to the agents on this computer. It reads `OPENBOT_DEV_SLACK_SIGNING_SECRET` from the ignored `.env.slack-dev`, and needs `SLACK_ROUTE_PRIVATE_JWK` and `SLACK_ROUTE_KEY_ID` in the shell environment. Takes the same options as `bun run dev`, such as `--shared`. See [docs/messaging.md](docs/messaging.md#test-slack-locally). |
 | `bun run dev:test-client` | Start the Auth API, Signal service, local instance, and an isolated second client for team testing. |
 | `bun run dev:seed` | Replace only the app development profile with durable showcase data. `--if-missing` keeps an existing profile, which is how `bun run dev` seeds a first start. `--scale=agents:N,messages:M,channels:C,channelMessages:K,attachments:A` adds generated agents, chat history, channel history and large images to the showcase data, for memory and CPU measurements. |
@@ -667,6 +668,23 @@ persistent `~/OpenBot/Agents/<agent-id>` workspace and also receives `~/OpenBot/
 and filesystem work in both locations runs without OpenBot adding another permission boundary.
 Because these modes are intentionally unrestricted, they also permit host access outside those
 directories when the provider and operating system allow it.
+
+#### Use a phone over Tailscale
+
+`bun run dev --tailscale` runs the account API, Signal and the desktop app on this computer, and gives
+the phone a private HTTPS address on your tailnet. It uses no OpenBot account service.
+
+1. Install [Tailscale](https://tailscale.com/download) on this computer and on the phone, and sign in to
+   the same tailnet.
+2. Turn on MagicDNS and HTTPS certificates in the [Tailscale DNS settings](https://login.tailscale.com/admin/dns).
+   The certificate puts the `ts.net` name of this computer in public certificate logs.
+3. Run `bun run dev --tailscale`.
+4. In the app, open **Settings > Mobile Connect** and scan the code with the phone.
+
+The account API and Signal listen only on this computer, and Tailscale forwards to them. Other devices on the
+tailnet reach only the account API paths that the phone uses, not the development sign-in. The address
+contains the ports of the stack. It stays the same after a restart when the ports are the same; if a port
+changes, pair the phone again. The addresses close when the stack stops.
 
 ### macOS remote desktop permissions
 

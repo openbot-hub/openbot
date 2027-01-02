@@ -107,7 +107,11 @@ export function createFormat(locale: TranslatedLocale, intlLocale: string | null
     currencyUsd: (value, options) =>
       numberFormat(tag, { style: "currency", currency: "USD", ...options }).format(value),
     date: (value, options) => dateFormat(tag, options).format(value),
-    dateRange: (from, to, options) => dateFormat(tag, options).formatRange(from, to),
+    dateRange: (from, to, options) => {
+      const dates = dateFormat(tag, options);
+      if (typeof dates.formatRange === "function") return dates.formatRange(from, to);
+      return `${dates.format(from)} – ${dates.format(to)}`;
+    },
     hour12: clockUsesDayPeriod(intlLocale),
     list: (items) => {
       if (typeof Intl.ListFormat === "function") {

@@ -38,6 +38,7 @@ import { TelegramFileCopies } from "./telegram-file-copies";
 import { escapeHtml, hasTelegramMention, inertMentions, telegramChunks, telegramHtml } from "./telegram-render";
 import { TelegramTransport } from "./telegram-transport";
 import {
+  GENERAL_THREAD,
   TELEGRAM_CALLBACK_PREFIXES,
   TELEGRAM_DIRECT_THREAD,
   telegramPlacement,
@@ -249,14 +250,23 @@ class TelegramAdapter implements MessagingAdapter {
   });
 
   rememberPost(target: MessageTarget, postId: string, text: string): void {
+    const threadKey = this.#postThreadKey(target, postId);
+    this.#state.rememberThread(Number(postId), threadKey);
     this.#state.rememberMessage({
       id: postId,
-      threadKey: this.#postThreadKey(target, postId),
+      threadKey,
       authorId: this.#botId,
       authorName: "OpenBot",
       text,
       sentAt: new Date().toISOString(),
     });
+  }
+
+  forumTopic(target: MessageTarget): string {
+    if (target.replyThreadId === null) return GENERAL_THREAD;
+    const threadKey = this.#replyThreadKey(target);
+    const startedInGeneral = this.#state.threadOf(Number(threadKey)) === threadKey;
+    return startedInGeneral ? GENERAL_THREAD : threadKey;
   }
 
   #postThreadKey(target: MessageTarget, postId: string): string {

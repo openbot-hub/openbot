@@ -51,7 +51,7 @@ import { type QueuedWait, queuedStepNote } from "../agent/delivery-content";
 import { isNearId, isNearUuid } from "../agent/near-id";
 import { openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
 import { ToolOperationFailed, toolStep } from "../agent/tool-operation";
-import { capHeadTailText } from "../model-text-limit";
+import { capHeadTailText, splitsSurrogatePair } from "../model-text-limit";
 import { githubTriggerRepositories } from "./github-matching";
 import {
   memberCanUseWorkflow,
@@ -283,7 +283,9 @@ const CANVAS_FIELDS: Partial<Record<WorkflowNodeKind, readonly string[]>> = {
 };
 const OUTPUT_CHARS = 600;
 const READ_WORKFLOW_MAX_BYTES = 32_000;
+const LIST_WORKFLOWS_MAX_BYTES = 32_000;
 const READ_WORKFLOW_MIN_FIELD_CHARS = 160;
+const SINGLE_NODE_CLAMP_LIMITS = [2_000, 800, 300, 120] as const;
 const READ_TRUNCATION_NOTICE = /\.\.\.\[truncated \d+ chars\]\.\.\./u;
 
 class WorkflowEditRefused extends Error {}
@@ -1043,19 +1045,26 @@ function gitHubAccessNotes(access: WorkflowGitHubAccess | null): string[] {
   return notes;
 }
 
+function safeSlice(text: string, limit: number): string {
+  if (limit <= 0) return "";
+  if (limit >= text.length) return text;
+  return text.slice(0, splitsSurrogatePair(text, limit) ? limit - 1 : limit);
+}
+
 function stepLabel(node: StepNode | undefined) {
   if (!node) return {};
   const field = LABEL_FIELD[node.kind];
   const value = field === undefined ? undefined : node.fields[field];
-  const text = (stepNameOf(node) || (typeof value === "string" ? value : "")).replace(/\s+/g, " ").trim();
+  const raw = stepNameOf(node) || (typeof value === "string" ? value : "");
+  const text = raw ? redactSecretsKeepingUnscanned(raw).replace(/\s+/g, " ").trim() : "";
   return text
-    ? { kind: node.kind, label: text.length > LABEL_CHARS ? `${text.slice(0, LABEL_CHARS)}…` : text }
+    ? { kind: node.kind, label: text.length > LABEL_CHARS ? `${safeSlice(text, LABEL_CHARS)}…` : text }
     : { kind: node.kind };
 }
 
 const cut = (text: string, limit = OUTPUT_CHARS) => {
   const safe = redactSecretsKeepingUnscanned(text);
-  return safe.length > limit ? `${safe.slice(0, limit)}… (cut)` : safe;
+  return safe.length > limit ? `${safeSlice(safe, limit)}… (cut)` : safe;
 };
 
 function compactSettings(saved: WorkflowStepSettings | undefined, limit = OUTPUT_CHARS) {
@@ -1099,8 +1108,10 @@ function compactStep(
   saved: SavedSettings,
   waits: StepWaits,
   limit = OUTPUT_CHARS,
+  omitSucceededSettings = false,
 ) {
   const node = stepNodes.get(step.id);
+  const keepSettings = !omitSucceededSettings || step.status !== "done";
   return {
     stepId: step.id,
     nodeId: step.nodeId,
@@ -1110,9 +1121,9 @@ function compactStep(
     ...(step.startWait ? { providerDidNotStart: step.startWait } : {}),
     ...(waitsWithoutStartReason(step) ? queueReason(waits.get(step.id) ?? null) : {}),
     ...(step.branch ? { branch: step.branch } : {}),
-    ...(step.error ? { error: cut(step.error, limit) } : {}),
+    ...(step.error ? { error: cut(step.error, Math.max(limit, RUN_ERROR_MIN_CHARS)) } : {}),
     ...stepOutput(step, node, limit),
-    ...compactSettings(saved.get(step.id), limit),
+    ...(keepSettings ? compactSettings(saved.get(step.id), limit) : {}),
   };
 }
 
@@ -1122,21 +1133,59 @@ function compactRun(
   saved: SavedSettings,
   waits: StepWaits,
   limit = OUTPUT_CHARS,
+  omitSucceededSettings = false,
 ) {
   return {
     runId: detail.run.id,
     number: detail.run.number,
     status: detail.run.status,
-    ...(detail.run.error ? { error: cut(detail.run.error, limit) } : {}),
+    ...(detail.run.error ? { error: cut(detail.run.error, Math.max(limit, RUN_ERROR_MIN_CHARS)) } : {}),
     startedAt: detail.run.startedAt,
-    steps: detail.steps.map((step) => compactStep(step, stepNodes, saved, waits, limit)),
+    steps: detail.steps.map((step) => compactStep(step, stepNodes, saved, waits, limit, omitSucceededSettings)),
   };
 }
 
+const RUN_ERROR_MIN_CHARS = 1_000;
 const RUN_SHRINK_LIMITS = [240, 100] as const;
 
 type CompactRun = ReturnType<typeof compactRun>;
 type BoundedRun = CompactRun & { truncated?: true; omittedSteps?: number };
+
+function stepPriority(status: WorkflowStep["status"], error: string | undefined): 0 | 1 | 2 {
+  if (error || status === "failed") return 0;
+  switch (status) {
+    case "running":
+    case "approval":
+    case "stopped":
+      return 1;
+    case "done":
+    case "skipped":
+      return 2;
+  }
+}
+
+export function prioritizeRunSteps<Step extends { status: WorkflowStep["status"]; error?: string }>(
+  steps: readonly Step[],
+  baseBytes: number,
+  maxBytes: number,
+): Step[] {
+  const priorityOrder = steps
+    .map((step, index) => ({
+      step,
+      index,
+      priority: stepPriority(step.status, step.error),
+    }))
+    .sort((left, right) => left.priority - right.priority || right.index - left.index);
+  const keptIndices = new Set<number>();
+  let used = baseBytes;
+  for (const { step, index } of priorityOrder) {
+    const stepBytes = Buffer.byteLength(JSON.stringify(step)) + (keptIndices.size === 0 ? 0 : 1);
+    if (used + stepBytes > maxBytes) continue;
+    used += stepBytes;
+    keptIndices.add(index);
+  }
+  return steps.filter((_step, index) => keptIndices.has(index));
+}
 
 function boundedSingleRun(
   detail: WorkflowRunDetail,
@@ -1147,28 +1196,23 @@ function boundedSingleRun(
 ): BoundedRun {
   const full = compactRun(detail, stepNodes, saved, waits);
   if (Buffer.byteLength(JSON.stringify(full)) <= maxBytes) return full;
-  let current = full;
+  let current = compactRun(detail, stepNodes, saved, waits, OUTPUT_CHARS, true);
+  if (Buffer.byteLength(JSON.stringify(current)) <= maxBytes) return current;
   for (const limit of RUN_SHRINK_LIMITS) {
-    current = compactRun(detail, stepNodes, saved, waits, limit);
+    current = compactRun(detail, stepNodes, saved, waits, limit, true);
     if (Buffer.byteLength(JSON.stringify({ ...current, truncated: true as const })) <= maxBytes)
       return { ...current, truncated: true as const };
   }
   const totalSteps = current.steps.length;
-  let used = Buffer.byteLength(
+  const baseBytes = Buffer.byteLength(
     JSON.stringify({ ...current, steps: [], truncated: true as const, omittedSteps: totalSteps }),
   );
-  let count = 0;
-  for (const step of current.steps) {
-    const stepBytes = Buffer.byteLength(JSON.stringify(step)) + (count === 0 ? 0 : 1);
-    if (used + stepBytes > maxBytes) break;
-    used += stepBytes;
-    count += 1;
-  }
+  const kept = prioritizeRunSteps(current.steps, baseBytes, maxBytes);
   return {
     ...current,
-    steps: current.steps.slice(0, count),
+    steps: kept,
     truncated: true as const,
-    ...(count < totalSteps ? { omittedSteps: totalSteps - count } : {}),
+    ...(kept.length < totalSteps ? { omittedSteps: totalSteps - kept.length } : {}),
   };
 }
 
@@ -1180,17 +1224,22 @@ function boundedRunsList(
   saved: SavedSettings,
   waits: StepWaits,
 ) {
-  const build = (limit: number) => ({
-    runs: runs.map((detail) => compactRun(detail, runNodes.get(detail.run.id) ?? new Map(), saved, waits, limit)),
+  const build = (limit: number, omitSucceededSettings = false) => ({
+    runs: runs.map((detail) =>
+      compactRun(detail, runNodes.get(detail.run.id) ?? new Map(), saved, waits, limit, omitSucceededSettings),
+    ),
     ...(soloSteps.length > 0
-      ? { steps: soloSteps.map((step) => compactStep(step, soloNodes, saved, waits, limit)) }
+      ? {
+          steps: soloSteps.map((step) => compactStep(step, soloNodes, saved, waits, limit, omitSucceededSettings)),
+        }
       : {}),
   });
-  const full = build(OUTPUT_CHARS);
+  const full = build(OUTPUT_CHARS, false);
   if (Buffer.byteLength(JSON.stringify(full)) <= READ_WORKFLOW_MAX_BYTES) return full;
-  let current = full;
+  let current = build(OUTPUT_CHARS, true);
+  if (Buffer.byteLength(JSON.stringify(current)) <= READ_WORKFLOW_MAX_BYTES) return current;
   for (const limit of RUN_SHRINK_LIMITS) {
-    current = build(limit);
+    current = build(limit, true);
     if (Buffer.byteLength(JSON.stringify({ ...current, truncated: true as const })) <= READ_WORKFLOW_MAX_BYTES)
       return { ...current, truncated: true as const };
   }
@@ -1199,24 +1248,40 @@ function boundedRunsList(
   const totalSteps = allSteps.length;
   const keptRuns: BoundedRun[] = [];
   const keptSteps: typeof allSteps = [];
-  const payload = () => ({
-    runs: keptRuns,
-    ...(keptSteps.length > 0 ? { steps: keptSteps } : {}),
-    truncated: true as const,
-    ...(keptRuns.length < totalRuns ? { omittedRuns: totalRuns - keptRuns.length } : {}),
-    ...(keptSteps.length < totalSteps ? { omittedSteps: totalSteps - keptSteps.length } : {}),
-  });
+  const payload = () => {
+    const omittedRunIds = current.runs.slice(keptRuns.length).map((run) => run.runId);
+    return {
+      runs: keptRuns,
+      ...(keptSteps.length > 0 ? { steps: keptSteps } : {}),
+      truncated: true as const,
+      ...(omittedRunIds.length > 0
+        ? {
+            omittedRuns: omittedRunIds.length,
+            omittedRunIds,
+            note: "Pass runId to inspect an omitted run.",
+          }
+        : {}),
+      ...(keptSteps.length < totalSteps ? { omittedSteps: totalSteps - keptSteps.length } : {}),
+    };
+  };
   for (const run of current.runs) {
     keptRuns.push(run);
     if (Buffer.byteLength(JSON.stringify(payload())) > READ_WORKFLOW_MAX_BYTES) {
       keptRuns.pop();
       const firstRun = runs[0];
       if (keptRuns.length === 0 && firstRun) {
+        const remainingRunIds = current.runs.slice(1).map((item) => item.runId);
         const wrapperBytes = Buffer.byteLength(
           JSON.stringify({
             runs: [],
             truncated: true as const,
-            ...(totalRuns > 1 ? { omittedRuns: totalRuns - 1 } : {}),
+            ...(remainingRunIds.length > 0
+              ? {
+                  omittedRuns: remainingRunIds.length,
+                  omittedRunIds: remainingRunIds,
+                  note: "Pass runId to inspect an omitted run.",
+                }
+              : {}),
             ...(totalSteps > 0 ? { omittedSteps: totalSteps } : {}),
           }),
         );
@@ -1455,15 +1520,26 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
   const operation = Effect.gen(function* () {
     if (tool === "list_workflows") {
       yield* toolStep(() => listSchema.parse(args ?? {}));
-      return openBotToolResult(
-        (yield* visibleSummaries()).map((summary) => ({
-          workflowId: summary.id,
-          title: summary.title,
-          steps: summary.steps,
-          ...(summary.paused ? { paused: true } : {}),
-          ...(summary.lastRun ? { lastRun: summary.lastRun } : {}),
-        })),
-      );
+      const all = (yield* visibleSummaries()).map((summary) => ({
+        workflowId: summary.id,
+        title: redactSecretsKeepingUnscanned(summary.title),
+        steps: summary.steps,
+        ...(summary.paused ? { paused: true } : {}),
+        ...(summary.lastRun ? { lastRun: summary.lastRun } : {}),
+      }));
+      if (Buffer.byteLength(JSON.stringify(all), "utf8") <= LIST_WORKFLOWS_MAX_BYTES) return openBotToolResult(all);
+      const kept = [...all];
+      const build = (workflows: typeof all, omittedWorkflows: number) => ({
+        workflows,
+        truncated: true as const,
+        omittedWorkflows,
+      });
+      while (
+        kept.length > 1 &&
+        Buffer.byteLength(JSON.stringify(build(kept, all.length - kept.length)), "utf8") > LIST_WORKFLOWS_MAX_BYTES
+      )
+        kept.pop();
+      return openBotToolResult(build(kept, all.length - kept.length));
     }
     if (tool === "read_workflow") {
       const input = yield* toolStep(() => readSchema.parse(args));
@@ -1473,12 +1549,34 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
         if (!node) return openBotToolFailure(`No node ${input.nodeId} in this workflow.`);
         const fields = readFields(node);
         if (input.field !== undefined) {
+          if (!Object.hasOwn(fields, input.field)) {
+            const validFields = [
+              ...new Set([
+                ...WORKFLOW_RUNTIME_FIELDS[node.kind],
+                ...(CANVAS_FIELDS[node.kind] ?? []),
+                WORKFLOW_STEP_NAME_FIELD,
+                ...Object.keys(fields),
+              ]),
+            ];
+            if (validFields.includes(input.field)) {
+              return openBotToolResult({
+                workflowId: detail.summary.id,
+                revision: detail.revision,
+                nodeId: node.id,
+                field: input.field,
+                value: null,
+              });
+            }
+            return openBotToolFailure(
+              `Unknown field "${input.field}" on ${node.kind} node ${node.id}. Valid fields: ${validFields.join(", ")}.`,
+            );
+          }
           return openBotToolResult({
             workflowId: detail.summary.id,
             revision: detail.revision,
             nodeId: node.id,
             field: input.field,
-            value: Object.hasOwn(fields, input.field) ? fields[input.field] : null,
+            value: fields[input.field],
           });
         }
         const entry = {
@@ -1491,17 +1589,45 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
         };
         const single = { workflowId: detail.summary.id, revision: detail.revision, node: entry };
         if (Buffer.byteLength(JSON.stringify(single)) <= READ_WORKFLOW_MAX_BYTES) return openBotToolResult(single);
-        const boundedFields: WorkflowNode["fields"] = {};
-        for (const [key, value] of Object.entries(fields)) {
-          boundedFields[key] = typeof value === "string" ? capHeadTailText(value, 2_000) : value;
+        const note =
+          "This node has multiple large fields. Call read_workflow with nodeId and field to read one field in full.";
+        for (const limit of SINGLE_NODE_CLAMP_LIMITS) {
+          const boundedFields: WorkflowNode["fields"] = {};
+          for (const [key, value] of Object.entries(fields)) {
+            boundedFields[key] = typeof value === "string" ? capHeadTailText(value, limit) : value;
+          }
+          const candidate = {
+            workflowId: detail.summary.id,
+            revision: detail.revision,
+            node: { ...entry, fields: boundedFields },
+            truncated: true,
+            note,
+          };
+          if (Buffer.byteLength(JSON.stringify(candidate)) <= READ_WORKFLOW_MAX_BYTES)
+            return openBotToolResult(candidate);
         }
-        return openBotToolResult({
+        const keptFields: WorkflowNode["fields"] = {};
+        const entries = Object.entries(fields);
+        let keptCount = 0;
+        const buildBoundedNode = (omitted: number) => ({
           workflowId: detail.summary.id,
           revision: detail.revision,
-          node: { ...entry, fields: boundedFields },
+          node: { ...entry, fields: keptFields },
           truncated: true,
-          note: "This node has multiple large fields. Call read_workflow with nodeId and field to read one field in full.",
+          ...(omitted > 0 ? { omittedFields: omitted } : {}),
+          note,
         });
+        for (const [key, value] of entries) {
+          keptFields[key] = typeof value === "string" ? capHeadTailText(value, 120) : value;
+          keptCount += 1;
+          if (
+            Buffer.byteLength(JSON.stringify(buildBoundedNode(entries.length - keptCount))) > READ_WORKFLOW_MAX_BYTES
+          ) {
+            delete keptFields[key];
+            keptCount -= 1;
+          }
+        }
+        return openBotToolResult(buildBoundedNode(entries.length - keptCount));
       }
       return openBotToolResult(
         boundedReadWorkflowPayload(

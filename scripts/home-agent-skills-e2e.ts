@@ -36,7 +36,8 @@ interface Report {
   checks: {
     signInSettings?: { apiKeyHelper: string; env: string[] };
     claudePlugin?: { plugin: string; linked: string[] };
-    accountSetup?: { hooks: string[]; plugins: string[] };
+    accountSetup?: { hooks: string[]; plugins: string[]; userSkills: string[]; agentSkills: string[] };
+    overridePreservation?: { addedFolder: boolean; workspaceOnly: boolean; homeSkill: boolean; pluginSkill: boolean };
     accountCli?: { version: string; hookFired: boolean; skills: string[] } | "skipped: no claude on PATH";
     claudeCli?: { version: string; skills: string[] } | "skipped: no claude on PATH";
     instructions?: string;
@@ -137,6 +138,7 @@ try {
   await writeSkill(join(homeSkills, "broken-skill"), "other-name", "Its name is not its folder.");
   await mkdir(join(home, ".claude", "skills"), { recursive: true });
   await symlink("../../.agents/skills/linked-skill", join(home, ".claude", "skills", "linked-skill"));
+  await writeSkill(join(home, ".claude", "skills", "claude-only"), "claude-only", "Lives only in ~/.claude/skills.");
   const hookMarker = join(root, "home-hook-fired.txt");
   delete process.env.CLAUDE_CONFIG_DIR;
 
@@ -181,9 +183,19 @@ try {
   const workspace = join(root, "workspace");
   await mkdir(workspace);
   const state = join(root, "state");
-  async function claudeArguments(userSetup: boolean, account: string | null = null): Promise<string[]> {
+  async function claudeArguments(
+    userSetup: boolean,
+    account: string | null = null,
+    options: {
+      label?: string;
+      cwd?: string;
+      workspaceOnly?: boolean;
+      runtimeWorkspaceRoots?: string[];
+    } = {},
+  ): Promise<string[]> {
     for (const previous of clients.splice(0)) await runCauseEffect(previous.stop()).catch(() => undefined);
-    const recorded = join(root, `claude-arguments-${account ? "account" : userSetup ? "on" : "off"}.txt`);
+    const label = options.label ?? (account ? "account" : userSetup ? "on" : "off");
+    const recorded = join(root, `claude-arguments-${label}.txt`);
     await writeFile(
       executable,
       `#!/bin/sh\nprintf '%s\\n' "$@" > "${recorded}.tmp"\nmv "${recorded}.tmp" "${recorded}"\nexec cat > /dev/null\n`,
@@ -207,7 +219,18 @@ try {
     );
     clients.push(client);
     client.start();
-    await runCauseEffect(client.request("thread/start", { cwd: workspace, persistSession: false }, (value) => value));
+    await runCauseEffect(
+      client.request(
+        "thread/start",
+        {
+          cwd: options.cwd ?? workspace,
+          persistSession: false,
+          ...(options.workspaceOnly ? { workspaceOnly: true } : {}),
+          ...(options.runtimeWorkspaceRoots ? { runtimeWorkspaceRoots: options.runtimeWorkspaceRoots } : {}),
+        },
+        (value) => value,
+      ),
+    );
     const text = await waitForProvider(
       "the Claude process to start",
       () => readFile(recorded, "utf8").catch(() => null),
@@ -221,6 +244,13 @@ try {
       if (value === flag) return [argv[index + 1] ?? ""];
       return value.startsWith(`${flag}=`) ? [value.slice(flag.length + 1)] : [];
     });
+  const readSkillOverrides = async (argv: string[]): Promise<Record<string, string>> => {
+    const raw = flagValues(argv, "--settings")[0] ?? "{}";
+    const parsed: { skillOverrides?: Record<string, string> } = JSON.parse(
+      raw.startsWith("{") ? raw : await readFile(raw, "utf8"),
+    );
+    return parsed.skillOverrides ?? {};
+  };
 
   const offArgv = await claudeArguments(false);
   assert.deepEqual(flagValues(offArgv, "--plugin-dir"), [], "No home skills plugin with the user's setup off.");
@@ -284,7 +314,86 @@ try {
   const accountPlugins = flagValues(accountArgv, "--plugin-dir");
   assert.ok(accountPlugins.includes(personalPlugin), "The enabled ~/.claude plugin loads in the account session.");
   assert.ok(!accountPlugins.includes(join(root, "disabled-plugin")), "A disabled plugin does not load.");
-  report.checks.accountSetup = { hooks: Object.keys(accountFlagSettings.hooks), plugins: accountPlugins };
+  const accountPluginInfo = await Promise.all(
+    accountPlugins.map(async (dir) => {
+      const pluginManifest: { name?: string } = JSON.parse(
+        await readFile(join(dir, ".claude-plugin", "plugin.json"), "utf8"),
+      );
+      return {
+        dir,
+        name: pluginManifest.name ?? "",
+        skills: (await readdir(join(dir, "skills"))).sort(),
+      };
+    }),
+  );
+  const claudeUserPlugin = accountPluginInfo.find((entry) => entry.name === "claude");
+  const accountAgentsPlugin = accountPluginInfo.find((entry) => entry.name === "agents");
+  assert.deepEqual(
+    claudeUserPlugin?.skills,
+    ["claude-only", "linked-skill"],
+    "The added account loads ~/.claude/skills through its user skills plugin.",
+  );
+  assert.deepEqual(
+    accountAgentsPlugin?.skills,
+    ["zeta-skill"],
+    "The added account leaves skills already in ~/.claude/skills out of the agents plugin.",
+  );
+  report.checks.accountSetup = {
+    hooks: Object.keys(accountFlagSettings.hooks),
+    plugins: accountPlugins,
+    userSkills: claudeUserPlugin?.skills ?? [],
+    agentSkills: accountAgentsPlugin?.skills ?? [],
+  };
+
+  const extraProject = join(root, "extra-project");
+  await writeSkill(join(extraProject, ".claude", "skills", "design"), "design", "Project design skill.");
+  const addedFolderOverrides = await readSkillOverrides(
+    await claudeArguments(false, null, { label: "added-folder-design", runtimeWorkspaceRoots: [extraProject] }),
+  );
+  assert.equal(
+    addedFolderOverrides.design,
+    undefined,
+    "skillOverrides leaves out design when an added project folder defines .claude/skills/design.",
+  );
+
+  const sandboxWorkspace = join(root, "sandbox-workspace");
+  await writeSkill(join(sandboxWorkspace, ".claude", "skills", "design"), "design", "Workspace design skill.");
+  const workspaceOnlyOverrides = await readSkillOverrides(
+    await claudeArguments(false, null, {
+      label: "workspace-only-design",
+      cwd: sandboxWorkspace,
+      workspaceOnly: true,
+    }),
+  );
+  assert.equal(
+    workspaceOnlyOverrides.design,
+    "off",
+    "skillOverrides keeps bundled design off when workspace-only loads skills under the openbot: plugin prefix.",
+  );
+
+  await writeSkill(join(homeSkills, "design"), "design", "Home design skill.");
+  const homeSkillOverrides = await readSkillOverrides(await claudeArguments(true, null, { label: "home-design" }));
+  await rm(join(homeSkills, "design"), { recursive: true });
+  assert.equal(
+    homeSkillOverrides.design,
+    "off",
+    "skillOverrides keeps bundled design off when ~/.agents/skills loads under the agents: plugin prefix.",
+  );
+
+  await writeSkill(join(personalPlugin, "skills", "design"), "design", "Plugin design skill.");
+  const pluginSkillOverrides = await readSkillOverrides(await claudeArguments(true, null, { label: "plugin-design" }));
+  await rm(join(personalPlugin, "skills", "design"), { recursive: true });
+  assert.equal(
+    pluginSkillOverrides.design,
+    "off",
+    "skillOverrides keeps bundled design off when an enabled plugin loads under its plugin prefix.",
+  );
+  report.checks.overridePreservation = {
+    addedFolder: addedFolderOverrides.design === undefined,
+    workspaceOnly: workspaceOnlyOverrides.design === "off",
+    homeSkill: homeSkillOverrides.design === "off",
+    pluginSkill: pluginSkillOverrides.design === "off",
+  };
 
   const cli = spawnSync("claude", ["--version"], { encoding: "utf8", env: { ...process.env, HOME: realHome } });
   if (cli.status === 0) {
@@ -303,6 +412,7 @@ try {
         accountSettingsCopy,
         "--plugin-dir",
         personalPlugin,
+        ...(claudeUserPlugin ? ["--plugin-dir", claudeUserPlugin.dir] : []),
         "--max-turns",
         "1",
       ],
@@ -331,10 +441,12 @@ try {
     );
     assert.ok(hookFired, "The ~/.claude SessionStart hook runs in the account session.");
     assert.ok(init.skills.includes("personal:hello"), "The account session lists the ~/.claude plugin skill.");
+    assert.ok(init.skills.includes("claude:claude-only"), "The account session lists ~/.claude/skills.");
+    assert.ok(init.skills.includes("claude:linked-skill"), "The account session lists symlinked ~/.claude/skills.");
     report.checks.accountCli = {
       version: cli.stdout.trim(),
       hookFired,
-      skills: init.skills.filter((skill: string) => skill.startsWith("personal:")),
+      skills: init.skills.filter((skill: string) => skill.startsWith("personal:") || skill.startsWith("claude:")),
     };
   } else {
     report.checks.accountCli = "skipped: no claude on PATH";

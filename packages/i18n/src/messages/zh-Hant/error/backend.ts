@@ -527,12 +527,16 @@ export const messages = {
   "error.backend.dashboardTabLimit": "儀表板最多隻能有 {limit} 個分頁。",
   "error.backend.dashboardTabGone": "該分頁不存在或已被刪除。",
   "error.backend.dashboardTabAccess": "此分頁包含你無法使用的智慧體的卡片。請讓管理員更改它。",
+  "error.backend.dashboardFilterLimit": "儀表盤最多隻能有 {limit} 個篩選器。",
+  "error.backend.dashboardFilterGone": "該篩選器不存在或已被移除。",
   "error.backend.dashboardPageLimit": "儀表板最多隻能有 {limit} 個頁面。",
   "error.backend.dashboardPageGone": "頁面不存在或已被移除。",
   "error.backend.dashboardPagePublishUnavailable": "請登入 OpenBot 以發布頁面。",
   "error.backend.dashboardPageContent": "頁面標題或正文為空或過長，或者其來源或例行任務無效。",
   "error.backend.dashboardPageMasked":
     "OpenBot 顯示頁面時會隱藏金鑰，{field} 文字中第 {line} 行第 {column} 個字元處的一部分會被隱藏。那裡可能有已儲存的密碼、PIN 或金鑰是某個單詞或顏色的一部分，或者某個欄位的名稱是 key 這樣的機密名稱。請修改該部分，然後重新寫入頁面。",
+  "error.backend.dashboardPageMaskedLabel":
+    "OpenBot 顯示頁面時會隱藏金鑰，{field} 文字中第 {line} 行第 {column} 個字元處「{label}」後面的詞會被隱藏。只要標籤包含 token、secret、cookie、password、credential 或 authorization 並帶有冒號，OpenBot 就會隱藏它後面的詞。如果這個詞是真正的機密，請將其刪除。如果它是普通文字，請去掉冒號或換用其他標籤，其他類似的地方也要這樣修改。然後重新寫入頁面。",
   "error.backend.workflowFolderLimit": "一台伺服器最多可有 {limit} 個工作流資料夾。",
   "error.backend.workflowFolderPlacementLimit": "資料夾中的工作流過多。",
   "error.backend.sectionNameDuplicate": "分區名稱不能重複。",

@@ -1,6 +1,6 @@
 ---
 name: openbot-charts
-description: Create or revise charts in OpenBot chat, Dashboard cards and reports. Use for chart selection, data columns, sparklines, goals, overlays and comparisons.
+description: Create or revise charts in OpenBot chat, Dashboard cards and reports. Use for chart selection, data columns, sparklines, goals, overlays, comparisons and Dashboard filters.
 ---
 
 # Charts in OpenBot
@@ -10,7 +10,7 @@ Choose the view that answers the question. Use the user's data, language and uni
 ## Choose a surface
 
 - For one answer, put a complete fenced `chart` block on its own in the reply. Give the main finding in one sentence. OpenBot includes the data table.
-- For a saved card, use `openbot.dashboard` on request. List cards first. Read a match by `cardId` and update it. Put the lines inside the fence in `chart`. Each new card needs `refresh` with a `command` and `everySeconds`. The command must print the full card content, including chart options, on each run. The Refresh button on the card runs it too. Keep the command small: one read of the source, only the card content as output, and the longest interval that fits the source. Never call a model, an agent CLI or OpenBot from it, so an update uses no tokens. With no live source, save the values in a file in your workspace and print that file. When an update needs a model, such as a summary or a judgment, make a routine that writes that file in the background, and let the command print it. When you update a card that has no refresh, add one.
+- For a saved card, use `openbot.dashboard` on request. List cards first. Read a match by `cardId` and update it. Put the lines inside the fence in `chart`. Each new card needs `refresh` with a `command` and `everySeconds`. The command must print the full card content, including chart options, on each run. The Refresh button on the card runs it too. Keep the command small: one read of the source, only the card content as output, and the longest interval that fits the source. Never call a model, an agent CLI or OpenBot from it, so an update uses no tokens. With no live source, save the values in a file in your workspace and print that file. When an update needs a model, such as a summary or a judgment, make a routine that writes that file in the background, and let the command print it. When you update a card that has no refresh, add one. For a shared week, month, year or category filter, read “Dashboard filters” below.
 - For a report, use `openbot.dashboard_page` on request. Start the Markdown with a finding and an optional `stats` block. Use a `##` heading for each question. Two consecutive chart blocks can share a row. Give a dense chart its own row. Include sources and the observation period. Publish only on a direct request from an owner or admin.
 - On desktop and web, users can open Data table on a chart in a card or report. Avoid a second copy of the same rows. Keep missing cells empty and give each column a clear heading.
 - For one current reading, prefer a number. For exact lookup, use a small table. For a process without quantities, use Mermaid.
@@ -221,6 +221,29 @@ Here are separate examples for new cards. Check existing cards first and use the
 ```json
 {"action":"add","title":"Calls made","request":"Show our call goal","number":"34","caption":"Of 50 this week","progress":{"value":34,"max":50,"shape":"ring"},"refresh":{"command":"cat dashboard/calls-made.json","everySeconds":3600}}
 ```
+
+## Dashboard filters
+
+A filter is a picker above the cards of one tab. All cards in that tab share it. Only agents add, change or remove filters, so do it when the user asks. The user then selects a value or All. Cards in other tabs do not get it.
+
+```json
+{"action":"set-filter","tab":"Finance","filter":{"key":"month","label":"Month","kind":"month","value":"2026-12"}}
+```
+
+```json
+{"action":"set-filter","tab":"Finance","filter":{"key":"category","label":"Category","kind":"select","options":["Income","Costs"]}}
+```
+
+```json
+{"action":"remove-filter","tab":"Finance","filter":{"key":"category"}}
+```
+
+- List first. `filters` in the list gives each key, value and `envVar`. Use `set-filter` with the same key and tab to change a filter. Send only the fields that change, but send all `options` together. Omit `tab` for Overview.
+- A `week` value is an ISO week `YYYY-Www`, Monday to Sunday, for example `2026-W50`. A `month` value is `YYYY-MM` and a `year` value is `YYYY`. A `select` value is one of its `options`. `null` means All. Never add an option for All. When you omit `value`, a new filter starts at All and an existing one keeps its value. Do not change the value that the user selected unless the user asks.
+- OpenBot runs the refresh command of each card in the tab again when a value changes. The command gets `OPENBOT_FILTER_<KEY>`, for example `OPENBOT_FILTER_MONTH`. It is empty for All. `OPENBOT_DASHBOARD_FILTERS` has all values as JSON.
+- Charts: print all rows and do not read the filter in the command. OpenBot filters the chart. For this, put `YYYY-MM-DD`, `YYYY-Www`, `YYYY-MM` or `YYYY` in the first column. A week filter needs days or weeks there. For a `select` filter, use the exact option names as series headers or as the first column. Read the variable only when the chart has no such names.
+- Numbers and text: OpenBot cannot filter these. The command must read each variable, calculate the result for that value and handle All. When a week is set, use only the week, because it can cross two months. In Python, `date.fromisocalendar(2026, 50, 1)` is its Monday. Name the period in the caption, such as “Dec 2026”. If a period has no data, print `0` or “No data”, not an error.
+- After you add a filter, update each card in the tab that must follow it. Run each command once with no value and once with a value, for example `OPENBOT_FILTER_MONTH=2026-12 python3 net_card.py`. Tell the user if a card does not follow the filter.
 
 ## Design a report
 

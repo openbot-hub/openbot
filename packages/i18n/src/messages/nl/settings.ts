@@ -187,7 +187,7 @@ export const messages = {
     "Open standaard het denkwerk, de toolstappen en de geheugenwijzigingen van elke beurt op dit apparaat en in deze browser.",
   "settings.showAcpNotes.title": "Notities van ACP-agents tonen",
   "settings.showAcpNotes.description":
-    "Toont de notities die Gemini, Grok en andere ACP-agents tussen stappen schrijven als chatberichten op dit apparaat en in deze browser. Sommige notities bevatten het denken van de agent.",
+    "Toont de notities die Grok en andere ACP-agents tussen stappen schrijven als chatberichten op dit apparaat en in deze browser. Sommige notities bevatten het denken van de agent.",
   "settings.compactMessageActions.title": "Compacte berichtacties",
   "settings.compactMessageActions.description":
     "Toont Reageren, Beantwoorden en Meer naast een bericht, en de tijd tussen berichten. Als dit uit staat, staan alle acties en de tijd onder elk bericht.",

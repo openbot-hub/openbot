@@ -1,3 +1,4 @@
+import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES } from "@openbot/contracts/agent-memory-context";
 import { CHAT_VISUAL_ITEM_TYPE_PREFIX } from "@openbot/contracts/chat-visual";
 import { claudeAsideNotesWithLaterNote, isNarrationItemId } from "@openbot/contracts/conversation-narration";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -25,7 +26,19 @@ export const SIDE_QUESTION_PROGRESS_STEPS = 30;
 const MESSAGE_CHARACTERS = INPUT_LIMITS.sideQuestionEarlierText;
 const CHAT_CHARACTERS = 60_000;
 const EARLIER_CHARACTERS = 60_000;
-const MEMORY_BUDGET_BYTES = 16 * 1024;
+const MEMORY_BUDGET_BYTES = 24 * 1024;
+const UNSPACED_TEXT =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ー]+/gu;
+const wordSegmenter = new Intl.Segmenter(undefined, { granularity: "word" });
+
+export function contentWords(text: string): Set<string> {
+  const lowercase = text.toLowerCase();
+  const spaced = lowercase.replace(UNSPACED_TEXT, " ").match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+  const unspaced = (lowercase.match(UNSPACED_TEXT) ?? []).flatMap((run) =>
+    Array.from(wordSegmenter.segment(run), ({ segment }) => segment),
+  );
+  return new Set([...spaced.filter((word) => word.length > 2), ...unspaced.filter((word) => word.length > 1)]);
+}
 const PROGRESS_NOTE_LIMIT = 20;
 const PROGRESS_NOTE_CHARACTERS = 600;
 const PROGRESS_COMMAND_CHARACTERS = 200;
@@ -146,14 +159,36 @@ function currentWorkSection(
   ];
 }
 
-function memoriesWithinBudget(memories: readonly AgentMemory[]) {
+function memoriesWithinBudget(memories: readonly AgentMemory[], queryText: string) {
+  const prepared = memories.map(({ text, site }, index) => {
+    const entry = { text: redactSecrets(text), ...(site ? { site } : {}) };
+    return { entry, index, bytes: Buffer.byteLength(JSON.stringify(entry)) };
+  });
+  const totalBytes = prepared.reduce((sum, item) => sum + item.bytes, 0);
+  if (totalBytes <= MEMORY_BUDGET_BYTES) return prepared.map((item) => item.entry);
+  const query = contentWords(queryText);
   const entries: { text: string; site?: string }[] = [];
   let bytes = 0;
-  for (const { text, site } of memories) {
-    const entry = { text: redactSecrets(text), ...(site ? { site } : {}) };
-    bytes += Buffer.byteLength(JSON.stringify(entry));
-    if (bytes > MEMORY_BUDGET_BYTES) break;
-    entries.push(entry);
+  let splitIndex = 0;
+  for (const item of prepared) {
+    if (bytes + item.bytes > AGENT_MEMORY_CONTEXT_BUDGET_BYTES) break;
+    entries.push(item.entry);
+    bytes += item.bytes;
+    splitIndex += 1;
+  }
+  const remainder = prepared.slice(splitIndex).map((item) => {
+    const textWords = contentWords(`${item.entry.text} ${item.entry.site ?? ""}`);
+    let score = 0;
+    for (const word of textWords) {
+      if (query.has(word)) score += 1;
+    }
+    return { ...item, score };
+  });
+  remainder.sort((left, right) => right.score - left.score || left.index - right.index);
+  for (const item of remainder) {
+    if (bytes + item.bytes > MEMORY_BUDGET_BYTES) continue;
+    entries.push(item.entry);
+    bytes += item.bytes;
   }
   return entries;
 }
@@ -173,7 +208,8 @@ export function sideQuestionPrompt(
   memories: readonly AgentMemory[] = [],
 ): string {
   const earlier = earlierTurns(input);
-  const savedMemories = memoriesWithinBudget(memories);
+  const queryText = [input.question, ...earlier.map((turn) => turn.question)].join("\n");
+  const savedMemories = memoriesWithinBudget(memories, queryText);
   return [
     openBotSideQuestionPersonality(agent.name, agent.title, {
       inThread: input.taskId !== undefined,

@@ -545,12 +545,16 @@ export const messages = {
   "error.backend.dashboardTabLimit": "แดชบอร์ดมีแท็บได้สูงสุด {limit} แท็บเท่านั้น",
   "error.backend.dashboardTabGone": "ไม่มีแท็บนี้หรือแท็บถูกลบไปแล้ว",
   "error.backend.dashboardTabAccess": "แท็บนี้มีการ์ดของเอเจนต์ที่คุณใช้ไม่ได้ ขอให้ผู้ดูแลระบบเปลี่ยนแท็บนี้",
+  "error.backend.dashboardFilterLimit": "แดชบอร์ดมีตัวกรองได้สูงสุด {limit} รายการ",
+  "error.backend.dashboardFilterGone": "ไม่มีตัวกรองนี้หรือถูกลบไปแล้ว",
   "error.backend.dashboardPageLimit": "แดชบอร์ดมีหน้าได้เพียง {limit} หน้า",
   "error.backend.dashboardPageGone": "ไม่มีหน้านี้ หรือถูกนำออกไปแล้ว",
   "error.backend.dashboardPagePublishUnavailable": "ลงชื่อเข้าใช้ OpenBot เพื่อเผยแพร่หน้า",
   "error.backend.dashboardPageContent": "ชื่อหรือข้อความของหน้าว่างเปล่าหรือยาวเกินไป หรือแหล่งที่มาหรือรูทีนไม่ถูกต้อง",
   "error.backend.dashboardPageMasked":
     "OpenBot ซ่อนรหัสลับเมื่อแสดงหน้า และจะซ่อนข้อความบางส่วนใน {field} ที่บรรทัด {line} อักขระ {column} ตรงนั้นอาจมีรหัสผ่าน PIN หรือคีย์ที่บันทึกไว้เป็นส่วนหนึ่งของคำหรือสี หรือมีฟิลด์ที่มีชื่อลับ เช่น key เปลี่ยนส่วนนั้น แล้วเขียนหน้าอีกครั้ง",
+  "error.backend.dashboardPageMaskedLabel":
+    "OpenBot ซ่อนรหัสลับเมื่อแสดงหน้า และจะซ่อนคำที่อยู่หลัง “{label}” ในข้อความ {field} ที่บรรทัด {line} อักขระ {column} OpenBot จะซ่อนคำถัดไปหลังป้ายกำกับทุกอันที่มี token, secret, cookie, password, credential หรือ authorization ตามด้วยเครื่องหมายทวิภาค ถ้าคำนั้นเป็นรหัสลับจริง ให้ลบออก ถ้าเป็นข้อความธรรมดา ให้เขียนโดยไม่ใช้เครื่องหมายทวิภาคหรือใช้ป้ายกำกับอื่น รวมถึงในจุดอื่นที่คล้ายกัน แล้วเขียนหน้าอีกครั้ง",
   "error.backend.workflowFolderLimit": "เซิร์ฟเวอร์หนึ่งมีโฟลเดอร์เวิร์กโฟลว์ได้ไม่เกิน {limit} โฟลเดอร์",
   "error.backend.workflowFolderPlacementLimit": "มีเวิร์กโฟลว์ในโฟลเดอร์มากเกินไป",
   "error.backend.sectionNameDuplicate": "ชื่อส่วนต้องไม่ซ้ำกัน",

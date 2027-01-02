@@ -82,7 +82,7 @@ async function installSkill(workspacePath: string) {
     homeSkills: [],
   }).instructions;
   assert.ok(prompt.includes(SKILL));
-  return { agent, prompt, source };
+  return { agent, source };
 }
 
 async function keepManagedSkillsSafe(agent: AgentSummary, source: string) {
@@ -217,6 +217,11 @@ async function joinedDashboard(
   return decodeDashboardSnapshot(reply.body);
 }
 
+function cardsSnapshot(service: DashboardService) {
+  const { revision, cards } = service.snapshot();
+  return { revision, cards };
+}
+
 function printFileCommand(name: string) {
   return process.platform === "win32" ? `Get-Content -Raw ${name}` : `cat ${name}`;
 }
@@ -274,7 +279,7 @@ async function refreshCard(service: DashboardService, agentId: string, cardId: s
     (await dashboardRequest(service, agentId, capabilities, { cardId: "missing", access: "chat" })).status,
   ];
   assert.deepEqual(denied, [400, 403, 404, 404]);
-  assert.deepEqual(service.snapshot(), initial);
+  assert.deepEqual(cardsSnapshot(service), initial);
   await writeFile(file, "");
   const failed = await request("chat");
   assert.deepEqual(failed, { status: 200, body: { ok: false } });
@@ -296,7 +301,7 @@ async function refreshCard(service: DashboardService, agentId: string, cardId: s
     initial.cards.filter((card) => card.id !== cardId),
   );
   assert.deepEqual(await Effect.runPromise(service.refresh(cardId)), { ok: true });
-  assert.deepEqual(service.snapshot(), next);
+  assert.deepEqual(cardsSnapshot(service), next);
   return {
     savedCardOnly: true,
     staticRevisionUnchanged: true,
@@ -366,12 +371,11 @@ async function refreshTogether(workspace: string, agentId: string) {
 }
 
 async function run(workspace: string) {
-  const { agent, source, prompt } = await installSkill(workspace);
+  const { agent, source } = await installSkill(workspace);
   const managedSkillSafety = await keepManagedSkillsSafe(agent, source);
   const examples = blocks(source, "chart");
-  const first = blocks(prompt, "chart");
-  assert.ok(first.some((chart) => parseChatChart(chart)?.target));
-  const sources = [...first, ...examples];
+  assert.ok(examples.some((chart) => parseChatChart(chart)?.target));
+  const sources = examples;
   const store = new DashboardStore(join(workspace, DASHBOARD_FILE));
   await Effect.runPromise(store.initialize());
   const refresher = new DashboardRefresher({
@@ -401,7 +405,9 @@ async function run(workspace: string) {
     await call({ action: "add", title: spec.title || spec.type, chart, refresh: await fileRefresh(chart) });
   }
   for (const expected of ["composed", "boxplot", "waterfall", "band", "lollipop"]) assert.ok(plots.includes(expected));
-  const cards = blocks(source, "json");
+  const json = blocks(source, "json");
+  const filterExamples = json.filter((example) => /"action":"(?:set|remove)-filter"/u.test(example));
+  const cards = json.filter((example) => !filterExamples.includes(example));
   assert.ok(cards.length > 0);
   for (const card of cards) {
     const example = exampleCardSchema.parse(JSON.parse(card));
@@ -413,7 +419,7 @@ async function run(workspace: string) {
   const failedFirstRuns = store.getSnapshot().cards.filter((card) => card.refresh?.failure !== undefined);
   assert.deepEqual(failedFirstRuns, []);
   const remote = await joinedDashboard(service, agent.id);
-  assert.deepEqual(remote, service.snapshot());
+  assert.deepEqual(remote, cardsSnapshot(service));
   const revenue = remote.cards.find(({ title }) => title === "Revenue");
   assert.ok(revenue?.body.kind === "stat");
   assert.deepEqual([revenue.cols, revenue.rows], [1, 1]);
@@ -425,7 +431,7 @@ async function run(workspace: string) {
   const number = { kind: "stat", value: "$7,800" };
   assert.deepEqual(previous.cards.find(({ id }) => id === revenue.id)?.body, { ...number, trend: revenue.body.trend });
   assert.deepEqual(plain.cards.find(({ id }) => id === revenue.id)?.body, number);
-  assert.deepEqual(remote, service.snapshot());
+  assert.deepEqual(remote, cardsSnapshot(service));
   assert.deepEqual(
     remote.cards.flatMap(({ body }) => (body.kind === "chart" ? [body.source] : [])),
     sources,
@@ -503,6 +509,12 @@ async function run(workspace: string) {
   assert.equal(await joinedButtons(DASHBOARD_BUTTONS_CAPABILITY), undefined);
   await call({ action: "update", cardId: revenue.id, refresh: null });
   const refresh = await refreshCard(service, agent.id, revenue.id, workspace);
+  for (const example of filterExamples) await call(JSON.parse(example));
+  const filtered = service.snapshot();
+  assert.deepEqual(
+    filtered.filters?.map(({ key, value, tabId }) => [key, value, filtered.tabs?.find(({ id }) => id === tabId)?.name]),
+    [["month", "2026-12", "Finance"]],
+  );
   await Effect.runPromise(refresher.dispose());
   const restarted = new DashboardStore(join(workspace, DASHBOARD_FILE));
   await Effect.runPromise(restarted.initialize());
@@ -512,10 +524,10 @@ async function run(workspace: string) {
     skill: SKILL,
     managedSkillSafety,
     providers: AGENT_PROVIDERS.length,
-    promptExamples: first.length,
     skillExamples: examples.length,
     plots,
     cards: cards.length,
+    filterExamples: filterExamples.length,
     joinedCards: remote.cards.length,
     sparklinePoints: revenue.body.trend?.length,
     sparklineSize: [revenue.cols, revenue.rows],

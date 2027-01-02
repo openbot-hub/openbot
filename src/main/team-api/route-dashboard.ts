@@ -16,6 +16,7 @@ import {
   DASHBOARD_BUTTONS_CAPABILITY,
   DASHBOARD_CAPABILITY,
   DASHBOARD_CARD_TABS_CAPABILITY,
+  DASHBOARD_FILTERS_CAPABILITY,
   DASHBOARD_NUMBER_FORMS_CAPABILITY,
   DASHBOARD_REFRESH_CAPABILITY,
   DASHBOARD_ROUTES,
@@ -52,11 +53,22 @@ function requireCardAccess(
 }
 
 const CARD_ACTIONS: ReadonlySet<DashboardAction["type"]> = new Set(["move", "resize", "remove"]);
+const FILTER_ACTIONS: ReadonlySet<DashboardAction["type"]> = new Set(["set-filter", "clear-filters"]);
 
-function requireTabAccess(context: TeamApiRequestContext, tab: DashboardActionTab, shown: AgentVisibility) {
+function requireTabAccess(
+  context: TeamApiRequestContext,
+  tab: DashboardActionTab,
+  shown: AgentVisibility,
+  showsTabs: boolean,
+) {
+  if (tab.isFilter && !showsTabs && tab.tabId !== undefined)
+    throw new HttpError(400, sourceText("error.team.dashboardUnsupported"));
   const visible = tab.cards.filter((card) => shown(card.agentId));
-  if (tab.cards.length > 0 && visible.length === 0)
-    throw new HttpError(404, sourceText("error.backend.dashboardTabGone"));
+  if (!tab.overview && tab.cards.length > 0 && visible.length === 0)
+    throw new HttpError(
+      404,
+      sourceText(tab.isFilter ? "error.backend.dashboardFilterGone" : "error.backend.dashboardTabGone"),
+    );
   if (!tab.changed) return;
   if (visible.length < tab.cards.length || !visible.every((card) => hasAgentLevel(context, card.agentId, "chat")))
     throw new HttpError(403, sourceText("error.backend.dashboardTabAccess"));
@@ -84,11 +96,18 @@ export async function routeDashboard(
   else if (!capabilities.has(DASHBOARD_SPARKLINE_CAPABILITY)) formats.push(dashboardCardWithoutSparkline);
   if (!capabilities.has(DASHBOARD_BUTTONS_CAPABILITY)) formats.push(dashboardCardWithoutButtons);
   const showsTabs = capabilities.has(DASHBOARD_CARD_TABS_CAPABILITY);
+  const showsFilters = capabilities.has(DASHBOARD_FILTERS_CAPABILITY);
   if (!showsTabs) formats.push(dashboardCardWithoutTab);
   const format = (card: DashboardCard) => formats.reduce((shown, change) => change(shown), card);
   const visible = (snapshot: DashboardSnapshot) => {
-    const { revision, cards, tabs } = withoutDashboardAgents(snapshot, shown);
-    return { revision, cards: cards.map(format), ...(showsTabs ? { tabs: tabs ?? [] } : {}) };
+    const { revision, cards, tabs, filters } = withoutDashboardAgents(snapshot, shown);
+    const visibleFilters = (filters ?? []).filter((filter) => showsTabs || filter.tabId === undefined);
+    return {
+      revision,
+      cards: cards.map(format),
+      ...(showsTabs ? { tabs: tabs ?? [] } : {}),
+      ...(showsFilters ? { filters: visibleFilters } : {}),
+    };
   };
   if (url.pathname === DASHBOARD_ROUTES.read) return json(200, visible(dashboard.snapshot()));
   const authorize = (cards: DashboardActionCards) => requireCardAccess(context, cards, shown);
@@ -99,18 +118,27 @@ export async function routeDashboard(
       return json(200, result.card ? { ...result, card: format(result.card) } : result);
     }
     const action = parseDashboardAction(body);
-    if (!showsTabs && !CARD_ACTIONS.has(action.type))
+    if (FILTER_ACTIONS.has(action.type)) {
+      if (!showsFilters) throw new HttpError(400, sourceText("error.team.dashboardUnsupported"));
+      if (!showsTabs && "tabId" in action && action.tabId !== null)
+        throw new HttpError(400, sourceText("error.team.dashboardUnsupported"));
+    } else if (!showsTabs && !CARD_ACTIONS.has(action.type))
       throw new HttpError(400, sourceText("error.team.dashboardUnsupported"));
     const snapshot = await runCauseEffect(
       dashboard.change(action, ({ cards, tabs }) => {
         if (cards) authorize(cards);
-        for (const tab of tabs) requireTabAccess(context, tab, shown);
+        for (const tab of tabs) requireTabAccess(context, tab, shown, showsTabs);
       }),
     );
     return json(200, visible(snapshot));
   } catch (error) {
     if (error instanceof DashboardChangeRefused)
-      throw new HttpError(error.reason === "unknown-card" || error.reason === "unknown-tab" ? 404 : 400, error.message);
+      throw new HttpError(
+        error.reason === "unknown-card" || error.reason === "unknown-tab" || error.reason === "unknown-filter"
+          ? 404
+          : 400,
+        error.message,
+      );
     throw error;
   }
 }

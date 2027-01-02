@@ -454,6 +454,7 @@ export const ContextMenu: ContextMenuApi = {
 
 interface PopoverApi {
   Root: typeof PopoverPrimitive.Root;
+  Anchor: typeof PopoverPrimitive.Anchor;
   Portal: typeof PopoverPrimitive.Portal;
   Trigger: typeof PopoverPrimitive.Trigger;
   Content: typeof PopoverPrimitive.Content;
@@ -463,6 +464,7 @@ interface PopoverApi {
 
 export const Popover: PopoverApi = {
   Root: (props) => <PopoverPrimitive.Root {...props} onOpenChange={focusRestoreHandler(() => props.onOpenChange)} />,
+  Anchor: (props) => <PopoverPrimitive.Anchor {...props} />,
   Portal: (props) => <PopoverPrimitive.Portal {...props} />,
   Trigger: (props) => {
     const context = PopoverPrimitive.usePopoverContext();

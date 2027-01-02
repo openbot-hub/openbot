@@ -13,16 +13,23 @@ export function createSeriesState(series: () => readonly ChartSeries[]) {
   const all = createMemo((): ShownSeries[] =>
     series().map((entry, index) => ({ key: entry.key, label: entry.label, color: seriesColor(entry, index), index })),
   );
-  const visible = createMemo(() => all().filter((entry) => !hidden().includes(entry.key)));
-  const isHidden = (key: string) => hidden().includes(key);
+  const effectiveHidden = createMemo(() => {
+    const keys = new Set(all().map((entry) => entry.key));
+    const pruned = hidden().filter((item) => keys.has(item));
+    return pruned.length >= all().length ? [] : pruned;
+  });
+  const visible = createMemo(() => all().filter((entry) => !effectiveHidden().includes(entry.key)));
+  const isHidden = (key: string) => effectiveHidden().includes(key);
 
   const toggle = (key: string) => {
-    if (isHidden(key)) {
-      setHidden(hidden().filter((item) => item !== key));
+    const current = effectiveHidden();
+    if (current.includes(key)) {
+      setHidden(current.filter((item) => item !== key));
       return;
     }
     if (visible().length <= 1) return;
-    setHidden([...hidden(), key]);
+    setHidden([...current, key]);
+    if (focused() === key) setFocused(null);
   };
 
   return {

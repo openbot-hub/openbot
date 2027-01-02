@@ -9,6 +9,7 @@ import { providerFailure, providerSync } from "../provider-client-effects";
 export const REASONING_ID = /:(?:reasoning|thought(?::\d+)?)$/u;
 
 const STEP_LIMIT = 1_000;
+const NOTE_LIMIT = 350;
 const OUTPUT_TAIL = 600;
 const TOOL_ERROR_TAIL = 240;
 const TURN_LIMIT = 4_000;
@@ -75,7 +76,7 @@ function formatToolStep(header: string, item: DynamicRecord, status: string): st
 }
 
 export function capturedNote(text: string): string {
-  return `note: ${clip(redactText(text).trim(), STEP_LIMIT)}`;
+  return `note: ${clip(redactText(text).trim(), NOTE_LIMIT)}`;
 }
 
 function renderStep(item: DynamicRecord): string | null {

@@ -130,6 +130,13 @@ export function useDashboard(serverId: string) {
     [change],
   );
 
+  const setFilter = useCallback(
+    (filterId: string, value: string | null) => change({ type: "set-filter", filterId, value }),
+    [change],
+  );
+
+  const clearFilters = useCallback((tabId: string | null) => change({ type: "clear-filters", tabId }), [change]);
+
   const askUpdate = useCallback(
     (card: DashboardCard) => {
       appendComposerDraft({ kind: "agent", serverId, id: card.agentId }, dashboardUpdatePrompt(card));
@@ -169,5 +176,19 @@ export function useDashboard(serverId: string) {
     [serverId, refreshDashboardCard, queryClient, queryScope],
   );
 
-  return { server, online, supported, query, remove, move, place, askUpdate, messageAgent, canRefresh, refreshCard };
+  return {
+    server,
+    online,
+    supported,
+    query,
+    remove,
+    move,
+    place,
+    setFilter,
+    clearFilters,
+    askUpdate,
+    messageAgent,
+    canRefresh,
+    refreshCard,
+  };
 }

@@ -26,6 +26,7 @@ import {
 import { HEALTH_TOTAL_TYPES } from "@openbot/contracts/health";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { redactSecretsKeepingUnscanned } from "@openbot/logging";
 import { Effect, Result, Schema } from "effect";
 import { z } from "zod";
 import {
@@ -61,10 +62,10 @@ export type AgentCustomWidgets = Pick<
 >;
 
 export const CUSTOM_WIDGET_TOOL_DESCRIPTION =
-  'Create/update phone Home Screen widgets (iOS/Android; never build a page/file). Custom: design={background, families:{small,medium,large,extraLarge}, values} + pictures={key:path<=1MB}; preview first. values updates design data; refresh runs updates. Simple layouts: number, progress, list, text. create: own chat only. After create, tell the user to add OpenBot "Custom widget" from the widget gallery and pick it (or Settings > Widgets).';
+  'Phone Home Screen widgets (iOS/Android; never build a page/file). list (pass widgetId for full design), preview, create (own chat only), update, values, refresh, remove. Custom: design + pictures (<=1MB). Simple: number, progress, list, text. After create: user adds OpenBot "Custom widget" from widget gallery or Settings > Widgets.';
 
 const WIDGET_EXAMPLE =
-  'design={"background":{"picture":"sky","tone":"dark","dim":0.25},"families":{"small":{"type":"vstack","children":[{"type":"icon","name":{"value":"icon"},"size":20,"color":"#FFFFFF"},{"type":"spacer"},{"type":"text","text":"{temp}","style":"largeTitle","color":"#FFFFFF"}]},"medium":{"type":"text","text":"{temp}","style":"largeTitle","color":"#FFFFFF"},"large":{"type":"text","text":"{temp}","style":"largeTitle","color":"#FFFFFF"},"extraLarge":{"type":"text","text":"{temp}","style":"largeTitle","color":"#FFFFFF"}},"values":{"icon":"cloud-sun","temp":"21°"}}, pictures={"sky":"<path>"} (expand medium/large/extraLarge with richer part trees)';
+  'Example: design={"background":{"picture":"sky","tone":"dark","dim":0.25},"families":{"small":{"type":"vstack","children":[{"type":"icon","name":{"value":"icon"},"size":20,"color":"#FFFFFF"},{"type":"spacer"},{"type":"text","text":"{temp}","style":"largeTitle","color":"#FFFFFF"}]},"medium":...,"large":...,"extraLarge":...},"values":{"icon":"cloud-sun","temp":"21°"}}, pictures={"sky":"<path>"}';
 
 const inside = (family: WidgetDesignFamily) =>
   `${family} ${WIDGET_FAMILY_SIZES[family].width - 2 * WIDGET_CONTENT_MARGIN}x${WIDGET_FAMILY_SIZES[family].height - 2 * WIDGET_CONTENT_MARGIN}`;
@@ -85,25 +86,22 @@ export const customWidgetToolSchema = z.strictObject({
   name: z.string().min(1).max(CUSTOM_WIDGET_LIMITS.name).optional(),
   accent: z.enum(CUSTOM_WIDGET_ACCENTS).optional(),
   layout: z.enum(CUSTOM_WIDGET_LAYOUTS).optional(),
-  design: z.record(z.string(), z.unknown()).describe("{background, families, values}.").optional(),
-  pictures: z
-    .record(z.string(), z.string().min(1).max(INPUT_LIMITS.path))
-    .describe("Key to workspace image path.")
-    .optional(),
+  design: z.record(z.string(), z.unknown()).describe("{background,families,values}").optional(),
+  pictures: z.record(z.string(), z.string().min(1).max(INPUT_LIMITS.path)).describe("key->image path").optional(),
   values: z.record(z.string(), z.unknown()).optional(),
   refresh: z.record(z.string(), z.unknown()).nullable().optional(),
   value: z
     .union([z.string().min(1).max(CUSTOM_WIDGET_LIMITS.value), z.number()])
-    .describe("number: text; progress: amount.")
+    .describe("number|progress value")
     .optional(),
-  max: z.number().positive().describe("progress goal.").optional(),
+  max: z.number().positive().describe("progress max").optional(),
   caption: z.string().min(1).max(CUSTOM_WIDGET_LIMITS.caption).optional(),
   trend: z
     .strictObject({
       points: z.array(z.number().min(0)).min(CUSTOM_WIDGET_LIMITS.minTrendPoints).max(CUSTOM_WIDGET_LIMITS.trendPoints),
       labels: z.array(z.string().min(1).max(CUSTOM_WIDGET_LIMITS.trendLabel)).optional(),
     })
-    .describe("number: oldest first.")
+    .describe("oldest first")
     .optional(),
   items: z
     .array(
@@ -229,33 +227,98 @@ function listedContent(body: CustomWidgetBody) {
   switch (body.layout) {
     case "number":
       return {
-        value: body.value,
-        ...(body.caption === undefined ? {} : { caption: body.caption }),
-        ...(body.trend === undefined ? {} : { trend: body.trend }),
+        value: redactSecretsKeepingUnscanned(body.value),
+        ...(body.caption === undefined ? {} : { caption: redactSecretsKeepingUnscanned(body.caption) }),
+        ...(body.trend === undefined
+          ? {}
+          : {
+              trend: {
+                ...body.trend,
+                ...(body.trend.labels === undefined
+                  ? {}
+                  : { labels: body.trend.labels.map((label) => redactSecretsKeepingUnscanned(label)) }),
+              },
+            }),
       };
     case "progress":
-      return { value: body.value, max: body.max, ...(body.caption === undefined ? {} : { caption: body.caption }) };
+      return {
+        value: body.value,
+        max: body.max,
+        ...(body.caption === undefined ? {} : { caption: redactSecretsKeepingUnscanned(body.caption) }),
+      };
     case "list":
-      return { items: body.items };
+      return {
+        items: body.items.map((item) => ({
+          label: redactSecretsKeepingUnscanned(item.label),
+          value: redactSecretsKeepingUnscanned(item.value),
+        })),
+      };
     case "text":
-      return { text: body.text };
+      return { text: redactSecretsKeepingUnscanned(body.text) };
     case "design":
       return { design: body.design };
   }
 }
 
+const CUSTOM_WIDGET_LIST_MAX_BYTES = 32_000;
+const DESIGN_INSPECT_NEXT = "Pass widgetId to inspect design.";
+
 function listedWidget(widget: CustomWidget, command?: string) {
   return {
     widgetId: widget.id,
-    name: widget.name,
+    name: redactSecretsKeepingUnscanned(widget.name),
     accent: widget.accent,
     layout: widget.body.layout,
     ...listedContent(widget.body),
     ...(widget.refresh === undefined
       ? {}
-      : { refresh: command === undefined ? widget.refresh : { ...widget.refresh, command } }),
+      : {
+          refresh:
+            command === undefined
+              ? widget.refresh
+              : { ...widget.refresh, command: redactSecretsKeepingUnscanned(command) },
+        }),
     updatedAt: widget.updatedAt,
   };
+}
+
+function listedWidgetSummary(widget: CustomWidget, command?: string) {
+  const listed = listedWidget(widget, command);
+  const hasRefresh = widget.refresh !== undefined;
+  if (!("design" in listed)) return { ...listed, hasRefresh };
+  const { design, ...rest } = listed;
+  const pictures = design?.pictures;
+  return {
+    ...rest,
+    ...(pictures?.length ? { design: { pictures } } : {}),
+    hasRefresh,
+  };
+}
+
+function savedWidgetReceipt(widget: CustomWidget, command?: string) {
+  const listed = listedWidget(widget, command);
+  if (!("design" in listed)) return listed;
+  const { design: _design, ...rest } = listed;
+  return rest;
+}
+
+function boundedListedWidgets(entries: readonly ReturnType<typeof listedWidgetSummary>[]) {
+  const hasDesign = entries.some((entry) => entry.layout === "design");
+  const build = (widgets: readonly ReturnType<typeof listedWidgetSummary>[], omitted: number) => ({
+    widgets,
+    widgetLimit: CUSTOM_WIDGET_LIMITS.widgets,
+    ...(hasDesign ? { next: DESIGN_INSPECT_NEXT } : {}),
+    ...(omitted > 0 ? { truncated: true as const, omittedWidgets: omitted } : {}),
+  });
+  const full = build(entries, 0);
+  if (Buffer.byteLength(JSON.stringify(full)) <= CUSTOM_WIDGET_LIST_MAX_BYTES) return full;
+  const kept = [...entries];
+  while (
+    kept.length > 1 &&
+    Buffer.byteLength(JSON.stringify(build(kept, entries.length - kept.length))) > CUSTOM_WIDGET_LIST_MAX_BYTES
+  )
+    kept.pop();
+  return build(kept, entries.length - kept.length);
 }
 
 const NEXT_AFTER_REFRESH_SET =
@@ -576,7 +639,7 @@ function createWidget(
         Effect.map((widget) =>
           openBotToolResult({
             status: "created",
-            widget: listedWidget(widget, refresh?.source === "command" ? refresh.command : undefined),
+            widget: savedWidgetReceipt(widget, refresh?.source === "command" ? refresh.command : undefined),
             next: [nextAfterRefresh(refresh) ?? NEXT_WITHOUT_REFRESH, NEXT_AFTER_CREATE].join(" "),
           }),
         ),
@@ -644,7 +707,7 @@ function updateWidget(
         Effect.map((widget) =>
           openBotToolResult({
             status: "updated",
-            widget: listedWidget(widget, widgets.find(widget.id)?.refreshCommand),
+            widget: savedWidgetReceipt(widget, widgets.find(widget.id)?.refreshCommand),
             ...(nextAfterRefresh(refresh) ? { next: nextAfterRefresh(refresh) } : {}),
           }),
         ),
@@ -709,15 +772,22 @@ export function runCustomWidgetTool(
   if (context.routineTurn && !ROUTINE_ACTIONS.has(args.action))
     return failed("A routine can only list widgets, change their values and refresh them.");
   switch (args.action) {
-    case "list":
+    case "list": {
+      if (args.widgetId !== undefined) {
+        const current = target();
+        if (!current) return failed(NOT_FOUND);
+        return Effect.succeed(openBotToolResult({ widget: listedWidget(current, current.refreshCommand) }));
+      }
       return Effect.succeed(
-        openBotToolResult({
-          widgets: widgets
-            .snapshot(usable)
-            .widgets.map((widget) => listedWidget(widget, widgets.find(widget.id)?.refreshCommand)),
-          widgetLimit: CUSTOM_WIDGET_LIMITS.widgets,
-        }),
+        openBotToolResult(
+          boundedListedWidgets(
+            widgets
+              .snapshot(usable)
+              .widgets.map((widget) => listedWidgetSummary(widget, widgets.find(widget.id)?.refreshCommand)),
+          ),
+        ),
       );
+    }
     case "preview": {
       const current = target();
       if (args.widgetId !== undefined && !current) return failed(NOT_FOUND);

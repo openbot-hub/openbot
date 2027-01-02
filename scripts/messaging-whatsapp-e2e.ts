@@ -2954,7 +2954,7 @@ async function run() {
             else await runCauseEffect(mailbox.markTerminal(asked.delivery.id, end, null));
           };
         const post =
-          (place: string, refused = false) =>
+          (place: string, refused = false, inAnsweredChat = true) =>
           async ({ turn }: Request) => {
             if (refused) phone.refused.set(place, "463");
             try {
@@ -2968,6 +2968,11 @@ async function run() {
                 ),
               );
               assert.equal(result.success, !refused, result.contentItems[0]?.text);
+              assert.equal(
+                result.contentItems[0]?.text.includes("end with only NO_REPLY") ?? false,
+                !refused && inAnsweredChat,
+                "The agent is not told correctly if its final answer goes to the chat of its post (#47500).",
+              );
             } finally {
               phone.refused.delete(place);
             }
@@ -2998,7 +3003,10 @@ async function run() {
             done: false,
             texts: 1,
           });
-          await check("group message, post to another chat", HANDOFF_GROUP, post(direct), { done: false, texts: 0 });
+          await check("group message, post to another chat", HANDOFF_GROUP, post(direct, false, false), {
+            done: false,
+            texts: 0,
+          });
           await check("group message ignored", HANDOFF_GROUP, ignore, { done: false, texts: 0 });
           await check("direct reply posted by number", direct, post(`+${MENU_CONTACT}`), { done: true, texts: 1 });
           const buyer = `${BRAZIL_BUYER.account}@s.whatsapp.net`;

@@ -101,9 +101,10 @@ the smoke test rules are in the [smoke skill](../.agents/skills/smoke/SKILL.md).
   changes the time (5 or more), and `0` keeps it running. Each of these is a use: an agent that
   works, a client that was used in the last 5 minutes, input in a focused window, a
   `dev:automation` command, an open debugging connection, or an edit of a file that the renderer
-  loaded. Time in which the computer sleeps does not count. A stack with `--slack` or `--tunnel` stops by itself only
-  when its worktree is removed; each stack does that within 1 minute. Its profile stays, so
-  `bun run dev` continues where it stopped. To stop a stack sooner, use `bun run dev:stop`.
+  loaded. Time in which the computer sleeps does not count. A stack with `--slack`, `--tunnel` or
+  `--tailscale` stops by itself only when its worktree is removed; each stack does that within
+  1 minute. Its profile stays, so `bun run dev` continues where it stopped. To stop a stack
+  sooner, use `bun run dev:stop`.
 - **E2E scripts on Storybook are slow and use much CPU.** The Storybook dev server sends thousands of
   modules for each page load, about 14 CPU-seconds. For a script with many page loads, use
   `bun run storybook:static` and pass its URL as `--storybook=<url>`. It makes a static build in

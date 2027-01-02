@@ -62,6 +62,8 @@
     "./game-studio": "./src/game-studio.ts",
     "./studio-explore": "./src/studio-explore.ts",
     "./chat-page-links": "./src/chat-page-links.ts",
+    "./dashboard-filters": "./src/dashboard-filters.ts",
+    "./dashboard-weeks": "./src/dashboard-weeks.ts",
     "./dashboard-page-document": "./src/dashboard-page-document.ts",
     "./chat-tag-references": "./src/chat-tag-references.ts",
     "./conversation-narration": "./src/conversation-narration.ts",

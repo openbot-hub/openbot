@@ -164,6 +164,7 @@ export interface InvitePreview {
   expiresAt: string;
   emailBound: boolean;
   permanent: boolean;
+  appearance?: ServerAppearance | null;
 }
 
 export interface LoginServerInput {

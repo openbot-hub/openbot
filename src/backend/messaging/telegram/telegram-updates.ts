@@ -12,7 +12,7 @@ export const TELEGRAM_CALLBACK_PREFIXES = { accept: "a:", decline: "d:", stop: "
 export const TELEGRAM_DIRECT_THREAD = "dm";
 
 const GENERAL_TOPIC_ID = 1;
-const GENERAL_THREAD = "t0";
+export const GENERAL_THREAD = "t0";
 
 const START_COMMAND = /^\/start(?:@[A-Za-z0-9_]{1,64})?\s+(\S+)$/u;
 

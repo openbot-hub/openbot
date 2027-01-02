@@ -274,8 +274,37 @@ async function sentTurns(workspace: string, version: string): Promise<void> {
       `The answer after "${text}" shows in the chat.`,
     );
   };
+  const repeats = async (text: string) => {
+    const thread = await startThread(client, { cwd: workspace });
+    const events = record(client, thread);
+    assert.equal((await runTurn(client, thread, { text })).status, "completed");
+    const own = await events.until(
+      `the sent turn after "${text}"`,
+      (event) => event.method === "turn/started" && event.unprompted,
+    );
+    const ended = await events.until(
+      `the end of the sent turn after "${text}"`,
+      (event) => event.method === "turn/completed" && event.turnId === own.turnId,
+    );
+    return { thread, status: ended.status, entries: await entriesOf(sentLog, thread) };
+  };
+  const stopsRepeats = async () => {
+    const { thread, status, entries } = await repeats("background shell repeat");
+    assert.equal(status, "failed", "A turn that OpenCode sends itself stops when it repeats the same step.");
+    assert.ok(
+      entries.includes("closed") && !entries.includes("repeats-ended"),
+      "OpenCode does not go on with the stopped turn.",
+    );
+    assert.equal((await runTurn(client, thread, { text: "ping" })).reply, "pong");
+  };
+  const keepsPolls = async () => {
+    const { status, entries } = await repeats("background shell repeat changing");
+    assert.equal(status, "completed", "The same command with new output each time is progress.");
+    assert.ok(entries.includes("repeats-ended") && !entries.includes("closed"));
+  };
   const images = sendsJobs ? ["image", "image execute"] : [];
   await Promise.all([answers(), stops(), ...images.map(answersImage)]);
+  await Promise.all([stopsRepeats(), keepsPolls()]);
   report.events[`sent-${version}`] = one.events;
 }
 

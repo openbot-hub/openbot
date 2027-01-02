@@ -97,6 +97,7 @@ import type { ContextCompaction } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { agentNamesById, stoppedBeforeStart } from "./delivery-content";
 import {
+  type CodexPictureAccess,
   developerInstructionParts,
   memoryContext,
   REPLACES_START_CONTEXT,
@@ -131,7 +132,12 @@ import {
   runsOnPiClient,
 } from "./thread-items";
 import { type DirectToolCapabilities, toolCatalogNames, visibleDynamicTools } from "./tool-catalog";
-import { type DeliveredTurnContext, deliveredTurnContextFromParams, parseDeliveredTurnContext } from "./turn-context";
+import {
+  type DeliveredTurnContext,
+  deliveredTurnContextFromParams,
+  parseDeliveredTurnContext,
+  turnContextDigest,
+} from "./turn-context";
 import {
   AGENT_INSTRUCTIONS_FILE_BYTES,
   missingInstructionFileNames,
@@ -1886,6 +1892,81 @@ export class ThreadLifecycle {
     this.#turnContextGenerations.delete(sessionId);
   }
 
+  turnContextGeneration(sessionId: string): number {
+    return this.#turnContextGenerations.get(sessionId) ?? 0;
+  }
+
+  noteTurnContextState(
+    sessionId: string,
+    state: {
+      sharedComputers?: string | undefined;
+      bigFiles?: string | undefined;
+      pictureAccess?: CodexPictureAccess | undefined;
+      noPersonWaits?: boolean | undefined;
+    },
+  ): void {
+    const base = this.#sessionTurnContext.get(sessionId);
+    if (!base) return;
+    const sharedComputers =
+      state.sharedComputers === undefined
+        ? base.sharedComputers
+        : state.sharedComputers.length > 0
+          ? turnContextDigest(state.sharedComputers)
+          : null;
+    const bigFiles =
+      state.bigFiles === undefined
+        ? base.bigFiles
+        : state.bigFiles.length > 0
+          ? turnContextDigest(state.bigFiles)
+          : null;
+    let pictureAccess = base.pictureAccess;
+    if (state.pictureAccess !== undefined) {
+      if (state.pictureAccess === "available") {
+        const hadNote = base.pictureAccess !== undefined && base.pictureAccess !== "available";
+        pictureAccess = hadNote ? "lifted" : "available";
+      } else if (!state.noPersonWaits) {
+        pictureAccess = state.pictureAccess;
+      } else if (
+        base.pictureAccess === "free-plan" ||
+        base.pictureAccess === "api-key" ||
+        base.pictureAccess === "unknown"
+      ) {
+        pictureAccess = "no-person";
+      }
+    }
+    if (sharedComputers === base.sharedComputers && bigFiles === base.bigFiles && pictureAccess === base.pictureAccess)
+      return;
+    this.#sessionTurnContext.set(sessionId, {
+      ...base,
+      ...(sharedComputers !== undefined ? { sharedComputers } : {}),
+      ...(bigFiles !== undefined ? { bigFiles } : {}),
+      ...(pictureAccess !== undefined ? { pictureAccess } : {}),
+    });
+  }
+
+  readonly noteSteeredTurnContextState = Effect.fn("ThreadLifecycle.noteSteeredTurnContextState")(function* (
+    this: ThreadLifecycle,
+    sessionId: string,
+    state: {
+      sharedComputers?: string | undefined;
+    },
+    expectedGeneration?: number,
+    persistIfWritten = false,
+  ): Effect.fn.Return<void> {
+    if (expectedGeneration !== undefined && (this.#turnContextGenerations.get(sessionId) ?? 0) !== expectedGeneration)
+      return;
+    const before = this.#sessionTurnContext.get(sessionId);
+    this.noteTurnContextState(sessionId, state);
+    if (!persistIfWritten || this.#sessionTurnContext.get(sessionId) === before) return;
+    const written = this.#writtenTurnContext.get(sessionId);
+    if (written === undefined) return;
+    let promptsSinceInstructions: number | undefined;
+    try {
+      promptsSinceInstructions = parseDeliveredTurnContext(JSON.parse(written))?.promptsSinceInstructions;
+    } catch {}
+    yield* this.noteTurnContextDelivered(sessionId, promptsSinceInstructions);
+  }).bind(this);
+
   readonly noteTurnContextDelivered = Effect.fn("ThreadLifecycle.noteTurnContextDelivered")(function* (
     this: ThreadLifecycle,
     sessionId: string,
@@ -1939,6 +2020,14 @@ export class ThreadLifecycle {
       this.#turnContextGenerations.has(sessionId);
     const nextGeneration = tracked ? (this.#turnContextGenerations.get(sessionId) ?? 0) + 1 : 0;
     if (tracked) this.#turnContextGenerations.set(sessionId, nextGeneration);
+    const existing = this.#sessionTurnContext.get(sessionId);
+    if (
+      existing &&
+      (existing.sharedComputers !== undefined ||
+        existing.bigFiles !== undefined ||
+        existing.pictureAccess !== undefined)
+    )
+      this.#sessionTurnContext.set(sessionId, clearTurnScopedContext(existing));
     this.#writtenTurnContext.delete(sessionId);
     yield* this.#turnContextWrites.withPermit(
       Effect.tryPromise(() => rm(this.turnContextPath(sessionId), { force: true })).pipe(Effect.ignore),
@@ -2258,6 +2347,7 @@ export class ThreadLifecycle {
       this.#sectionTeammates(agent.id),
       this.#passwordVaultConnected(),
       file && [file.fileName, file.text, file.truncated],
+      instructionsFile?.found?.readByCli === true,
       agentContextKey,
     ]);
   }).bind(this);
@@ -2669,7 +2759,12 @@ export class ThreadLifecycle {
           ...(externalMemory ? { memoryApp: externalMemory.app } : {}),
           sectionTeammates: section,
           savedLogins: options.passwordVault,
-          ...(options.instructionsFileInTurns ? { instructionsFile: options.instructionsFile } : {}),
+          ...(options.instructionsFileInTurns
+            ? {
+                instructionsFile: options.instructionsFile,
+                instructionsFileReadByCli: instructionsFile.found?.readByCli === true,
+              }
+            : {}),
           ...(options.agentContextInTurns ? { agentContext: agentContext.join("\n") } : {}),
           ...(options.agentContextUpdates
             ? {
@@ -2852,11 +2947,19 @@ export class ThreadLifecycle {
       }
       response = retried.success;
     } else response = resumed.success;
-    if (client.turnContext === true)
-      this.#sessionTurnContext.set(
-        externalThreadId,
-        deliveredTurnContextFromParams(params, !this.#agentContextUpdates(client)),
-      );
+    if (client.turnContext === true) {
+      const nextTurnContext = deliveredTurnContextFromParams(params, !this.#agentContextUpdates(client));
+      this.#sessionTurnContext.set(externalThreadId, {
+        ...(persistedTurnContext?.sharedComputers !== undefined
+          ? { sharedComputers: persistedTurnContext.sharedComputers }
+          : {}),
+        ...(persistedTurnContext?.bigFiles !== undefined ? { bigFiles: persistedTurnContext.bigFiles } : {}),
+        ...(persistedTurnContext?.pictureAccess !== undefined
+          ? { pictureAccess: persistedTurnContext.pictureAccess }
+          : {}),
+        ...nextTurnContext,
+      });
+    }
     this.#rememberTurnContext(client, externalThreadId, givenContext);
     this.#conversation.markThreadLoaded(externalThreadId, client);
     this.#recordSessionComputerUse(externalThreadId, mcpServers);
@@ -3465,4 +3568,19 @@ function codexRefusalReason(message: string): string | null {
 
 function takesTurnStyleReminder(provider: AgentProvider): boolean {
   return provider === "claude" || runsOnPiClient(provider);
+}
+
+function clearTurnScopedContext(context: DeliveredTurnContext): DeliveredTurnContext {
+  return {
+    ...(context.agentContext !== undefined ? { agentContext: context.agentContext } : {}),
+    ...(context.instructionsFile !== undefined ? { instructionsFile: context.instructionsFile } : {}),
+    ...(context.memories !== undefined ? { memories: context.memories } : {}),
+    ...(context.memoryState !== undefined ? { memoryState: context.memoryState } : {}),
+    ...(context.sectionTeammates !== undefined ? { sectionTeammates: context.sectionTeammates } : {}),
+    ...(context.savedLogins !== undefined ? { savedLogins: context.savedLogins } : {}),
+    ...(context.developerInstructions !== undefined ? { developerInstructions: context.developerInstructions } : {}),
+    ...(context.promptsSinceInstructions !== undefined
+      ? { promptsSinceInstructions: context.promptsSinceInstructions }
+      : {}),
+  };
 }

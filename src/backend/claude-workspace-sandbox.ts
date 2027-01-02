@@ -64,8 +64,50 @@ export const claudeWorkspaceSkillPlugin = Effect.fn("ClaudeWorkspace.skillPlugin
   return { type: "local", path: directory };
 });
 
+const buildClaudeSkillsPlugin = Effect.fn("ClaudeWorkspace.skillsPlugin")(function* (
+  stateDirectory: string,
+  prefix: string,
+  pluginName: string,
+  entries: readonly { slug: string; directory: string }[],
+): Effect.fn.Return<SdkPluginConfig | null, ProviderClientOperationError> {
+  if (entries.length === 0) return null;
+  const hash = createHash("sha256")
+    .update(entries.map((entry) => `${entry.slug}\0${entry.directory}`).join("\0"))
+    .digest("hex");
+  const directory = join(stateDirectory, "claude-skill-plugins", `${prefix}-${hash}`);
+  const manifest = join(directory, ".claude-plugin", "plugin.json");
+  if (yield* pathExists(manifest)) return { type: "local", path: directory };
+  const staged = `${directory}.${randomUUID()}`;
+  yield* providerCall(() => mkdir(join(staged, ".claude-plugin"), { recursive: true, mode: 0o700 }));
+  yield* providerCall(() =>
+    writeFile(join(staged, ".claude-plugin", "plugin.json"), `${JSON.stringify({ name: pluginName })}\n`),
+  );
+  yield* providerCall(() => mkdir(join(staged, "skills")));
+  for (const entry of entries)
+    yield* providerCall(() => symlink(entry.directory, join(staged, "skills", entry.slug), "junction"));
+  const moved = yield* Effect.result(providerCall(() => rename(staged, directory)));
+  if (Result.isFailure(moved)) {
+    yield* providerCall(() => rm(staged, { recursive: true, force: true }));
+    if (!(yield* pathExists(manifest))) return yield* Effect.fail(moved.failure);
+  }
+  return { type: "local", path: directory };
+});
+
 export const claudeHomeSkillPlugin = Effect.fn("ClaudeWorkspace.homeSkillPlugin")(function* (
   stateDirectory: string,
+  configDirectory: string,
+  cwd: string,
+  extraReadDirectories: readonly string[] = [],
+): Effect.fn.Return<SdkPluginConfig | null, ProviderClientOperationError> {
+  const readDirectories = [join(configDirectory, "skills"), join(cwd, ".claude", "skills"), ...extraReadDirectories];
+  const read = new Set((yield* Effect.forEach(readDirectories, skillFolderNames)).flatMap((names) => [...names]));
+  const skills = (yield* listHomeSkills(MAX_SESSION_HOME_SKILLS)).filter((skill) => !read.has(skill.slug));
+  return yield* buildClaudeSkillsPlugin(stateDirectory, "home", "agents", skills);
+});
+
+export const claudeUserSetupSkillPlugin = Effect.fn("ClaudeWorkspace.userSetupSkillPlugin")(function* (
+  stateDirectory: string,
+  userSetupDirectory: string,
   configDirectory: string,
   cwd: string,
 ): Effect.fn.Return<SdkPluginConfig | null, ProviderClientOperationError> {
@@ -73,28 +115,18 @@ export const claudeHomeSkillPlugin = Effect.fn("ClaudeWorkspace.homeSkillPlugin"
     ...(yield* skillFolderNames(join(configDirectory, "skills"))),
     ...(yield* skillFolderNames(join(cwd, ".claude", "skills"))),
   ]);
-  const skills = (yield* listHomeSkills(MAX_SESSION_HOME_SKILLS)).filter((skill) => !read.has(skill.slug));
-  if (skills.length === 0) return null;
-  const hash = createHash("sha256")
-    .update(skills.map((skill) => skill.directory).join("\0"))
-    .digest("hex");
-  const directory = join(stateDirectory, "claude-skill-plugins", `home-${hash}`);
-  const manifest = join(directory, ".claude-plugin", "plugin.json");
-  if (yield* pathExists(manifest)) return { type: "local", path: directory };
-  const staged = `${directory}.${randomUUID()}`;
-  yield* providerCall(() => mkdir(join(staged, ".claude-plugin"), { recursive: true, mode: 0o700 }));
-  yield* providerCall(() =>
-    writeFile(join(staged, ".claude-plugin", "plugin.json"), `${JSON.stringify({ name: "agents" })}\n`),
-  );
-  yield* providerCall(() => mkdir(join(staged, "skills")));
-  for (const skill of skills)
-    yield* providerCall(() => symlink(skill.directory, join(staged, "skills", skill.slug), "junction"));
-  const moved = yield* Effect.result(providerCall(() => rename(staged, directory)));
-  if (Result.isFailure(moved)) {
-    yield* providerCall(() => rm(staged, { recursive: true, force: true }));
-    if (!(yield* pathExists(manifest))) return yield* Effect.fail(moved.failure);
-  }
-  return { type: "local", path: directory };
+  const skillsRoot = join(userSetupDirectory, "skills");
+  const slugs = [...(yield* skillFolderNames(skillsRoot))]
+    .filter((slug) => !read.has(slug))
+    .slice(0, MAX_SESSION_HOME_SKILLS);
+  const entries = yield* Effect.forEach(slugs, (slug) => {
+    const candidate = join(skillsRoot, slug);
+    return providerCall(() => realpath(candidate)).pipe(
+      Effect.orElseSucceed(() => candidate),
+      Effect.map((directory) => ({ slug, directory })),
+    );
+  });
+  return yield* buildClaudeSkillsPlugin(stateDirectory, "user", "claude", entries);
 });
 
 const pathExists = Effect.fn("ClaudeWorkspace.pathExists")((path: string) =>

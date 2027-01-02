@@ -15,6 +15,8 @@ const HANG_RESUME = process.env.FAKE_HANG_RESUME === "1";
 const ROUTINE_TASK = process.env.FAKE_ROUTINE_TASK ?? "";
 const REPLY_DELAY_MS = Number(process.env.FAKE_REPLY_DELAY_MS ?? 0);
 const CHILD_METHOD = "opencode/session/child_update";
+const REPEATED_STEPS = 24;
+const REPEATED_STEP_MS = 50;
 const CROWD = 30;
 const CROWD_ENDED = 27;
 const NL = "\n";
@@ -190,9 +192,34 @@ async function runOwnTurn(peer: AcpPeer, session: Session, name: string, prompt:
   session.runs = false;
 }
 
+async function repeatCommand(peer: AcpPeer, session: Session, name: string, changes: boolean): Promise<void> {
+  const run = session.ownTurns;
+  for (let step = 1; step <= REPEATED_STEPS; step++) {
+    const toolCallId = `${name}_repeat_${step}`;
+    const output = changes ? `${step} files built` : "(no output, exit code 0)";
+    send(peer, session, [
+      { sessionUpdate: "tool_call", toolCallId, title: "bash", kind: "execute", status: "pending", rawInput: {} },
+      {
+        sessionUpdate: "tool_call_update",
+        toolCallId,
+        status: "completed",
+        content: [{ type: "content", content: { type: "text", text: output } }],
+        rawOutput: { metadata: { status: "exited", exit: 0 } },
+      },
+    ]);
+    await new Promise((next) => setTimeout(next, REPEATED_STEP_MS));
+    if (run !== session.ownTurns) return;
+  }
+  logEntry({ event: "repeats-ended", session: session.id });
+}
+
 async function sendOwnTurn(peer: AcpPeer, session: Session, name: string, prompt: string): Promise<void> {
   session.ownTurns += 1;
   const run = session.ownTurns;
+  if (prompt.includes("repeat")) {
+    await repeatCommand(peer, session, name, prompt.includes("changing"));
+    if (run !== session.ownTurns) return;
+  }
   const toolCallId = `${name}_check`;
   const started = tool(toolCallId, "in_progress");
   if (!session.listens) {

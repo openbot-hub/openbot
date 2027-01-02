@@ -11,8 +11,9 @@ import type {
   TelegramCallResult,
 } from "@openbot/contracts/signal-protocol/telegram-route";
 import { sourceTranslateFor } from "@openbot/i18n/source-languages";
-import { Effect } from "effect";
+import { Effect, Scope } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import type { MailboxStore } from "../src/backend/mailbox-store";
 import type { MessagingService } from "../src/backend/messaging/messaging-service";
 import type { MessagingThreads } from "../src/backend/messaging/messaging-threads";
 import { MESSAGING_TOOL_DEFINITIONS } from "../src/backend/messaging/messaging-tools";
@@ -141,7 +142,9 @@ const ingress: MessagingIngress = {
 
 const credentials = memoryCredentials();
 
-async function boot<T>(use: (threads: MessagingThreads, messaging: MessagingService) => Promise<T>): Promise<T> {
+async function boot<T>(
+  use: (threads: MessagingThreads, messaging: MessagingService, mailbox: MailboxStore) => Promise<T>,
+): Promise<T> {
   return withMessaging(
     { userData, home },
     (threads) => ({
@@ -157,7 +160,7 @@ async function boot<T>(use: (threads: MessagingThreads, messaging: MessagingServ
         openExternal: async () => {},
       },
     }),
-    ({ threads, messaging }) => use(threads, messaging),
+    ({ threads, messaging, mailbox }) => use(threads, messaging, mailbox),
   );
 }
 
@@ -358,7 +361,7 @@ try {
     });
   });
 
-  await boot(async (threads) => {
+  await boot(async (threads, _messaging, mailbox) => {
     const connection = connectionOf(threads);
 
     await step("a post to topic 1 goes to General, and a missing topic still fails with its reason", async () => {
@@ -387,6 +390,68 @@ try {
       assert.match(String(missing.result.error), /no forum topic with the id in replyTo/u);
       assert.ok(!String(missing.result.error).includes("Bad Request"), "The Telegram text reached the agent.");
       return { placements, missing: missing.result };
+    });
+
+    await step("a post tells the agent when its final answer goes to the same topic (#47500)", async () => {
+      const post = async (turn: { threadId: string; turnId: string }, replyTo: string | undefined) => {
+        const posted = await runCauseEffect(
+          threads.outboundTool(
+            AGENT,
+            turn,
+            "messaging_post",
+            { connection, place: CHAT, text: "One moment.", ...(replyTo ? { replyTo } : {}) },
+            () => Effect.succeed([]),
+          ),
+        );
+        const result = record(JSON.parse(posted.contentItems[0]?.text ?? "{}"), "The tool result");
+        assert.ok(posted.success, JSON.stringify(result));
+        return { id: String(result.messageId), told: String(result.next ?? "").includes("end with only NO_REPLY") };
+      };
+      const inTopic = await post(ROUTINE_TURN, "t5");
+      const inOtherTopic = await post(ROUTINE_TURN, "t6");
+      const inGeneral = await post(ROUTINE_TURN, undefined);
+      const replyInGeneral = await post(ROUTINE_TURN, inGeneral.id);
+      assert.equal(inTopic.told, false, "A turn that answers no chat got the note.");
+      const toldIn = async (threadKey: string) => {
+        const request = await runCauseEffect(
+          threads.receive({
+            connectionId: connection,
+            agentId: AGENT,
+            platformChannelId: CHAT,
+            threadKey,
+            isDirect: false,
+            title: threadKey,
+            text: "What does it cost?",
+            sourcePaths: [],
+            origin: { authorId: "4711", authorName: "Mia", platformMessageId: "900" },
+            idempotencyKey: `question-47500-${threadKey}`,
+          }),
+        );
+        assert.ok(request.status === "queued");
+        const turn = { agentId: AGENT, threadId: request.link.threadId, turnId: `turn-47500-${threadKey}` };
+        await runCauseEffect(mailbox.markStarting(request.deliveryId));
+        threads.event({ type: "turn-started", ...turn }, Effect.runSync(Scope.make()));
+        const places = {
+          question: "900",
+          topic: "t5",
+          earlierInTopic: inTopic.id,
+          otherTopic: "t6",
+          earlierInOtherTopic: inOtherTopic.id,
+          general: undefined,
+          earlierInGeneral: inGeneral.id,
+          earlierReplyInGeneral: replyInGeneral.id,
+          unknown: "999999",
+        };
+        const told: string[] = [];
+        for (const [name, replyTo] of Object.entries(places)) if ((await post(turn, replyTo)).told) told.push(name);
+        await runCauseEffect(mailbox.markTerminal(request.deliveryId, "completed", null));
+        return told;
+      };
+      const topic = await toldIn("t5");
+      assert.deepEqual(topic, ["question", "topic", "earlierInTopic"]);
+      const general = await toldIn("t0");
+      assert.deepEqual(general, ["question", "general", "earlierInGeneral", "earlierReplyInGeneral"]);
+      return { topic, general };
     });
 
     await step(

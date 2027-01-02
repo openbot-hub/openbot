@@ -29,7 +29,7 @@ import {
   type McpToolArguments,
   type McpToolCallResult,
 } from "./mcp-probe";
-import { McpResultPages, pageReadMessage, withBoundedTools } from "./mcp-result-pages";
+import { McpResultPages, pageReadMessage, withBoundedInitialize, withBoundedTools } from "./mcp-result-pages";
 import { withResultAsText } from "./mcp-result-text";
 import { asksForForm, StdioMcpCalls, type StdioMcpForms, withFormNote } from "./mcp-stdio-forms";
 import {
@@ -354,7 +354,7 @@ function stdioMcpRelay(firstLaunch: StdioMcpLaunch, token: string, keepsSessions
       },
       scope,
     );
-    void transport.send({ jsonrpc: "2.0", id: initialize.id, result }).catch(() => undefined);
+    void transport.send(withBoundedInitialize({ jsonrpc: "2.0", id: initialize.id, result })).catch(() => undefined);
     return entry;
   };
 
@@ -955,8 +955,9 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ServerProces
         }
         const handshake = output.handshake;
         if (handshake && !handshake.answer && message.id === handshake.request) {
-          handshake.answer =
+          const answer =
             output.keepSession && isJSONRPCResultResponse(message) ? announceListChanges(message) : message;
+          handshake.answer = isJSONRPCResultResponse(answer) ? withBoundedInitialize(answer) : answer;
           if (isJSONRPCErrorResponse(message)) reportFailedStart(launch, output);
           output.pending.delete(handshake.reply);
           void output.transport?.send({ ...handshake.answer, id: handshake.reply }).catch(() => undefined);

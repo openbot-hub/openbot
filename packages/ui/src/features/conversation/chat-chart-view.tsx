@@ -10,6 +10,8 @@ export type ChatChartFit = Readonly<{
   narrow: boolean;
   externalTable?: boolean;
   spreadLabels?: boolean;
+  palette?: readonly string[] | undefined;
+  focus?: string | undefined;
 }>;
 
 export type ChatChartViewProps = Readonly<{

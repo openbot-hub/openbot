@@ -614,6 +614,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "La pestaña no existe o ya se eliminó.",
   "error.backend.dashboardTabAccess":
     "Esta pestaña tiene tarjetas de agentes que no puedes usar. Pide a un administrador que la cambie.",
+  "error.backend.dashboardFilterLimit": "El Panel solo puede tener {limit} filtros.",
+  "error.backend.dashboardFilterGone": "El filtro no existe o ya se eliminó.",
   "error.backend.dashboardPageLimit": "El Panel solo puede tener {limit} páginas.",
   "error.backend.dashboardPageGone": "La página no existe o ya se quitó.",
   "error.backend.dashboardPagePublishUnavailable": "Inicia sesión en OpenBot para publicar una página.",
@@ -621,6 +623,8 @@ export const messages = {
     "El título o el texto de la página está vacío o es demasiado largo, o sus fuentes o su rutina no son válidas.",
   "error.backend.dashboardPageMasked":
     "OpenBot oculta los secretos cuando muestra una página y ocultaría parte del texto de {field} en la línea {line}, carácter {column}. Allí, una contraseña, un PIN o una clave guardados pueden formar parte de una palabra o de un color, o un campo puede tener un nombre secreto como key. Cambia esa parte y vuelve a escribir la página.",
+  "error.backend.dashboardPageMaskedLabel":
+    "OpenBot oculta los secretos cuando muestra una página y ocultaría la palabra que sigue a «{label}» en el texto de {field} en la línea {line}, carácter {column}. Oculta la palabra que sigue a cada etiqueta con token, secret, cookie, password, credential o authorization y dos puntos. Si esa palabra es un secreto real, quítala. Si es texto normal, escríbelo sin los dos puntos o usa otra etiqueta, también en los demás lugares como este. Después, vuelve a escribir la página.",
   "error.backend.workflowFolderLimit": "Un servidor puede tener hasta {limit} carpetas de flujos de trabajo.",
   "error.backend.workflowFolderPlacementLimit": "Hay demasiados flujos de trabajo en las carpetas.",
   "error.backend.sectionNameDuplicate": "Los nombres de las secciones deben ser únicos.",

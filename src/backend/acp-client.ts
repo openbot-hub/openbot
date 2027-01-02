@@ -38,7 +38,6 @@ import {
   COMPUTER_USE_MCP_SERVER_NAME,
   decodedModelId,
   encodedModelId,
-  GITHUB_CONNECTOR_MCP_SERVER_ID,
   isReasoningEffort,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
@@ -191,6 +190,7 @@ import {
   chatThreadParam,
   computerUseParam,
   forwardedMcpServer,
+  isUnproxiedHttpMcpServer,
   MCP_RECONNECT_HEADER,
   type McpDropReporter,
   type McpEndpointSource,
@@ -4198,14 +4198,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
 
   #unproxiedHttpMcpServerNames(usable: readonly UsableMcpServer[], own: readonly string[]): ReadonlySet<string> {
     return new Set(
-      usable.flatMap((server) =>
-        server.error === undefined &&
-        server.config.transport === "http" &&
-        !server.proxied &&
-        server.config.id !== GITHUB_CONNECTOR_MCP_SERVER_ID
-          ? [acpMcpServerName(server.config, own, this.#flavor.mcpServerName)]
-          : [],
-      ),
+      usable
+        .filter(isUnproxiedHttpMcpServer)
+        .map((server) => acpMcpServerName(server.config, own, this.#flavor.mcpServerName)),
     );
   }
 
@@ -4296,23 +4291,26 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const reachable = new Map(stdio.servers.map((server) => [server.name, server]));
     const closes: Effect.Effect<void>[] = [stdio.close];
     const close = Effect.suspend(() =>
-      Effect.forEach(closes.splice(0), (end) => end.pipe(Effect.ignore), { discard: true }),
+      Effect.forEach(closes.splice(0), (end) => end.pipe(Effect.ignore), { concurrency: "unbounded", discard: true }),
     );
     const resultsAsText = this.#flavor.mcpResultsAsText;
-    const filtered = yield* Effect.forEach(servers, (server) =>
-      Effect.gen(function* () {
-        const accepts = acceptsOf.get(server.name);
-        const target = reachable.get(server.name);
-        if (!accepts || !target || !("type" in target)) return server;
-        const ownsPageTool = unproxiedHttp.has(server.name) && !stdio.byName.has(server.name);
-        const relay = yield* Effect.uninterruptible(
-          startMcpToolFilterRelay(target, accepts, { ownsPageTool, resultsAsText }).pipe(
-            toProviderClientOperationError,
-            Effect.tap((started) => Effect.sync(() => closes.unshift(started.close))),
-          ),
-        );
-        return relay.server;
-      }),
+    const filtered = yield* Effect.forEach(
+      servers,
+      (server) =>
+        Effect.gen(function* () {
+          const accepts = acceptsOf.get(server.name);
+          const target = reachable.get(server.name);
+          if (!accepts || !target || !("type" in target)) return server;
+          const ownsPageTool = unproxiedHttp.has(server.name) && !stdio.byName.has(server.name);
+          const relay = yield* Effect.uninterruptible(
+            startMcpToolFilterRelay(target, accepts, { ownsPageTool, resultsAsText }).pipe(
+              toProviderClientOperationError,
+              Effect.tap((started) => Effect.sync(() => closes.unshift(started.close))),
+            ),
+          );
+          return relay.server;
+        }),
+      { concurrency: "unbounded" },
     ).pipe(Effect.onError(() => close));
     return { servers: filtered, close };
   });
@@ -4923,11 +4921,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     thread.promptsSinceInstructions += 1;
     const first = blocks[0];
     const command = first?.type === "text" && isSlashCommand(first.text);
+    const instructionsChanged = thread.instructionsSent !== thread.developerInstructions;
+    const periodicRefresh =
+      !instructionsChanged &&
+      thread.contextUsed === null &&
+      thread.promptsSinceInstructions > ACP_INSTRUCTIONS_REFRESH_PROMPTS;
     const sendInstructions =
-      !command &&
-      Boolean(thread.developerInstructions) &&
-      (thread.instructionsSent !== thread.developerInstructions ||
-        (thread.contextUsed === null && thread.promptsSinceInstructions > ACP_INSTRUCTIONS_REFRESH_PROMPTS));
+      !command && Boolean(thread.developerInstructions) && (instructionsChanged || periodicRefresh);
     if (sendInstructions) this.#turnContext.resend(thread.id);
     blocks.unshift(
       ...this.#turnContext.take(thread.id, params, command).map((text) => ({ type: "text" as const, text })),
@@ -6381,7 +6381,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       return sent;
     turn.continuedWithoutEffort = true;
     const reset = yield* Effect.result(
-      this.#configuration.applyConfig(thread, thread.currentModelId, null, this.#models),
+      this.#configuration.applyConfig(thread, thread.currentModelId, null, this.#models, false, true),
     );
     if (turnEnded(thread, turn)) return Result.succeed({ stopReason: "cancelled" } satisfies PromptResponse);
     if (Result.isFailure(reset)) {
@@ -6415,6 +6415,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       { sessionId: thread.id, ...restore },
       method,
     );
+    this.#configuration.resetThread(thread);
     if (!thread.mcpListed) thread.mcpListed = this.#toolsListedSince(thread.mcp, resumedAt, Date.now());
     thread.restore = restore;
     thread.configOptions = restored.configOptions ?? thread.configOptions;
@@ -8223,7 +8224,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     content: unknown,
     failed: boolean,
   ): void {
-    if (turn.unprompted || turn.endedStepIds.has(id)) return;
+    if (turn.endedStepIds.has(id)) return;
     turn.endedStepIds.add(id);
     if (!failed && waitsOrPolls(step)) {
       turn.recentSteps = [];
@@ -8231,7 +8232,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       turn.toolFailures = null;
       return;
     }
-    const output = JSON.stringify(step.error ?? step.result ?? content ?? null);
+    const result = step.error ?? step.result ?? content ?? null;
+    const output = JSON.stringify(turn.unprompted ? [result, content ?? null] : result);
     if (!turn.recentSteps.some((recent) => recent.output === output)) turn.repeatedTexts.clear();
     const key = JSON.stringify([step.name, step.arguments ?? null, output]);
     if (calledBeforeSameStepEnded(turn, id, key)) return;
@@ -8255,7 +8257,6 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   }
 
   #countRepeatedText(thread: AcpThread, turn: AcpTurn, kind: AcpTextKind, text: string): void {
-    if (turn.unprompted) return;
     const key = text.trim();
     if (key.length < ACP_REPEATED_TEXT_MIN_LENGTH) return;
     const last = turn.repeatedTexts.get(kind);
@@ -8269,21 +8270,22 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     turn.quietStop = turn.quietNoUpdate;
     if (!turn.quietStop) turn.failureCause = "turn_limit";
     turn.stoppedByOpenBot = true;
+    const status = turn.quietStop ? "interrupted" : "failed";
+    const error = turn.quietStop
+      ? null
+      : sourceText(reason, {
+          provider: this.options.customEndpoint?.(thread.currentModelId)?.name ?? this.#label,
+        });
     Effect.runFork(
       Effect.gen({ self: this }, function* () {
         yield* this.#cancelSession(thread).pipe(Effect.ignore);
-        if (turn.quietStop) {
-          yield* this.#abandonTurn(thread, turn, "interrupted", null);
+        if (turn.unprompted && this.#sendsBackgroundTurns("tasks")) {
+          turn.abandoned = true;
+          yield* this.#endBackgroundRun(thread);
+          yield* this.#completeTurn(thread, turn, status, error);
           return;
         }
-        yield* this.#abandonTurn(
-          thread,
-          turn,
-          "failed",
-          sourceText(reason, {
-            provider: this.options.customEndpoint?.(thread.currentModelId)?.name ?? this.#label,
-          }),
-        );
+        yield* this.#abandonTurn(thread, turn, status, error);
       }).pipe(Effect.forkIn(this.#scope)),
     );
   }

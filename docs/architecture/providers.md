@@ -123,8 +123,9 @@ Claude Code adds its own system prompt, tools, and skill listing to each Claude 
 `claude-client.ts` turns off the bundled skills that cannot work in an OpenBot agent, lists the
 bundled coding skills by name only, and turns off Remote Control, commit attribution, and the tools and
 agent types made for a Claude Code host (`CLAUDE_HOST_TOOLS`). These flag settings come before the
-user, project and local settings, so the client leaves out a skill override for a user or project skill
-of the same name, and each key that a settings file that the query loads sets. Git instructions and the built-in
+user, project and local settings, so the client leaves out a skill override for any user, project,
+or added-folder skill of the same name, and each key that a settings file that the query loads sets.
+Git instructions and the built-in
 `general-purpose`, `Explore`, `Plan` and `web-fetch` agents stay. `bun run bench:claude-prompt-settings`
 runs real Haiku turns and reports the prompt tokens, tools, and skills of each settings variant in
 `.openbot-build/claude-prompt-settings-bench/report.json`. `bun run smoke:claude-agent` runs one agent
@@ -219,10 +220,12 @@ stays a reply of its own. A CLI before 1.5.28 sends no message ids, so OpenBot c
 no mark, and the Classic style shows the first note. Released clients read the end of the id and show the first note, as before. Other ACP agents
 and Codex do not get this mark.
 
-"Use my Claude Code setup" (`settingSources` in `claude-client.ts`) is off by default, also after an
-upgrade. The user's agents, skills and plugins make each request of each agent larger, and a user
-with many agents pays for that on each turn. Do not turn the default on again.
-`scripts/home-agent-skills-e2e.ts` tests the setup on.
+"Use my Claude Code setup" (`settingSources` in `claude-client.ts`) is on by default, so Claude agents
+load the user's `CLAUDE.md`, skills, hooks, and enabled plugins out of the box (developer decision
+2027-01-02). Users with large `~/.claude` setups who want shorter prompts can turn the switch off in
+Settings > Providers > Claude. For added Claude accounts and local servers whose `CLAUDE_CONFIG_DIR`
+differs from `~/.claude`, `claude-client.ts` also loads `~/.claude/skills` alongside hooks and enabled
+plugins. `scripts/home-agent-skills-e2e.ts` tests the setup on and off.
 
 A `deny` rule in a Claude settings file wins over Full access: Claude refuses the command before it asks
 OpenBot, and its text names no rule. `claude-permission-rule.ts` then gives the agent a note with the rule
@@ -2350,6 +2353,9 @@ behind it (#28866). Instead:
 - `session/cancel` does not stop a turn that OpenCode started, but `session/close` does. A stop of such
   a turn sends both, then `session/resume` for the same chat, in at most 10 seconds. If that fails,
   the next message opens the session again. Background shell commands of the session go on.
+- The limit for repeated steps applies to these turns also (#47522). At the limit, OpenBot ends the turn with the
+  same close and resume as a stop. In these turns a step counts as repeated only when its text output is the same
+  also, so an agent that reads a growing log goes on.
 - A close also ends the approval requests of the subagents, so a running subagent waited without end at
   its next command (#44848). Thus a stop first asks with `_session/steering` whether the agent runs a
   turn. The answer can come before the last text of a turn, so OpenBot asks again after 250 ms. If only

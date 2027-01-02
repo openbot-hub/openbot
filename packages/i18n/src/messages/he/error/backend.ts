@@ -560,6 +560,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "הלשונית לא קיימת או שכבר נמחקה.",
   "error.backend.dashboardTabAccess":
     "בלשונית הזו יש כרטיסים של סוכנים שאין לך אפשרות להשתמש בהם. יש לבקש ממנהל לשנות אותה.",
+  "error.backend.dashboardFilterLimit": "לוח המחוונים יכול להכיל עד {limit} מסננים בלבד.",
+  "error.backend.dashboardFilterGone": "המסנן לא קיים או שכבר הוסר.",
   "error.backend.dashboardPageLimit": "לוח המחוונים יכול להכיל רק {limit} דפים.",
   "error.backend.dashboardPageGone": "הדף לא קיים או שכבר הוסר.",
   "error.backend.dashboardPagePublishUnavailable": "יש להתחבר ל-OpenBot כדי לפרסם דף.",
@@ -567,6 +569,8 @@ export const messages = {
     "הכותרת או הטקסט של הדף ריקים או ארוכים מדי, או שהמקורות או השגרה שלו אינם תקינים.",
   "error.backend.dashboardPageMasked":
     "OpenBot מסתיר סודות כשהוא מציג דף, והוא היה מסתיר חלק מהטקסט של {field} בשורה {line}, תו {column}. ייתכן שסיסמה, קוד PIN או מפתח שמורים הם שם חלק ממילה או מצבע, או ששדה שם הוא בעל שם סודי כמו key. יש לשנות את החלק הזה, ואז לכתוב את הדף שוב.",
+  "error.backend.dashboardPageMaskedLabel":
+    "OpenBot מסתיר סודות כשהוא מציג דף, והוא היה מסתיר את המילה שאחרי “{label}” בטקסט של {field} בשורה {line}, תו {column}. הוא מסתיר את המילה הבאה אחרי כל תווית שיש בה token, secret, cookie, password, credential או authorization ונקודתיים. אם המילה הזאת היא סוד אמיתי, יש להסיר אותה. אם זה טקסט רגיל, יש לכתוב אותו בלי הנקודתיים או להשתמש בתווית אחרת, גם במקומות דומים אחרים. לאחר מכן יש לכתוב את הדף שוב.",
   "error.backend.workflowFolderLimit": "בשרת יכולות להיות לכל היותר {limit} תיקיות של תהליכי עבודה.",
   "error.backend.workflowFolderPlacementLimit": "יש יותר מדי תהליכי עבודה בתיקיות.",
   "error.backend.sectionNameDuplicate": "שמות החלקים חייבים להיות ייחודיים.",

@@ -115,7 +115,7 @@ try {
     const code = ((await codeLine.textContent()) ?? "").slice(prefix.length).replace(/[^A-Za-z0-9]/g, "");
     await web.getByLabel(en["account.otp.label"], { exact: true }).fill(code);
     await codeLine.waitFor({ state: "hidden" });
-    await web.getByRole("button", { name: en["server.join.connect"], exact: true }).click();
+    await web.getByRole("button", { name: en["server.join.submit"], exact: true }).click();
     await until("The member going online on the child", CONNECT_DEADLINE_MS, async () =>
       (await page.evaluate((id) => window.openbot.servers.getPresenceFor(id), server.id)).members.some(
         (member) => member.role !== "owner" && member.online,

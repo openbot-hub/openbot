@@ -31,7 +31,7 @@ export function unclearMessageCheckPrompt({ request, answer, openWork }: Unclear
     "",
     'Answer only with JSON: {"disputedMessage": "...", "wordForWord": "...", "oddWords": "...", "hasMistake": true or false, "disputedWork": "...", "otherWork": "..."}',
     '"disputedMessage": the one message of the user that <answer> and <open-work> understand in opposite ways, such as "not finished" in one and "finished" in the other, copied exactly. Use "" when there is none. Work that the agent only did not do yet is not such a case.',
-    '"wordForWord": translate "disputedMessage" to English one word at a time, in the same order. Keep each small word, such as "still" or "yet", and correct nothing.',
+    '"wordForWord": translate "disputedMessage" to English one word at a time, in the same order. Keep each small word, such as "still" or "yet", and correct nothing. Use "" when "disputedMessage" is empty or already plain English.',
     '"oddWords": the words of "disputedMessage" that are misspelled, or that do not make a normal sentence together, such as "still finished" or "have done it yet". Use "" when there are none.',
     '"hasMistake": true when "oddWords" shows that the user probably lost or mistyped a word, and the reading of the agent repairs it. Set it to false when the message is a normal sentence, also when the agent understood it wrong.',
     '"disputedWork": copy the part of <open-work> that is wrong when the agent understood "disputedMessage" correctly, such as to mark a thing as done that the agent says is not done, with each instruction to confirm or report that same thing. Use "" when there is none.',
@@ -49,7 +49,7 @@ export function unclearMessageCheckPrompt({ request, answer, openWork }: Unclear
     "",
     "The open work that the second reader names:",
     "<open-work>",
-    tagSafe(openWork),
+    tagSafe(openWork.trim()),
     "</open-work>",
   ].join("\n");
 }

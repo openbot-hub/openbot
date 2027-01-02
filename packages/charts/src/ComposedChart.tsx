@@ -4,7 +4,7 @@ import { area, type CurveFactory, curveLinear, curveMonotoneX, curveStepAfter, l
 import { createMemo, createUniqueId, For, Show } from "solid-js";
 import { type ChartFormat, numericCell, useChartFormat } from "./chart-format";
 import { createChartHover } from "./chart-hover";
-import { createIntro, createMorph, createSpring, lerp } from "./chart-motion";
+import { createIntro, createMorph, createSpring, lerp, mixPoints, uniqueRowIds } from "./chart-motion";
 import {
   ariaFlag,
   barCategoryLabels,
@@ -12,6 +12,7 @@ import {
   ChartHeader,
   ChartSkeleton,
   ChartTooltip,
+  createRowTick,
   createRowTitle,
   plotStyle,
   showLegend,
@@ -75,9 +76,9 @@ export type ComposedChartProps = Omit<ChartFrameProps, "series"> &
     onSelectPoint?: ((index: number) => void) | undefined;
   }>;
 
-type Point = Readonly<{ x: number; y: number | null }>;
+type Point = Readonly<{ id?: string | undefined; x: number; y: number | null }>;
 
-type PathLine = Readonly<{ key: string; color: string; kind: ComposedKind; points: readonly Point[] }>;
+type PathLine = Readonly<{ key: string; label: string; color: string; kind: ComposedKind; points: readonly Point[] }>;
 
 type ComposedShape = Readonly<{ baseline: number; bars: BarShape; lines: readonly PathLine[] }>;
 
@@ -96,6 +97,7 @@ export function ComposedChart(props: ComposedChartProps) {
   const { axisValueFormat, formatValue: defaultFormatValue, formatX: defaultFormatX } = useChartFormat();
   const formatValue = (value: number) => (props.formatValue ?? defaultFormatValue)(value);
   const formatRowX = createRowTitle(props);
+  const formatRowTick = createRowTick(props);
   const kinds = createMemo(() => new Map(props.series.map((entry) => [entry.key, entry.kind])));
   const kindOf = (key: string): ComposedKind => kinds().get(key) ?? "line";
   const barSeries = createMemo(() => series.visible().filter((entry) => kindOf(entry.key) === "bar"));
@@ -109,7 +111,7 @@ export function ComposedChart(props: ComposedChartProps) {
 
   const layout = createMemo(() => {
     const { width, height } = size();
-    const categories = props.data.map(formatRowX);
+    const categories = props.data.map(formatRowTick);
     const top =
       MARGIN_TOP + (hasStandingLabels(props.referenceLines, props.referenceAreas, false) ? STANDING_LABEL_ROOM : 0);
     const bottom = Math.max(top, height - MARGIN_BOTTOM);
@@ -143,9 +145,13 @@ export function ComposedChart(props: ComposedChartProps) {
     };
   });
 
+  const syncKeys = createMemo(() => props.data.map((row) => xKey(xCell(row, props.x))));
+  const rowIds = createMemo(() => uniqueRowIds(syncKeys()));
+
   const targetShape = createMemo((): ComposedShape => {
     const frame = layout();
     const visible = barSeries();
+    const ids = rowIds();
     const group = barGroup(frame.bandwidth, visible.length);
     const segments = groupSegments(props.data, visible);
     return {
@@ -154,8 +160,9 @@ export function ComposedChart(props: ComposedChartProps) {
         bars: segments.map((segment) => {
           const center = frame.centers[segment.band] ?? 0;
           const offset = segment.slot * (group.thickness + group.gap);
+          const seriesId = segment.series.label || segment.series.key;
           return {
-            id: `${segment.band}:${segment.series.key}`,
+            id: `${ids[segment.band] ?? segment.band}:${seriesId}`,
             band: segment.band,
             key: segment.series.key,
             color: segment.series.color,
@@ -170,11 +177,12 @@ export function ComposedChart(props: ComposedChartProps) {
       },
       lines: pathSeries().map((entry) => ({
         key: entry.key,
+        label: entry.label,
         color: entry.color,
         kind: kindOf(entry.key),
         points: props.data.map((row, index) => {
           const value = numericCell(row[entry.key]);
-          return { x: frame.centers[index] ?? 0, y: value === null ? null : frame.value(value) };
+          return { id: ids[index], x: frame.centers[index] ?? 0, y: value === null ? null : frame.value(value) };
         }),
       })),
     };
@@ -262,7 +270,6 @@ export function ComposedChart(props: ComposedChartProps) {
 
   const categoryLabels = createMemo(() => barCategoryLabels(layout()));
 
-  const syncKeys = createMemo(() => props.data.map((row) => xKey(xCell(row, props.x))));
   const followed = createChartSync(
     () => props.syncId,
     syncKeys,
@@ -270,7 +277,7 @@ export function ComposedChart(props: ComposedChartProps) {
   );
   const ownHover = () => hover.hover.index !== null;
   const active = createMemo(() => {
-    const band = hover.hover.index ?? followed();
+    const band = hover.hover.index ?? followed() ?? props.focusRow ?? null;
     const row = band === null ? undefined : props.data[band];
     if (band === null || !row) return undefined;
     const frame = layout();
@@ -513,18 +520,12 @@ function mixShape(from: ComposedShape, to: ComposedShape, progress: number): Com
     baseline: lerp(from.baseline, to.baseline, progress),
     bars: mixBars(from.bars, to.bars, progress),
     lines: to.lines.map((target) => {
-      const source = from.lines.find((entry) => entry.key === target.key);
-      const sourcePoints = source?.points.length === target.points.length ? source.points : undefined;
+      const source = from.lines.find(
+        (entry) => (target.label && entry.label === target.label) || entry.key === target.key,
+      );
       return {
         ...target,
-        points: target.points.map((point, index) => {
-          const previous = sourcePoints?.[index];
-          if (point.y === null) return point;
-          return {
-            x: lerp(previous?.x ?? point.x, point.x, progress),
-            y: lerp(previous?.y ?? from.baseline, point.y, progress),
-          };
-        }),
+        points: mixPoints(source?.points, target.points, from.baseline, progress),
       };
     }),
   };

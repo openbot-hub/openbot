@@ -1,7 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { agentProviderDescriptor, agentProviderName } from "@openbot/contracts/agent-providers";
 import {
   type AgentModelChoice,
@@ -16,7 +13,6 @@ import {
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Deferred, Duration, Effect, Fiber, Option, Result, Schema, type Scope } from "effect";
 import type { AgentClient, AgentProvider } from "../agent-client";
 import { codexTurnedOffServers } from "../mcp-provider-shapes";
@@ -46,7 +42,7 @@ import {
   requestedToolModel,
   requireRunnableProvider,
 } from "./model-tools";
-import { startToolless, stopToolless, toollessConfig } from "./profile-generation";
+import { ensureStableToollessDirectory, startToolless, stopToolless, toollessConfig } from "./profile-generation";
 import { cyberAccessProgramForTurn } from "./provider-models";
 import { endSubagent, pushSubagentReport, pushSubagentStep, subagentToolStep } from "./subagent-updates";
 import {
@@ -58,8 +54,6 @@ import {
   workspaceExcludedFolders,
   workspaceWritableRoots,
 } from "./workspace-sandbox";
-
-const logger = createOpenBotLogger("subagent-delegation");
 
 export { DELEGATE_TASK_TOOL, type DelegateTaskInput, delegateTaskToolSchema };
 
@@ -972,17 +966,16 @@ export class DelegatedSubagentRunner {
             active.stopPromise ??= this.#stopTracked(client);
             return yield* new DelegatedSubagentFailed({ reason: "Subagent cancelled.", stopped: true });
           }
-          const tempDir = useTools
+          const toollessDir = useTools
             ? null
-            : yield* Effect.tryPromise({
-                try: () => mkdtemp(join(tmpdir(), "openbot-subagent-")),
-                catch: (error) => {
+            : yield* ensureStableToollessDirectory().pipe(
+                Effect.mapError((error) => {
                   active.stopPromise ??= this.#stopTracked(client);
-                  return new DelegatedSubagentFailed({ reason: String(error) });
-                },
-              });
+                  return new DelegatedSubagentFailed({ reason: this.#errorReason(error) });
+                }),
+              );
           clientOwnedByAcquire = true;
-          return { client, cwd: tempDir ?? context.agent.workspacePath, tempDir };
+          return { client, cwd: toollessDir ?? context.agent.workspacePath };
         }),
         ({ client, cwd }) =>
           this.#executeChild(
@@ -1016,7 +1009,7 @@ export class DelegatedSubagentRunner {
               }),
             ),
           ),
-        ({ client, tempDir }) =>
+        ({ client }) =>
           Effect.gen({ self: this }, function* () {
             active.cancel = null;
             let pooled = false;
@@ -1056,17 +1049,6 @@ export class DelegatedSubagentRunner {
                 const pending = active.stopPromise;
                 yield* Effect.promise(() => pending);
               }
-            }
-            if (tempDir) {
-              yield* Effect.tryPromise({
-                try: () => rm(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
-                catch: (cause) => cause,
-              }).pipe(
-                Effect.tapError((cause) =>
-                  Effect.sync(() => logger.warn("Could not remove delegated subagent temp folder.", toLogValue(cause))),
-                ),
-                Effect.ignore,
-              );
             }
           }),
       ).pipe(Effect.result);
@@ -1249,7 +1231,7 @@ export class DelegatedSubagentRunner {
           persistSession: false,
           profileGeneration: !useTools,
           delegatedSubagent: true,
-          promptCache: true,
+          promptCache: useTools,
           sandbox,
           workspaceOnly,
           excludedFolders,

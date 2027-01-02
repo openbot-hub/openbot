@@ -198,7 +198,7 @@ export function readableAnswerInputs(
 }
 
 export function modelAnswerAsk(fields: readonly WorkflowAnswerField[]): string {
-  return `Answer with only one JSON object, with no other text, with these fields:\n${workflowAnswerInstruction(fields)}`;
+  return `Answer with only one JSON object with these fields:\n${workflowAnswerInstruction(fields)}`;
 }
 
 export function workflowAnswerJsonSchema(fields: readonly WorkflowAnswerField[]): DynamicRecord {
@@ -245,6 +245,10 @@ export function answerFixAsk(
   problems: readonly WorkflowAnswerValueProblem[],
 ): string {
   return `Your answer did not fit: ${workflowAnswerFixText(problems)}. Send only the corrected JSON object with these fields:\n${workflowAnswerInstruction(fields)}`;
+}
+
+export function modelAnswerFixAsk(problems: readonly WorkflowAnswerValueProblem[]): string {
+  return `Your answer did not fit: ${workflowAnswerFixText(problems)}. Send only the corrected JSON object.`;
 }
 
 export type ReadAnswer = { output: string } | { problems: WorkflowAnswerValueProblem[] };

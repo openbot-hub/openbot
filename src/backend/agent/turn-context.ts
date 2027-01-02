@@ -22,6 +22,15 @@ import {
 import { compactionLanguageReminder, NATURAL_TURN_REMINDER } from "./openbot-personality";
 import { NO_BIG_FILES_NOTE } from "./runner-files-tool";
 
+const DELIVERED_PICTURE_ACCESS_VALUES = [
+  "available",
+  "free-plan",
+  "api-key",
+  "unknown",
+  "lifted",
+  "no-person",
+] as const;
+
 export interface DeliveredTurnContext {
   readonly agentContext?: string | null | undefined;
   readonly instructionsFile?: string | null | undefined;
@@ -29,13 +38,27 @@ export interface DeliveredTurnContext {
   readonly memoryState?: string | undefined;
   readonly sectionTeammates?: string | null | undefined;
   readonly savedLogins?: boolean | undefined;
-  readonly turnStyleReminder?: boolean | undefined;
   readonly developerInstructions?: string | null | undefined;
   readonly promptsSinceInstructions?: number | undefined;
+  readonly sharedComputers?: string | null | undefined;
+  readonly bigFiles?: string | null | undefined;
+  readonly pictureAccess?: DeliveredPictureAccess | undefined;
 }
 
 export function turnContextDigest(text: string): string {
   return createHash("sha256").update(text).digest("hex");
+}
+
+function compareText(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function normalizedSectionTeammates(section: SectionTeammates | null): SectionTeammates | null {
+  if (!section) return null;
+  return {
+    name: section.name,
+    members: [...section.members].sort((left, right) => compareText(left.id, right.id)),
+  };
 }
 
 function memoryContextDigest(context: MemoryContext): string {
@@ -43,7 +66,7 @@ function memoryContextDigest(context: MemoryContext): string {
 }
 
 function sectionTeammatesDigest(section: SectionTeammates | null): string {
-  return turnContextDigest(JSON.stringify(section));
+  return turnContextDigest(JSON.stringify(normalizedSectionTeammates(section)));
 }
 
 function instructionsFileDigest(file: InstructionsFileText | null): string {
@@ -60,6 +83,9 @@ export function deliveredTurnContextFromParams(params: unknown, includeSessionTe
   if (!isDynamicRecord(params)) return {};
   const memories = readMemoryContext(params);
   const developerInstructions = isString(params.developerInstructions) ? params.developerInstructions : "";
+  const pictureAccess = isOneOf(DELIVERED_PICTURE_ACCESS_VALUES, params.pictureAccess)
+    ? params.pictureAccess
+    : undefined;
   return {
     ...(includeSessionText && isString(params.agentContext)
       ? { agentContext: turnContextDigest(params.agentContext) }
@@ -73,8 +99,16 @@ export function deliveredTurnContextFromParams(params: unknown, includeSessionTe
       ? { sectionTeammates: sectionTeammatesDigest(readSectionTeammates(params.sectionTeammates)) }
       : {}),
     ...(typeof params.savedLogins === "boolean" ? { savedLogins: params.savedLogins } : {}),
-    ...(params.turnStyleReminder === true ? { turnStyleReminder: true } : {}),
     ...(developerInstructions.length > 0 ? { developerInstructions: turnContextDigest(developerInstructions) } : {}),
+    ...(isString(params.openBotSharedComputers)
+      ? {
+          sharedComputers: params.openBotSharedComputers ? turnContextDigest(params.openBotSharedComputers) : null,
+        }
+      : {}),
+    ...(isString(params.openBotBigFiles)
+      ? { bigFiles: params.openBotBigFiles ? turnContextDigest(params.openBotBigFiles) : null }
+      : {}),
+    ...(pictureAccess !== undefined ? { pictureAccess } : {}),
   };
 }
 
@@ -88,7 +122,6 @@ export function parseDeliveredTurnContext(value: unknown): DeliveredTurnContext 
   const memoryState = isString(value.memoryState) ? value.memoryState : undefined;
   const sectionTeammates = readNullableString(value.sectionTeammates);
   const savedLogins = typeof value.savedLogins === "boolean" ? value.savedLogins : undefined;
-  const turnStyleReminder = typeof value.turnStyleReminder === "boolean" ? value.turnStyleReminder : undefined;
   const developerInstructions = readNullableString(value.developerInstructions);
   const promptsSinceInstructions =
     isNumber(value.promptsSinceInstructions) &&
@@ -96,6 +129,9 @@ export function parseDeliveredTurnContext(value: unknown): DeliveredTurnContext 
     value.promptsSinceInstructions > 0
       ? value.promptsSinceInstructions
       : undefined;
+  const sharedComputers = readNullableString(value.sharedComputers);
+  const bigFiles = readNullableString(value.bigFiles);
+  const pictureAccess = isOneOf(DELIVERED_PICTURE_ACCESS_VALUES, value.pictureAccess) ? value.pictureAccess : undefined;
   if (
     agentContext === undefined &&
     instructionsFile === undefined &&
@@ -103,9 +139,11 @@ export function parseDeliveredTurnContext(value: unknown): DeliveredTurnContext 
     memoryState === undefined &&
     sectionTeammates === undefined &&
     savedLogins === undefined &&
-    turnStyleReminder === undefined &&
     developerInstructions === undefined &&
-    promptsSinceInstructions === undefined
+    promptsSinceInstructions === undefined &&
+    sharedComputers === undefined &&
+    bigFiles === undefined &&
+    pictureAccess === undefined
   )
     return null;
   return {
@@ -115,9 +153,11 @@ export function parseDeliveredTurnContext(value: unknown): DeliveredTurnContext 
     ...(memoryState !== undefined ? { memoryState } : {}),
     ...(sectionTeammates !== undefined ? { sectionTeammates } : {}),
     ...(savedLogins !== undefined ? { savedLogins } : {}),
-    ...(turnStyleReminder !== undefined ? { turnStyleReminder } : {}),
     ...(developerInstructions !== undefined ? { developerInstructions } : {}),
     ...(promptsSinceInstructions !== undefined ? { promptsSinceInstructions } : {}),
+    ...(sharedComputers !== undefined ? { sharedComputers } : {}),
+    ...(bigFiles !== undefined ? { bigFiles } : {}),
+    ...(pictureAccess !== undefined ? { pictureAccess } : {}),
   };
 }
 
@@ -153,11 +193,13 @@ export class TurnContext {
     { current: SectionTeammates | null; delivered: SectionTeammates | null | undefined }
   >();
   readonly #instructionsFiles = new Map<string, SessionText<InstructionsFileText | null>>();
+  readonly #instructionsReadByCli = new Set<string>();
   readonly #savedLogins = new Map<string, { current: boolean; delivered: boolean | undefined }>();
   readonly #agentContexts = new Map<string, SessionText<string>>();
-  readonly #styleReminders = new Map<string, boolean>();
+  readonly #styleReminders = new Set<string>();
   readonly #sharedComputers = new Map<string, string>();
   readonly #bigFiles = new Map<string, string>();
+  readonly #apiReferences = new Map<string, string>();
   readonly #pictureAccess = new Map<string, DeliveredPictureAccess>();
   readonly #memoryMoved = new Map<string, string>();
   readonly #stopNotes = new Map<string, string>();
@@ -168,11 +210,14 @@ export class TurnContext {
 
   set(threadId: string, params: unknown, resume: boolean): void {
     const persisted = resume ? readDeliveredTurnContext(params) : null;
-    if (resume && !this.#pictureAccess.has(threadId)) this.#pictureAccess.set(threadId, "unknown");
-    if (isDynamicRecord(params) && params.turnStyleReminder === true) {
-      if (!this.#styleReminders.has(threadId))
-        this.#styleReminders.set(threadId, persisted?.turnStyleReminder === true);
-    } else this.#styleReminders.delete(threadId);
+    if (resume && !this.#pictureAccess.has(threadId))
+      this.#pictureAccess.set(threadId, persisted?.pictureAccess ?? "unknown");
+    if (resume && !this.#sharedComputers.has(threadId) && persisted?.sharedComputers)
+      this.#sharedComputers.set(threadId, persisted.sharedComputers);
+    if (resume && !this.#bigFiles.has(threadId) && persisted?.bigFiles !== undefined)
+      this.#bigFiles.set(threadId, persisted.bigFiles ?? "");
+    if (isDynamicRecord(params) && params.turnStyleReminder === true) this.#styleReminders.add(threadId);
+    else this.#styleReminders.delete(threadId);
     const current = readMemoryContext(params);
     if (current) {
       const memory = this.#memories.get(threadId);
@@ -215,17 +260,20 @@ export class TurnContext {
       );
     if (isDynamicRecord(params) && "instructionsFile" in params) {
       const currentFile = readInstructionsFile(params.instructionsFile);
+      const known = this.#instructionsFiles.get(threadId);
+      const recorded = persisted?.instructionsFile;
+      const sameAsRecorded = recorded === instructionsFileDigest(currentFile);
+      const readByCli = params.instructionsFileReadByCli === true;
+      if (readByCli) this.#instructionsReadByCli.add(threadId);
+      else this.#instructionsReadByCli.delete(threadId);
+      const noTextToReplace = readByCli && (known ? known.delivered === null : !recorded || sameAsRecorded);
       this.#instructionsFiles.set(
         threadId,
         nextSessionText(
-          this.#instructionsFiles.get(threadId),
+          noTextToReplace ? undefined : known,
           currentFile,
-          params.instructionsFileInSession === true,
-          persisted?.instructionsFile && persisted.instructionsFile === instructionsFileDigest(currentFile)
-            ? currentFile
-            : resume
-              ? undefined
-              : null,
+          noTextToReplace || params.instructionsFileInSession === true,
+          sameAsRecorded ? currentFile : resume ? undefined : null,
           sameInstructionsFile,
         ),
       );
@@ -262,7 +310,7 @@ export class TurnContext {
       matched = end === -1 ? SHARED_COMPUTERS_START : item.text.slice(start, end + sharedComputersEnd.length);
     }
     if (matched === SHARED_COMPUTERS_CLEARED_NOTE) this.#sharedComputers.delete(threadId);
-    else if (matched !== null) this.#sharedComputers.set(threadId, matched);
+    else if (matched !== null) this.#sharedComputers.set(threadId, turnContextDigest(matched));
   }
 
   take(threadId: string, params: unknown, command = false, pictureAccess?: CodexPictureAccess): string[] {
@@ -281,9 +329,11 @@ export class TurnContext {
       !command && isDynamicRecord(params) && isString(params.openBotSharedComputers)
         ? params.openBotSharedComputers
         : undefined;
+    const sharedComputersDigest =
+      sharedComputers === undefined ? undefined : sharedComputers.length > 0 ? turnContextDigest(sharedComputers) : "";
     const previousSharedComputers = this.#sharedComputers.get(threadId);
     const sharedComputersBlock =
-      sharedComputers === undefined || sharedComputers === previousSharedComputers
+      sharedComputers === undefined || sharedComputersDigest === previousSharedComputers
         ? null
         : sharedComputers.length > 0
           ? sharedComputers
@@ -292,19 +342,37 @@ export class TurnContext {
             : null;
     const bigFiles =
       !command && isDynamicRecord(params) && isString(params.openBotBigFiles) ? params.openBotBigFiles : undefined;
+    const bigFilesDigest = bigFiles === undefined ? undefined : bigFiles.length > 0 ? turnContextDigest(bigFiles) : "";
     const previousBigFiles = this.#bigFiles.get(threadId) ?? "";
     const bigFilesBlock =
-      bigFiles === undefined || bigFiles === previousBigFiles ? null : bigFiles || NO_BIG_FILES_NOTE;
-    if (bigFiles !== undefined) this.#bigFiles.set(threadId, bigFiles);
+      bigFiles === undefined || bigFilesDigest === previousBigFiles ? null : bigFiles || NO_BIG_FILES_NOTE;
+    if (bigFilesDigest !== undefined) this.#bigFiles.set(threadId, bigFilesDigest);
     if (command || sharedComputers === "") this.#sharedComputers.delete(threadId);
-    else if (sharedComputers !== undefined) this.#sharedComputers.set(threadId, sharedComputers);
+    else if (sharedComputersDigest !== undefined) this.#sharedComputers.set(threadId, sharedComputersDigest);
+    const apiReference =
+      !command && isDynamicRecord(params) && isString(params.openBotApiReference)
+        ? params.openBotApiReference
+        : undefined;
+    const apiReferenceDigest = apiReference !== undefined ? turnContextDigest(apiReference) : undefined;
+    const apiReferenceBlock =
+      apiReference !== undefined && apiReferenceDigest !== this.#apiReferences.get(threadId) ? apiReference : null;
+    if (command) this.#apiReferences.delete(threadId);
+    else if (apiReferenceDigest !== undefined) this.#apiReferences.set(threadId, apiReferenceDigest);
     const deliveredAccess = this.#pictureAccess.get(threadId);
     const noPersonWaits = isDynamicRecord(params) && params.openBotNoPersonWaits === true;
     const pictureNote =
-      teammates && pictureAccess ? codexPictureAccessNote(deliveredAccess, pictureAccess, noPersonWaits) : null;
-    if (pictureAccess && (pictureAccess === "available" || !noPersonWaits)) {
-      const hadNote = deliveredAccess !== undefined && deliveredAccess !== "available";
-      this.#pictureAccess.set(threadId, pictureAccess === "available" && hadNote ? "lifted" : pictureAccess);
+      !command && teammates && pictureAccess
+        ? codexPictureAccessNote(deliveredAccess, pictureAccess, noPersonWaits)
+        : null;
+    if (!command && pictureAccess) {
+      if (pictureAccess === "available") {
+        const hadNote = deliveredAccess !== undefined && deliveredAccess !== "available";
+        this.#pictureAccess.set(threadId, hadNote ? "lifted" : "available");
+      } else if (!noPersonWaits) {
+        this.#pictureAccess.set(threadId, pictureAccess);
+      } else if (pictureNote !== null) {
+        this.#pictureAccess.set(threadId, "no-person");
+      }
     }
     const blocks = command
       ? []
@@ -314,14 +382,14 @@ export class TurnContext {
           memory ? memoryContextUpdate(memory.delivered, memory.current) : null,
           this.#memoryMoved.get(threadId) ?? null,
           teammates ? sectionTeammatesUpdate(teammates.delivered, teammates.current) : null,
-          file ? instructionsFileUpdate(file.delivered, file.current) : null,
+          file ? instructionsFileUpdate(file.delivered, file.current, this.#instructionsReadByCli.has(threadId)) : null,
           logins ? savedLoginsUpdate(logins.delivered, logins.current) : null,
           pictureNote,
           sharedComputersBlock,
           bigFilesBlock,
-          this.#styleReminders.get(threadId) === false ? NATURAL_TURN_REMINDER : null,
+          this.#styleReminders.has(threadId) ? NATURAL_TURN_REMINDER : null,
           this.#compacted.has(threadId) ? compactionLanguageReminder(this.#userLanguageSamples.get(threadId)) : null,
-          isDynamicRecord(params) && isString(params.openBotApiReference) ? params.openBotApiReference : null,
+          apiReferenceBlock,
           isDynamicRecord(params) && isString(params.openBotLocalTime) ? params.openBotLocalTime : null,
         ].filter((block): block is string => block !== null);
     if (memory) memory.delivered = command ? null : memory.current;
@@ -334,7 +402,6 @@ export class TurnContext {
     if (file) file.delivered = command ? file.atStart?.value : file.current;
     if (logins) logins.delivered = command ? undefined : logins.current;
     if (context) context.delivered = command ? context.atStart?.value : context.current;
-    if (this.#styleReminders.has(threadId)) this.#styleReminders.set(threadId, !command);
     return blocks;
   }
 
@@ -349,9 +416,9 @@ export class TurnContext {
     if (logins) logins.delivered = undefined;
     const context = this.#agentContexts.get(threadId);
     if (context) context.delivered = context.atStart?.value;
-    if (this.#styleReminders.has(threadId)) this.#styleReminders.set(threadId, false);
     this.#sharedComputers.delete(threadId);
     this.#bigFiles.delete(threadId);
+    this.#apiReferences.delete(threadId);
     const pictureAccess = this.#pictureAccess.get(threadId);
     if (pictureAccess && pictureAccess !== "available") this.#pictureAccess.set(threadId, "unknown");
     if (this.#reminded.delete(threadId)) this.#compacted.add(threadId);
@@ -399,11 +466,13 @@ export class TurnContext {
     this.#memories.delete(threadId);
     this.#teammates.delete(threadId);
     this.#instructionsFiles.delete(threadId);
+    this.#instructionsReadByCli.delete(threadId);
     this.#savedLogins.delete(threadId);
     this.#agentContexts.delete(threadId);
     this.#styleReminders.delete(threadId);
     this.#sharedComputers.delete(threadId);
     this.#bigFiles.delete(threadId);
+    this.#apiReferences.delete(threadId);
     this.#pictureAccess.delete(threadId);
     this.#memoryMoved.delete(threadId);
     this.#stopNotes.delete(threadId);
@@ -443,7 +512,7 @@ function readSectionTeammates(value: unknown): SectionTeammates | null {
     (member): member is SectionTeammates["members"][number] =>
       isDynamicRecord(member) && isString(member.id) && isString(member.name) && isString(member.title),
   );
-  return members.length > 0 ? { name: value.name, members } : null;
+  return members.length > 0 ? normalizedSectionTeammates({ name: value.name, members }) : null;
 }
 
 function readInstructionsFile(value: unknown): InstructionsFileText | null {

@@ -113,7 +113,18 @@ export const generateSetupAgents = Effect.fn("Agent.generateSetupAgents")(functi
   redact: (text: string) => string,
   cancelled: () => boolean,
 ) {
-  const response = yield* generateTextWithoutTools(client, model, setupAgentsPrompt(history, language), cancelled);
+  const response = yield* generateTextWithoutTools(
+    client,
+    model,
+    setupAgentsPrompt(history, language),
+    cancelled,
+    undefined,
+    "text",
+    [],
+    null,
+    null,
+    true,
+  );
   const parsed = yield* parseGeneratedObject(response);
   const agents = decodeSetupAgents(parsed, history.length, redact);
   if (!agents)

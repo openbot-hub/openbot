@@ -51,6 +51,7 @@ export interface RemoteInvitePreview {
   inviteId: string;
   hostId: string;
   hostName: string;
+  appearance?: ServerAppearance | null;
   role: "admin" | "member";
   expiresAt: number;
   emailBound: boolean;
@@ -277,6 +278,7 @@ export function decodeRemoteInvitePreview(value: unknown): RemoteInvitePreview {
     inviteId: requiredString(record, "inviteId"),
     hostId: requiredString(record, "hostId"),
     hostName: requiredString(record, "hostName"),
+    ...optionalServerAppearanceField(record.appearance),
     role: record.role,
     expiresAt: record.expiresAt,
     emailBound: record.emailBound,

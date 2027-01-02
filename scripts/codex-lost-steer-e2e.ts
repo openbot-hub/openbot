@@ -110,6 +110,13 @@ const finishOnRelease = (threadId, turnId) => {
       const mode = control().mode;
       if (text.includes("HOLD-TURN")) {
         heldTurns.set(threadId + "/" + turnId, "held");
+        const written = /WRITES-(ANSWER|NOTE)/.exec(text.split("--- current message ---").pop());
+        if (written) {
+          const note = written[1] === "NOTE";
+          const itemId = (note ? "note-" : "message-") + turnId;
+          write({ method: "item/started", params: { threadId, turnId, item: { type: "agentMessage", id: itemId, text: "", phase: note ? "commentary" : "final_answer" } } });
+          write({ method: "item/agentMessage/delta", params: { threadId, turnId, itemId, delta: "Teammate answered" } });
+        }
         if (text.includes("OWN-NEW-CHAT")) sendTool("own-" + turnId, threadId, turnId, "openbot.start_new_chat", {});
         return finishOnRelease(threadId, turnId);
       }
@@ -726,6 +733,18 @@ try {
       request: { text: "For information.", expectsReply: false },
       reason: "own-turn",
     },
+    {
+      name: "notice while the final answer is written",
+      turn: "answer",
+      request: { text: "News during the answer.", expectsReply: false },
+      reason: "own-turn",
+    },
+    {
+      name: "notice while a progress note is written",
+      turn: "note",
+      request: { text: "News during the note.", expectsReply: false },
+      reason: null,
+    },
     { name: "reply after it asked for a new chat", turn: "new-chat", request: reply, reason: "new-chat" },
     { name: "reply in Queue mode", turn: "queue", request: reply, reason: "recipient-queues" },
   ] as const;
@@ -736,11 +755,23 @@ try {
       await setControl({ mode: "teammate" });
       await runCauseEffect(agents.sendMessage({ agentId: recipient.id, text: "HOLD-TURN" }));
     } else {
-      const text = turn === "own-chat" ? "HOLD-TURN OWN-NEW-CHAT" : "HOLD-TURN";
+      const marks: Partial<Record<typeof turn, string>> = {
+        "own-chat": " OWN-NEW-CHAT",
+        answer: " WRITES-ANSWER",
+        note: " WRITES-NOTE",
+      };
+      const text = `HOLD-TURN${marks[turn] ?? ""}`;
       await sendAs(colleague.id, recipient.id, { text });
     }
-    await running("the held turn", recipient.id);
+    const heldTurn = await running("the held turn", recipient.id);
     if (turn === "own-chat") await newChatAsked("requested");
+    if (turn === "answer" || turn === "note")
+      await waitFor(`${name}: the text`, async () =>
+        (await runCauseEffect(agents.readConversation(recipient.id))).messages.some(
+          (message) =>
+            message.turnId === heldTurn && message.status === "streaming" && message.text.startsWith("Teammate"),
+        ),
+      );
     if (turn === "new-chat") {
       await setControl({ mode: "teammate", newChatFor: recipient.id });
       await runCauseEffect(agents.sendMessage({ agentId: asker.id, text: "ASK-TEAMMATE now." }));
@@ -753,6 +784,16 @@ try {
     assert.equal(found.outcome, reason ? "queued" : "steered", `${name}: wrong outcome`);
     assert.equal(found.queuedBecause, reason, `${name}: wrong reason`);
     assert.equal(Boolean(found.note), Boolean(reason), `${name}: the note does not match the wait`);
+    if (turn === "answer") {
+      await releaseAll();
+      const { messages } = await runCauseEffect(agents.readConversation(recipient.id));
+      const texts = messages.filter(({ author }) => author === "assistant").map(({ text }) => text);
+      assert.deepEqual(
+        texts.slice(-2),
+        ["Teammate answered.", "Answered: News during the answer."],
+        `${name}: the answer is cut or the message got no turn`,
+      );
+    }
     if (name === "request") {
       await releaseAll();
       report.requestResults = { asker: resultsFor(asker.id), colleague: resultsFor(colleague.id) };

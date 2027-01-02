@@ -190,7 +190,7 @@ export const messages = {
   "mobile.settings.appearance.showMemoryChanges": "إظهار الذكريات المحفوظة",
   "mobile.settings.appearance.showAcpNotes": "إظهار ملاحظات وكلاء ACP",
   "mobile.settings.appearance.showAcpNotesFooter":
-    "يعرض الملاحظات التي يكتبها Gemini وGrok ووكلاء ACP الآخرون بين الخطوات كرسائل في الدردشة. قد تحتوي بعض الملاحظات على تفكير الوكيل.",
+    "يعرض الملاحظات التي يكتبها Grok ووكلاء ACP الآخرون بين الخطوات كرسائل في الدردشة. قد تحتوي بعض الملاحظات على تفكير الوكيل.",
   "mobile.settings.appearance.fullVisuals": "إظهار المعاينات المرئية كاملة",
   "mobile.settings.gestures.title": "الإيماءات والاهتزاز",
   "mobile.settings.gestures.drawerSwipe": "السحب للرجوع يفتح الشريط الجانبي",

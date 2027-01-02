@@ -3,6 +3,7 @@ import {
   type DashboardAction,
   type DashboardCard,
   type DashboardCardTab,
+  type DashboardFilter,
   DashboardRefusal,
   type DashboardSnapshot,
   withRefreshedDashboardCard,
@@ -15,6 +16,7 @@ import { type DashboardPort, dashboardPort } from "./dashboard-port";
 
 const NO_CARDS: readonly DashboardCard[] = [];
 const NO_TABS: readonly DashboardCardTab[] = [];
+const NO_FILTERS: readonly DashboardFilter[] = [];
 
 function keptCards(previous: DashboardSnapshot | null, next: DashboardSnapshot): DashboardSnapshot {
   if (!previous) return next;
@@ -159,6 +161,8 @@ export function createDashboardStore(serverId: () => string, calls: () => Dashbo
     cards: () => snapshot()?.cards ?? NO_CARDS,
     hasTabs: () => snapshot()?.tabs !== undefined,
     tabs: () => snapshot()?.tabs ?? NO_TABS,
+    hasFilters: () => snapshot()?.filters !== undefined,
+    filters: () => snapshot()?.filters ?? NO_FILTERS,
     change,
     refresh,
   };
