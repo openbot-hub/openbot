@@ -16,58 +16,60 @@ export function FixAgentErrors() {
 
       <h2>Quick reference</h2>
 
-      <table>
-        <thead>
-          <tr>
-            <th>Error text</th>
-            <th>Agent</th>
-            <th>Cause</th>
-            <th>Fix</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>
-              <code>Response still truncated after two output token limit continuations</code>
-            </td>
-            <td>OpenCode</td>
-            <td>The reply was longer than the model's output limit three times.</td>
-            <td>Choose a lower effort or another model, or set a larger Max output.</td>
-          </tr>
-          <tr>
-            <td>
-              <code>CERT_NOT_YET_VALID: certificate is not yet valid</code>
-            </td>
-            <td>All</td>
-            <td>The date or time on the computer is wrong.</td>
-            <td>Correct the date and time.</td>
-          </tr>
-          <tr>
-            <td>
-              <code>paginated_threads is not supported yet</code>
-            </td>
-            <td>Codex (ChatGPT)</td>
-            <td>The new session has no saved turn yet.</td>
-            <td>Nothing. You can ignore it.</td>
-          </tr>
-          <tr>
-            <td>
-              <code>workspace routing discovery unauthorized (401)</code>
-            </td>
-            <td>Codex (ChatGPT)</td>
-            <td>Your ChatGPT sign-in expired.</td>
-            <td>Sign in to ChatGPT again.</td>
-          </tr>
-          <tr>
-            <td>
-              <code>workspace routing discovery failed</code> or <code>timed out (code -32603)</code>
-            </td>
-            <td>Codex (ChatGPT)</td>
-            <td>Codex could not connect to its service.</td>
-            <td>Check the network, then try again.</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="post-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Error text</th>
+              <th>Agent</th>
+              <th>Cause</th>
+              <th>Fix</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <code>Response still truncated after two output token limit continuations</code>
+              </td>
+              <td>OpenCode</td>
+              <td>The reply was longer than the model's output limit three times.</td>
+              <td>Choose a lower effort or another model, or set a larger Max output.</td>
+            </tr>
+            <tr>
+              <td>
+                <code>CERT_NOT_YET_VALID: certificate is not yet valid</code>
+              </td>
+              <td>All</td>
+              <td>The date or time on the computer is wrong.</td>
+              <td>Correct the date and time.</td>
+            </tr>
+            <tr>
+              <td>
+                <code>paginated_threads is not supported yet</code>
+              </td>
+              <td>Codex (ChatGPT)</td>
+              <td>The new session has no saved turn yet.</td>
+              <td>Nothing. You can ignore it.</td>
+            </tr>
+            <tr>
+              <td>
+                <code>workspace routing discovery unauthorized (401)</code>
+              </td>
+              <td>Codex (ChatGPT)</td>
+              <td>Your ChatGPT sign-in expired.</td>
+              <td>Sign in to ChatGPT again.</td>
+            </tr>
+            <tr>
+              <td>
+                <code>workspace routing discovery failed</code> or <code>timed out (code -32603)</code>
+              </td>
+              <td>Codex (ChatGPT)</td>
+              <td>Codex could not connect to its service.</td>
+              <td>Check the network, then try again.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <h2>"Response still truncated after two output token limit continuations"</h2>
 

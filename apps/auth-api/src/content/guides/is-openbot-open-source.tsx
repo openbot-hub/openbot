@@ -24,44 +24,46 @@ export function IsOpenBotOpenSource() {
 
       <h2>OpenBot license at a glance</h2>
 
-      <table>
-        <thead>
-          <tr>
-            <th>Question</th>
-            <th>Answer</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Is the source code public?</td>
-            <td>Yes. The code of the apps and the server is on GitHub.</td>
-          </tr>
-          <tr>
-            <td>Which license?</td>
-            <td>PolyForm Noncommercial 1.0.0.</td>
-          </tr>
-          <tr>
-            <td>Can I use it for free?</td>
-            <td>Yes, for any noncommercial purpose.</td>
-          </tr>
-          <tr>
-            <td>Can I change the code?</td>
-            <td>Yes, for a noncommercial purpose.</td>
-          </tr>
-          <tr>
-            <td>Can I share my copy?</td>
-            <td>Yes, with the license terms and its required notices.</td>
-          </tr>
-          <tr>
-            <td>Can my company use it at work?</td>
-            <td>Yes, with a commercial license.</td>
-          </tr>
-          <tr>
-            <td>Do AI agents count as users?</td>
-            <td>No. Only people need a license.</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="post-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Question</th>
+              <th>Answer</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Is the source code public?</td>
+              <td>Yes. The code of the apps and the server is on GitHub.</td>
+            </tr>
+            <tr>
+              <td>Which license?</td>
+              <td>PolyForm Noncommercial 1.0.0.</td>
+            </tr>
+            <tr>
+              <td>Can I use it for free?</td>
+              <td>Yes, for any noncommercial purpose.</td>
+            </tr>
+            <tr>
+              <td>Can I change the code?</td>
+              <td>Yes, for a noncommercial purpose.</td>
+            </tr>
+            <tr>
+              <td>Can I share my copy?</td>
+              <td>Yes, with the license terms and its required notices.</td>
+            </tr>
+            <tr>
+              <td>Can my company use it at work?</td>
+              <td>Yes, with a commercial license.</td>
+            </tr>
+            <tr>
+              <td>Do AI agents count as users?</td>
+              <td>No. Only people need a license.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <h2>What you can do for free</h2>
 

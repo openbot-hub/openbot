@@ -54,28 +54,30 @@ export function InstallOpenBotVPS() {
 
       <h2>2. Choose an installation method</h2>
 
-      <table>
-        <thead>
-          <tr>
-            <th>Method</th>
-            <th>When to use it</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>
-              <strong>Ubuntu installer</strong>
-            </td>
-            <td>You want OpenBot to run as a system service on the VPS.</td>
-          </tr>
-          <tr>
-            <td>
-              <strong>Docker Compose</strong>
-            </td>
-            <td>You already manage services with Docker, or prefer to keep OpenBot in a container.</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="post-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Method</th>
+              <th>When to use it</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <strong>Ubuntu installer</strong>
+              </td>
+              <td>You want OpenBot to run as a system service on the VPS.</td>
+            </tr>
+            <tr>
+              <td>
+                <strong>Docker Compose</strong>
+              </td>
+              <td>You already manage services with Docker, or prefer to keep OpenBot in a container.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <h3>Option A: Install directly on Ubuntu</h3>
 
@@ -264,40 +266,42 @@ export function InstallOpenBotVPS() {
 
       <p>For the direct Ubuntu installation, these are the main commands:</p>
 
-      <table>
-        <thead>
-          <tr>
-            <th>Task</th>
-            <th>Command</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Check the server</td>
-            <td>
-              <code>sudo openbot status</code>
-            </td>
-          </tr>
-          <tr>
-            <td>Follow its logs</td>
-            <td>
-              <code>sudo openbot logs -f</code>
-            </td>
-          </tr>
-          <tr>
-            <td>Restart OpenBot</td>
-            <td>
-              <code>sudo openbot restart</code>
-            </td>
-          </tr>
-          <tr>
-            <td>Install the latest update</td>
-            <td>
-              <code>sudo openbot update</code>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="post-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Task</th>
+              <th>Command</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Check the server</td>
+              <td>
+                <code>sudo openbot status</code>
+              </td>
+            </tr>
+            <tr>
+              <td>Follow its logs</td>
+              <td>
+                <code>sudo openbot logs -f</code>
+              </td>
+            </tr>
+            <tr>
+              <td>Restart OpenBot</td>
+              <td>
+                <code>sudo openbot restart</code>
+              </td>
+            </tr>
+            <tr>
+              <td>Install the latest update</td>
+              <td>
+                <code>sudo openbot update</code>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <p>
         An update restarts OpenBot, so run it when an interruption is acceptable. Back up the server data first. The

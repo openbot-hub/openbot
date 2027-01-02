@@ -310,6 +310,16 @@
   font-size: 15px;
 }
 
+.post-prose .post-table-wrap {
+  max-width: 100%;
+  margin: 0 0 24px;
+  overflow-x: auto;
+}
+
+.post-prose .post-table-wrap > table {
+  margin-bottom: 0;
+}
+
 .post-prose th,
 .post-prose td {
   padding: 10px 12px;
@@ -428,14 +438,6 @@
 
   .post-featured-art {
     order: -1;
-  }
-}
-
-@media (max-width: 720px) {
-  .post-prose table {
-    display: block;
-    max-width: 100%;
-    overflow-x: auto;
   }
 }
 

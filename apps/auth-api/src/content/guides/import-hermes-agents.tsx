@@ -48,34 +48,36 @@ export function ImportHermesAgents() {
 
       <h2>2. Choose an import option</h2>
 
-      <table>
-        <thead>
-          <tr>
-            <th>Option in OpenBot</th>
-            <th>When to use it</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>
-              <strong>Read this computer</strong> or <strong>Read the server</strong>
-            </td>
-            <td>Hermes and the destination OpenBot run on the same machine. No ZIP is needed.</td>
-          </tr>
-          <tr>
-            <td>
-              <strong>Install with a command</strong>
-            </td>
-            <td>Add the export skill in Hermes with one command, then import its ZIP into OpenBot.</td>
-          </tr>
-          <tr>
-            <td>
-              <strong>Set it up yourself</strong>
-            </td>
-            <td>Save the supplied skill file in Hermes yourself, then use the same ZIP export flow.</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="post-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Option in OpenBot</th>
+              <th>When to use it</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <strong>Read this computer</strong> or <strong>Read the server</strong>
+              </td>
+              <td>Hermes and the destination OpenBot run on the same machine. No ZIP is needed.</td>
+            </tr>
+            <tr>
+              <td>
+                <strong>Install with a command</strong>
+              </td>
+              <td>Add the export skill in Hermes with one command, then import its ZIP into OpenBot.</td>
+            </tr>
+            <tr>
+              <td>
+                <strong>Set it up yourself</strong>
+              </td>
+              <td>Save the supplied skill file in Hermes yourself, then use the same ZIP export flow.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <p>
         For the two ZIP options, prepare the export on the computer where Hermes runs. You can then import it through
