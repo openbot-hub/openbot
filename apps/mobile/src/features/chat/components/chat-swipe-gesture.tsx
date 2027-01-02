@@ -32,5 +32,6 @@ export const ChatNoHoldAreaContext = createContext<AddChatNoHoldArea | null>(nul
 
 export function ChatHorizontalScrollView(props: ScrollViewProps) {
   const inList = useContext(ChatTimeRevealContext) !== null;
-  return inList ? <GestureScrollView {...props} horizontal /> : <ScrollView {...props} horizontal />;
+  const Scroll = inList ? GestureScrollView : ScrollView;
+  return <Scroll keyboardShouldPersistTaps="always" {...props} horizontal />;
 }
