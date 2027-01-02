@@ -1,4 +1,10 @@
-import type { ChannelMessage, ChannelTask, RoutineRunSource, WorkflowRunSource } from "@openbot/contracts/ipc";
+import {
+  type ChannelMessage,
+  type ChannelTask,
+  type RoutineRunSource,
+  SIGNED_OUT_CHANNEL_MEMBER_ID,
+  type WorkflowRunSource,
+} from "@openbot/contracts/ipc";
 import { channelTaskLineage, requestPerson } from "../channel-management";
 import { channelHandoffSenderAgentId, channelHandoffSenderTurnId } from "../channel-service";
 import type { TurnWork } from "../mailbox-store";
@@ -149,4 +155,42 @@ export function turnWorkOrigin(sources: WorkOriginSources, agentId: string, turn
 
 export function deliveriesWorkOrigin(sources: WorkOriginSources, deliveryIds: readonly string[]): WorkOrigin {
   return new WorkTrace(sources).works(sources.deliveryWork(deliveryIds)).result();
+}
+
+export interface WorkAsker {
+  people: string[];
+  routine: boolean;
+}
+
+export function ownWorkAsker(
+  turnWork: WorkOriginSources["turnWork"],
+  turnOrigins: (turnId: string) => readonly string[],
+  agentId: string,
+  turnId: string,
+): WorkAsker {
+  const nobody: WorkAsker = { people: [], routine: false };
+  const people = new Set<string>();
+  const turns = new Set([turnId]);
+  let routine = false;
+  for (const turn of turns) {
+    const works = turnWork(agentId, turn);
+    const origins = works.length > 0 ? [] : turnOrigins(turn);
+    if (works.length === 0 && origins.length === 0) return nobody;
+    for (const origin of origins) turns.add(origin);
+    for (const work of works) {
+      if (!work || work.outside || work.startedItself || work.channelId !== null || work.channelAnswerTaskId !== null)
+        return nobody;
+      if (work.sender.kind === "routine") {
+        routine = true;
+      } else if (work.sender.kind === "user") {
+        const person = work.senderMemberId ?? SIGNED_OUT_CHANNEL_MEMBER_ID;
+        if (isMcpTaskSender(person)) return nobody;
+        people.add(person);
+      } else {
+        if (work.sender.agentId !== agentId || work.sourceTurnId === null) return nobody;
+        turns.add(work.sourceTurnId);
+      }
+    }
+  }
+  return { people: [...people], routine: routine && people.size === 0 };
 }

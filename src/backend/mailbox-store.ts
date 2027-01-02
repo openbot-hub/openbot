@@ -4602,6 +4602,10 @@ export class MailboxStore {
     return this.#messageById(messageId)?.expectsReply !== false;
   }
 
+  personWroteInTask(taskId: string): boolean {
+    return this.#state.messages.some((message) => message.taskId === taskId && message.sender.kind === "user");
+  }
+
   taskHasSender(taskId: string, match: (memberId: string) => boolean) {
     return this.taskSender(taskId, match) !== null;
   }
