@@ -78,10 +78,7 @@ const Auth = createSimpleContext({
         forgetUnsavedAppData();
       if (state.status === "signed_out") {
         clearServerLastOnline();
-        if (previousAccountId) {
-          forgetUnsavedAppData();
-          keepFirstRunOf((ownerId) => ownerId !== previousAccountId);
-        }
+        if (previousAccountId) keepFirstRunOf((ownerId) => ownerId !== previousAccountId);
       }
       desktopAnalytics.setUser(state.status === "signed_in" ? state.user : null);
       if (state.status !== "signed_in") knownMobileDevices = null;
