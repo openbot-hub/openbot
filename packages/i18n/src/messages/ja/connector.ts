@@ -555,12 +555,20 @@ export const messages = {
   "connector.onePassword.stepCliReady": "バージョン {version} がインストールされています。",
   "connector.onePassword.stepCliMissing":
     "OpenBot は 1Password から専用のフォルダーにダウンロードします。管理者パスワードは不要です。",
+  "connector.onePassword.stepCliPackage":
+    "Linux では、1Password からインストールしてから、このページに戻ってください。OpenBot がダウンロードするコピーは 1Password で使えません。",
   "connector.onePassword.stepCliManual":
     "OpenBot はこのコンピューターにインストールできません。1Password からインストールしてから、このページに戻ってください。",
   "connector.onePassword.installCli": "インストール",
   "connector.onePassword.stepAppTitle": "CLI 連携をオンにする",
   "connector.onePassword.stepAppDescription":
     "1Password アプリで「設定」>「開発者」を開き、「1Password CLI と連携」をオンにしてください。",
+  "connector.onePassword.stepAppRejected":
+    "1Password はこの CLI のコピーを受け付けません。1Password から CLI をインストールしてから、もう一度確認してください。下の「トークンを使う」をクリックすることもできます。",
+  "connector.onePassword.stepAppNoAccount":
+    "1Password CLI でアカウントが見つかりません。1Password アプリにサインインしてから、「設定」>「開発者」を開き、「1Password CLI と連携」をオンにしてください。",
+  "connector.onePassword.stepAppFailed":
+    "1Password CLI が応答を受け取れませんでした。1Password アプリで「設定」>「開発者」を開き、「1Password CLI と連携」がオンになっていることを確認してください。1Password を再起動してから、もう一度確認してください。",
   "connector.onePassword.stepAppReady": "1Password アプリで、CLI が共有保管庫を作成できるようになっています。",
   "connector.onePassword.openApp": "1Password を開く",
   "connector.onePassword.openAppFailed": "OpenBot は 1Password を開けませんでした。",

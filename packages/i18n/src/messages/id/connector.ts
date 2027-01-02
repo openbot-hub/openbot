@@ -539,12 +539,20 @@ export const messages = {
   "connector.onePassword.stepCliReady": "Versi {version} sudah terinstal.",
   "connector.onePassword.stepCliMissing":
     "OpenBot mengunduhnya dari 1Password ke foldernya sendiri. Tidak perlu kata sandi administrator.",
+  "connector.onePassword.stepCliPackage":
+    "Di Linux, instal dari 1Password, lalu kembali ke halaman ini. 1Password tidak menerima salinan yang diunduh OpenBot.",
   "connector.onePassword.stepCliManual":
     "OpenBot tidak dapat menginstalnya di komputer ini. Instal dari 1Password, lalu kembali ke halaman ini.",
   "connector.onePassword.installCli": "Instal",
   "connector.onePassword.stepAppTitle": "Aktifkan integrasi CLI",
   "connector.onePassword.stepAppDescription":
     "Di aplikasi 1Password, buka Settings > Developer dan aktifkan “Integrate with 1Password CLI”.",
+  "connector.onePassword.stepAppRejected":
+    "1Password tidak menerima salinan CLI ini. Instal CLI dari 1Password, lalu periksa lagi. Anda juga dapat mengeklik “Gunakan token” di bawah.",
+  "connector.onePassword.stepAppNoAccount":
+    "CLI 1Password tidak menemukan akun. Masuk ke aplikasi 1Password, lalu buka Settings > Developer dan aktifkan “Integrate with 1Password CLI”.",
+  "connector.onePassword.stepAppFailed":
+    "CLI 1Password tidak mendapat jawaban. Di aplikasi 1Password, buka Settings > Developer dan pastikan “Integrate with 1Password CLI” aktif. Mulai ulang 1Password, lalu periksa lagi.",
   "connector.onePassword.stepAppReady": "Aplikasi 1Password mengizinkan CLI membuat brankas bersama.",
   "connector.onePassword.openApp": "Buka 1Password",
   "connector.onePassword.openAppFailed": "OpenBot tidak dapat membuka 1Password.",

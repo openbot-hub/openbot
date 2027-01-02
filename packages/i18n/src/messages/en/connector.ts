@@ -586,12 +586,20 @@ export const messages = defineMessages("connector", {
   "connector.onePassword.stepCliReady": "Version {version} is installed.",
   "connector.onePassword.stepCliMissing":
     "OpenBot downloads it from 1Password into its own folder. It needs no administrator password.",
+  "connector.onePassword.stepCliPackage":
+    "On Linux, install it from 1Password, then come back to this page. 1Password does not accept the copy that OpenBot downloads.",
   "connector.onePassword.stepCliManual":
     "OpenBot cannot install it on this computer. Install it from 1Password, then come back to this page.",
   "connector.onePassword.installCli": "Install",
   "connector.onePassword.stepAppTitle": "Turn on the CLI integration",
   "connector.onePassword.stepAppDescription":
     "In the 1Password app, open Settings > Developer and turn on “Integrate with 1Password CLI”.",
+  "connector.onePassword.stepAppRejected":
+    "1Password does not accept this copy of the CLI. Install the CLI from 1Password, then check again. You can also click “Use token” below.",
+  "connector.onePassword.stepAppNoAccount":
+    "The 1Password CLI finds no account. Sign in to the 1Password app, then open Settings > Developer and turn on “Integrate with 1Password CLI”.",
+  "connector.onePassword.stepAppFailed":
+    "The 1Password CLI could not get an answer. In the 1Password app, open Settings > Developer and make sure that “Integrate with 1Password CLI” is on. Restart 1Password, then check again.",
   "connector.onePassword.stepAppReady": "The 1Password app lets the CLI create the shared vault.",
   "connector.onePassword.openApp": "Open 1Password",
   "connector.onePassword.openAppFailed": "OpenBot could not open 1Password.",

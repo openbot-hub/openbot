@@ -614,12 +614,20 @@ export const messages = {
   "connector.onePassword.stepCliInstalling": "جارٍ تنزيل 1Password CLI من 1Password",
   "connector.onePassword.stepCliReady": "الإصدار {version} مثبَّت.",
   "connector.onePassword.stepCliMissing": "ينزّله OpenBot من 1Password إلى مجلده الخاص. لا يحتاج إلى كلمة مرور المسؤول.",
+  "connector.onePassword.stepCliPackage":
+    "على Linux، ثبّته من 1Password ثم عُد إلى هذه الصفحة. لا يقبل 1Password النسخة التي ينزّلها OpenBot.",
   "connector.onePassword.stepCliManual":
     "لا يستطيع OpenBot تثبيته على هذا الحاسوب. ثبّته من 1Password، ثم عُد إلى هذه الصفحة.",
   "connector.onePassword.installCli": "تثبيت",
   "connector.onePassword.stepAppTitle": "تشغيل تكامل CLI",
   "connector.onePassword.stepAppDescription":
     "في تطبيق 1Password، افتح Settings > Developer وشغّل «Integrate with 1Password CLI».",
+  "connector.onePassword.stepAppRejected":
+    "لا يقبل 1Password هذه النسخة من CLI. ثبّت CLI من 1Password، ثم تحقّق مجددًا. يمكنك أيضًا النقر على «استخدام رمز» أدناه.",
+  "connector.onePassword.stepAppNoAccount":
+    "لا يعثر 1Password CLI على أي حساب. سجّل الدخول إلى تطبيق 1Password، ثم افتح Settings > Developer وشغّل «Integrate with 1Password CLI».",
+  "connector.onePassword.stepAppFailed":
+    "لم يتلقَّ 1Password CLI ردًا. في تطبيق 1Password، افتح Settings > Developer وتأكد من تشغيل «Integrate with 1Password CLI». أعد تشغيل 1Password، ثم تحقّق مجددًا.",
   "connector.onePassword.stepAppReady": "يسمح تطبيق 1Password لـ CLI بإنشاء الخزنة المشتركة.",
   "connector.onePassword.openApp": "فتح 1Password",
   "connector.onePassword.openAppFailed": "تعذّر على OpenBot فتح 1Password.",

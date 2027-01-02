@@ -17,11 +17,19 @@ function isOnePasswordCliState(value: unknown): value is OnePasswordCliState {
   return value === "checking" || value === "missing" || value === "installing" || value === "ready";
 }
 
+export type OnePasswordAppIssue = "unreachable" | "rejected" | "no-account" | "failed";
+
+function isOnePasswordAppIssue(value: unknown): value is OnePasswordAppIssue {
+  return value === "unreachable" || value === "rejected" || value === "no-account" || value === "failed";
+}
+
 export interface OnePasswordSetup {
   cli: OnePasswordCliState;
   cliVersion: string | null;
   canInstall: boolean;
+  appAcceptsInstall: boolean;
   appIntegration: boolean | null;
+  appIssue: OnePasswordAppIssue | null;
 }
 
 export interface OnePasswordConnectorStatus {
@@ -35,7 +43,14 @@ export interface OnePasswordConnectorStatus {
 
 export const DISCONNECTED_ONEPASSWORD_CONNECTOR: OnePasswordConnectorStatus = {
   state: "disconnected",
-  setup: { cli: "checking", cliVersion: null, canInstall: false, appIntegration: null },
+  setup: {
+    cli: "checking",
+    cliVersion: null,
+    canInstall: false,
+    appAcceptsInstall: true,
+    appIntegration: null,
+    appIssue: null,
+  },
   accounts: [],
   vaultNames: [],
   loginCount: null,
@@ -61,7 +76,9 @@ function parseOnePasswordSetup(value: unknown): OnePasswordSetup | null {
     !isOnePasswordCliState(value.cli) ||
     !(value.cliVersion === null || isString(value.cliVersion)) ||
     !isBoolean(value.canInstall) ||
-    !(value.appIntegration === null || isBoolean(value.appIntegration))
+    !isBoolean(value.appAcceptsInstall) ||
+    !(value.appIntegration === null || isBoolean(value.appIntegration)) ||
+    !(value.appIssue === null || isOnePasswordAppIssue(value.appIssue))
   ) {
     return null;
   }
@@ -69,7 +86,9 @@ function parseOnePasswordSetup(value: unknown): OnePasswordSetup | null {
     cli: value.cli,
     cliVersion: value.cliVersion,
     canInstall: value.canInstall,
+    appAcceptsInstall: value.appAcceptsInstall,
     appIntegration: value.appIntegration,
+    appIssue: value.appIssue,
   };
 }
 

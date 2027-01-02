@@ -18,9 +18,16 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const MISSING: OnePasswordSetup = { cli: "missing", cliVersion: null, canInstall: true, appIntegration: null };
-const INSTALLED: OnePasswordSetup = { cli: "ready", cliVersion: "2.39.0", canInstall: true, appIntegration: false };
-const READY: OnePasswordSetup = { ...INSTALLED, appIntegration: true };
+const READY: OnePasswordSetup = {
+  cli: "ready",
+  cliVersion: "2.39.0",
+  canInstall: true,
+  appAcceptsInstall: true,
+  appIntegration: true,
+  appIssue: null,
+};
+const MISSING: OnePasswordSetup = { ...READY, cli: "missing", cliVersion: null, appIntegration: null };
+const INSTALLED: OnePasswordSetup = { ...READY, appIntegration: false, appIssue: "no-account" };
 
 const args = (status: Partial<OnePasswordConnectorStatus>, busy = false) => ({
   status: { ...DISCONNECTED_ONEPASSWORD_CONNECTOR, setup: MISSING, ...status },
@@ -41,7 +48,17 @@ export const CliInstalling: Story = { args: args({ setup: { ...MISSING, cli: "in
 
 export const CliManualInstall: Story = { args: args({ setup: { ...MISSING, canInstall: false } }) };
 
+export const CliMissingLinux: Story = { args: args({ setup: { ...MISSING, appAcceptsInstall: false } }) };
+
 export const AppIntegrationOff: Story = { args: args({ setup: INSTALLED }) };
+
+export const AppUnreachable: Story = { args: args({ setup: { ...INSTALLED, appIssue: "unreachable" } }) };
+
+export const AppRejectsCli: Story = {
+  args: args({ setup: { ...INSTALLED, appAcceptsInstall: false, appIssue: "rejected" } }),
+};
+
+export const AppCheckFailed: Story = { args: args({ setup: { ...INSTALLED, appIssue: "failed" } }) };
 
 export const ReadyToConnect: Story = { args: args({ setup: READY }) };
 

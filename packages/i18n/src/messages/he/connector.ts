@@ -546,12 +546,20 @@ export const messages = {
   "connector.onePassword.stepCliInstalling": "מוריד את 1Password CLI מ-1Password",
   "connector.onePassword.stepCliReady": "גרסה {version} מותקנת.",
   "connector.onePassword.stepCliMissing": "OpenBot מוריד אותו מ-1Password לתיקייה משלו. אין צורך בסיסמת מנהל.",
+  "connector.onePassword.stepCliPackage":
+    "ב-Linux יש להתקין אותו מ-1Password ואז לחזור לדף הזה. 1Password לא מקבל את העותק ש-OpenBot מוריד.",
   "connector.onePassword.stepCliManual":
     "OpenBot לא יכול להתקין אותו במחשב הזה. יש להתקין אותו מ-1Password ואז לחזור לדף הזה.",
   "connector.onePassword.installCli": "התקנה",
   "connector.onePassword.stepAppTitle": "הפעלת שילוב ה-CLI",
   "connector.onePassword.stepAppDescription":
     "באפליקציית 1Password יש לפתוח הגדרות > מפתחים ולהפעיל את ״Integrate with 1Password CLI״.",
+  "connector.onePassword.stepAppRejected":
+    "1Password לא מקבל את העותק הזה של ה-CLI. יש להתקין את ה-CLI מ-1Password ואז לבדוק שוב. אפשר גם ללחוץ למטה על ״שימוש באסימון״.",
+  "connector.onePassword.stepAppNoAccount":
+    "ה-CLI של 1Password לא מוצא חשבון. יש להתחבר לאפליקציית 1Password, ואז לפתוח הגדרות > מפתחים ולהפעיל את ״Integrate with 1Password CLI״.",
+  "connector.onePassword.stepAppFailed":
+    "ה-CLI של 1Password לא קיבל תשובה. באפליקציית 1Password יש לפתוח הגדרות > מפתחים ולוודא שהאפשרות ״Integrate with 1Password CLI״ פועלת. יש להפעיל מחדש את 1Password ואז לבדוק שוב.",
   "connector.onePassword.stepAppReady": "אפליקציית 1Password מאפשרת ל-CLI ליצור את הכספת המשותפת.",
   "connector.onePassword.openApp": "פתיחת 1Password",
   "connector.onePassword.openAppFailed": "OpenBot לא הצליח לפתוח את 1Password.",

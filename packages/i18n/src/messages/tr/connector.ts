@@ -566,12 +566,20 @@ export const messages = {
   "connector.onePassword.stepCliReady": "{version} sürümü yüklü.",
   "connector.onePassword.stepCliMissing":
     "OpenBot bunu 1Password'den kendi klasörüne indirir. Yönetici parolası gerekmez.",
+  "connector.onePassword.stepCliPackage":
+    "Linux'ta 1Password'den yükleyin, ardından bu sayfaya dönün. 1Password, OpenBot'un indirdiği kopyayı kabul etmez.",
   "connector.onePassword.stepCliManual":
     "OpenBot bunu bu bilgisayara yükleyemiyor. 1Password'den yükleyin, ardından bu sayfaya dönün.",
   "connector.onePassword.installCli": "Yükle",
   "connector.onePassword.stepAppTitle": "CLI entegrasyonunu açın",
   "connector.onePassword.stepAppDescription":
     "1Password uygulamasında Settings > Developer bölümünü açın ve “Integrate with 1Password CLI” seçeneğini açın.",
+  "connector.onePassword.stepAppRejected":
+    "1Password bu CLI kopyasını kabul etmiyor. CLI'yi 1Password'den yükleyin, ardından yeniden denetleyin. Aşağıdaki “Belirteç kullan” düğmesine de tıklayabilirsiniz.",
+  "connector.onePassword.stepAppNoAccount":
+    "1Password CLI hesap bulamıyor. 1Password uygulamasında oturum açın, ardından Settings > Developer bölümünü açın ve “Integrate with 1Password CLI” seçeneğini açın.",
+  "connector.onePassword.stepAppFailed":
+    "1Password CLI yanıt alamadı. 1Password uygulamasında Settings > Developer bölümünü açın ve “Integrate with 1Password CLI” seçeneğinin açık olduğundan emin olun. 1Password'ü yeniden başlatın, ardından yeniden denetleyin.",
   "connector.onePassword.stepAppReady": "1Password uygulaması, CLI'nin paylaşılan kasayı oluşturmasına izin veriyor.",
   "connector.onePassword.openApp": "1Password'ü aç",
   "connector.onePassword.openAppFailed": "OpenBot, 1Password'ü açamadı.",

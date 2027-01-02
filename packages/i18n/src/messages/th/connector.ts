@@ -472,11 +472,19 @@ export const messages = {
   "connector.onePassword.stepCliReady": "ติดตั้งเวอร์ชัน {version} แล้ว",
   "connector.onePassword.stepCliMissing":
     "OpenBot จะดาวน์โหลดจาก 1Password ลงในโฟลเดอร์ของตัวเอง โดยไม่ต้องใช้รหัสผ่านผู้ดูแลระบบ",
+  "connector.onePassword.stepCliPackage":
+    "บน Linux ให้ติดตั้งจาก 1Password แล้วกลับมาที่หน้านี้ 1Password ไม่ยอมรับสำเนาที่ OpenBot ดาวน์โหลด",
   "connector.onePassword.stepCliManual": "OpenBot ติดตั้งบนคอมพิวเตอร์เครื่องนี้ไม่ได้ ติดตั้งจาก 1Password แล้วกลับมาที่หน้านี้",
   "connector.onePassword.installCli": "ติดตั้ง",
   "connector.onePassword.stepAppTitle": "เปิดการผสานรวม CLI",
   "connector.onePassword.stepAppDescription":
     "ในแอป 1Password ให้เปิด Settings > Developer แล้วเปิด “Integrate with 1Password CLI”",
+  "connector.onePassword.stepAppRejected":
+    "1Password ไม่ยอมรับ CLI สำเนานี้ ติดตั้ง CLI จาก 1Password แล้วตรวจสอบอีกครั้ง หรือคลิก “ใช้โทเค็น” ด้านล่าง",
+  "connector.onePassword.stepAppNoAccount":
+    "1Password CLI ไม่พบบัญชี ลงชื่อเข้าใช้แอป 1Password แล้วเปิด Settings > Developer และเปิด “Integrate with 1Password CLI”",
+  "connector.onePassword.stepAppFailed":
+    "1Password CLI ไม่ได้รับคำตอบ ในแอป 1Password ให้เปิด Settings > Developer และตรวจสอบว่าเปิด “Integrate with 1Password CLI” อยู่ รีสตาร์ท 1Password แล้วตรวจสอบอีกครั้ง",
   "connector.onePassword.stepAppReady": "แอป 1Password อนุญาตให้ CLI สร้างห้องนิรภัยที่แชร์แล้ว",
   "connector.onePassword.openApp": "เปิด 1Password",
   "connector.onePassword.openAppFailed": "OpenBot เปิด 1Password ไม่สำเร็จ",

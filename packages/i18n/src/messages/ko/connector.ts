@@ -507,11 +507,19 @@ export const messages = {
   "connector.onePassword.stepCliReady": "버전 {version}이(가) 설치돼 있어요.",
   "connector.onePassword.stepCliMissing":
     "OpenBot이 1Password에서 자체 폴더로 다운로드해요. 관리자 비밀번호는 필요 없어요.",
+  "connector.onePassword.stepCliPackage":
+    "Linux에서는 1Password에서 직접 설치한 뒤 이 페이지로 돌아오세요. OpenBot이 다운로드하는 사본은 1Password가 허용하지 않아요.",
   "connector.onePassword.stepCliManual":
     "OpenBot이 이 컴퓨터에 설치할 수 없어요. 1Password에서 직접 설치한 뒤 이 페이지로 돌아오세요.",
   "connector.onePassword.installCli": "설치",
   "connector.onePassword.stepAppTitle": "CLI 연동 켜기",
   "connector.onePassword.stepAppDescription": "1Password 앱에서 설정 > 개발자를 열고 “1Password CLI와 통합”을 켜세요.",
+  "connector.onePassword.stepAppRejected":
+    "1Password가 이 CLI 사본을 허용하지 않아요. 1Password에서 CLI를 설치한 뒤 다시 확인하세요. 아래의 “토큰 사용”을 클릭해도 돼요.",
+  "connector.onePassword.stepAppNoAccount":
+    "1Password CLI가 계정을 찾지 못했어요. 1Password 앱에 로그인한 뒤 설정 > 개발자를 열고 “1Password CLI와 통합”을 켜세요.",
+  "connector.onePassword.stepAppFailed":
+    "1Password CLI가 응답을 받지 못했어요. 1Password 앱에서 설정 > 개발자를 열고 “1Password CLI와 통합”이 켜져 있는지 확인하세요. 1Password를 다시 시작한 뒤 다시 확인하세요.",
   "connector.onePassword.stepAppReady": "1Password 앱이 CLI가 공유 보관함을 만들 수 있도록 허용했어요.",
   "connector.onePassword.openApp": "1Password 열기",
   "connector.onePassword.openAppFailed": "OpenBot이 1Password를 열지 못했어요.",

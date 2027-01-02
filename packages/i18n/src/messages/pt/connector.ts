@@ -567,12 +567,20 @@ export const messages = {
   "connector.onePassword.stepCliReady": "A versão {version} está instalada.",
   "connector.onePassword.stepCliMissing":
     "O OpenBot baixa a CLI do 1Password para uma pasta própria. Não é preciso senha de administrador.",
+  "connector.onePassword.stepCliPackage":
+    "No Linux, instale-a pelo 1Password e volte a esta página. O 1Password não aceita a cópia que o OpenBot baixa.",
   "connector.onePassword.stepCliManual":
     "O OpenBot não consegue instalá-la neste computador. Instale-a pelo 1Password e volte a esta página.",
   "connector.onePassword.installCli": "Instalar",
   "connector.onePassword.stepAppTitle": "Ativar a integração com a CLI",
   "connector.onePassword.stepAppDescription":
     "No app do 1Password, abra Ajustes > Desenvolvedor e ative “Integrar com a CLI do 1Password”.",
+  "connector.onePassword.stepAppRejected":
+    "O 1Password não aceita esta cópia da CLI. Instale a CLI pelo 1Password e verifique de novo. Você também pode clicar em “Usar token” abaixo.",
+  "connector.onePassword.stepAppNoAccount":
+    "A CLI do 1Password não encontra nenhuma conta. Entre no app do 1Password, abra Ajustes > Desenvolvedor e ative “Integrar com a CLI do 1Password”.",
+  "connector.onePassword.stepAppFailed":
+    "A CLI do 1Password não recebeu resposta. No app do 1Password, abra Ajustes > Desenvolvedor e confira se “Integrar com a CLI do 1Password” está ativado. Reinicie o 1Password e verifique de novo.",
   "connector.onePassword.stepAppReady": "O app do 1Password permite que a CLI crie o cofre compartilhado.",
   "connector.onePassword.openApp": "Abrir o 1Password",
   "connector.onePassword.openAppFailed": "O OpenBot não conseguiu abrir o 1Password.",

@@ -642,12 +642,20 @@ export const messages = {
   "connector.onePassword.stepCliReady": "Je nainstalována verze {version}.",
   "connector.onePassword.stepCliMissing":
     "OpenBot jej stáhne od 1Password do své vlastní složky. Nepotřebuje heslo správce.",
+  "connector.onePassword.stepCliPackage":
+    "V Linuxu jej nainstalujte od 1Password a pak se vraťte na tuto stránku. Kopii, kterou stahuje OpenBot, 1Password nepřijímá.",
   "connector.onePassword.stepCliManual":
     "OpenBot jej na tento počítač nemůže nainstalovat. Nainstalujte jej od 1Password a pak se vraťte na tuto stránku.",
   "connector.onePassword.installCli": "Nainstalovat",
   "connector.onePassword.stepAppTitle": "Zapněte integraci s CLI",
   "connector.onePassword.stepAppDescription":
     "V aplikaci 1Password otevřete Nastavení > Vývojář a zapněte „Integrovat s 1Password CLI“.",
+  "connector.onePassword.stepAppRejected":
+    "1Password nepřijímá tuto kopii CLI. Nainstalujte CLI od 1Password a pak to zkontrolujte znovu. Můžete také kliknout níže na „Použít token“.",
+  "connector.onePassword.stepAppNoAccount":
+    "1Password CLI nenašlo žádný účet. Přihlaste se v aplikaci 1Password, pak otevřete Nastavení > Vývojář a zapněte „Integrovat s 1Password CLI“.",
+  "connector.onePassword.stepAppFailed":
+    "1Password CLI nedostalo odpověď. V aplikaci 1Password otevřete Nastavení > Vývojář a ověřte, že je zapnuto „Integrovat s 1Password CLI“. Restartujte 1Password a pak to zkontrolujte znovu.",
   "connector.onePassword.stepAppReady": "Aplikace 1Password umožňuje CLI vytvořit sdílený trezor.",
   "connector.onePassword.openApp": "Otevřít 1Password",
   "connector.onePassword.openAppFailed": "OpenBot nemohl otevřít 1Password.",
