@@ -4114,10 +4114,18 @@ export class RemoteControlPlane {
                     .bind(crypto.randomUUID(), hostId, fromUserId, user.id, now, ...applied.binds),
                 ]
               : siteTransferStatements(writes.database, { hostId, fromUserId, toUserId: user.id, now }, applied)),
+          writes.database
+            .prepare(
+              `UPDATE company_sign_in_connections SET updated_by_user_id = ?, updated_at = ?
+             WHERE host_id = ? AND ${applied.sql}`,
+            )
+            .bind(user.id, now, hostId, ...applied.binds),
           accountRoute("slack_workspace_routes"),
           accountRoute("discord_guild_routes"),
           accountRoute("telegram_chat_routes"),
-          accountRoute("telegram_link_codes"),
+          writes.database
+            .prepare(`DELETE FROM telegram_link_codes WHERE host_id = ? AND ${applied.sql}`)
+            .bind(hostId, ...applied.binds),
           accountRoute("webhook_routes"),
           writes.database
             .prepare(
@@ -5518,8 +5526,17 @@ export class RemoteControlPlane {
       yield* this.#moveServerCredits(hostTruthPrimary(dependencies, this.#database), ownerUserId, hostId, now);
       yield* this.#copyObjectSessions(hostId);
       this.#authEventLeases(writes.outbox).unleased = true;
-      yield* remoteCall(() =>
+      const ownedHost: SqlCondition = {
+        sql: "EXISTS(SELECT 1 FROM remote_hosts WHERE host_id = ? AND owner_user_id = ?)",
+        binds: [hostId, ownerUserId],
+      };
+      const results = yield* remoteCall(() =>
         writes.database.batch([
+          writes.database
+            .prepare(
+              "UPDATE remote_hosts SET auth_epoch = auth_epoch + 1, updated_at = ? WHERE host_id = ? AND owner_user_id = ? RETURNING 1",
+            )
+            .bind(now, hostId, ownerUserId),
           writes.database
             .prepare(
               outboxSql(
@@ -5529,10 +5546,10 @@ export class RemoteControlPlane {
                   json_object('type', 'remote-session-ended', 'hostId', host_id, 'sessionId', session_id),
                   ?, 0, ?
              FROM remote_sessions
-            WHERE host_id = ? AND ended_at IS NULL`,
+            WHERE host_id = ? AND ended_at IS NULL AND ${ownedHost.sql}`,
               ),
             )
-            .bind(now, now, hostId),
+            .bind(now, now, hostId, ...ownedHost.binds),
           writes.database
             .prepare(
               outboxSql(
@@ -5542,37 +5559,41 @@ export class RemoteControlPlane {
                   json_object('type', 'account-servers-changed', 'userId', user_id),
                   ?, 0, ?
              FROM remote_memberships
-            WHERE host_id = ? AND status = 'active'`,
+            WHERE host_id = ? AND status = 'active' AND ${ownedHost.sql}`,
               ),
             )
-            .bind(now, now, hostId),
-          writes.database
-            .prepare(
-              "UPDATE remote_hosts SET auth_epoch = auth_epoch + 1, updated_at = ? WHERE host_id = ? AND owner_user_id = ?",
-            )
-            .bind(now, hostId, ownerUserId),
+            .bind(now, now, hostId, ...ownedHost.binds),
           this.#authEpochEventStatement(hostId, now, ownerUserId, undefined, undefined, writes),
           writes.outbox === "host"
             ? hostAppsChangeStatement(
                 writes,
                 { kind: "remove", hostId, fromUserId: ownerUserId, toUserId: null, now },
-                { sql: "1 = 1", binds: [] },
+                ownedHost,
               )
             : this.#appsHostChanges
               ? writes.database
                   .prepare(
                     `INSERT INTO apps_host_changes(change_id, kind, host_id, from_user_id, created_at)
-                   VALUES (?, 'remove', ?, ?, ?)`,
+                   SELECT ?, 'remove', ?, ?, ? WHERE ${ownedHost.sql}`,
                   )
-                  .bind(crypto.randomUUID(), hostId, ownerUserId, now)
+                  .bind(crypto.randomUUID(), hostId, ownerUserId, now, ...ownedHost.binds)
               : writes.database
-                  .prepare("UPDATE hosted_sites SET server_id = NULL WHERE server_id = ? AND user_id = ?")
-                  .bind(hostId, ownerUserId),
+                  .prepare(
+                    `UPDATE hosted_sites SET server_id = NULL WHERE server_id = ? AND user_id = ? AND ${ownedHost.sql}`,
+                  )
+                  .bind(hostId, ownerUserId, ...ownedHost.binds),
           writes.database
             .prepare(
-              "UPDATE webhook_routes SET revoked_at = ? WHERE host_id = ? AND account_id = ? AND revoked_at IS NULL",
+              `UPDATE webhook_routes SET revoked_at = ?
+               WHERE host_id = ? AND account_id = ? AND revoked_at IS NULL AND ${ownedHost.sql}`,
             )
-            .bind(now, hostId, ownerUserId),
+            .bind(now, hostId, ownerUserId, ...ownedHost.binds),
+          writes.database
+            .prepare(
+              `UPDATE remote_owner_transfers SET status = 'cancelled', updated_at = ?
+               WHERE host_id = ? AND status = 'pending' AND ${ownedHost.sql}`,
+            )
+            .bind(now, hostId, ...ownedHost.binds),
           ...(retainIdentity
             ? [
                 writes.database
@@ -5580,13 +5601,33 @@ export class RemoteControlPlane {
                     "UPDATE remote_hosts SET machine_token_hash = NULL, device_public_key = NULL WHERE host_id = ? AND owner_user_id = ?",
                   )
                   .bind(hostId, ownerUserId),
-                writes.database.prepare("DELETE FROM remote_memberships WHERE host_id = ?").bind(hostId),
-                writes.database.prepare("DELETE FROM remote_invites WHERE host_id = ?").bind(hostId),
-                writes.database.prepare("DELETE FROM slack_workspace_routes WHERE host_id = ?").bind(hostId),
-                writes.database.prepare("DELETE FROM discord_guild_routes WHERE host_id = ?").bind(hostId),
-                writes.database.prepare("DELETE FROM telegram_chat_routes WHERE host_id = ?").bind(hostId),
-                writes.database.prepare("DELETE FROM telegram_link_codes WHERE host_id = ?").bind(hostId),
-                writes.database.prepare("DELETE FROM remote_host_key_handovers WHERE host_id = ?").bind(hostId),
+                writes.database
+                  .prepare(`DELETE FROM remote_memberships WHERE host_id = ? AND ${ownedHost.sql}`)
+                  .bind(hostId, ...ownedHost.binds),
+                writes.database
+                  .prepare(`DELETE FROM remote_invites WHERE host_id = ? AND ${ownedHost.sql}`)
+                  .bind(hostId, ...ownedHost.binds),
+                writes.database
+                  .prepare(`DELETE FROM slack_workspace_routes WHERE host_id = ? AND ${ownedHost.sql}`)
+                  .bind(hostId, ...ownedHost.binds),
+                writes.database
+                  .prepare(`DELETE FROM discord_guild_routes WHERE host_id = ? AND ${ownedHost.sql}`)
+                  .bind(hostId, ...ownedHost.binds),
+                writes.database
+                  .prepare(`DELETE FROM telegram_chat_routes WHERE host_id = ? AND ${ownedHost.sql}`)
+                  .bind(hostId, ...ownedHost.binds),
+                writes.database
+                  .prepare(`DELETE FROM telegram_link_codes WHERE host_id = ? AND ${ownedHost.sql}`)
+                  .bind(hostId, ...ownedHost.binds),
+                writes.database
+                  .prepare(`DELETE FROM remote_host_key_handovers WHERE host_id = ? AND ${ownedHost.sql}`)
+                  .bind(hostId, ...ownedHost.binds),
+                writes.database
+                  .prepare(`DELETE FROM company_sign_in_connections WHERE host_id = ? AND ${ownedHost.sql}`)
+                  .bind(hostId, ...ownedHost.binds),
+                writes.database
+                  .prepare(`DELETE FROM mobile_connect_links WHERE host_id = ? AND ${ownedHost.sql}`)
+                  .bind(hostId, ...ownedHost.binds),
               ]
             : [
                 writes.database
@@ -5595,6 +5636,7 @@ export class RemoteControlPlane {
               ]),
         ]),
       );
+      if (!results[0]?.results.length) return;
       this.#hostCredentials.forget(hostId);
       yield* this.#purgeRouteCache(hostCacheKeys(hostId));
       yield* this.#hostChanged(hostId, true, "all", "notified-by-caller");
