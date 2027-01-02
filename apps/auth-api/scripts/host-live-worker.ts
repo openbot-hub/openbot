@@ -205,6 +205,56 @@ export class ProbeTruthCounterSink extends TruthCounterSink {
     await this.alarm();
     return { alarmAfterCap, flushedWithoutNewAdd: false };
   }
+
+  async probeSetAlarmFailure(day: string): Promise<{
+    alarmThrew: boolean;
+    alarmAfterRetryFail: number | null;
+    addThrew: boolean;
+    alarmAfterAddFail: number | null;
+  }> {
+    await this.alarm();
+    await this.ctx.storage.deleteAlarm();
+    await this.add("host", day, { "probe.alarmerr.first": 1 });
+    const storage = this.ctx.storage;
+    const originalSetAlarm = storage.setAlarm.bind(storage);
+    const failNextSetAlarm = () => {
+      storage.setAlarm = async () => {
+        storage.setAlarm = originalSetAlarm;
+        throw new Error("probe setAlarm failed");
+      };
+    };
+    let alarmThrew = false;
+    this.#failBatches = true;
+    failNextSetAlarm();
+    try {
+      await this.ctx.storage.deleteAlarm();
+      await this.alarm();
+    } catch {
+      alarmThrew = true;
+    } finally {
+      storage.setAlarm = originalSetAlarm;
+      this.#failBatches = false;
+    }
+    await this.add("host", day, { "probe.alarmerr.second": 1 });
+    const alarmAfterRetryFail = await this.ctx.storage.getAlarm();
+    await this.ctx.storage.deleteAlarm();
+    await this.alarm();
+
+    let addThrew = false;
+    failNextSetAlarm();
+    try {
+      await this.add("host", day, { "probe.alarmerr.third": 1 });
+    } catch {
+      addThrew = true;
+    } finally {
+      storage.setAlarm = originalSetAlarm;
+    }
+    await this.add("host", day, { "probe.alarmerr.fourth": 1 });
+    const alarmAfterAddFail = await this.ctx.storage.getAlarm();
+    await this.ctx.storage.deleteAlarm();
+    await this.alarm();
+    return { alarmThrew, alarmAfterRetryFail, addThrew, alarmAfterAddFail };
+  }
 }
 
 export class ThrowingHostState extends HostState {
@@ -237,6 +287,7 @@ export type ProbeRequest =
   | { op: "live-failures"; held?: boolean }
   | { op: "held-failure" }
   | { op: "sink-retry-cap"; day: string }
+  | { op: "sink-set-alarm-fail"; day: string }
   | { op: "host"; hostId: string; push?: boolean }
   | { op: "restart-host"; hostId: string }
   | { op: "repeat-reads"; hostId: string }
@@ -269,6 +320,13 @@ export interface ProbeResult {
   followUpRowsWritten?: number;
   retryCap?: { alarmAfterCap: number | null; flushedWithoutNewAdd: boolean };
   retryCounts?: Record<string, number>;
+  setAlarmFail?: {
+    alarmThrew: boolean;
+    alarmAfterRetryFail: number | null;
+    addThrew: boolean;
+    alarmAfterAddFail: number | null;
+  };
+  alarmFailCounts?: Record<string, number>;
 }
 
 function hostObjects(env: ProbeBindings, push: boolean | undefined): DurableObjectNamespace<MeasuredHostState> {
@@ -302,6 +360,19 @@ async function probe(request: ProbeRequest, env: ProbeBindings, context: Executi
       ok: true,
       retryCap,
       retryCounts: Object.fromEntries(results.map(({ kind, count }) => [kind, count])),
+    };
+  }
+  if (request.op === "sink-set-alarm-fail") {
+    const setAlarmFail = await env.TRUTH_COUNTERS.get(
+      env.TRUTH_COUNTERS.idFromName("probe-set-alarm-fail"),
+    ).probeSetAlarmFailure(request.day);
+    const { results } = await env.DB.prepare(
+      "SELECT kind, SUM(count) AS count FROM host_truth_differences WHERE kind LIKE 'probe.alarmerr.%' GROUP BY kind",
+    ).all<{ kind: string; count: number }>();
+    return {
+      ok: true,
+      setAlarmFail,
+      alarmFailCounts: Object.fromEntries(results.map(({ kind, count }) => [kind, count])),
     };
   }
   if (request.op === "source-member-queries") {

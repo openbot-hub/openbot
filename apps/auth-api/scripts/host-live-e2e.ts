@@ -956,6 +956,19 @@ try {
       sinkRetryCap.retryCounts?.["probe.retry.fresh"] === 1,
     { retryCap: sinkRetryCap.retryCap, retryCounts: sinkRetryCap.retryCounts },
   );
+  const sinkSetAlarmFail = await probe({ op: "sink-set-alarm-fail", day: new Date().toISOString().slice(0, 10) });
+  check(
+    "TruthCounterSink resets #alarmSet when setAlarm throws so the next add arms an alarm and flushes all counts",
+    sinkSetAlarmFail.setAlarmFail?.alarmThrew === true &&
+      sinkSetAlarmFail.setAlarmFail.alarmAfterRetryFail !== null &&
+      sinkSetAlarmFail.setAlarmFail.addThrew === true &&
+      sinkSetAlarmFail.setAlarmFail.alarmAfterAddFail !== null &&
+      sinkSetAlarmFail.alarmFailCounts?.["probe.alarmerr.first"] === 1 &&
+      sinkSetAlarmFail.alarmFailCounts?.["probe.alarmerr.second"] === 1 &&
+      sinkSetAlarmFail.alarmFailCounts?.["probe.alarmerr.third"] === 1 &&
+      sinkSetAlarmFail.alarmFailCounts?.["probe.alarmerr.fourth"] === 1,
+    { setAlarmFail: sinkSetAlarmFail.setAlarmFail, alarmFailCounts: sinkSetAlarmFail.alarmFailCounts },
+  );
   const idlePushFailure = await idlePushChecks;
   check("the idle push checks completed", idlePushFailure === null, idlePushFailure);
 } catch (error) {
