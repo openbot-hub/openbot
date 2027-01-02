@@ -98,7 +98,7 @@ import { agentEventRequestThread } from "@openbot/team-client/agent-notification
 import { installRemoteSyncProfileSink } from "@openbot/team-client/sync-profile";
 import { ANALYTICS_GENERATIONS, openPanelTransport, ReportQueue } from "@openbot/telemetry";
 import { fileReportStorage } from "@openbot/telemetry/node";
-import { Effect, Fiber, ManagedRuntime, Schema } from "effect";
+import { Cause, Effect, Exit, Fiber, ManagedRuntime, Schema, Scope } from "effect";
 import {
   app,
   autoUpdater,
@@ -973,6 +973,7 @@ const TEARDOWN_ORDER = {
   openbotMcp: 107.75,
   automation: 108,
   agentAvatarRenderer: 108.5,
+  attachmentDeduplication: 108.8,
   storageUsage: 109,
   service: 110,
   managedSkills: 110.1,
@@ -3613,6 +3614,29 @@ export async function createApplicationServices({
   };
   const storageUsage = new StorageUsageService(new StorageUsageScanner(storageSources), storageSources);
   teardown.push(TEARDOWN_ORDER.storageUsage, "storage scans", () => Effect.runPromise(storageUsage.dispose()));
+  const duplicateConsolidationScope = Scope.makeUnsafe();
+  void Effect.runPromise(
+    Effect.sleep("5 seconds").pipe(
+      Effect.andThen(mailbox.consolidateDuplicateFiles()),
+      Effect.tap((result) =>
+        Effect.sync(() => {
+          if (result.consolidatedFiles === 0) return;
+          storageUsage.invalidate();
+          logger.info("Consolidated duplicate stored attachments.", result);
+        }),
+      ),
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          if (Cause.hasInterruptsOnly(cause)) return;
+          logger.warn("Duplicate attachment consolidation stopped early.", toLogValue(Cause.squash(cause)));
+        }),
+      ),
+      Effect.forkIn(duplicateConsolidationScope),
+    ),
+  );
+  teardown.push(TEARDOWN_ORDER.attachmentDeduplication, "attachment deduplication", () =>
+    Effect.runPromise(Scope.close(duplicateConsolidationScope, Exit.void)),
+  );
   const libraryFoldersService = new LibraryFoldersService({
     store: libraryFolders,
     storage: storageUsage,

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
+import { lstat, mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { playableMediaKind } from "@openbot/contracts/attachment-files";
 import { rewriteAttachmentReferences } from "@openbot/contracts/attachment-references";
@@ -40,7 +40,7 @@ import { type DynamicRecord, isNumber, isOneOf, isString } from "@openbot/contra
 import { QueueEditRejectedError } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText } from "@openbot/logging";
-import { Effect, Result, Schema } from "effect";
+import { Effect, Result, Schema, Semaphore } from "effect";
 import { onlyAcknowledgesRequest } from "./agent/plan-continuation";
 import { answerTurnIds, earlierRunTurnIds } from "./agent/routine-run-answer";
 import { isRoutineRunOutcome, type RoutineRunOutcome } from "./agent/routine-run-outcome";
@@ -48,11 +48,14 @@ import {
   AttachmentFiles,
   type ExportedAttachmentFile,
   type GeneratedAttachmentSource,
+  type ManagedFileSnapshot,
+  type ManagedTransferIndex,
   type StoredAttachment,
   type StoredDraft,
   type StoredGeneratedAttachment,
   toAttachmentSummary,
 } from "./attachment-files";
+import { yieldToEventLoop } from "./effect-boundary";
 import { StoredStateFailure, storedIO, storedSync, toStoredStateFailure } from "./stored-state-effects";
 
 export type { ExportedAttachmentFile, GeneratedAttachmentSource } from "./attachment-files";
@@ -517,7 +520,14 @@ interface EnqueueInput {
 
 interface FileIndex {
   byId: Map<string, IndexedFile[]>;
+  byDigest: Map<string, StoredAttachment[]>;
+  sizes: Set<number>;
   count: number;
+}
+
+export interface DuplicateConsolidationResult {
+  consolidatedFiles: number;
+  reclaimedBytes: number;
 }
 
 interface IndexedFile {
@@ -676,6 +686,7 @@ export class MailboxStore {
       }
     | undefined;
   #initialized = false;
+  readonly #fileDeletionGate = Semaphore.makeUnsafe(1);
   readonly #requestRevisions = new Map<string, Map<string, number>>();
   readonly #changes = {
     messageIds: new Set<string>(),
@@ -689,7 +700,11 @@ export class MailboxStore {
 
   constructor(userDataPath: string, sharedRoot: string, database: OpenBotDatabase) {
     this.#statePath = join(userDataPath, "mailbox.json");
-    this.#files = new AttachmentFiles({ userDataPath, sharedRoot });
+    this.#files = new AttachmentFiles({
+      userDataPath,
+      sharedRoot,
+      existingTransfers: this.#existingTransferIndex(),
+    });
     this.#database = database;
   }
 
@@ -6334,8 +6349,7 @@ export class MailboxStore {
     return yield* this.#files.openWorkingCopy(attachment).pipe(toStoredStateFailure);
   }, Effect.uninterruptible).bind(this);
 
-  #storedFile(id: string, includeDeleted = false): IndexedFile | undefined {
-    const matches = (file: IndexedFile) => includeDeleted || !file.attachment.deletedAt;
+  #messageFilesIndex(): FileIndex {
     this.#keptMessageFiles = extendKeptIndex(
       this.#keptMessageFiles,
       this.#state.messages,
@@ -6344,15 +6358,50 @@ export class MailboxStore {
         for (const attachment of messageFiles(message)) indexFile(index, attachment, message);
       },
     );
-    const sent = this.#keptMessageFiles.index.byId.get(id)?.find(matches);
-    if (sent) return sent;
+    return this.#keptMessageFiles.index;
+  }
+
+  #generatedFilesIndex(): FileIndex {
     this.#keptGeneratedFiles = extendKeptIndex(
       this.#keptGeneratedFiles,
       this.#state.generatedAttachments,
       createFileIndex,
       (index, attachment) => indexFile(index, attachment, null),
     );
-    return this.#keptGeneratedFiles.index.byId.get(id)?.find(matches);
+    return this.#keptGeneratedFiles.index;
+  }
+
+  #existingTransferIndex(): ManagedTransferIndex {
+    return {
+      hasSize: (size) => {
+        if (this.#messageFilesIndex().sizes.has(size) || this.#generatedFilesIndex().sizes.has(size)) return true;
+        for (const staged of this.#stagedGeneratedAttachments.values()) {
+          if (staged.size === size) return true;
+        }
+        return false;
+      },
+      candidates: (size, sha256) => {
+        const key = digestKey(size, sha256);
+        const matches: StoredAttachment[] = [];
+        for (const candidate of this.#messageFilesIndex().byDigest.get(key) ?? []) {
+          if (!candidate.deletedAt) matches.push(candidate);
+        }
+        for (const candidate of this.#generatedFilesIndex().byDigest.get(key) ?? []) {
+          if (!candidate.deletedAt) matches.push(candidate);
+        }
+        for (const staged of this.#stagedGeneratedAttachments.values()) {
+          if (!staged.deletedAt && staged.size === size && staged.sha256 === sha256) matches.push(staged);
+        }
+        return matches;
+      },
+    };
+  }
+
+  #storedFile(id: string, includeDeleted = false): IndexedFile | undefined {
+    const matches = (file: IndexedFile) => includeDeleted || !file.attachment.deletedAt;
+    const sent = this.#messageFilesIndex().byId.get(id)?.find(matches);
+    if (sent) return sent;
+    return this.#generatedFilesIndex().byId.get(id)?.find(matches);
   }
 
   storedFileIds(): Set<string> {
@@ -7029,27 +7078,123 @@ export class MailboxStore {
     this.#idempotencyRevision = snapshot.idempotencyRevision;
   }
 
-  #drainFileDeletionOutboxEffect = Effect.fn("MailboxStore.drainFileDeletionOutbox")(function* (this: MailboxStore) {
-    const pending = yield* storedSync(() => this.#database.pendingFileDeletions());
-    if (pending.length === 0) return;
-    yield* Effect.forEach(
-      pending,
-      (item) =>
-        Effect.gen({ self: this }, function* () {
-          const removed = yield* Effect.result(
+  consolidateDuplicateFiles = Effect.fn("MailboxStore.consolidateDuplicateFiles")(function* (
+    this: MailboxStore,
+    options: { allowUnsettled?: boolean } = {},
+  ): Effect.fn.Return<DuplicateConsolidationResult, StoredStateFailure> {
+    const liveRecords = this.#fileRecords().filter((record) => !record.deletedAt && record.size > 0 && record.sha256);
+    const hardLinksSupported = yield* this.#files.supportsHardLinks();
+    yield* this.#files.cleanLeftoverDedupFiles(liveRecords.map((record) => dirname(record.path)));
+    if (!hardLinksSupported) return { consolidatedFiles: 0, reclaimedBytes: 0 };
+
+    const groups = new Map<string, Map<string, StoredAttachment>>();
+    for (const record of liveRecords) {
+      const key = digestKey(record.size, record.sha256);
+      let byPath = groups.get(key);
+      if (!byPath) {
+        byPath = new Map();
+        groups.set(key, byPath);
+      }
+      if (!byPath.has(record.path)) byPath.set(record.path, record);
+    }
+
+    let consolidatedFiles = 0;
+    let reclaimedBytes = 0;
+    for (const byPath of groups.values()) {
+      if (byPath.size < 2) continue;
+      const records = [...byPath.values()];
+      const inodeCounts = new Map<string, { nlink: bigint; records: StoredAttachment[] }>();
+      for (const record of records) {
+        const info = yield* storedIO(() => lstat(record.path, { bigint: true })).pipe(
+          Effect.catch(() => Effect.succeed(null)),
+        );
+        if (!info?.isFile() || info.size !== BigInt(record.size)) continue;
+        const inodeKey = `${info.dev}:${info.ino}`;
+        const bucket = inodeCounts.get(inodeKey);
+        if (bucket) bucket.records.push(record);
+        else inodeCounts.set(inodeKey, { nlink: info.nlink, records: [record] });
+      }
+      if (inodeCounts.size < 2) continue;
+
+      const buckets = [...inodeCounts.values()].sort((left, right) => {
+        if (right.nlink !== left.nlink) return right.nlink > left.nlink ? 1 : -1;
+        return right.records.length - left.records.length;
+      });
+      let canonical: { record: StoredAttachment; snapshot: ManagedFileSnapshot } | null = null;
+      for (const bucket of buckets) {
+        const first = bucket.records[0];
+        if (!first) continue;
+        if (!canonical) {
+          const snapshot = yield* this.#files.inspectManagedFile(first, options).pipe(toStoredStateFailure);
+          if (snapshot) canonical = { record: first, snapshot };
+          continue;
+        }
+        let replacedInBucket = 0;
+        let bucketTotal = 0;
+        for (const duplicateRecord of bucket.records) {
+          const duplicateSnapshot = yield* this.#files
+            .inspectManagedFile(duplicateRecord, options)
+            .pipe(toStoredStateFailure);
+          if (!duplicateSnapshot) continue;
+          bucketTotal += 1;
+          const targetCanonical: { record: StoredAttachment; snapshot: ManagedFileSnapshot } = canonical;
+          const result = yield* this.#fileDeletionGate.withPermit(
             Effect.gen({ self: this }, function* () {
-              yield* this.#files.removeWithWorkingCopy(item.path).pipe(toStoredStateFailure);
-              yield* storedSync(() => this.#database.completeFileDeletion(item.id));
-            }),
+              const liveCanonical = this.#storedFile(targetCanonical.record.id);
+              const liveDuplicate = this.#storedFile(duplicateRecord.id);
+              if (!liveCanonical) return { outcome: "canonical-gone" } as const;
+              if (!liveDuplicate) return { outcome: "skip" } as const;
+              return yield* this.#files
+                .replaceWithHardLink(targetCanonical.snapshot, duplicateSnapshot)
+                .pipe(toStoredStateFailure);
+            }).pipe(Effect.uninterruptible),
           );
-          if (Result.isFailure(removed)) {
-            const error = removed.failure.cause;
-            yield* storedSync(() =>
-              this.#database.failFileDeletion(item.id, error instanceof Error ? error.message : String(error)),
-            );
+          if (result.outcome === "unsupported") return { consolidatedFiles, reclaimedBytes };
+          if (result.outcome === "canonical-gone" || result.outcome === "emlink") {
+            canonical = { record: duplicateRecord, snapshot: duplicateSnapshot };
+            break;
           }
-        }),
-      { concurrency: 8, discard: true },
+          if (result.outcome === "linked") {
+            canonical = { record: targetCanonical.record, snapshot: result.canonical };
+            consolidatedFiles += 1;
+            replacedInBucket += 1;
+          }
+          yield* yieldToEventLoop;
+        }
+        if (bucketTotal > 0 && replacedInBucket === bucket.records.length && bucket.nlink <= BigInt(replacedInBucket)) {
+          reclaimedBytes += first.size;
+        }
+      }
+      yield* yieldToEventLoop;
+    }
+    return { consolidatedFiles, reclaimedBytes };
+  }).bind(this);
+
+  #drainFileDeletionOutboxEffect = Effect.fn("MailboxStore.drainFileDeletionOutbox")(function* (this: MailboxStore) {
+    yield* this.#fileDeletionGate.withPermit(
+      Effect.gen({ self: this }, function* () {
+        const pending = yield* storedSync(() => this.#database.pendingFileDeletions());
+        if (pending.length === 0) return;
+        yield* Effect.forEach(
+          pending,
+          (item) =>
+            Effect.gen({ self: this }, function* () {
+              const removed = yield* Effect.result(
+                Effect.gen({ self: this }, function* () {
+                  yield* this.#files.removeWithWorkingCopy(item.path).pipe(toStoredStateFailure);
+                  yield* storedSync(() => this.#database.completeFileDeletion(item.id));
+                }),
+              );
+              if (Result.isFailure(removed)) {
+                const error = removed.failure.cause;
+                yield* storedSync(() =>
+                  this.#database.failFileDeletion(item.id, error instanceof Error ? error.message : String(error)),
+                );
+              }
+            }),
+          { concurrency: 8, discard: true },
+        );
+      }),
     );
   }, Effect.uninterruptible);
 }
@@ -7689,8 +7834,12 @@ function heardVoiceRecording(message: StoredMessage): message is StoredMessage &
   );
 }
 
+function digestKey(size: number, sha256: string): string {
+  return `${size}:${sha256}`;
+}
+
 function createFileIndex(): FileIndex {
-  return { byId: new Map(), count: 0 };
+  return { byId: new Map(), byDigest: new Map(), sizes: new Set(), count: 0 };
 }
 
 function indexFile(index: FileIndex, attachment: StoredGeneratedAttachment, message: StoredMessage | null): void {
@@ -7698,6 +7847,11 @@ function indexFile(index: FileIndex, attachment: StoredGeneratedAttachment, mess
   const existing = index.byId.get(attachment.id);
   if (existing) existing.push(file);
   else index.byId.set(attachment.id, [file]);
+  index.sizes.add(attachment.size);
+  const key = digestKey(attachment.size, attachment.sha256);
+  const sameDigest = index.byDigest.get(key);
+  if (sameDigest) sameDigest.push(attachment);
+  else index.byDigest.set(key, [attachment]);
 }
 
 function isDirectMessageFrom(message: StoredMessage | undefined, agentId: string): boolean {
