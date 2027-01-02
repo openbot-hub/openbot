@@ -294,6 +294,7 @@
   background: transparent;
   color: var(--message-block-text);
   font-variant-numeric: tabular-nums;
+  text-align: start;
 }
 
 :is(.message-data-table, .message-markdown-table) :is(th, td) {
@@ -302,9 +303,15 @@
   color: var(--message-block-text);
   font-weight: var(--openbot-weight-regular);
   overflow-wrap: break-word;
-  text-align: start;
+  text-align: -webkit-match-parent;
   vertical-align: top;
   unicode-bidi: plaintext;
+}
+
+@supports (text-align: match-parent) {
+  :is(.message-data-table, .message-markdown-table) :is(th, td) {
+    text-align: match-parent;
+  }
 }
 
 .message-table-frame :is(.message-data-table, .message-markdown-table) :is(th, td):first-child {
