@@ -1029,6 +1029,18 @@ const yearEndMonday = filterDashboardChart(mondaySpec, [focusWeek("2026-W49"), f
 assert.equal(yearEndMonday.empty, false);
 assert.equal(yearEndMonday.focus, "2026-11-30");
 assert.deepEqual(firstCells(yearEndMonday), firstCells(filterDashboardChart(mondaySpec, [])));
+for (const [source, week, month, focus] of [
+  ["2026-11-30,1\n2026-12-14,2\n2026-12-28,3", "2026-W49", "2026-12", "2026-11-30"],
+  ["2026-11-30,1\n2026-12-08,2\n2026-12-17,3", "2026-W49", "2026-12", "2026-11-30"],
+  ["2026-12-04,1\n2026-12-18,2\n2027-01-01,3", "2026-W53", "2026-12", "2027-01-01"],
+] as const) {
+  const uneven = parseChatChart(`type: line\nDay,Orders\n${source}`);
+  const active = [focusWeek(week), focusMonth(month), focusYear];
+  const shown = filterDashboardChart(uneven, active, { focus: true });
+  assert.equal(shown.focus, focus);
+  assert.deepEqual(firstCells(shown), firstCells(filterDashboardChart(uneven, [])));
+  assert.deepEqual(firstCells(filterDashboardChart(uneven, active)), [focus]);
+}
 const viewsSpec = parseChatChart(
   "type: line\nviews: on\nPlan,Month,Orders\nA,2026-11,1\nA,2026-12,2\nB,2026-11,3\nB,2026-12,4",
 );

@@ -531,7 +531,12 @@ function wholeWeekFilters(
 ): readonly DashboardFilter[] {
   const filter = filters.find((entry) => entry.kind === "week" && entry.value !== null);
   const week = filter?.value ? dashboardWeekIndex(filter.value) : null;
-  if (!filter || week === null || (focus && focusedPeriod(spec, filter, weekly) !== undefined)) return filters;
+  if (!filter || week === null) return filters;
+  const focused = focus ? focusedPeriod(spec, filter, weekly) : undefined;
+  if (focused !== undefined)
+    return filters.filter(
+      (entry) => !weekCoversFilter(week, entry) || periodTest(spec, entry, weekly)?.([focused]) !== false,
+    );
   const test = periodTest(spec, filter, weekly);
   const applies = [spec, ...(spec.views ?? [])].some(({ rows }) => rows.some((row) => test?.(row) != null));
   return applies ? filters.filter((entry) => !weekCoversFilter(week, entry)) : filters;
