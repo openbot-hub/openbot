@@ -567,7 +567,11 @@ function horizontalBars(spec: ChatChartSpec): string {
         .join("");
       const total = totals[index] ?? 0;
       const end = left + ((right - left) * total) / max;
-      const amount = `<text class="value" x="${round(end + 6)}" y="${top + rowHeight / 2 - 2}" dy="0.32em">${escapeText(withUnit(compactNumber.format(hasGoal ? (row[0] ?? 0) : total), spec.unit))}</text>`;
+      const measured = hasGoal ? (row[0] ?? null) : total;
+      const amount =
+        measured === null
+          ? ""
+          : `<text class="value" x="${round(end + 6)}" y="${top + rowHeight / 2 - 2}" dy="0.32em">${escapeText(withUnit(compactNumber.format(measured), spec.unit))}</text>`;
       return `${label}${bars}${amount}`;
     })
     .join("");
@@ -620,16 +624,22 @@ function pieChart(spec: ChatChartSpec): string | null {
   return `<div class="pie">${svg}<ul class="legend">${items}</ul></div>`;
 }
 
+function shortenLabel(label: string, room: number): string {
+  if (labelWidth([label]) <= room) return label;
+  const characters = [...label];
+  while (characters.length > 0 && labelWidth([`${characters.join("")}…`]) > room) characters.pop();
+  return characters.length > 0 ? `${characters.join("")}…` : "";
+}
+
 function cellLabel(box: TreemapBox, name: string, value: string): string {
-  const room = Math.floor((box.width - 12) / LABEL_CHARACTER_WIDTH);
-  if (box.height < 20 || room < 4) return "";
-  const shown = name.length > room ? `${name.slice(0, room - 1)}…` : name;
+  const room = box.width - 12;
+  if (box.height < 20 || room < 4 * LABEL_CHARACTER_WIDTH) return "";
   const left = round(box.x + 7);
   const amount =
-    box.height >= 36 && value.length <= room
+    box.height >= 36 && labelWidth([value]) <= room
       ? `<text class="cell-value" x="${left}" y="${round(box.y + 31)}">${escapeText(value)}</text>`
       : "";
-  return `<text class="cell-name" x="${left}" y="${round(box.y + 16)}">${escapeText(shown)}</text>${amount}`;
+  return `<text class="cell-name" x="${left}" y="${round(box.y + 16)}">${escapeText(shortenLabel(name, room))}</text>${amount}`;
 }
 
 function treemapChart(spec: ChatChartSpec): string {
