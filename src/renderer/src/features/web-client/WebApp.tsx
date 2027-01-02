@@ -21,7 +21,7 @@ import {
 import { pluginSlugFromWebAppSearch, WEB_APP_PLUGIN_PARAM } from "@openbot/contracts/plugin-links";
 import { forgetReferralCode, readReferralCode } from "@openbot/contracts/referral";
 import { isBoolean, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { formatLocale, resolveLocale } from "@openbot/i18n";
+import { formatLocale, preferredSystemLocale, resolveLocale } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { accountBookmarkHeaders, rememberAccountBookmark } from "@openbot/team-client/account-bookmark";
 import { markRemoteSync } from "@openbot/team-client/sync-profile";
@@ -709,10 +709,11 @@ function WebAppContent() {
   onSettled(() => syncTextStyle());
   const [languageWheelOpen, setLanguageWheelOpen] = createSignal(false);
   const [phoneAppShown, setPhoneAppShown] = createSignal(!addressHadLink && phoneAppScreenWanted());
+  const systemLocale = () => preferredSystemLocale(navigator.language, navigator.languages);
   return (
     <StaticI18nProvider
-      locale={resolveLocale(languagePreference.language(), navigator.language)}
-      formatLocale={formatLocale(languagePreference.language(), navigator.language)}
+      locale={resolveLocale(languagePreference.language(), systemLocale())}
+      formatLocale={formatLocale(languagePreference.language(), systemLocale())}
     >
       <ChatChartProvider>
         <NotificationObserver onShown={reportNotification}>

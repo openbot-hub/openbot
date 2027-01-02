@@ -23,6 +23,35 @@ export function localeSubtags(tag: string): readonly string[] {
   return subtags;
 }
 
+function localeRegion(tag: string): string | undefined {
+  try {
+    return new Intl.Locale(tag).region;
+  } catch {
+    return undefined;
+  }
+}
+
+function localeScript(tag: string): string | undefined {
+  try {
+    return new Intl.Locale(tag).maximize().script;
+  } catch {
+    return undefined;
+  }
+}
+
+export function preferredSystemLocale(primary: string, languages?: readonly string[]): string {
+  if (!languages?.length || localeRegion(primary)) return primary;
+  const primaryLanguage = localeSubtags(primary)[0];
+  if (!primaryLanguage) return primary;
+  const primaryScript = localeScript(primary);
+  for (const candidate of languages) {
+    if (localeSubtags(candidate)[0] !== primaryLanguage || !localeRegion(candidate)) continue;
+    if (primaryScript && localeScript(candidate) !== primaryScript) continue;
+    return candidate;
+  }
+  return primary;
+}
+
 function systemTranslatedLocale(systemLocale: string): TranslatedLocale {
   const subtags = localeSubtags(systemLocale);
   const language = subtags[0] ?? "";

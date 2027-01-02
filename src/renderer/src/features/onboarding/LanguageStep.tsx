@@ -1,4 +1,4 @@
-import { type AppLanguage, formatLocale, type TranslatedLocale } from "@openbot/i18n";
+import { type AppLanguage, formatLocale, preferredSystemLocale, type TranslatedLocale } from "@openbot/i18n";
 import { LanguageWheel } from "@openbot/ui/features/account/LanguageWheel";
 import { createSignal, onSettled } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
@@ -10,6 +10,7 @@ export function LanguageStep(props: { reopened: boolean; signedIn?: boolean; onD
   const [chosen, setChosen] = createSignal<TranslatedLocale | null>(null);
   const language = () => chosen() ?? i18n.locale();
   const formatLanguage = (): AppLanguage => (language() === i18n.locale() ? i18n.language() : language());
+  const systemLocale = () => preferredSystemLocale(navigator.language, navigator.languages);
 
   onSettled(() => {
     if (!props.reopened) desktopAnalytics.track("onboarding_step", { step: "language", action: "viewed" });
@@ -24,12 +25,12 @@ export function LanguageStep(props: { reopened: boolean; signedIn?: boolean; onD
   return (
     <StaticI18nProvider
       locale={language()}
-      formatLocale={formatLocale(formatLanguage(), navigator.language, i18n.hourCycle())}
+      formatLocale={formatLocale(formatLanguage(), systemLocale(), i18n.hourCycle())}
     >
       <LanguageWheel
         scene={() => <SignInScene />}
         signedIn={props.signedIn ?? false}
-        systemLocale={navigator.language}
+        systemLocale={systemLocale()}
         language={language()}
         onChange={setChosen}
         onContinue={finish}
