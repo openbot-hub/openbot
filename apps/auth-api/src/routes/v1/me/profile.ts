@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/solid-router";
 import { Effect } from "effect";
 import { runApiResponse } from "../../../server/effect-runtime";
 import { readJsonObject } from "../../../server/json-body";
-import { apiError, authErrorResponse, bearerToken, json, requestAuthService } from "../../../server/request-auth";
+import { apiError, authErrorResponse, bearerCredential, json, requestAuthService } from "../../../server/request-auth";
 
 export const Route = createFileRoute("/v1/me/profile")({
   server: {
@@ -11,7 +11,7 @@ export const Route = createFileRoute("/v1/me/profile")({
       PATCH: ({ request }) =>
         runApiResponse(
           Effect.gen(function* () {
-            const token = bearerToken(request);
+            const token = bearerCredential(request);
             if (!token) return apiError(401, "unauthorized", "Sign in is required.");
             const body = yield* readJsonObject(request);
             if (!isString(body.name)) {

@@ -1,5 +1,6 @@
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
+import { AuthService } from "../src/server/auth-service";
 import { billingD1 } from "../src/server/billing-d1";
 import { D1AuthRepository } from "../src/server/d1-auth-repository";
 import { resolveHostD1Truth } from "../src/server/host-d1";
@@ -245,6 +246,28 @@ try {
   );
   billingSql.close();
   hostSql.close();
+
+  const authService = new AuthService({
+    repository,
+    delivery: null,
+    exposeDevelopmentCode: true,
+    accessTokenSecret: "a".repeat(64),
+    now: () => NOW,
+  });
+  const issuedAccess = await Effect.runPromise(authService.issueAccessToken(SESSIONS[0].token));
+  const renamed = await Effect.runPromise(authService.updateName(issuedAccess.accessToken, "Access Token User"));
+  const recolored = await Effect.runPromise(authService.updateChatColor(issuedAccess.accessToken, "#3b82f6"));
+  const reavatared = await Effect.runPromise(
+    authService.updateAvatar(issuedAccess.accessToken, "https://openbot.test/avatar.png", null),
+  );
+  check(
+    "oba1 access tokens are accepted on profile name, chat color, and avatar updates",
+    issuedAccess.accessToken.startsWith("oba1.") &&
+      renamed.name === "Access Token User" &&
+      recolored.chatColor === "#3b82f6" &&
+      reavatared.avatarUrl === "https://openbot.test/avatar.png",
+    { name: renamed.name, chatColor: recolored.chatColor, avatarUrl: reavatared.avatarUrl },
+  );
 } finally {
   await local.dispose();
 }
