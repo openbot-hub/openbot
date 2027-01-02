@@ -154,6 +154,15 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
     if (dragPoint) scheduleSidebarDragTarget(dragPoint);
   }
 
+  function allowSidebarClicks(): void {
+    suppressSidebarClickUntil = 0;
+  }
+
+  function suppressDropClick(): void {
+    suppressSidebarClickUntil = Date.now() + 250;
+    window.addEventListener("pointerdown", allowSidebarClicks, { capture: true, once: true });
+  }
+
   function sidebarClickIsSuppressed(event: MouseEvent): boolean {
     if (Date.now() >= suppressSidebarClickUntil) return false;
     event.preventDefault();
@@ -428,7 +437,7 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
     if (dragState.emptyPinnedDropVisible() && !animatedPinnedTarget) measureSidebarDragTargets();
     const target = animatedPinnedTarget ?? flushSidebarDragTarget({ clientX: event.clientX, clientY: event.clientY });
     commitSidebarDrop(dragSession.source, target);
-    suppressSidebarClickUntil = Date.now() + 250;
+    suppressDropClick();
     stopSidebarDragging();
   }
 
@@ -442,7 +451,7 @@ export function createSidebarDragEngine(deps: SidebarDragEngineDeps) {
       pointInRect({ clientX: event.clientX, clientY: event.clientY }, dragGeometry.list);
     if (session && canCommitAnimatedPin) {
       commitSidebarDrop(session.source, dragTarget);
-      suppressSidebarClickUntil = Date.now() + 250;
+      suppressDropClick();
     }
     stopSidebarDragging();
   }
