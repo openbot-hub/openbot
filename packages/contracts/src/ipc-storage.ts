@@ -20,7 +20,16 @@ export const STORAGE_CATEGORIES = [
 
 export type StorageCategory = (typeof STORAGE_CATEGORIES)[number];
 
-export const STORAGE_GROUPS = ["workspaces", "shared", "files", "chats", "downloads", "runtimes", "app"] as const;
+export const STORAGE_GROUPS = [
+  "workspaces",
+  "shared",
+  "files",
+  "chats",
+  "downloads",
+  "runtimes",
+  "app",
+  "other",
+] as const;
 export type StorageGroup = (typeof STORAGE_GROUPS)[number];
 
 export const STORAGE_GROUP_OF: Record<StorageCategory, StorageGroup> = {

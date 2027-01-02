@@ -16,6 +16,7 @@ export const messages = {
   "files.group.chats": "Chatverlauf",
   "files.group.downloads": "Downloads",
   "files.group.app": "App-Daten",
+  "files.group.other": "Andere Dateien",
   "files.type.all": "Alle",
   "files.type.images": "Bilder",
   "files.type.documents": "Dokumente",
@@ -164,6 +165,9 @@ export const messages = {
   "files.storage.measuringFolder": "OpenBot-Ordner wird gemessen…",
   "files.storage.measured": "Gemessen {time}",
   "files.storage.free": "{size} auf diesem Datenträger frei",
+  "files.storage.freeInPlan": "{size} im Tarif frei",
+  "files.storage.otherDescription":
+    "Andere Serverdateien sind alle übrigen Dateien, die der Tarif zählt, zum Beispiel der Papierkorb, Anbieterdaten und temporäre Dateien.",
   "files.storage.justNow": "gerade eben",
   "files.storage.minutesAgo": "vor {minutes} Min.",
   "files.storage.hoursAgo": "vor {hours} Std.",

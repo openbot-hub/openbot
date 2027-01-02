@@ -17,7 +17,7 @@ import { parseConfiguredServer } from "./configured-server";
 import { INPUT_LIMITS } from "./input-limits";
 import type { ConversationMessage } from "./ipc-conversation-messages";
 import type { MachineMetrics } from "./ipc-machine-resources";
-import type { StorageDisk } from "./ipc-storage";
+import type { StorageBreakdown, StorageDisk } from "./ipc-storage";
 import { type LicenseOrder, parseLicenseOrder } from "./license";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 import { serverNameIssue, slugifyTeamServerName } from "./validation";
@@ -56,6 +56,9 @@ export const HOSTED_BOAT_PLAN_SIZE: Readonly<Record<BillingPlanId, HostedServerS
 
 export const HOSTED_SERVER_BASE_IMAGE_GB = 22;
 
+export const USER_FILES_ANSWER_WAIT_MS = 15_000;
+export const USER_FILES_MEASURE_LIMIT_MS = 5 * 60_000;
+
 const GB = 1024 ** 3;
 
 export function hostedPlanDisk(disk: StorageDisk, storageGb: number): StorageDisk {
@@ -64,6 +67,10 @@ export function hostedPlanDisk(disk: StorageDisk, storageGb: number): StorageDis
   const planBytes = storageGb * GB;
   const userBytes = disk.userBytes ?? Math.max(0, totalBytes - freeBytes - HOSTED_SERVER_BASE_IMAGE_GB * GB);
   return { freeBytes: Math.max(0, Math.min(freeBytes, planBytes - userBytes)), totalBytes: planBytes };
+}
+
+export function hostedOtherFilesBytes(disk: StorageDisk, breakdown: readonly StorageBreakdown[]): number {
+  return breakdown.reduce((left, entry) => Math.max(0, left - entry.bytes), disk.userBytes ?? 0);
 }
 
 export function hostedPlanMachineMetrics(

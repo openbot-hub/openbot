@@ -1,13 +1,12 @@
 import { execFile } from "node:child_process";
 import { stat } from "node:fs/promises";
+import { USER_FILES_ANSWER_WAIT_MS, USER_FILES_MEASURE_LIMIT_MS } from "@openbot/contracts/hosted-servers";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Exit, Fiber, Option, Schema, Scope } from "effect";
 
 const logger = createOpenBotLogger("user-files-bytes");
 
 const MEASURE_INTERVAL_MS = 10 * 60_000;
-const FIRST_ANSWER_WAIT_MS = 15_000;
-const DU_TIMEOUT_MS = 5 * 60_000;
 const DU_MAX_BUFFER = 4 * 1024 * 1024;
 const TEMPORARY_FOLDERS = ["/tmp", "/var/tmp"];
 const DOCKER_MARKERS = ["/var/lib/docker", "/run/docker.sock", "/var/run/docker.sock"];
@@ -44,7 +43,7 @@ const diskUsage = (folders: readonly string[]) =>
     const child = execFile(
       "nice",
       ["-n", "19", "du", "-s", "-x", "-c", "-B1", "--", ...folders],
-      { encoding: "utf8", timeout: DU_TIMEOUT_MS, maxBuffer: DU_MAX_BUFFER },
+      { encoding: "utf8", timeout: USER_FILES_MEASURE_LIMIT_MS, maxBuffer: DU_MAX_BUFFER },
       (error, stdout) => {
         const total = duTotal(stdout);
         resume(
@@ -80,8 +79,13 @@ export class UserFilesBytes {
     const running = this.#running?.epoch === this.#epoch ? this.#running.fiber : null;
     const fiber = running ?? (yield* this.#start());
     if (last) return last.bytes;
-    return Option.getOrNull(yield* Fiber.join(fiber).pipe(Effect.timeoutOption(FIRST_ANSWER_WAIT_MS)));
+    const answer = yield* Fiber.join(fiber).pipe(Effect.timeoutOption(USER_FILES_ANSWER_WAIT_MS));
+    return Option.getOrElse(answer, () => this.#last?.bytes ?? null);
   }).bind(this);
+
+  refresh(): void {
+    if (this.#running?.epoch !== this.#epoch) this.forget();
+  }
 
   forget(): void {
     this.#epoch += 1;

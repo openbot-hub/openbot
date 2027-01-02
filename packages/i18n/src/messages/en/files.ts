@@ -15,6 +15,7 @@ export const messages = defineMessages("files", {
   "files.group.chats": "Chat history",
   "files.group.downloads": "Downloads",
   "files.group.app": "App data",
+  "files.group.other": "Other server files",
   "files.type.all": "All",
   "files.type.images": "Images",
   "files.type.documents": "Documents",
@@ -147,6 +148,9 @@ export const messages = defineMessages("files", {
   "files.storage.measuringFolder": "Measuring the OpenBot folder…",
   "files.storage.measured": "Measured {time}",
   "files.storage.free": "{size} free on this disk",
+  "files.storage.freeInPlan": "{size} free in the plan",
+  "files.storage.otherDescription":
+    "Other server files are all other files that the plan counts, for example the trash, provider data and temporary files.",
   "files.storage.justNow": "just now",
   "files.storage.minutesAgo": "{minutes} min ago",
   "files.storage.hoursAgo": "{hours} h ago",

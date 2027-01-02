@@ -16,6 +16,7 @@ export const messages = {
   "files.group.chats": "Riwayat obrolan",
   "files.group.downloads": "Unduhan",
   "files.group.app": "Data aplikasi",
+  "files.group.other": "File lainnya",
   "files.type.all": "Semua",
   "files.type.images": "Gambar",
   "files.type.documents": "Dokumen",
@@ -137,6 +138,9 @@ export const messages = {
   "files.storage.measuringFolder": "Mengukur folder OpenBot…",
   "files.storage.measured": "Diukur {time}",
   "files.storage.free": "{size} tersedia di disk ini",
+  "files.storage.freeInPlan": "{size} kosong dalam paket",
+  "files.storage.otherDescription":
+    "File server lainnya adalah semua file lain yang dihitung dalam paket, misalnya sampah, data penyedia, dan file sementara.",
   "files.storage.justNow": "baru saja",
   "files.storage.minutesAgo": "{minutes} mnt lalu",
   "files.storage.hoursAgo": "{hours} jam lalu",

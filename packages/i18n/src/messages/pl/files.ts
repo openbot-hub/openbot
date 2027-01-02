@@ -16,6 +16,7 @@ export const messages = {
   "files.group.chats": "Historia czatów",
   "files.group.downloads": "Pobrane",
   "files.group.app": "Dane aplikacji",
+  "files.group.other": "Inne pliki serwera",
   "files.type.all": "Wszystkie",
   "files.type.images": "Obrazy",
   "files.type.documents": "Dokumenty",
@@ -192,6 +193,9 @@ export const messages = {
   "files.storage.measuringFolder": "Mierzenie folderu OpenBot…",
   "files.storage.measured": "Zmierzono {time}",
   "files.storage.free": "Wolne na tym dysku: {size}",
+  "files.storage.freeInPlan": "{size} wolne w planie",
+  "files.storage.otherDescription":
+    "Inne pliki serwera to wszystkie pozostałe pliki wliczane do planu, na przykład kosz, dane dostawców i pliki tymczasowe.",
   "files.storage.justNow": "przed chwilą",
   "files.storage.minutesAgo": "{minutes} min temu",
   "files.storage.hoursAgo": "{hours} godz. temu",

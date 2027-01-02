@@ -16,6 +16,7 @@ export const messages = {
   "files.group.chats": "Chat tarixi",
   "files.group.downloads": "Yuklamalar",
   "files.group.app": "Ilova maʼlumotlari",
+  "files.group.other": "Boshqa fayllar",
   "files.type.all": "Barchasi",
   "files.type.images": "Rasmlar",
   "files.type.documents": "Hujjatlar",
@@ -151,6 +152,9 @@ export const messages = {
   "files.storage.measuringFolder": "OpenBot jildi oʻlchanmoqda…",
   "files.storage.measured": "{time} oʻlchangan",
   "files.storage.free": "Ushbu diskda {size} boʻsh",
+  "files.storage.freeInPlan": "Tarifda {size} bo‘sh",
+  "files.storage.otherDescription":
+    "Boshqa server fayllari — tarif hisoblaydigan qolgan barcha fayllar, masalan, savat, provayder ma’lumotlari va vaqtinchalik fayllar.",
   "files.storage.justNow": "hozirgina",
   "files.storage.minutesAgo": "{minutes} daq oldin",
   "files.storage.hoursAgo": "{hours} soat oldin",

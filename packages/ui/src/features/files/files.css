@@ -25,6 +25,9 @@
 .storage-usage [data-group="app"] {
   --storage-color: var(--openbot-chart-storage-app);
 }
+.storage-usage [data-group="other"] {
+  --storage-color: var(--openbot-chart-series-other);
+}
 
 .storage-usage-bar {
   display: flex;

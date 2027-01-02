@@ -18,7 +18,7 @@ import {
   type StoredFileRow,
   withoutWorkflowBuilder,
 } from "@openbot/contracts/ipc";
-import { isBoolean, isDynamicRecord, isNumber, isOneOf } from "@openbot/contracts/runtime-values";
+import { isDynamicRecord, isNumber, isOneOf } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { queryFiles } from "@openbot/team-client/stored-files";
 import { Effect, Exit, Fiber, Result, Scope, Semaphore } from "effect";
@@ -63,7 +63,7 @@ export interface StorageUsageSources {
   };
   agents: () => readonly StorageAgent[];
   channelFiles?: (channelId: string) => readonly StorageChannelFile[] | null;
-  userFiles?: Pick<UserFilesBytes, "read" | "forget" | "dispose">;
+  userFiles?: Pick<UserFilesBytes, "read" | "refresh" | "forget" | "dispose">;
   workflowFiles?: () => ReadonlyMap<string, WorkflowFileOwner>;
   libraryFiles?: () => ReadonlySet<string>;
 }
@@ -85,7 +85,6 @@ interface StorageScan {
   files: readonly StoredFileRow[];
 }
 
-const STORAGE_WALK_ENTRY_LIMIT = 100_000;
 const STAT_BATCH = 64;
 const LOG_FILE = /\.log(\.\d+)?$/;
 const CACHE_TTL_MS = 60_000;
@@ -111,7 +110,6 @@ const measureThread = Effect.fn("StorageUsage.measureThread")(function* (
 
 interface TreeSize {
   bytes: number;
-  complete: boolean;
 }
 
 const TREE_WORKER_SOURCE = `
@@ -126,21 +124,19 @@ const attempt = (read) => {
   }
 };
 const safe = (value) => (Number.isSafeInteger(value) && value >= 0 ? value : null);
-function measure({ root, entryLimit, skippedFolders }) {
+function measure({ root, skippedFolders }) {
   const start = attempt(() => {
     const path = realpathSync.native(root);
     return lstatSync(path).isDirectory() ? path : null;
   });
-  if (start === null) return { bytes: 0, complete: true };
+  if (start === null) return { bytes: 0 };
   const pending = [start];
   const countedLinks = new Set();
   let bytes = 0;
-  let entries = 0;
   while (pending.length) {
     const directory = pending.pop();
     const files = [];
     for (const child of attempt(() => readdirSync(directory, { withFileTypes: true })) ?? []) {
-      if (++entries > entryLimit) return { bytes, complete: false };
       const path = join(directory, child.name);
       if (child.isDirectory() && !(directory === start && skippedFolders.includes(child.name))) pending.push(path);
       else if (child.isFile()) files.push(path);
@@ -157,7 +153,7 @@ function measure({ root, entryLimit, skippedFolders }) {
       bytes = Math.min(bytes + size, Number.MAX_SAFE_INTEGER);
     }
   }
-  return { bytes, complete: true };
+  return { bytes };
 }
 parentPort.on("message", (request) => parentPort.postMessage(attempt(() => measure(request))));
 `;
@@ -165,22 +161,17 @@ parentPort.on("message", (request) => parentPort.postMessage(attempt(() => measu
 const treeWorker = pooledWorker(TREE_WORKER_SOURCE, 2);
 
 function treeSize(reply: unknown): TreeSize | null {
-  if (!isDynamicRecord(reply) || !isNumber(reply.bytes) || !isBoolean(reply.complete)) return null;
-  return { bytes: reply.bytes, complete: reply.complete };
+  return isDynamicRecord(reply) && isNumber(reply.bytes) ? { bytes: reply.bytes } : null;
 }
 
 export const measureTree = (
   root: string,
-  entryLimit = STORAGE_WALK_ENTRY_LIMIT,
   skippedFolders: readonly string[] = [],
 ): Effect.Effect<TreeSize, StoredStateFailure> =>
-  treeWorker({ root, entryLimit, skippedFolders }, treeSize).pipe(
-    Effect.catch(() => measureTreeInline(root, entryLimit, skippedFolders)),
-  );
+  treeWorker({ root, skippedFolders }, treeSize).pipe(Effect.catch(() => measureTreeInline(root, skippedFolders)));
 
 const measureTreeInline = Effect.fn("StorageUsage.measureTreeInline")(function* (
   root: string,
-  entryLimit: number,
   skippedFolders: readonly string[],
 ): Effect.fn.Return<TreeSize, StoredStateFailure> {
   const resolved = yield* Effect.result(
@@ -190,19 +181,17 @@ const measureTreeInline = Effect.fn("StorageUsage.measureTreeInline")(function* 
       return stats.isDirectory() ? path : null;
     }),
   );
-  if (Result.isFailure(resolved) || resolved.success === null) return { bytes: 0, complete: true };
+  if (Result.isFailure(resolved) || resolved.success === null) return { bytes: 0 };
   const start = resolved.success;
   const pending = [start];
   const countedLinks = new Set<string>();
   let bytes = 0;
-  let entries = 0;
   while (pending.length) {
     const directory = pending.pop() ?? start;
     const children = yield* Effect.result(storedIO(() => readdir(directory, { withFileTypes: true })));
     if (Result.isFailure(children)) continue;
     const files: string[] = [];
     for (const child of children.success) {
-      if (++entries > entryLimit) return { bytes, complete: false };
       const path = join(directory, child.name);
       if (child.isDirectory() && !(directory === start && skippedFolders.includes(child.name))) pending.push(path);
       else if (child.isFile()) files.push(path);
@@ -218,7 +207,7 @@ const measureTreeInline = Effect.fn("StorageUsage.measureTreeInline")(function* 
         bytes = cappedBytes(bytes + file.bytes);
       }
   }
-  return { bytes, complete: true };
+  return { bytes };
 });
 
 interface TreeFile {
@@ -405,7 +394,6 @@ export class StorageUsageScanner {
       breakdown = [];
     } else if (input.scope === "host") {
       const measured = yield* this.#hostFolders(agents);
-      truncated ||= !measured.complete;
       breakdown = [
         breakdownRow("workspaces", measured.workspaces),
         breakdownRow("attachments", storedBytes.attachment),
@@ -439,7 +427,6 @@ export class StorageUsageScanner {
       const workspace = yield* measureTree(scopeAgent.workspacePath);
       const history = yield* historySize(scopeAgent);
       const workspaceBytes = workspace.bytes + history.bytes;
-      truncated ||= !workspace.complete || !history.complete;
       breakdown = [
         breakdownRow("workspaces", workspaceBytes),
         breakdownRow("attachments", storedBytes.attachment),
@@ -633,21 +620,12 @@ export class StorageUsageScanner {
     agents: readonly StorageAgent[],
   ) {
     const roots = this.#sources.roots;
-    let complete = true;
     const measure = (path: string, skippedFolders: readonly string[] = []) =>
-      Effect.gen(function* () {
-        const size = yield* measureTree(path, STORAGE_WALK_ENTRY_LIMIT, skippedFolders);
-        complete &&= size.complete;
-        return size.bytes;
-      });
+      measureTree(path, skippedFolders).pipe(Effect.map((size) => size.bytes));
     const byWorkspace = new Map<string, number>();
     for (const path of new Set(agents.map((agent) => agent.workspacePath))) byWorkspace.set(path, yield* measure(path));
     const byHistory = new Map<string, number>();
-    for (const agent of agents) {
-      const history = yield* historySize(agent);
-      complete &&= history.complete;
-      byHistory.set(agent.id, history.bytes);
-    }
+    for (const agent of agents) byHistory.set(agent.id, (yield* historySize(agent)).bytes);
     let caches = 0;
     for (const path of roots.caches) caches += yield* measure(path);
     let logs = 0;
@@ -665,13 +643,12 @@ export class StorageUsageScanner {
         (roots.gameEngine ? yield* measure(roots.gameEngine) : 0),
       logs,
       shared: roots.shared ? yield* measure(roots.shared.root, roots.shared.skippedFolders) : 0,
-      complete,
     };
   });
 }
 
 const historySize = (agent: StorageAgent) =>
-  agent.historyPath ? measureTree(agent.historyPath) : Effect.succeed<TreeSize>({ bytes: 0, complete: true });
+  agent.historyPath ? measureTree(agent.historyPath) : Effect.succeed<TreeSize>({ bytes: 0 });
 
 function uniqueBytes(files: readonly MeasuredFile[]): number {
   const byKey = new Map<string, number>();
@@ -788,6 +765,7 @@ export class StorageUsageService {
         if (running) return Fiber.join(running.fiber);
         const generation = this.#generation;
         const token = Symbol();
+        if (input.force && input.scope === "host" && !input.filesOnly) this.#sources.userFiles?.refresh();
         const fiber = yield* this.#scanner.scan(input).pipe(
           Effect.tap((scan) =>
             Effect.sync(() => {

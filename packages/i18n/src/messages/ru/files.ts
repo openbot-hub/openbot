@@ -16,6 +16,7 @@ export const messages = {
   "files.group.chats": "Переписка в чатах",
   "files.group.downloads": "Загрузки",
   "files.group.app": "Данные программы",
+  "files.group.other": "Другие файлы",
   "files.type.all": "Все",
   "files.type.images": "Изображения",
   "files.type.documents": "Документы",
@@ -202,6 +203,9 @@ export const messages = {
   "files.storage.measuringFolder": "Измерение папки OpenBot…",
   "files.storage.measured": "Измерено {time}",
   "files.storage.free": "{size} свободно на этом диске",
+  "files.storage.freeInPlan": "{size} свободно в тарифе",
+  "files.storage.otherDescription":
+    "Другие файлы сервера — это все остальные файлы, которые учитывает тариф, например корзина, данные провайдеров и временные файлы.",
   "files.storage.justNow": "сейчас",
   "files.storage.minutesAgo": "{minutes} мин. назад",
   "files.storage.hoursAgo": "{hours} ч. назад",

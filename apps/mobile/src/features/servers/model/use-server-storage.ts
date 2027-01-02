@@ -1,4 +1,5 @@
 import type { StorageUsage } from "@openbot/contracts/ipc";
+import { measuredDisk } from "@openbot/team-client/stored-files";
 import { type QueryKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import {
@@ -59,6 +60,10 @@ export function useServerDisk(serverId: string, enabled: boolean) {
     enabled,
     retry: false,
     staleTime: 0,
-    queryFn: () => loadServerDisk(serverId),
+    queryFn: ({ signal }) =>
+      measuredDisk(
+        () => loadServerDisk(serverId),
+        () => !signal.aborted,
+      ),
   });
 }

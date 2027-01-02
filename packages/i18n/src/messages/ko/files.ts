@@ -16,6 +16,7 @@ export const messages = {
   "files.group.chats": "채팅 기록",
   "files.group.downloads": "다운로드",
   "files.group.app": "앱 데이터",
+  "files.group.other": "기타 서버 파일",
   "files.type.all": "전체",
   "files.type.images": "이미지",
   "files.type.documents": "문서",
@@ -140,6 +141,9 @@ export const messages = {
   "files.storage.measuringFolder": "OpenBot 폴더 측정 중…",
   "files.storage.measured": "{time} 측정",
   "files.storage.free": "이 디스크에 {size} 남음",
+  "files.storage.freeInPlan": "요금제에서 {size} 남음",
+  "files.storage.otherDescription":
+    "기타 서버 파일은 요금제 용량에 포함되는 나머지 모든 파일입니다. 예를 들어 휴지통, 제공업체 데이터, 임시 파일이 있습니다.",
   "files.storage.justNow": "방금",
   "files.storage.minutesAgo": "{minutes}분 전",
   "files.storage.hoursAgo": "{hours}시간 전",

@@ -42,6 +42,7 @@ export const STORAGE_GROUP_LABELS = {
   downloads: "files.group.downloads",
   runtimes: "files.category.runtimes",
   app: "files.group.app",
+  other: "files.group.other",
 } as const satisfies Record<StorageGroup, AppTextKey>;
 
 export interface StorageGroupTotal {
@@ -51,12 +52,16 @@ export interface StorageGroupTotal {
   percent: number;
 }
 
-export function storageGroupTotals(breakdown: readonly StorageBreakdown[], t: AppTranslate): StorageGroupTotal[] {
-  const total = storageTotal(breakdown);
+export function storageGroupTotals(
+  breakdown: readonly StorageBreakdown[],
+  t: AppTranslate,
+  otherBytes = 0,
+): StorageGroupTotal[] {
+  const total = storageTotal(breakdown) + otherBytes;
   return STORAGE_GROUPS.map((group) => {
     const bytes = breakdown
       .filter((entry) => STORAGE_GROUP_OF[entry.category] === group)
-      .reduce((sum, entry) => sum + entry.bytes, 0);
+      .reduce((sum, entry) => sum + entry.bytes, group === "other" ? otherBytes : 0);
     return { group, label: t(STORAGE_GROUP_LABELS[group]), bytes, percent: storageSharePercent(bytes, total) };
   }).filter((entry) => entry.bytes > 0);
 }

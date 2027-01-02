@@ -158,6 +158,21 @@ export const StorageLarge: Story = {
   ),
 };
 
+export const StorageHostedPlan: Story = {
+  name: "Storage: Hosted plan",
+  render: () => (
+    <OverviewStage
+      args={{
+        ...overviewArgs(),
+        hostName: "Studio cloud",
+        freeBytes: 1.2 * 1024 ** 3,
+        hostedPlan: true,
+        otherBytes: 28.6 * 1024 ** 3,
+      }}
+    />
+  ),
+};
+
 export const StorageNarrow: Story = {
   name: "Storage: Narrow",
   render: () => <OverviewStage args={overviewArgs()} narrow />,
