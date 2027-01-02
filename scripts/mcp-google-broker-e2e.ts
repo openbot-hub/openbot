@@ -22,6 +22,7 @@ import { exportJWK, SignJWT } from "jose";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { GoogleSignIn, GoogleTokenBroker } from "../src/backend/google-mcp-sign-in";
 import type { GoogleAppsMeter } from "../src/backend/google-mcp-usage";
+import { failedRequestHost } from "../src/backend/mcp-effects";
 import { McpOAuth, type McpOAuthRecord } from "../src/backend/mcp-oauth-provider";
 import { CentralAuthOperationError } from "../src/main/central-auth-effects";
 import { type GoogleHost, type GoogleHostOptions, googleHost } from "../src/main/google-host";
@@ -916,6 +917,28 @@ try {
       return failure;
     } finally {
       await runCauseEffect(unknown.close());
+    }
+  });
+
+  await check("A code exchange that cannot reach Signal keeps the address of Signal for the error text", async () => {
+    const closedPort = await freePort();
+    const pages: string[] = [];
+    const unreachable: GoogleHost = {
+      prepare: () => Effect.void,
+      ticket: async () => ({ ticket: await hostTicket(), signalUrl: `ws://localhost:${closedPort}/v1/signal` }),
+    };
+    const oauth = oauthWith(new Map(), unreachable, pages);
+    try {
+      const { attempt, page } = await openPage(oauth, pages);
+      expect(oauth.receiveAuthorizationCode(page.searchParams.get("state") ?? "", CODE), "No sign-in waited.");
+      const host = await runCauseEffect(attempt.complete()).then(
+        () => "signed in",
+        (error: unknown) => (error instanceof Error ? failedRequestHost(error) : String(error)),
+      );
+      expect(host === "localhost", `host: ${host}`);
+      return `host: ${host}`;
+    } finally {
+      await runCauseEffect(oauth.close());
     }
   });
 
