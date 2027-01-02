@@ -966,6 +966,19 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       const notice = notifications.state(host.hostId);
       const connected = active ? workspace.state.host : null;
       const appearance = connected?.appearance !== undefined ? connected.appearance : host.appearance;
+      const hostCompatibility = active ? null : (workspace.state.hostCompatibility[host.hostId] ?? null);
+      const hostCapabilities = active
+        ? workspace.state.capabilities
+        : (workspace.state.hostCapabilities[host.hostId] ?? []);
+      const hostNegotiatedProtocol = incompatibility
+        ? null
+        : active
+          ? 3
+          : hostCompatibility
+            ? hostCompatibility.negotiated.update
+              ? null
+              : 3
+            : null;
       return {
         id: host.hostId,
         name: host.name,
@@ -1002,11 +1015,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         ...(host.customPlan ? { customPlan: host.customPlan } : {}),
         compatibility: {
           localAppVersion: "web",
-          hostAppVersion: incompatibility?.hostAppVersion ?? null,
+          hostAppVersion: incompatibility?.hostAppVersion ?? hostCompatibility?.support.appVersion ?? null,
           localProtocol: { minimum: 3, maximum: 3 },
-          hostProtocol: incompatibility?.hostProtocol ?? null,
-          negotiatedProtocol: incompatibility ? null : 3,
-          capabilities: workspace.state.capabilities,
+          hostProtocol: incompatibility?.hostProtocol ?? hostCompatibility?.support.protocol ?? null,
+          negotiatedProtocol: hostNegotiatedProtocol,
+          capabilities: hostCapabilities,
         },
         issue: incompatibility
           ? { code: incompatibility.code, message: incompatibility.message, retryable: true }
@@ -3088,6 +3101,20 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       const levels = { server: event.server, agents: event.agents };
       notificationSettings.applyLevels(hostId, levels);
       applyAgentLevels(hostId, levels);
+    }),
+  );
+  onCleanup(
+    workspace.onHostNotice((hostId, event) => {
+      if (event.type === "notification-rules-changed") {
+        applyNotificationRules(hostId, event.rules);
+        notificationSettings.rules.applyRules(hostId, event.rules);
+        return;
+      }
+      if (event.type === "agent-notification-levels-changed") {
+        const levels = { server: event.server, agents: event.agents };
+        notificationSettings.applyLevels(hostId, levels);
+        applyAgentLevels(hostId, levels);
+      }
     }),
   );
   const isMainThread = (agentId: string, threadId: string) =>

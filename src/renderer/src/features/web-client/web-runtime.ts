@@ -691,6 +691,7 @@ export interface WebRuntimeEvents {
   accountChanged(): Promise<void>;
   serversChanged?(): Promise<void>;
   hostState?(hostId: string, state: WebHostState): void;
+  hostCapabilities?(hostId: string, capabilities: readonly string[], compatibility: WebHostCompatibility | null): void;
   hostSessionRevoked?(): void;
   hostTaken?(hostId: string): void;
   holdsDraft?(draftId: string): boolean;
@@ -987,6 +988,8 @@ export function createWebWorkspaceRuntime(
         acquireHostLock: dependencies.acquireHostLock,
         pinHostKey: (host) => pinWebHostKey(accountId, host),
         onState: (hostId, state) => events.hostState?.(hostId, state),
+        onCapabilities: (hostId, hostCapabilities, compatibility) =>
+          events.hostCapabilities?.(hostId, hostCapabilities, compatibility),
         onSessionRevoked: () => events.hostSessionRevoked?.(),
         ...(events.hostNotice
           ? {

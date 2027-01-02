@@ -158,7 +158,7 @@ import {
   saveAgentPicture,
 } from "./web-agent-pictures";
 import { readCachedWebHosts, writeCachedWebHosts } from "./web-host-cache";
-import type { WebHostNotice } from "./web-host-connections";
+import type { WebHostCompatibility, WebHostNotice } from "./web-host-connections";
 import { createWebHostLifecycle } from "./web-host-lifecycle";
 import { WebHostOtherTabError, type WebHostState } from "./web-host-lock";
 import {
@@ -282,6 +282,8 @@ interface WebWorkspaceState {
   hostRestart: { state: "waiting" | "restarting"; version: string | null } | null;
   restartReady: boolean;
   hostStates: Record<string, WebHostState>;
+  hostCapabilities: Record<string, string[]>;
+  hostCompatibility: Record<string, WebHostCompatibility | null>;
   connectionSequences: Record<string, number>;
   incompatibility: {
     hostId: string;
@@ -422,6 +424,8 @@ export function createWebWorkspace(
     hostRestart: null,
     restartReady: false,
     hostStates: {},
+    hostCapabilities: {},
+    hostCompatibility: {},
     connectionSequences: {},
     incompatibility: null,
     hostsLoaded: cachedHosts.length > 0,
@@ -823,6 +827,13 @@ export function createWebWorkspace(
         if (!disposed)
           setState((draft) => {
             draft.hostStates[id] = hostState;
+          });
+      },
+      hostCapabilities(id, hostCapabilities, compatibility) {
+        if (!disposed)
+          setState((draft) => {
+            draft.hostCapabilities[id] = [...hostCapabilities];
+            draft.hostCompatibility[id] = compatibility;
           });
       },
       hostSessionRevoked: () => void retryHosts(),

@@ -117,7 +117,9 @@ export type WebHostNotice = Extract<
       | "follow-ups-changed"
       | "agent-access-changed"
       | "routine-paused"
-      | "usage-limit-reached";
+      | "usage-limit-reached"
+      | "notification-rules-changed"
+      | "agent-notification-levels-changed";
   }
 >;
 
@@ -129,7 +131,9 @@ function isWebHostNotice(event: AgentEvent | TeamRealtimeEvent): event is WebHos
     event.type === "runtime-snapshot" ||
     event.type === "follow-ups-changed" ||
     event.type === "agent-access-changed" ||
-    event.type === "usage-limit-reached"
+    event.type === "usage-limit-reached" ||
+    event.type === "notification-rules-changed" ||
+    event.type === "agent-notification-levels-changed"
   );
 }
 
@@ -198,6 +202,7 @@ export function createWebHostConnections(options: {
   acquireHostLock: typeof acquireWebHostLock;
   pinHostKey(host: RemoteTeamHost): void;
   onState(hostId: string, state: WebHostState): void;
+  onCapabilities?(hostId: string, capabilities: readonly string[], compatibility: WebHostCompatibility | null): void;
   onSessionRevoked(): void;
   onNotice?(hostId: string, event: WebHostNotice, agents: ClientAgentSummary[]): void;
 }): WebHostConnections {
@@ -420,9 +425,11 @@ export function createWebHostConnections(options: {
         const { support, negotiated } = compatibility;
         if (negotiated.update || support.capabilities.includes(SERVER_SAFE_MODE_CAPABILITY)) {
           entry.incompatible = true;
+          options.onCapabilities?.(host.hostId, [], compatibility);
           recovery.suspend();
         } else {
           entry.capabilities = support.capabilities;
+          options.onCapabilities?.(host.hostId, support.capabilities, compatibility);
           if (!known || !agentsLive(entry)) refreshAgents(entry, peer);
         }
       },
