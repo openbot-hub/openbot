@@ -302,12 +302,13 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     (agentIds) => {
       if (!agentIds) return;
       const known = knownAgentIds;
-      knownAgentIds = new Set([...(known ?? untrack(agentList).map((agent) => agent.id)), ...agentIds]);
+      const listedIds = untrack(() => agentList().map((agent) => agent.id));
+      knownAgentIds = new Set([...(known ?? listedIds), ...agentIds]);
       if (!known) return;
       const created = agentIds.filter((id) => !known.has(id));
       const earlier = agentIds.length - created.length;
       const current = untrack(seatRefs);
-      if (earlier > 0 && current.length === 0) return;
+      if (current.length === 0 && listedIds.length > created.length) return;
       const added = created
         .slice(0, Math.max(0, AGENT_DOCK_DEFAULT_SEATS - earlier))
         .map((id): AgentDockSeatRef => ({ kind: "agent", id }))
@@ -968,6 +969,11 @@ function WindowAgentDock(props: { serverId: string }) {
   const media = useDesktopMediaApproval();
   const { wholeApproval } = useTurns();
   const voice = createAgentDockVoice(() => props.serverId);
+  createEffect(dock.hasContent, (shown) => {
+    if (shown) return;
+    setUnsavedDraft(false);
+    untrack(voice.onCancel);
+  });
   const openTakeoverPage = useTakeoverPageOpener((agentId) => dock.mainTabOf(agentId));
   const answers: AgentDockChatAnswers = {
     approval: (approval, decision) => dock.respondToApproval(approval.agentId, approval.requestId, decision),

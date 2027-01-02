@@ -151,6 +151,7 @@ export class AgentDockWindowController {
       if (isDeepStrictEqual(this.#presentation, presentation)) return Effect.void;
       const previous = this.#presentation;
       this.#presentation = presentation;
+      if (presentation === null) this.#chatOwner = null;
       for (const { window } of this.#liveWindows()) {
         sendToRenderer(window, IPC_ENDPOINTS.agentDock.presentation, presentation);
       }
