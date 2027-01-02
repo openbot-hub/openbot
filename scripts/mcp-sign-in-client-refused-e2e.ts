@@ -2066,6 +2066,7 @@ async function main(): Promise<void> {
       registers: false,
       asksOffer: true,
     };
+    const fiverr = { mcpUrl: "https://mcp.fiverr.com/mcp", issuer: "https://auth.fiverr.com/oauth", asksOffer: true };
     for (const { name, options } of [
       { name: "godaddy-new-client-opens-no-page", options: goDaddy },
       { name: "godaddy-document-client-opens-no-page", options: { ...goDaddy, stored: "document" as const } },
@@ -2087,6 +2088,12 @@ async function main(): Promise<void> {
         name: "shopify-web-client-opens-no-page",
         options: { ...shopify, offeredRedirect: MCP_SIGN_IN_RETURN_URLS.web },
       },
+      { name: "fiverr-new-client-opens-no-page", options: fiverr },
+      { name: "fiverr-document-client-opens-no-page", options: { ...fiverr, stored: "document" as const } },
+      {
+        name: "fiverr-phone-app-opens-no-page",
+        options: { ...fiverr, offeredRedirect: MCP_SIGN_IN_RETURN_URLS.app },
+      },
     ]) {
       const entry = await heyGenCase(name, options);
       check(entry, entry.redirects.join() === "offer known-apps-only", `the steps were ${entry.redirects.join()}`);
@@ -2103,6 +2110,7 @@ async function main(): Promise<void> {
       { name: "xero-sign-in-app-signs-in", options: { ...xero, stored: "app" as const } },
       { name: "atlas-sign-in-app-signs-in", options: { ...atlas, stored: "app" as const } },
       { name: "shopify-sign-in-app-signs-in", options: { ...shopify, stored: "app" as const } },
+      { name: "fiverr-sign-in-app-signs-in", options: { ...fiverr, stored: "app" as const } },
       {
         name: "godaddy-address-with-another-sign-in-server-signs-in",
         options: { ...goDaddy, issuer: "https://sign-in.e2e.example" },

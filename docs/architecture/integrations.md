@@ -537,6 +537,13 @@ accepts the documents of known apps only. Its page answers `{"error":"unauthoriz
 OpenBot's document and does not send the browser back. Remove the entry when
 `https://setup.shopify.com/oauth/authorize` accepts OpenBot's document.
 
+Fiverr (#47193, `https://mcp.fiverr.com/mcp`) is in the same list. It lists its tools with no sign-in.
+It publishes a registration endpoint, but answers it with a 403 bot check, and it lists support for
+client documents, but accepts the documents of known apps only. Its page answers `invalid_client`
+with `client_id metadata document fetch not allowed` and does not send the browser back. Its token
+endpoint gives the same answer to a false code, so you can check without an account. Remove the entry
+when that endpoint answers `invalid_grant` to OpenBot's document.
+
 The list is in [`known-apps-only-mcp.ts`](../../packages/contracts/src/known-apps-only-mcp.ts),
 because the settings page of the desktop and the web client reads it too. For a listed address, the
 page shows the refusal and does not ask for a sign-in app, and a new server can still be saved. The
