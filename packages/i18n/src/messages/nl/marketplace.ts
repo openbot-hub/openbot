@@ -2658,7 +2658,7 @@ export const messages = {
     "Voeg een login toe aan mijn Outer-app, zodat alleen mijn team het dashboard kan zien.",
   "marketplace.plugin.plugent.tagline": "Analytics, advertenties, winkels en Poolse e-facturen",
   "marketplace.plugin.plugent.description":
-    "Plugent verbindt je agents via één MCP-server met Google Analytics, Search Console, Google Ads, WooCommerce, Allegro, Shopify, BaseLinker, KSeF en andere zakelijke apps. Log in met je Plugent-account en verbind daar elke app. Tools die gegevens wijzigen, staan uit totdat je ze in Plugent aanzet. Plugent bewaart de toegangssleutels van de apps die je verbindt, en de gegevens die je agents opvragen, gaan via de servers van Plugent.",
+    "Plugent verbindt je agents via één MCP-server met Google Analytics, Search Console, Google Ads, Meta Ads, Facebook, Instagram, LinkedIn, X, WooCommerce, Allegro, Shopify, PrestaShop, BaseLinker, InPost, KSeF en andere zakelijke apps. Log in met je Plugent-account en verbind daar elke app. Tools die gegevens wijzigen, staan uit totdat je ze in Plugent aanzet. Plugent bewaart de toegangssleutels van de apps die je verbindt, en de gegevens die je agents opvragen, gaan via de servers van Plugent.",
   "marketplace.plugin.plugent.app": "De zakelijke apps die je in je Plugent-account verbindt.",
   "marketplace.plugin.plugent.prompt.traffic":
     "Vergelijk het verkeer op onze website per kanaal tussen deze week en vorige week.",

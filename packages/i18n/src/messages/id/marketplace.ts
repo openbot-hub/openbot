@@ -2672,7 +2672,7 @@ export const messages = {
     "Tambahkan proses masuk ke aplikasi Outer saya agar hanya tim saya yang bisa melihat dasbor.",
   "marketplace.plugin.plugent.tagline": "Analitik, iklan, toko, dan e-faktur Polandia",
   "marketplace.plugin.plugent.description":
-    "Plugent menghubungkan agen Anda ke Google Analytics, Search Console, Google Ads, WooCommerce, Allegro, Shopify, BaseLinker, KSeF, dan aplikasi bisnis lainnya melalui satu server MCP. Masuk dengan akun Plugent Anda dan hubungkan setiap aplikasi di sana. Alat yang mengubah data nonaktif sampai Anda mengaktifkannya di Plugent. Plugent menyimpan kunci akses aplikasi yang Anda hubungkan, dan data yang diminta agen Anda melewati servernya.",
+    "Plugent menghubungkan agen Anda ke Google Analytics, Search Console, Google Ads, Meta Ads, Facebook, Instagram, LinkedIn, X, WooCommerce, Allegro, Shopify, PrestaShop, BaseLinker, InPost, KSeF, dan aplikasi bisnis lainnya melalui satu server MCP. Masuk dengan akun Plugent Anda dan hubungkan setiap aplikasi di sana. Alat yang mengubah data nonaktif sampai Anda mengaktifkannya di Plugent. Plugent menyimpan kunci akses aplikasi yang Anda hubungkan, dan data yang diminta agen Anda melewati servernya.",
   "marketplace.plugin.plugent.app": "Aplikasi bisnis yang Anda hubungkan di akun Plugent Anda.",
   "marketplace.plugin.plugent.prompt.traffic":
     "Bandingkan trafik situs web kami per channel untuk minggu ini dan minggu lalu.",

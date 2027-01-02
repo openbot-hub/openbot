@@ -2603,7 +2603,7 @@ export const messages = {
     "Outer uygulamama oturum açma ekle, böylece paneli yalnızca ekibim görebilsin.",
   "marketplace.plugin.plugent.tagline": "Analiz, reklamlar, mağazalar ve Polonya e-faturaları",
   "marketplace.plugin.plugent.description":
-    "Plugent, ajanlarınızı tek bir MCP sunucusu üzerinden Google Analytics, Search Console, Google Ads, WooCommerce, Allegro, Shopify, BaseLinker, KSeF ve diğer iş uygulamalarına bağlar. Plugent hesabınızla oturum açın ve her uygulamayı orada bağlayın. Verileri değiştiren araçlar, siz Plugent'ta açana kadar kapalıdır. Plugent bağladığınız uygulamaların erişim anahtarlarını saklar ve ajanlarınızın istediği veriler onun sunucularından geçer.",
+    "Plugent, ajanlarınızı tek bir MCP sunucusu üzerinden Google Analytics, Search Console, Google Ads, Meta Ads, Facebook, Instagram, LinkedIn, X, WooCommerce, Allegro, Shopify, PrestaShop, BaseLinker, InPost, KSeF ve diğer iş uygulamalarına bağlar. Plugent hesabınızla oturum açın ve her uygulamayı orada bağlayın. Verileri değiştiren araçlar, siz Plugent'ta açana kadar kapalıdır. Plugent bağladığınız uygulamaların erişim anahtarlarını saklar ve ajanlarınızın istediği veriler onun sunucularından geçer.",
   "marketplace.plugin.plugent.app": "Plugent hesabınızda bağladığınız iş uygulamaları.",
   "marketplace.plugin.plugent.prompt.traffic":
     "Web sitemizin bu haftaki ve geçen haftaki trafiğini kanala göre karşılaştır.",

@@ -2598,7 +2598,7 @@ export const messages = {
     "Přidej do mé aplikace na Outeru přihlašování, aby přehled viděl jen můj tým.",
   "marketplace.plugin.plugent.tagline": "Analytika, reklamy, e-shopy a polské e-faktury",
   "marketplace.plugin.plugent.description":
-    "Plugent propojuje vaše agenty se službami Google Analytics, Search Console, Google Ads, WooCommerce, Allegro, Shopify, BaseLinker, KSeF a dalšími firemními aplikacemi přes jeden server MCP. Přihlaste se ke svému účtu Plugent a připojte tam jednotlivé aplikace. Nástroje, které mění data, zůstávají vypnuté, dokud je v Plugentu nezapnete. Plugent uchovává přístupové klíče připojených aplikací a data, která si vaši agenti vyžádají, procházejí jeho servery.",
+    "Plugent propojuje vaše agenty se službami Google Analytics, Search Console, Google Ads, Meta Ads, Facebook, Instagram, LinkedIn, X, WooCommerce, Allegro, Shopify, PrestaShop, BaseLinker, InPost, KSeF a dalšími firemními aplikacemi přes jeden server MCP. Přihlaste se ke svému účtu Plugent a připojte tam jednotlivé aplikace. Nástroje, které mění data, zůstávají vypnuté, dokud je v Plugentu nezapnete. Plugent uchovává přístupové klíče připojených aplikací a data, která si vaši agenti vyžádají, procházejí jeho servery.",
   "marketplace.plugin.plugent.app": "Firemní aplikace, které připojíte ve svém účtu Plugent.",
   "marketplace.plugin.plugent.prompt.traffic": "Porovnej návštěvnost našeho webu podle kanálů za tento a minulý týden.",
   "marketplace.plugin.plugent.prompt.orders": "Vypiš objednávky z e-shopu, které jsou zaplacené, ale ještě neodeslané.",

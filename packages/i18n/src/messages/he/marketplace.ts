@@ -2287,7 +2287,7 @@ export const messages = {
     "הוסף התחברות לאפליקציית Outer שלי, כדי שרק הצוות שלי יוכל לראות את לוח המחוונים.",
   "marketplace.plugin.plugent.tagline": "ניתוח נתונים, פרסום, חנויות וחשבוניות אלקטרוניות פולניות",
   "marketplace.plugin.plugent.description":
-    "Plugent מחבר את הסוכנים שלך ל-Google Analytics, Search Console, Google Ads, WooCommerce, Allegro, Shopify, BaseLinker, KSeF ואפליקציות עסקיות אחרות דרך שרת MCP אחד. יש להתחבר עם חשבון Plugent שלך ולחבר שם כל אפליקציה. כלים שמשנים נתונים כבויים עד שמפעילים אותם ב-Plugent. Plugent שומר את מפתחות הגישה של האפליקציות שמחברים, והנתונים שהסוכנים שלך מבקשים עוברים דרך השרתים שלו.",
+    "Plugent מחבר את הסוכנים שלך ל-Google Analytics, Search Console, Google Ads, Meta Ads, Facebook, Instagram, LinkedIn, X, WooCommerce, Allegro, Shopify, PrestaShop, BaseLinker, InPost, KSeF ואפליקציות עסקיות אחרות דרך שרת MCP אחד. יש להתחבר עם חשבון Plugent שלך ולחבר שם כל אפליקציה. כלים שמשנים נתונים כבויים עד שמפעילים אותם ב-Plugent. Plugent שומר את מפתחות הגישה של האפליקציות שמחברים, והנתונים שהסוכנים שלך מבקשים עוברים דרך השרתים שלו.",
   "marketplace.plugin.plugent.app": "האפליקציות העסקיות שמחברים בחשבון Plugent שלך.",
   "marketplace.plugin.plugent.prompt.traffic": "השווה את התנועה באתר שלנו לפי ערוץ בין השבוע הזה לשבוע שעבר.",
   "marketplace.plugin.plugent.prompt.orders": "הצג את ההזמנות בחנות ששולמו אך טרם נשלחו.",

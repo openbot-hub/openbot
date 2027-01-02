@@ -2505,7 +2505,7 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.outer.prompt.addSignIn": "Add sign-in to my Outer app so only my team can see the dashboard.",
   "marketplace.plugin.plugent.tagline": "Analytics, ads, shops and Polish e-invoices",
   "marketplace.plugin.plugent.description":
-    "Plugent connects your agents to Google Analytics, Search Console, Google Ads, WooCommerce, Allegro, Shopify, BaseLinker, KSeF and other business apps through one MCP server. Sign in with your Plugent account and connect each app there. Tools that change data are off until you turn them on in Plugent. Plugent keeps the access keys of the apps that you connect, and the data that your agents request passes through its servers.",
+    "Plugent connects your agents to Google Analytics, Search Console, Google Ads, Meta Ads, Facebook, Instagram, LinkedIn, X, WooCommerce, Allegro, Shopify, PrestaShop, BaseLinker, InPost, KSeF and other business apps through one MCP server. Sign in with your Plugent account and connect each app there. Tools that change data are off until you turn them on in Plugent. Plugent keeps the access keys of the apps that you connect, and the data that your agents request passes through its servers.",
   "marketplace.plugin.plugent.app": "The business apps that you connect in your Plugent account.",
   "marketplace.plugin.plugent.prompt.traffic": "Compare our website traffic by channel for this week and last week.",
   "marketplace.plugin.plugent.prompt.orders": "List the shop orders that are paid but not shipped.",

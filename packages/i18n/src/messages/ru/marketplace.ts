@@ -2634,7 +2634,7 @@ export const messages = {
     "Добавь вход в моё приложение Outer, чтобы панель управления видела только моя команда.",
   "marketplace.plugin.plugent.tagline": "Аналитика, реклама, магазины и польские электронные счета",
   "marketplace.plugin.plugent.description":
-    "Plugent подключает ваших агентов к Google Analytics, Search Console, Google Ads, WooCommerce, Allegro, Shopify, BaseLinker, KSeF и другим бизнес-приложениям через один сервер MCP. Войдите в свой аккаунт Plugent и подключите там каждое приложение. Инструменты, изменяющие данные, выключены, пока вы не включите их в Plugent. Plugent хранит ключи доступа к приложениям, которые вы подключаете, а данные, которые запрашивают ваши агенты, проходят через его серверы.",
+    "Plugent подключает ваших агентов к Google Analytics, Search Console, Google Ads, Meta Ads, Facebook, Instagram, LinkedIn, X, WooCommerce, Allegro, Shopify, PrestaShop, BaseLinker, InPost, KSeF и другим бизнес-приложениям через один сервер MCP. Войдите в свой аккаунт Plugent и подключите там каждое приложение. Инструменты, изменяющие данные, выключены, пока вы не включите их в Plugent. Plugent хранит ключи доступа к приложениям, которые вы подключаете, а данные, которые запрашивают ваши агенты, проходят через его серверы.",
   "marketplace.plugin.plugent.app": "Бизнес-приложения, которые вы подключаете в своём аккаунте Plugent.",
   "marketplace.plugin.plugent.prompt.traffic": "Сравни посещаемость нашего сайта по каналам за эту и прошлую неделю.",
   "marketplace.plugin.plugent.prompt.orders": "Перечисли заказы магазина, которые оплачены, но не отправлены.",
