@@ -247,6 +247,22 @@ try {
     agents.messaging.event({ type: "turn-started", ...turn }, scope);
     const working = sourceTranslateFor("pt")("status.messaging.working");
     await waitFor("the Portuguese status", () => calls.find((call) => call.text === working));
+    const toldAboutAnswer = async (replyTo: string | undefined) => {
+      const result = await runCauseEffect(
+        agents.messaging.outboundTool(
+          turn.agentId,
+          turn,
+          "messaging_post",
+          { connection: record.connectionId, place: CHANNEL, text: "One moment.", ...(replyTo ? { replyTo } : {}) },
+          () => Effect.succeed([]),
+        ),
+      );
+      assert.equal(result.success, true, result.contentItems[0]?.text);
+      return result.contentItems[0]?.text.includes("end with only NO_REPLY");
+    };
+    assert.equal(await toldAboutAnswer(input.threadKey), true, "A post in the answered thread has no note (#47500).");
+    assert.equal(await toldAboutAnswer(undefined), false, "A new channel post is taken for the answered thread.");
+    assert.equal(await toldAboutAnswer(ts()), false, "A post in another thread is taken for the answered thread.");
     const answer = sourceText("status.messaging.working");
     const snapshot = database.readConversation(link.agentId, link.threadId);
     snapshot.messages.push({

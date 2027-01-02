@@ -2480,6 +2480,7 @@ export class MessagingService {
       if (uploaded.firstId) live.adapter.rememberPost?.(target, uploaded.firstId, `Files: ${sentFiles.join(", ")}`);
       return {
         posted: true as const,
+        placeId: target.platformChannelId,
         ...(uploaded.firstId ? { messageId: uploaded.firstId } : {}),
         ...(uploaded.skipped.length ? { skippedFiles: uploaded.skipped, ...reasons } : {}),
         ...directPing(`Files: ${sentFiles.join(", ")}`),
@@ -2504,6 +2505,7 @@ export class MessagingService {
         live.adapter.rememberPost?.(target, captioned.success, `${text}\nFiles: ${single.name}`);
         return {
           posted: true as const,
+          placeId: target.platformChannelId,
           messageId: captioned.success,
           ...(guildId
             ? { url: `https://discord.com/channels/${guildId}/${target.platformChannelId}/${captioned.success}` }
@@ -2541,6 +2543,7 @@ export class MessagingService {
       Effect.provideService(WhatsAppSentIds, sentIds),
       Effect.map((messageId) => ({
         posted: true as const,
+        placeId: target.platformChannelId,
         messageId,
         ...(guildId ? { url: `https://discord.com/channels/${guildId}/${target.platformChannelId}/${messageId}` } : {}),
         ...(pinged.length
