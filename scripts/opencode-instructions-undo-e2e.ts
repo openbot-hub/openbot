@@ -36,6 +36,7 @@ interface Scenario {
   approvals: Approvals;
   outsideEdit: string | null;
   shellWrite?: string;
+  shellExit?: number;
   failedEdit?: boolean;
   readCommands?: string[];
   expectedBefore: string;
@@ -61,6 +62,14 @@ const SCENARIOS: Scenario[] = [
     approvals: "automatic",
     outsideEdit: null,
     shellWrite: SHELL_WRITE,
+    expectedBefore: START_TEXT,
+  },
+  {
+    name: "agent shell edit in a command that fails",
+    approvals: "automatic",
+    outsideEdit: null,
+    shellWrite: SHELL_WRITE,
+    shellExit: 1,
     expectedBefore: START_TEXT,
   },
   {
@@ -92,6 +101,7 @@ async function run(scenario: Scenario, index: number): Promise<ScenarioResult> {
     JSON.stringify({
       outsideEdit: scenario.outsideEdit,
       shellWrite: scenario.shellWrite ?? null,
+      shellExit: scenario.shellExit ?? 0,
       failedEdit: scenario.failedEdit === true,
       readCommands: scenario.readCommands ?? [],
       goFile: join(folder, "go"),

@@ -183,6 +183,7 @@ export interface ThreadItem {
   content?: Array<{ type: string; text?: string }>;
   status?: string;
   returnedPicture?: boolean;
+  commandRan?: boolean;
   [key: string]: unknown;
 }
 

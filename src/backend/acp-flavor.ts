@@ -388,6 +388,7 @@ export interface AcpFlavor {
   serverToolTitle?: true;
   webRequest?(toolCall: RequestPermissionRequest["toolCall"]): boolean;
   commandWithoutResult?: string;
+  commandFailed?(rawOutput: unknown): boolean;
   untrustedReadPaths?(toolCall: RequestPermissionRequest["toolCall"], cwd: string, command: string | null): string[];
   sessionMeta?: NewSessionRequest["_meta"];
   openedSessionNotice?: { method: string; params: DynamicRecord };

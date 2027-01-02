@@ -15,6 +15,7 @@ const MODELS = {
 const plan = JSON.parse(readFileSync(process.env.FAKE_PLAN ?? "", "utf8"));
 const outsideEdit = isDynamicRecord(plan) && typeof plan.outsideEdit === "string" ? plan.outsideEdit : null;
 const shellWrite = isDynamicRecord(plan) && typeof plan.shellWrite === "string" ? plan.shellWrite : null;
+const shellExit = isDynamicRecord(plan) && typeof plan.shellExit === "number" ? plan.shellExit : 0;
 const failedEdit = isDynamicRecord(plan) && plan.failedEdit === true;
 const readCommands =
   isDynamicRecord(plan) && Array.isArray(plan.readCommands)
@@ -127,7 +128,12 @@ function writeWithShell(peer: AcpPeer, sessionId: string, file: string, content:
     rawInput,
   });
   writeFileSync(file, content);
-  peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+  peer.update(sessionId, {
+    sessionUpdate: "tool_call_update",
+    toolCallId,
+    status: "completed",
+    rawOutput: { metadata: { status: "completed", truncated: false, exit: shellExit } },
+  });
 }
 
 serveFakeAcpAgent({

@@ -224,6 +224,42 @@ async function runCommands(peer: AcpPeer, sessionId: string): Promise<void> {
   peer.say(sessionId, "Done.");
 }
 
+interface OpenCodeCommandResult {
+  exit?: number;
+  signal?: string;
+  status?: string;
+  shellID?: string;
+}
+
+const OPENCODE_COMMAND_RESULTS: Readonly<Record<string, OpenCodeCommandResult>> = {
+  ...Object.fromEntries(Array.from({ length: 6 }, (_, index) => [`exit-7-${index + 1}`, { exit: 7 }])),
+  signal: { signal: "SIGKILL" },
+  "exit-0": { exit: 0 },
+  background: { status: "running", shellID: "sh_1" },
+};
+
+function runOpenCodeCommands(peer: AcpPeer, sessionId: string): void {
+  for (const [toolCallId, result] of Object.entries(OPENCODE_COMMAND_RESULTS)) {
+    const rawInput = { command: "bun test" };
+    peer.update(sessionId, {
+      sessionUpdate: "tool_call",
+      toolCallId,
+      title: "shell",
+      kind: "execute",
+      status: "pending",
+      rawInput,
+    });
+    peer.update(sessionId, {
+      sessionUpdate: "tool_call_update",
+      toolCallId,
+      status: "completed",
+      content: [{ type: "content", content: { type: "text", text: "output" } }],
+      rawOutput: { metadata: { status: "completed", truncated: false, ...result } },
+    });
+  }
+  peer.say(sessionId, "Done.");
+}
+
 let sessions = 0;
 serveFakeAcpAgent({
   initialize: (request, peer) =>
@@ -308,6 +344,11 @@ serveFakeAcpAgent({
     }
     if (sessionId && text.includes("COMMANDRESULTS")) {
       void runCommands(peer, sessionId).then(() => peer.reply(request, { stopReason: "end_turn" }));
+      return;
+    }
+    if (sessionId && text.includes("OPENCODERESULTS")) {
+      runOpenCodeCommands(peer, sessionId);
+      peer.reply(request, { stopReason: "end_turn" });
       return;
     }
     const [, channelKind] = /CHANNELWORK (\w+)/u.exec(text) ?? [];
