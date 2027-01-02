@@ -1,4 +1,5 @@
-import { access, open, readdir } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { access, open, readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Effect } from "effect";
 import { desktopCall } from "./remote-desktop-effects";
@@ -94,6 +95,7 @@ export function displayMacosVersion(version: string): string {
 
 export interface RemoteDesktopRuntimePaths {
   sunshine: string;
+  portalCapture?: boolean;
   moonlightWebServer: string;
   moonlightStreamer: string;
 }
@@ -119,7 +121,7 @@ export const resolveRemoteDesktopRuntime = Effect.fn("RemoteDesktop.resolveRunti
       ? join(input.resourcesPath, "remote-desktop-runtime", platformDirectory, architecture)
       : join(input.sourceRoot, "build", "remote-desktop-runtime", platformDirectory, architecture);
   const suffix = input.platform === "win32" ? ".exe" : "";
-  const paths = {
+  const paths: RemoteDesktopRuntimePaths = {
     sunshine:
       input.platform === "darwin"
         ? join(root, "Sunshine.app", "Contents", "MacOS", "Sunshine")
@@ -127,10 +129,24 @@ export const resolveRemoteDesktopRuntime = Effect.fn("RemoteDesktop.resolveRunti
     moonlightWebServer: join(root, `web-server${suffix}`),
     moonlightStreamer: join(root, `streamer${suffix}`),
   };
-  return yield* Effect.forEach(Object.values(paths), (path) => desktopCall(() => access(path)), {
-    concurrency: "unbounded",
-  }).pipe(
-    Effect.map(() => paths),
+  return yield* Effect.forEach(
+    [paths.sunshine, paths.moonlightWebServer, paths.moonlightStreamer],
+    (path) => desktopCall(() => access(path)),
+    {
+      concurrency: "unbounded",
+    },
+  ).pipe(
+    Effect.flatMap(() =>
+      input.platform === "linux" && process.env.WAYLAND_DISPLAY
+        ? desktopCall(async (): Promise<RemoteDesktopRuntimePaths> => {
+            const digest = await readFile(join(root, "sunshine-portal.sha256"), "utf8");
+            const actual = createHash("sha256")
+              .update(await readFile(paths.sunshine))
+              .digest("hex");
+            return { ...paths, portalCapture: digest.trim() === actual };
+          }).pipe(Effect.catch(() => Effect.succeed(paths)))
+        : Effect.succeed(paths),
+    ),
     Effect.catch(() => Effect.succeed(null)),
   );
 });

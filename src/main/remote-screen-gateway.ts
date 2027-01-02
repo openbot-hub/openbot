@@ -189,7 +189,8 @@ export class RemoteScreenGateway {
   #displaySwitching = false;
   #screenRecordingDenied = false;
   #activeStreamStart: { sessionId: string; timeout: ReturnType<typeof setTimeout> } | null = null;
-  #linuxWithoutX11: boolean;
+  #linuxCaptureUnavailable: boolean;
+  #usePortal: boolean;
   #macosUpdate: RemoteScreenError | null | undefined;
 
   constructor(options: RemoteScreenGatewayOptions) {
@@ -200,7 +201,17 @@ export class RemoteScreenGateway {
       now: options.now ?? Date.now,
     };
     this.#layer = ScreenDependencies.layer(options);
-    this.#linuxWithoutX11 = options.platform === "linux" && !isX11Session(options.sessionEnvironment ?? process.env);
+    const env = options.sessionEnvironment ?? process.env;
+    this.#usePortal =
+      options.platform === "linux" &&
+      Boolean(
+        options.runtimePaths?.portalCapture &&
+          env.WAYLAND_DISPLAY &&
+          env.XDG_RUNTIME_DIR &&
+          !env.OPENBOT_AGENT_DISPLAY &&
+          (!env.XDG_SESSION_TYPE || env.XDG_SESSION_TYPE === "wayland"),
+      );
+    this.#linuxCaptureUnavailable = options.platform === "linux" && !this.#usePortal && !isX11Session(env);
     const displays = this.#options.getDisplays?.() ?? [];
     this.#selectedDisplayId = displays.find((display) => display.primary)?.id ?? displays[0]?.id ?? null;
   }
@@ -210,12 +221,12 @@ export class RemoteScreenGateway {
   }
 
   needsX11Session(): boolean {
-    return this.#linuxWithoutX11 && Boolean(this.#options.runtimePaths);
+    return this.#linuxCaptureUnavailable && Boolean(this.#options.runtimePaths);
   }
 
   readonly recheckScreenRecording = Effect.fn("RemoteScreenGateway.recheckScreenRecording")(
     function* (this: RemoteScreenGateway): Effect.fn.Return<boolean, RemoteWorkflowError> {
-      if (this.#linuxWithoutX11 || !this.#options.runtimePaths) return this.#screenRecordingDenied;
+      if (this.#linuxCaptureUnavailable || !this.#options.runtimePaths) return this.#screenRecordingDenied;
       yield* this.#ensureRuntime();
       const denied = Boolean(this.#runtime?.screenCaptureDenied?.());
       this.#reportScreenRecordingDenied(denied);
@@ -398,9 +409,9 @@ export class RemoteScreenGateway {
   capabilities(): RemoteDesktopCapabilities {
     const displays = this.#availableDisplays();
     return {
-      ready: !this.#linuxWithoutX11 && Boolean(this.#options.runtimePaths),
+      ready: !this.#linuxCaptureUnavailable && Boolean(this.#options.runtimePaths),
       platform: this.#options.platform,
-      unattended: this.#options.unattended,
+      unattended: !this.#usePortal && this.#options.unattended,
       runtime: "sunshine-moonlight",
       protocolVersion: 2,
       displays: structuredClone(displays),
@@ -555,7 +566,7 @@ export class RemoteScreenGateway {
         cause: new RemoteScreenError(503, "host_unavailable", sourceText("error.remote.runtimeMissing")),
       });
     }
-    if (this.#linuxWithoutX11) {
+    if (this.#linuxCaptureUnavailable) {
       return yield* new RemoteWorkflowError({
         cause: new RemoteScreenError(503, "host_unavailable", sourceText("error.remote.linuxNeedsX11")),
       });
@@ -1104,7 +1115,7 @@ export class RemoteScreenGateway {
     if (stopping) yield* Fiber.join(stopping);
     if (this.#runtimeState) return this.#runtimeState;
     const paths = this.#options.runtimePaths;
-    if (!paths || this.#linuxWithoutX11)
+    if (!paths || this.#linuxCaptureUnavailable)
       return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.remote.runtimeUnavailable")) });
     const macosUpdate = yield* this.#macosUpdateRequired();
     if (macosUpdate) return yield* new RemoteWorkflowError({ cause: macosUpdate });
@@ -1113,6 +1124,7 @@ export class RemoteScreenGateway {
       const onDiagnostic = this.#options.onDiagnostic;
       const runtime: RemoteScreenRuntime = this.#options.createRuntime({
         paths,
+        linuxCapture: this.#usePortal ? "portal" : "x11",
         stateDirectory: this.#options.runtimeStateDirectory,
         platform: this.#options.platform,
         credentials: yield* dependencies.credentials(),
@@ -1164,6 +1176,8 @@ export class RemoteScreenGateway {
       stage === "sunshine" ? "sunshine" : "moonlight",
       `OpenBot: the remote desktop runtime did not start (${stage ?? "runtime"}): ${describeCause(cause)}\n`,
     );
+    if (stage === "sunshine" && this.#usePortal && this.#runtime?.screenCaptureDenied?.())
+      return new RemoteScreenError(503, "host_unavailable", sourceText("error.remote.screenRecordingDenied"));
     if (stage === "sunshine" && this.#runtime?.windowsCaptureDenied?.())
       return new RemoteScreenError(503, "host_unavailable", sourceText("error.remote.windowsCaptureDenied"));
     return new RemoteScreenError(

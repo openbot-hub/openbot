@@ -27,6 +27,7 @@ if (!paths) throw new Error("Build or install the remote desktop runtime before 
 const stateDirectory = await mkdtemp(join(tmpdir(), "openbot-remote-runtime-smoke-"));
 const runtime = new SunshineMoonlightRuntime({
   paths,
+  linuxCapture: paths.portalCapture ? "portal" : "x11",
   stateDirectory,
   platform: process.platform,
   credentials: {

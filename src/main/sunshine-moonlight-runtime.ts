@@ -347,6 +347,7 @@ export type RemoteRuntimeSpawn = (executable: string, args: string[], options: S
 
 interface SunshineMoonlightRuntimeOptions {
   paths: RemoteDesktopRuntimePaths;
+  linuxCapture?: "portal" | "x11";
   stateDirectory: string;
   platform: "darwin" | "win32" | "linux";
   credentials: { username: string; password: string };
@@ -691,7 +692,9 @@ export class SunshineMoonlightRuntime {
       `cert = ${join(directory, "sunshine-cert.pem")}`,
       `log_path = ${join(directory, "sunshine.log")}`,
       ...(this.#selectedDisplayId ? [`output_name = ${this.#selectedDisplayId}`] : []),
-      ...(this.#options.platform === "linux" ? ["capture = x11", "encoder = software"] : []),
+      ...(this.#options.platform === "linux"
+        ? [`capture = ${this.#options.linuxCapture ?? "x11"}`, "encoder = software"]
+        : []),
       ...(this.#options.platform === "darwin" ? ["system_tray = disabled"] : []),
       ...(this.#softwareEncoder ? ["encoder = software"] : []),
     ];
@@ -822,7 +825,12 @@ export class SunshineMoonlightRuntime {
           this.#sunshine = null;
         }
         yield* desktopSync(() => this.#throwIfStopRequested());
-        if (attempt + 1 >= SUNSHINE_START_ATTEMPTS || this.#windowsCaptureDenied) break;
+        if (
+          attempt + 1 >= SUNSHINE_START_ATTEMPTS ||
+          this.#windowsCaptureDenied ||
+          this.#options.linuxCapture === "portal"
+        )
+          break;
         const nextIsFinalAttempt = attempt + 2 === SUNSHINE_START_ATTEMPTS;
         if (
           sunshine !== null &&
@@ -874,8 +882,13 @@ export class SunshineMoonlightRuntime {
       yield* desktopSync(() => this.#requireSunshineHttpsPort()),
       join(this.#options.stateDirectory, "sunshine-cert.pem"),
       this.#sunshine,
-      () => this.#windowsCaptureDenied,
-      this.#options.readinessTimeoutMs,
+      () => {
+        if (this.#windowsCaptureDenied) return sourceText("error.remote.windowsCaptureDenied");
+        if (this.#options.linuxCapture === "portal" && this.#screenCaptureDenied)
+          return sourceText("error.remote.screenRecordingDenied");
+        return null;
+      },
+      this.#options.readinessTimeoutMs ?? (this.#options.linuxCapture === "portal" ? 90_000 : undefined),
     );
   });
 
@@ -1230,13 +1243,19 @@ export class SunshineMoonlightRuntime {
   #pipeDiagnostics(process: ChildProcess, source: "sunshine" | "moonlight"): void {
     for (const stream of [process.stdout, process.stderr]) {
       const saidCaptureDenied = createOutputPhraseWatcher(SUNSHINE_SCREEN_CAPTURE_DENIED);
+      const portalCancelled = createOutputPhraseWatcher("RemoteDesktop Start failed with response code: 1");
+      const captureFailed = createOutputPhraseWatcher("Unable to initialize capture method");
       const saidWindowsCaptureRefused = createWindowsCaptureRefusalWatcher();
       const saidCreatingEncoder = createOutputPhraseWatcher(SUNSHINE_CREATING_ENCODER);
       const saidTryingEncoder = createOutputPhraseWatcher(SUNSHINE_TRYING_ENCODER);
       stream?.on("data", (chunk) => {
         if (source !== "sunshine" || this.#sunshine !== process) return;
         const text = chunk.toString("utf8");
-        if (saidCaptureDenied(text)) this.#screenCaptureDenied = true;
+        if (
+          saidCaptureDenied(text) ||
+          (this.#options.linuxCapture === "portal" && (portalCancelled(text) || captureFailed(text)))
+        )
+          this.#screenCaptureDenied = true;
         if (saidWindowsCaptureRefused(text)) this.#windowsCaptureDenied = true;
         if (!this.#softwareEncoder && (saidCreatingEncoder(text) || saidTryingEncoder(text))) {
           this.#hardwareEncoderProbeStarted = true;
@@ -1442,13 +1461,14 @@ const waitForHttpsEffect = Effect.fn("RemoteDesktop.waitForHttps")(function* (
   port: number,
   certificatePath: string,
   child?: WatchedChild | null,
-  captureDenied: () => boolean = () => false,
+  captureError: () => string | null = () => null,
   timeoutMs?: number,
 ) {
   const deadline = Date.now() + normalizeReadinessTimeout(timeoutMs);
   let lastError: unknown;
   while (Date.now() < deadline) {
-    if (captureDenied()) return yield* desktopFailure(new Error(sourceText("error.remote.windowsCaptureDenied")));
+    const failure = captureError();
+    if (failure) return yield* desktopFailure(new Error(failure));
     if (childEnded(child))
       return yield* desktopFailure(
         new Error(sourceText("error.backend.sunshineExited", { port }), { cause: lastError }),
@@ -1474,7 +1494,11 @@ const waitForHttpsEffect = Effect.fn("RemoteDesktop.waitForHttps")(function* (
         );
       }),
     );
-    if (Result.isSuccess(ready)) return;
+    if (Result.isSuccess(ready)) {
+      const captureFailure = captureError();
+      if (captureFailure) return yield* desktopFailure(new Error(captureFailure));
+      return;
+    }
     lastError = ready.failure.cause;
     yield* Effect.sleep(READINESS_CHECK_MS);
   }

@@ -18,7 +18,7 @@ export const messages = {
   "error.remote.controlSessionEnded": "Uzaktan denetim oturumu bitti.",
   "error.remote.testPanelFailed": "Test paneli ana makinede açılamadı.",
   "error.remote.sessionCapacity": "Ana makinede dört etkin oturum zaten açık.",
-  "error.remote.linuxNeedsX11": "Linux'ta uzak masaüstü için bir X11 oturumu gerekir. Wayland desteklenmez.",
+  "error.remote.linuxNeedsX11": "X11 oturumu veya portal destekli Sunshine ile bir Wayland oturumu gerekiyor.",
   "error.remote.macosUpdateRequired":
     "Uzak masaüstü için ana bilgisayarda macOS {version} veya sonrası gerekir. Ana bilgisayarda macOS'i güncelleyin, sonra yeniden deneyin.",
   "error.remote.runtimeMissing":

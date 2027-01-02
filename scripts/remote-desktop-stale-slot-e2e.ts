@@ -133,6 +133,7 @@ class FakeRemoteDesktopHost {
   readonly #dataPath: string;
   readonly #certificate: { cert: Buffer; key: Buffer };
   failSlotPairing: string | null = null;
+  portalCancelled = false;
   windowsScreen: WindowsScreen | null = null;
   windowsMonitors = 1;
   sunshineStarts = 0;
@@ -159,6 +160,8 @@ class FakeRemoteDesktopHost {
 
   #startSunshine(configPath: string): ChildProcess {
     this.sunshineStarts += 1;
+    if (this.portalCancelled)
+      return fakeChild(() => {}, printAfter(0, "[portalgrab] RemoteDesktop Start failed with response code: 1\n"));
     if (!this.windowsScreen) return this.#serveSunshine(configPath);
     const denied = CAPTURE_DENIED_LINE.repeat(this.windowsMonitors);
     if (this.windowsScreen === "locked")
@@ -291,11 +294,13 @@ function createRuntime(
   stateDirectory: string,
   basePort: number,
   platform: "linux" | "win32",
+  linuxCapture: "portal" | "x11" = "x11",
 ): SunshineMoonlightRuntime {
   return new SunshineMoonlightRuntime({
     paths: { sunshine: "/fake/sunshine", moonlightWebServer: "/fake/web-server", moonlightStreamer: "/fake/streamer" },
     stateDirectory,
     platform,
+    linuxCapture,
     credentials: { username: "openbot-e2e", password: "openbot-local-e2e-only" },
     getDisplays: () => [{ id: "1", label: "Display", width: 1920, height: 1080, primary: true }],
     getIceServers: () => Effect.succeed([]),
@@ -311,10 +316,16 @@ async function startOnce(
   stateDirectory: string,
   label: string,
   basePort: number,
+  capture: "portal" | "x11",
 ): Promise<RunResult> {
-  const runtime = createRuntime(host, stateDirectory, basePort, "linux");
+  const runtime = createRuntime(host, stateDirectory, basePort, "linux", capture);
   const exit = await Effect.runPromise(Effect.exit(runtime.start()));
   await Effect.runPromise(Effect.exit(runtime.stop()));
+  const config = readFileSync(join(stateDirectory, "sunshine.conf"), "utf8");
+  assert.equal(
+    config.split("\n").find((line) => line.startsWith("capture = ")),
+    `capture = ${capture}`,
+  );
   const endpointPath = join(stateDirectory, "moonlight-endpoint.json");
   const result: RunResult = {
     label,
@@ -342,26 +353,55 @@ const allSlotsOnCurrentPort = {
   "openbot-remote-slot-4": `${CURRENT_PORT}/Paired`,
 };
 
-async function scenario(name: string, failedSlot: string): Promise<RunResult[]> {
+async function scenario(name: string, failedSlot: string, capture: "portal" | "x11"): Promise<RunResult[]> {
   const stateDirectory = await mkdtemp(join(tmpdir(), `openbot-stale-slot-${name}-`));
   try {
     const host = new FakeRemoteDesktopHost(stateDirectory, makeCertificate(stateDirectory));
-    const first = await startOnce(host, stateDirectory, `${name}: first start`, CURRENT_PORT);
+    const first = await startOnce(host, stateDirectory, `${name}: first start`, CURRENT_PORT, capture);
     assert.equal(first.started, true);
     assert.deepEqual(first.hosts, allSlotsOnCurrentPort);
-    const restarted = await startOnce(host, stateDirectory, `${name}: restart keeps paired hosts`, CURRENT_PORT);
+    const restarted = await startOnce(
+      host,
+      stateDirectory,
+      `${name}: restart keeps paired hosts`,
+      CURRENT_PORT,
+      capture,
+    );
     assert.equal(restarted.started, true);
     assert.deepEqual(restarted.hostIds, first.hostIds);
     host.failSlotPairing = failedSlot;
-    const interrupted = await startOnce(host, stateDirectory, `${name}: fallback port, pairing fails`, FALLBACK_PORT);
+    const interrupted = await startOnce(
+      host,
+      stateDirectory,
+      `${name}: fallback port, pairing fails`,
+      FALLBACK_PORT,
+      capture,
+    );
     assert.equal(interrupted.started, false);
     assert.equal(interrupted.endpoint, JSON.stringify({ port: CURRENT_PORT }));
     assert.match(Object.values(interrupted.hosts).join(","), new RegExp(String(FALLBACK_PORT)));
-    const recovered = await startOnce(host, stateDirectory, `${name}: current port again`, CURRENT_PORT);
+    const recovered = await startOnce(host, stateDirectory, `${name}: current port again`, CURRENT_PORT, capture);
     assert.equal(recovered.started, true);
     assert.deepEqual(recovered.hosts, allSlotsOnCurrentPort);
     return [first, restarted, interrupted, recovered];
   } finally {
+    await rm(stateDirectory, { recursive: true, force: true });
+  }
+}
+
+async function cancelPortal() {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "openbot-portal-cancel-"));
+  const host = new FakeRemoteDesktopHost(stateDirectory, makeCertificate(stateDirectory));
+  host.portalCancelled = true;
+  const runtime = createRuntime(host, stateDirectory, CURRENT_PORT, "linux", "portal");
+  try {
+    const result = await Effect.runPromise(Effect.exit(runtime.start()));
+    assert(Exit.isFailure(result));
+    assert(runtime.screenCaptureDenied());
+    assert.equal(host.sunshineStarts, 1);
+    return { cancelled: true, starts: host.sunshineStarts };
+  } finally {
+    await Effect.runPromise(runtime.stop());
     await rm(stateDirectory, { recursive: true, force: true });
   }
 }
@@ -461,22 +501,37 @@ async function openOnMac(screen: "asleep" | "locked") {
   }
 }
 
-async function refuseOnLinux(session: "x11" | "wayland", runtimeInstalled: boolean) {
+async function checkLinux(session: "x11" | "wayland", runtimeInstalled: boolean, portalCapture = false) {
   const gateway = new RemoteScreenGateway({
     platform: "linux",
     sessionEnvironment:
       session === "x11"
         ? { XDG_SESSION_TYPE: "x11", DISPLAY: ":0" }
-        : { XDG_SESSION_TYPE: "wayland", WAYLAND_DISPLAY: "wayland-0", DISPLAY: ":0" },
+        : {
+            XDG_SESSION_TYPE: "wayland",
+            WAYLAND_DISPLAY: "wayland-0",
+            DISPLAY: ":0",
+            XDG_RUNTIME_DIR: "/run/user/1000",
+          },
     unattended: false,
     runtimePaths: runtimeInstalled
-      ? { sunshine: "/fake/sunshine", moonlightWebServer: "/fake/web", moonlightStreamer: "/fake/streamer" }
+      ? {
+          portalCapture,
+          sunshine: "/fake/sunshine",
+          moonlightWebServer: "/fake/web",
+          moonlightStreamer: "/fake/streamer",
+        }
       : null,
     runtimeStateDirectory: join(tmpdir(), "openbot-linux-refusal-unused"),
     getRuntimeCredentials: () => Effect.succeed({ username: "openbot-e2e", password: "openbot-local-e2e-only" }),
     getIceServers: () => Effect.succeed([]),
   });
   try {
+    if (runtimeInstalled && (session === "x11" || portalCapture)) {
+      assert.equal(gateway.capabilities().ready, true);
+      assert.equal(gateway.needsX11Session(), false);
+      return { session, runtimeInstalled, portalCapture };
+    }
     const reason = sourceText(runtimeInstalled ? "error.remote.linuxNeedsX11" : "error.remote.runtimeMissing");
     await assert.rejects(
       runCauseEffect(
@@ -501,17 +556,20 @@ async function refuseOnLinux(session: "x11" | "wayland", runtimeInstalled: boole
 
 await mkdir(OUT, { recursive: true });
 const report = {
-  unpairedSlotOnOldPort: await scenario("unpaired", "openbot-remote-slot-1"),
-  pairedSlotOnOldPort: await scenario("paired", "openbot-remote-slot-2"),
+  unpairedSlotOnOldPort: await scenario("unpaired", "openbot-remote-slot-1", "x11"),
+  pairedSlotOnOldPort: await scenario("paired", "openbot-remote-slot-2", "portal"),
   windowsScreenOff: await startOnWindows("off", 1),
   windowsScreenOffTwoMonitors: await startOnWindows("off", 2),
   windowsScreenLocked: await startOnWindows("locked", 1),
   windowsScreenLockedTwoMonitors: await startOnWindows("locked", 2),
   macScreenAsleep: await openOnMac("asleep"),
   macScreenLocked: await openOnMac("locked"),
-  linuxWaylandWithoutRuntime: await refuseOnLinux("wayland", false),
-  linuxX11WithoutRuntime: await refuseOnLinux("x11", false),
-  linuxWaylandWithRuntime: await refuseOnLinux("wayland", true),
+  linuxPortalCancelled: await cancelPortal(),
+  linuxWaylandPortal: await checkLinux("wayland", true, true),
+  linuxX11WithRuntime: await checkLinux("x11", true),
+  linuxWaylandWithoutRuntime: await checkLinux("wayland", false),
+  linuxX11WithoutRuntime: await checkLinux("x11", false),
+  linuxWaylandWithRuntime: await checkLinux("wayland", true),
 };
 await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
 logger.info(`Remote desktop start E2E passed. Report: ${join(OUT, "report.json")}`);

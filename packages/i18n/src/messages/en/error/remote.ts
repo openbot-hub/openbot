@@ -16,7 +16,8 @@ export const messages = defineMessages("error.remote", {
   "error.remote.controlSessionEnded": "Remote control session ended.",
   "error.remote.testPanelFailed": "The host could not open the test panel.",
   "error.remote.sessionCapacity": "The host already has four active sessions.",
-  "error.remote.linuxNeedsX11": "Remote desktop on Linux needs an X11 session. Wayland is not supported.",
+  "error.remote.linuxNeedsX11":
+    "Linux remote desktop requires X11 or a Wayland session with a portal-enabled Sunshine build.",
   "error.remote.macosUpdateRequired":
     "Remote desktop needs macOS {version} or later on the host. Update macOS on the host, then try again.",
   "error.remote.runtimeMissing":

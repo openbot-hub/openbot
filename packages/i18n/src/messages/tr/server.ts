@@ -738,7 +738,7 @@ export const messages = {
     "Uzak masaüstü için ayrı bir parola yok. Bu bilgisayarı kimin kontrol edebileceğini aşağıdaki ayarlar belirler.",
   "server.desktop.componentInstalled": "Ana makine bileşeni kurulu",
   "server.desktop.componentNotInstalled": "Ana makine bileşeni kurulu değil",
-  "server.desktop.needsX11Session": "X11 oturumu gerekli",
+  "server.desktop.needsX11Session": "X11 veya Wayland portal desteği gerekli",
   "server.desktop.sessions": "Gözetimsiz: {unattended} · Etkin oturumlar: {active}/{max}",
   "server.desktop.unattendedEnabled": "açık",
   "server.desktop.unattendedUnavailable": "mevcut değil",

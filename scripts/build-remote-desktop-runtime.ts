@@ -31,11 +31,11 @@ const LINUX_SUNSHINE_OPTIONS = [
   "-DSUNSHINE_ENABLE_CUDA=OFF",
   "-DSUNSHINE_ENABLE_DRM=OFF",
   "-DSUNSHINE_ENABLE_KWIN=OFF",
-  "-DSUNSHINE_ENABLE_PORTAL=OFF",
+  "-DSUNSHINE_ENABLE_PORTAL=ON",
   "-DSUNSHINE_ENABLE_TRAY=OFF",
   "-DSUNSHINE_ENABLE_VAAPI=OFF",
   "-DSUNSHINE_ENABLE_VULKAN=OFF",
-  "-DSUNSHINE_ENABLE_WAYLAND=OFF",
+  "-DSUNSHINE_ENABLE_WAYLAND=ON",
   "-DSUNSHINE_ENABLE_X11=ON",
 ];
 
@@ -107,7 +107,12 @@ try {
     bundledLibraries = bundled.libraries;
     signMacRuntime(outputRoot, bundled.signTargets);
   }
-  if (platform === "linux") bundledLibraries = bundleLinuxRuntimeDependencies(outputRoot);
+  if (platform === "linux") {
+    bundledLibraries = bundleLinuxRuntimeDependencies(outputRoot);
+    const binary = await readFile(join(outputRoot, "sunshine"));
+    if (!binary.includes("Screencasting with XDG portal")) throw new Error("Sunshine portal capture is missing.");
+    await writeFile(join(outputRoot, "sunshine-portal.sha256"), sha256(binary));
+  }
 
   const licenses = resolve("build/remote-desktop-runtime/licenses");
   await mkdir(licenses, { recursive: true });
@@ -258,7 +263,14 @@ function requiredSunshineSubmodules(targetPlatform: "darwin" | "win32" | "linux"
     "third-party/tray",
   ];
   if (targetPlatform === "darwin") return [...common, "third-party/TPCircularBuffer"];
-  if (targetPlatform === "linux") return [...common, "third-party/glad", "third-party/inputtino"];
+  if (targetPlatform === "linux")
+    return [
+      ...common,
+      "third-party/glad",
+      "third-party/inputtino",
+      "third-party/wayland-protocols",
+      "third-party/wlr-protocols",
+    ];
   return [...common, "third-party/ViGEmClient", "third-party/glad", "third-party/nvapi"];
 }
 
