@@ -3,7 +3,7 @@ import { LOCAL_SERVER_ID, workspaceAccessEnforced } from "@openbot/contracts/ipc
 import { ProviderModelPicker } from "@openbot/ui/components/ProviderModelPicker";
 import type { AgentProfile } from "@openbot/ui/data";
 import { useText } from "@openbot/ui/text";
-import { createChatRunner, mayChooseRunner } from "./chat-runner";
+import { createChatRunner, mayChooseRunner, statusOnRunner } from "./chat-runner";
 import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 import type { ConversationThreadModel } from "./conversation-types";
@@ -55,7 +55,7 @@ export function SideThreadModelPicker(props: {
         runner={chatRunner()}
         disabled={picker.readOnly()}
         modelOptions={view.modelOptions}
-        agentStatus={view.agentStatus}
+        agentStatus={statusOnRunner(view.agentStatus, chatRunner())}
         runtimeStatuses={view.providerRuntimeStatuses}
         customProviders={view.customProviders}
         customAgents={view.customAgents}

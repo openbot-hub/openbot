@@ -1538,6 +1538,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       database: store.database,
       hooks: {
         ...laneModelHooks,
+        offeredAccount: (choice, agent, threadId) =>
+          this.#offeredAccount(choice, agent) ?? this.#accountOnRunner(choice, agent, threadId),
         changed: (agentId) => {
           this.#tasks.changed(agentId);
           this.#drain.scheduleDrain(agentId);
@@ -7511,7 +7513,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#providers.status().providers ?? [],
           );
         });
-      if (input.provider || input.model) yield* this.#prepareQueuedProvider(queued.provider, true, mayStartLater);
+      if (input.provider || input.model)
+        yield* this.#prepareQueuedProvider(input.agentId, queued.provider, true, mayStartLater);
       yield* applyOtherFields;
       return yield* queue(
         {
@@ -7524,13 +7527,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     const waitsForUserMove = queuesWhenBusy && previous ? yield* this.#modelMoveWaits(previous.id, "next-turn") : false;
     if (queuesWhenBusy && previous && nextChoice && (idleRefusal(previous) || waitsForUserMove)) {
-      yield* this.#prepareQueuedProvider(nextChoice.provider, Boolean(input.provider || input.model), mayStartLater);
+      yield* this.#prepareQueuedProvider(
+        input.agentId,
+        nextChoice.provider,
+        Boolean(input.provider || input.model),
+        mayStartLater,
+      );
       return yield* queueChoice(nextChoice, previous);
     }
     const wasHeld = !this.#usageLimits.mayDrain(input.agentId);
     const captures: Array<readonly [ProviderSession, string]> = [];
     if (providerChanged && nextChoice && previous) {
-      yield* this.#ensureSwitchProvider(nextChoice.provider, mayStartLater);
+      yield* this.#ensureSwitchProvider(input.agentId, nextChoice.provider, mayStartLater);
       const sessions = yield* lifecycleStep("read provider sessions", () =>
         this.#handedOverThreads(previous).flatMap((threadId) => this.#store.database.listProviderSessions(threadId)),
       );
@@ -8839,7 +8847,28 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return true;
   });
 
-  #ensureSwitchProvider(provider: AgentProvider, mayStartLater: boolean): Effect.Effect<void, ProviderOperationFailed> {
+  #accountOnRunner(choice: AgentModelChoice, agent: AgentSummary, threadId: string | null): string | undefined {
+    const { provider, model } = choice;
+    const { runnerId } = this.#placed(agent, threadId);
+    const offered =
+      runnerId !== undefined &&
+      this.#runners?.lastOffered(runnerId, provider) === true &&
+      this.agentModels({ provider }).some((option) => option.provider === provider && option.id === model);
+    return offered ? DEFAULT_PROVIDER_ACCOUNT_ID : undefined;
+  }
+
+  readonly #ensureSwitchProvider = Effect.fn("AgentService.ensureSwitchProvider")(function* (
+    this: AgentService,
+    agentId: string,
+    provider: AgentProvider,
+    mayStartLater: boolean,
+  ) {
+    const runnerId = this.#placedAgent(agentId, null)?.runnerId;
+    if (runnerId && this.#runners && (yield* this.#runners.offers(runnerId, provider))) return;
+    yield* this.#startSwitchProvider(provider, mayStartLater);
+  });
+
+  #startSwitchProvider(provider: AgentProvider, mayStartLater: boolean): Effect.Effect<void, ProviderOperationFailed> {
     if (mayStartLater && this.#providers.wakesAfterIdleStop(provider))
       return this.#providers.ensureProvider(provider).pipe(Effect.ignore, Effect.forkDetach, Effect.asVoid);
     return this.#providers.ensureProvider(provider).pipe(
@@ -8852,11 +8881,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   readonly #prepareQueuedProvider = Effect.fn("AgentService.prepareQueuedProvider")(function* (
     this: AgentService,
+    agentId: string,
     provider: AgentProvider,
     checkEnabled: boolean,
     mayStartLater: boolean,
   ) {
-    yield* this.#ensureSwitchProvider(provider, mayStartLater);
+    yield* this.#ensureSwitchProvider(agentId, provider, mayStartLater);
     if (checkEnabled) yield* lifecycleStep("check provider switch", () => this.#providers.requireProviderOn(provider));
   });
 

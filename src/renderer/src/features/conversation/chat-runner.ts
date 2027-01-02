@@ -1,4 +1,5 @@
 import {
+  type AgentStatus,
   type ChatRunner,
   HOME_COMPUTER,
   LOCAL_SERVER_ID,
@@ -23,6 +24,20 @@ export type ChatRunnerCalls = Pick<
 
 export function mayChooseRunner(server: Pick<ServerSummary, "kind" | "role"> | undefined): boolean {
   return server === undefined || server.kind === "local" || server.role === "owner";
+}
+
+export function statusOnRunner(status: AgentStatus, view: RunnerChoiceView | undefined): AgentStatus {
+  const runner = view?.runners.find(({ id }) => id === view.state.runnerId);
+  if (!runner?.homeSignInOptional || !status.providers) return status;
+  const ready = new Set<string>(runner.providers);
+  return {
+    ...status,
+    providers: status.providers.map((row) => {
+      if (row.off || row.state === "available" || !ready.has(row.id)) return row;
+      const { connectionState: _connection, ...rest } = row;
+      return { ...rest, state: "available", version: null, message: null };
+    }),
+  };
 }
 
 interface RunnerChat {

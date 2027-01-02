@@ -180,6 +180,7 @@ export function createRunnerChoices({ runners, agents }: RunnerChoicesOptions): 
       (await Effect.runPromise(runners.states())).map(({ providers, ...state }) => ({
         ...state,
         providers: [...providers],
+        homeSignInOptional: true,
       })),
     read,
     choose: async (input: ChooseRunnerInput) => {

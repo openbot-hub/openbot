@@ -75,6 +75,7 @@ export function createMockRunners(): OpenBotDesktopApi["runners"] {
           connection: overSsh ? "ssh" : runner.connection,
           enabled: isAdded,
           providers: isAdded ? ["claude", "codex"] : [],
+          homeSignInOptional: true,
         };
       }),
     readChat: async ({ agentId, taskId }) => read(agentId, taskId),

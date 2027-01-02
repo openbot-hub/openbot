@@ -14,6 +14,7 @@ export type RunnerSummary = {
   supported: boolean;
   enabled: boolean;
   providers: RunnerProviderId[];
+  homeSignInOptional?: true;
 };
 
 export const RUNNER_ICONS = [
