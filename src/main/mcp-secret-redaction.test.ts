@@ -10,9 +10,9 @@ import {
   MCP_SIGN_IN_APP_CAPABILITY,
   MCP_SIGN_IN_APP_ROUTES,
 } from "@openbot/contracts/team-protocol/mcp-sign-in-app-v1";
-import { redactText } from "@openbot/logging";
+import { redactText, replaceSecretValueGroup } from "@openbot/logging";
 import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createRedaction } from "./instance-transfer-service";
 import { McpOAuthStore } from "./mcp-oauth-store";
 import { HttpError } from "./team-api/http-error";
@@ -34,6 +34,10 @@ const cipher = {
   encrypt: (value: string) => Buffer.from(value, "utf8").reverse(),
   decrypt: (value: Buffer) => Buffer.from(value).reverse().toString("utf8"),
 };
+
+afterEach(() => {
+  replaceSecretValueGroup("mcp-oauth", []);
+});
 
 describe("MCP secret redaction and member access", () => {
   it("registers OAuth access, refresh, ID tokens, and dynamic client secrets on write and reload", async () => {
@@ -68,6 +72,56 @@ describe("MCP secret redaction and member access", () => {
       for (const secret of [accessToken, refreshToken, idToken, clientSecret]) {
         expect(redacted).not.toContain(secret);
       }
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("bounds mcp-oauth secrets to current and last replaced set per server across rotations, failed saves, and sign-out", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "openbot-mcp-oauth-rotate-"));
+    const token1 = `oat_rot1_${randomBytes(16).toString("hex")}`;
+    const token2 = `oat_rot2_${randomBytes(16).toString("hex")}`;
+    const token3 = `oat_rot3_${randomBytes(16).toString("hex")}`;
+    const failedToken = `oat_fail_${randomBytes(16).toString("hex")}`;
+    let failEncrypt = false;
+    const flakyCipher = {
+      canPersist: () => true,
+      encrypt: (value: string) => {
+        if (failEncrypt) throw new Error("Simulated save failure.");
+        return cipher.encrypt(value);
+      },
+      decrypt: cipher.decrypt,
+    };
+    const resource = "https://mcp.example.com/sse";
+    const entry = (accessToken: string) => ({
+      tokens: { access_token: accessToken, token_type: "Bearer" },
+    });
+    try {
+      const store = new McpOAuthStore(join(directory, "oauth.json"), flakyCipher);
+      expect(await Effect.runPromise(store.load())).toBeNull();
+
+      await Effect.runPromise(store.write(resource, entry(token1)));
+      expect(redactText(token1)).toBe("[redacted]");
+
+      await Effect.runPromise(store.write(resource, entry(token2)));
+      expect(redactText(token2)).toBe("[redacted]");
+      expect(redactText(token1)).toBe("[redacted]");
+
+      await Effect.runPromise(store.write(resource, entry(token3)));
+      expect(redactText(token3)).toBe("[redacted]");
+      expect(redactText(token2)).toBe("[redacted]");
+      expect(redactText(token1)).toBe(token1);
+
+      failEncrypt = true;
+      await expect(Effect.runPromise(store.write(resource, entry(failedToken)))).rejects.toThrow();
+      failEncrypt = false;
+      expect(redactText(token3)).toBe("[redacted]");
+      expect(redactText(token2)).toBe("[redacted]");
+      expect(redactText(failedToken)).toBe("[redacted]");
+
+      await Effect.runPromise(store.clear(resource));
+      expect(redactText(token3)).toBe("[redacted]");
+      expect(redactText(token2)).toBe(token2);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
