@@ -95,7 +95,7 @@ const COMPARABLE_TABLE_NUMBER = /^([-+]?)\s*[$€£¥]?\s*([-+]?\d[\d,\s]*(?:\.\
 export function parseComparableTableNumber(text: string): number | null {
   const spark = parseInlineSparkline(text);
   if (spark) return spark.values.at(-1) ?? null;
-  const trimmed = text.trim();
+  const trimmed = text.replaceAll("\u2212", "-").trim();
   if (trimmed === "") return null;
   const direct = Number(trimmed);
   if (Number.isFinite(direct)) return direct;
