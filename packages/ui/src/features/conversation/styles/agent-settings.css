@@ -1525,6 +1525,10 @@
   text-align: start;
 }
 
+.agent-settings-runtime-rows .provider-model-trigger-field .provider-model-field-label {
+  min-width: min-content;
+}
+
 .agent-settings-runtime-rows .provider-model-trigger-field .provider-model-trigger-name,
 .agent-settings-runtime-row .ui-select-value {
   color: var(--openbot-text-muted);
