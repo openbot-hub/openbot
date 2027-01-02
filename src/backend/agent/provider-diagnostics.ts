@@ -132,6 +132,13 @@ export function isCodexToolHostMissing(message: string): boolean {
   return CODEX_TOOL_HOST_MISSING.test(message);
 }
 
+const CODEX_TOOL_HOST_SILENT =
+  /^\S+\s+ERROR codex_core::tools::router: error=gRPC code-mode host timed out waiting for session opening response$/;
+
+export function isCodexToolHostSilent(diagnostic: string): boolean {
+  return CODEX_TOOL_HOST_SILENT.test(diagnostic.trim());
+}
+
 function isMcpRateLimitDiagnostic(message: string): boolean {
   return /\b(?:HTTP|status(?:\s+code)?)\W{0,3}429\b|\btoo many requests\b|\brate[- ]?limits? (?:exceeded|reached)\b|\brate[- ]?limited\b/i.test(
     message,

@@ -27,6 +27,7 @@ import type {
   RespondToCreditsHoldInput,
   RespondToMediaApprovalInput,
   RespondToPromptInput,
+  VaultCardAskReason,
 } from "@openbot/contracts/ipc";
 import {
   AGENT_RUNTIME_ATTENTION_LIMIT,
@@ -64,7 +65,7 @@ import {
   uiConfirmPreviewEdit,
   validateUiBlockResponse,
 } from "@openbot/contracts/ui-blocks";
-import { sourceText } from "@openbot/i18n/source";
+import { type SourceMessages, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactText, registerSecretValue, toLogValue } from "@openbot/logging";
 import { classifyUserError } from "@openbot/user-errors";
 import { Deferred, Effect, Option, Result, Schema } from "effect";
@@ -901,6 +902,45 @@ function cardName({ label, last4 }: { label: string; last4: string }): string {
 
 function usdText(cents: number): string {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
+}
+
+const CARD_ASK_TEXT = {
+  newSite: "status.agent.vaultCardNewSite",
+  newSiteOverLimit: "status.agent.vaultCardNewSiteOverLimit",
+  newForm: "status.agent.vaultCardNewForm",
+  newFormOverLimit: "status.agent.vaultCardNewFormOverLimit",
+  noAmount: "status.agent.vaultCardNoAmount",
+  overPayment: "status.agent.vaultCardOverPayment",
+  overDay: "status.agent.vaultCardOverDay",
+} as const satisfies Record<VaultCardAskReason, keyof SourceMessages>;
+
+function cardPaymentText(payment: {
+  card: string;
+  site: string;
+  frames: readonly string[];
+  amountCents: number | null;
+  item: string;
+  ask: VaultCardAskReason | null;
+}): string {
+  const { site, amountCents } = payment;
+  const card = payment.card.replace(/\s+/gu, " ");
+  const item = payment.item.replace(/\s+/gu, " ");
+  const amount = amountCents === null ? null : usdText(amountCents);
+  const frames =
+    payment.frames.length > 0
+      ? sourceText("status.agent.vaultCardFillFrames", { origins: payment.frames.join(", ") })
+      : null;
+  if (payment.ask === null) {
+    const text =
+      amount === null
+        ? sourceText("status.agent.vaultCardFillNoAmount", { card, site })
+        : sourceText("status.agent.vaultCardPayment", { amount, site, card, item });
+    return frames === null ? text : `${text} ${frames}`;
+  }
+  const reason = sourceText(CARD_ASK_TEXT[payment.ask]);
+  const detail = frames ?? sourceText("status.agent.vaultCardSites");
+  if (amount === null) return sourceText("status.agent.vaultCardFillAsk", { card, site, reason, detail });
+  return sourceText("status.agent.vaultCardPaymentAsk", { amount, site, card, item, reason, detail });
 }
 
 function httpsHost(address: string): string | null {
@@ -3300,24 +3340,13 @@ export class AttentionRegistry {
           }),
         );
       },
-      approve: ({ cardId, page, frames, amountCents, item }) =>
+      approve: ({ cardId, page, frames, amountCents, item }, alreadyCharged) =>
         Effect.gen({ self: this }, function* () {
           const card = cardFor(cardId);
           if (!card) return false;
           const others = frames.filter((frame) => frame !== page);
-          const reason = [
-            amountCents === null
-              ? sourceText("status.agent.vaultCardFillNoAmount", { card: cardName(card), site: page })
-              : sourceText("status.agent.vaultCardPayment", {
-                  amount: usdText(amountCents),
-                  site: page,
-                  card: cardName(card),
-                  item,
-                }),
-            ...(others.length > 0
-              ? [sourceText("status.agent.vaultCardFillFrames", { origins: others.join(", ") })]
-              : []),
-          ].join(" ");
+          const ask = vault.cardAskReason({ cardId, agentId, page, frames, amountCents, alreadyCharged });
+          const reason = cardPaymentText({ card: cardName(card), site: page, frames: others, amountCents, item, ask });
           const release = vault.holdCardPayment({
             requestId: String(request.id),
             cardId,

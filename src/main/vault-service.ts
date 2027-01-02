@@ -8,6 +8,7 @@ import {
   VAULT_NOTES_LIMIT,
   VAULT_PASSWORD_LIMIT,
   VAULT_TEXT_LIMIT,
+  type VaultCardAskReason,
   type VaultCardPayment,
   type VaultContactFields,
   type VaultImportResult,
@@ -260,6 +261,18 @@ function limitForAgent(card: StoredCard): { perPayment: number; perDay: number; 
 function fillApproved(card: StoredCard, page: string, frames: readonly string[]): boolean {
   const site = card.fillSites?.find((entry) => entry.page === page);
   return site !== undefined && frames.every((frame) => site.frames.includes(frame));
+}
+
+function askReason(
+  card: StoredCard,
+  { page, frames, amountCents, alreadyCharged }: Omit<VaultCardCharge, "ownerApproved">,
+): VaultCardAskReason | null {
+  const limit = checkVaultCardLimit({ limit: card.limit, spentTodayCents: spentToday(card) }, amountCents);
+  if (limit === "noLimit") return null;
+  const overLimit = !alreadyCharged && (limit === "overPayment" || limit === "overDay");
+  if (!card.fillSites?.some((entry) => entry.page === page)) return overLimit ? "newSiteOverLimit" : "newSite";
+  if (!fillApproved(card, page, frames)) return overLimit ? "newFormOverLimit" : "newForm";
+  return limit === "allowed" ? null : limit;
 }
 
 function summary(record: VaultRecord): VaultItemSummary[] {
@@ -856,6 +869,11 @@ export class VaultService {
         : null;
     },
     chargeCard: (charge) => this.#chargeCard(charge),
+    cardAskReason: (charge) => {
+      if (this.#status !== "ready") return null;
+      const card = this.#forAgent(this.#store.read(), charge.agentId).cards.find((item) => item.id === charge.cardId);
+      return card ? askReason(card, charge) : null;
+    },
     holdCardPayment: (payment) => this.#holdCardPayment(payment),
     approveCardFill: (cardId, page, frames) => this.#approveCardFill(cardId, page, frames),
     save: (change, agent) => this.#agentSave(change, agent),

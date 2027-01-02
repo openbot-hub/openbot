@@ -5,6 +5,8 @@ import { splitsSurrogatePair } from "./model-text-limit";
 const TEXT_CONTEXT_WORDS = 6;
 const MAX_TEXT_EDITS = 600;
 export const MAX_DELIVERED_SNAPSHOT_BYTES = 32 * 1024;
+const DEFAULT_MAX_NAME_CHARS = 240;
+const STAGE1_NAME_CHARS = 120;
 const STAGE1_VALUE_CHARS = 300;
 const STAGE1_DESCRIPTION_CHARS = 120;
 const STAGE2_TEXT_LIMITS = [10_000, 4_000] as const;
@@ -19,6 +21,8 @@ export interface SnapshotReader {
 
 interface ElementBodyOptions {
   mainUrl?: string;
+  hoistedFrames?: Readonly<Record<string, string>> | undefined;
+  maxNameChars?: number;
   maxValueChars?: number;
   maxDescriptionChars?: number;
 }
@@ -35,6 +39,7 @@ export interface DeliveredSnapshot {
   url: string;
   focus: BrowserSnapshot["focus"];
   elements: ReadonlyMap<string, DeliveredElement>;
+  frames?: Readonly<Record<string, string>>;
   text: string;
 }
 
@@ -61,8 +66,15 @@ type DiffSnapshotBase = Omit<CompactSnapshotBase, "text" | "truncated" | "focus"
   diagnostics?: BrowserSnapshot["diagnostics"];
 };
 
-export type FullSnapshotPayload = CompactSnapshotBase & { elements: string[] };
-type DiffSnapshotPayload = DiffSnapshotBase & { text?: string; diff: SnapshotDiff };
+export type FullSnapshotPayload = CompactSnapshotBase & {
+  elements: string[];
+  frames?: Readonly<Record<string, string>>;
+};
+type DiffSnapshotPayload = DiffSnapshotBase & {
+  text?: string;
+  frames?: Readonly<Record<string, string>>;
+  diff: SnapshotDiff;
+};
 export type DeliveredSnapshotPayload = FullSnapshotPayload | DiffSnapshotPayload;
 
 const ROLE_TAGS: Readonly<Record<string, readonly string[]>> = {
@@ -124,16 +136,54 @@ function isSubframe(element: BrowserElement, mainUrl?: string): boolean {
   return frame.url !== "" || (target === null && frame.id !== "main");
 }
 
+function hoistedFrames(
+  elements: readonly BrowserElement[],
+  mainUrl: string,
+): Readonly<Record<string, string>> | undefined {
+  const urlCounts = new Map<string, number>();
+  const idUrls = new Map<string, string | null>();
+  for (const element of elements) {
+    const { frame } = element;
+    if (!frame || frame.url === "" || !isSubframe(element, mainUrl)) continue;
+    urlCounts.set(frame.url, (urlCounts.get(frame.url) ?? 0) + 1);
+    const existing = idUrls.get(frame.id);
+    if (existing === undefined) idUrls.set(frame.id, frame.url);
+    else if (existing !== frame.url) idUrls.set(frame.id, null);
+  }
+  const frames: Record<string, string> = {};
+  for (const [id, url] of idUrls) {
+    if (url !== null && (urlCounts.get(url) ?? 0) >= 2) frames[id] = url;
+  }
+  return Object.keys(frames).length > 0 ? frames : undefined;
+}
+
+function usedFrames(
+  elements: readonly BrowserElement[],
+  count: number,
+  frames: Readonly<Record<string, string>> | undefined,
+): Readonly<Record<string, string>> | undefined {
+  if (!frames) return undefined;
+  if (count >= elements.length) return frames;
+  const kept: Record<string, string> = {};
+  for (let index = 0; index < count; index++) {
+    const id = elements[index]?.frame?.id;
+    if (id !== undefined && Object.hasOwn(frames, id)) kept[id] = frames[id] ?? "";
+  }
+  return Object.keys(kept).length > 0 ? kept : undefined;
+}
+
 function elementLine(element: BrowserElement, options?: ElementBodyOptions): string {
   return `${element.ref} ${elementBody(element, options)}`;
 }
 
 export function elementBody(element: BrowserElement, options?: ElementBodyOptions): string {
+  const focused = element.states.includes("focused:true");
+  const maxNameChars = options?.maxNameChars ?? DEFAULT_MAX_NAME_CHARS;
+  const name = !focused ? clipField(element.name, maxNameChars) : element.name;
   const tokens: string[] = [];
   if (element.role) tokens.push(element.role);
-  tokens.push(JSON.stringify(element.name));
+  tokens.push(JSON.stringify(name));
   if (!element.role || !ROLE_TAGS[element.role]?.includes(element.tag)) tokens.push(`<${element.tag}>`);
-  const focused = element.states.includes("focused:true");
   const value =
     element.value !== null && !focused && options?.maxValueChars !== undefined
       ? clipField(element.value, options.maxValueChars)
@@ -149,8 +199,12 @@ export function elementBody(element: BrowserElement, options?: ElementBodyOption
   }
   const { bounds, frame } = element;
   if (bounds) tokens.push(`bounds=${bounds.x},${bounds.y},${bounds.width},${bounds.height}`);
-  if (frame && isSubframe(element, options?.mainUrl))
-    tokens.push(`frame=${frame.id}`, `frameUrl=${JSON.stringify(frame.url)}`);
+  if (frame && isSubframe(element, options?.mainUrl)) {
+    tokens.push(`frame=${frame.id}`);
+    const hoisted = options?.hoistedFrames;
+    if (!hoisted || !Object.hasOwn(hoisted, frame.id) || hoisted[frame.id] !== frame.url)
+      tokens.push(`frameUrl=${JSON.stringify(frame.url)}`);
+  }
   return tokens.join(" ");
 }
 
@@ -179,20 +233,27 @@ function payloadBytes(payload: DeliveredSnapshotPayload): number {
 
 export function fullSnapshotPayload(snapshot: BrowserSnapshot): FullSnapshotPayload {
   const mainUrl = redactedMainUrl(snapshot.url);
-  let elements = snapshot.elements.map((element) => elementLine(element, { mainUrl }));
+  const allFrames = hoistedFrames(snapshot.elements, mainUrl);
+  let elements = snapshot.elements.map((element) => elementLine(element, { mainUrl, hoistedFrames: allFrames }));
   let text = snapshot.text;
   let truncated = snapshot.truncated;
   let diagnostics = snapshot.diagnostics;
   let actions = snapshot.actions;
-  const build = (): FullSnapshotPayload => ({
-    ...compactSnapshotBase(snapshot, { text, truncated, diagnostics, actions }),
-    elements,
-  });
+  const build = (): FullSnapshotPayload => {
+    const frames = usedFrames(snapshot.elements, elements.length, allFrames);
+    return {
+      ...compactSnapshotBase(snapshot, { text, truncated, diagnostics, actions }),
+      ...(frames ? { frames } : {}),
+      elements,
+    };
+  };
   let payload = build();
   if (payloadBytes(payload) <= MAX_DELIVERED_SNAPSHOT_BYTES) return payload;
   elements = snapshot.elements.map((element) =>
     elementLine(element, {
       mainUrl,
+      hoistedFrames: allFrames,
+      maxNameChars: STAGE1_NAME_CHARS,
       maxValueChars: STAGE1_VALUE_CHARS,
       maxDescriptionChars: STAGE1_DESCRIPTION_CHARS,
     }),
@@ -242,6 +303,7 @@ function deliveredState(
   reader: SnapshotReader,
   lines: readonly string[],
   deliveredText: string,
+  frames?: Readonly<Record<string, string>>,
   knownRefs?: ReadonlyMap<string, string>,
 ): DeliveredSnapshot {
   const elements = new Map<string, DeliveredElement>();
@@ -261,6 +323,7 @@ function deliveredState(
     url: snapshot.url,
     focus: snapshot.focus,
     elements,
+    ...(frames ? { frames } : {}),
     text: deliveredText,
   };
 }
@@ -289,7 +352,8 @@ export function deliverSnapshot(
     snapshot.elementsNote === SNAPSHOT_ELEMENTS_INCOMPLETE_NOTE
       ? null
       : baseFor(snapshot, previous, reader, referenceFloor);
-  if (!base) return { payload: full, delivered: deliveredState(snapshot, reader, full.elements, full.text) };
+  if (!base)
+    return { payload: full, delivered: deliveredState(snapshot, reader, full.elements, full.text, full.frames) };
   const added: string[] = [];
   const changed: string[] = [];
   const knownRefs = new Map<string, string>();
@@ -301,11 +365,24 @@ export function deliverSnapshot(
     if (!element || line === undefined) continue;
     const key = elementKey(element.ref);
     const known = base.elements.get(key);
+    const frameId =
+      element.frame && full.frames && Object.hasOwn(full.frames, element.frame.id) ? element.frame.id : null;
+    const baseFrameUrl =
+      frameId !== null && base.frames && Object.hasOwn(base.frames, frameId) ? base.frames[frameId] : undefined;
+    const frameChanged = frameId !== null && full.frames?.[frameId] !== baseFrameUrl;
     if (!known) added.push(line);
-    else if (known.body !== lineBody(line, element.ref) || !isCurrentReference(known.ref)) changed.push(line);
+    else if (known.body !== lineBody(line, element.ref) || frameChanged || !isCurrentReference(known.ref))
+      changed.push(line);
     else knownRefs.set(key, known.ref);
   }
   const removed = [...base.elements].filter(([key]) => !present.has(key)).map(([, element]) => element.ref);
+  const diffFrames: Record<string, string> = {};
+  if (full.frames) {
+    for (const [id, url] of Object.entries(full.frames)) {
+      const baseUrl = base.frames && Object.hasOwn(base.frames, id) ? base.frames[id] : undefined;
+      if (baseUrl !== url) diffFrames[id] = url;
+    }
+  }
   const textChanges = full.text === base.text ? [] : textEdits(base.text, full.text);
   const fullText =
     textChanges === null || (textChanges.length > 0 && JSON.stringify(textChanges).length >= full.text.length);
@@ -334,12 +411,13 @@ export function deliverSnapshot(
     ...(truncated ? { truncated: true as const } : {}),
     ...(focus !== null || focusChanged ? { focus } : {}),
     ...(diagnostics.length > 0 ? { diagnostics } : {}),
+    ...(Object.keys(diffFrames).length > 0 ? { frames: diffFrames } : {}),
     ...(fullText ? { text: full.text } : {}),
     diff,
   };
   if (payloadBytes(payload) >= payloadBytes(full))
-    return { payload: full, delivered: deliveredState(snapshot, reader, full.elements, full.text) };
-  return { payload, delivered: deliveredState(snapshot, reader, full.elements, full.text, knownRefs) };
+    return { payload: full, delivered: deliveredState(snapshot, reader, full.elements, full.text, full.frames) };
+  return { payload, delivered: deliveredState(snapshot, reader, full.elements, full.text, full.frames, knownRefs) };
 }
 
 type WordEdit = { kind: "same" | "removed" | "added"; word: string };

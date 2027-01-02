@@ -1542,6 +1542,8 @@ keeps two limits on a card, in cents: one for each payment and one for each loca
 The host fills with no approval only when the site and the card frames are approved, the card has
 limits, the agent gave an amount, and the amount is in both limits. Each other fill asks the owner in
 the chat. A card with no limits asks for each payment, also on an approved site.
+For a card with limits, the approval text says why it asks: a new site, a new payment form, no amount,
+or a limit. The payment card in the chat reads this reason from the approval text.
 
 - **The amount is what the agent says.** OpenBot does not compare it with the page or with the bank
   record. The limits stop an agent that follows its instructions; they are not a bank control. A

@@ -186,6 +186,8 @@ const UNSAVED_CHANGES_ADVICE =
 export const LEAVE_REFUSED_NOTE = `The page warns about unsaved changes, so it stayed open: the link, download or form that this action started did not open. ${UNSAVED_CHANGES_ADVICE}`;
 export const NAVIGATION_REFUSED = `The page warns about unsaved changes, so it stayed open and the navigation did not start. ${UNSAVED_CHANGES_ADVICE}`;
 const SELECT_RELOAD_UNCONFIRMED = "The page reloaded after the select changed. Take a snapshot to check the selection.";
+const SELECT_GONE_UNCONFIRMED = "The select left the page after the change. Take a snapshot to check the selection.";
+const SELECT_APPLY_WAIT_MS = 1_000;
 const SELECT_RELOAD_UNKNOWN =
   "The page reloaded before select_option reached the requested option, so the page can now be for another option. Take a snapshot to check the page before you continue.";
 const SELECT_RELOAD_OUT_OF_REACH =
@@ -2657,13 +2659,23 @@ export class BrowserCdpEngine {
               deadline,
             ),
         };
+        const center = recordValue(plan.center);
+        const findReplacement = Effect.suspend(() =>
+          this.#replacementSelectEffect(
+            send,
+            selectNodeId,
+            labels,
+            numberValue(center?.x),
+            numberValue(center?.y),
+            resolved.sessionId,
+          ),
+        );
         yield* send("DOM.focus", { backendNodeId: resolved.backendNodeId }, resolved.sessionId);
         if (!plan.multiple) {
           if (!isNumber(plan.selectedIndex)) {
             return yield* browserFailure(new Error("Select target returned an invalid keyboard navigation plan."));
           }
           if (firstDesiredIndex !== plan.selectedIndex) {
-            const center = recordValue(plan.center);
             const followReplacedSelect = Effect.gen({ self: this }, function* () {
               const connected = yield* this.#callOnNode(
                 send,
@@ -2673,13 +2685,7 @@ export class BrowserCdpEngine {
                 resolved.sessionId,
               );
               if (connected === true) return;
-              const replacement = yield* this.#replacementSelectEffect(
-                send,
-                labels,
-                numberValue(center?.x),
-                numberValue(center?.y),
-                resolved.sessionId,
-              );
+              const replacement = yield* findReplacement;
               if (replacement === null) return;
               selectNodeId = replacement;
               yield* send("DOM.focus", { backendNodeId: selectNodeId }, resolved.sessionId);
@@ -2737,28 +2743,53 @@ export class BrowserCdpEngine {
             );
           }
         }
-        const selection = recordValue(
-          yield* this.#callOnNode(
-            send,
-            selectNodeId,
-            `function(requestedOptions) {
-            const find = ${FIND_REQUESTED_OPTION};
-            return {
-              selected: Array.from(this.options, (option, index) => option.selected ? index : -1).filter(index => index >= 0),
-              requested: requestedOptions.map(requested => find(this, requested)?.index ?? -1),
-            };
-          }`,
-            [requestedOptions],
-            resolved.sessionId,
-          ),
-        );
-        const selectedIndices = Array.isArray(selection?.selected) ? selection.selected.filter(isNumber) : [];
-        const requestedIndices = Array.isArray(selection?.requested) ? selection.requested.filter(isNumber) : [];
-        if (
-          selectedIndices.length !== desiredIndices.length ||
-          requestedIndices.length !== desiredIndices.length ||
-          requestedIndices.some((index) => !selectedIndices.includes(index))
-        ) {
+        const applyUntil = Math.min(Date.now() + SELECT_APPLY_WAIT_MS, (deadline ?? Infinity) - SETTLE_RESERVE_MS);
+        const changed = reachedRequested || (plan.multiple && desiredIndices.length === 1);
+        for (;;) {
+          const selection = recordValue(
+            yield* this.#callOnNode(
+              send,
+              selectNodeId,
+              `function(requestedOptions) {
+              const find = ${FIND_REQUESTED_OPTION};
+              return {
+                selected: Array.from(this.options, (option, index) => option.selected ? index : -1).filter(index => index >= 0),
+                requested: requestedOptions.map(requested => find(this, requested)?.index ?? -1),
+              };
+            }`,
+              [requestedOptions],
+              resolved.sessionId,
+            ).pipe(
+              Effect.catch((failure) =>
+                selectGone.pipe(
+                  Effect.flatMap((gone) => (changed && gone ? Effect.succeed(null) : Effect.fail(failure))),
+                ),
+              ),
+            ),
+          );
+          const selectedIndices = Array.isArray(selection?.selected) ? selection.selected.filter(isNumber) : [];
+          const requestedIndices = Array.isArray(selection?.requested) ? selection.requested.filter(isNumber) : [];
+          if (
+            selectedIndices.length === desiredIndices.length &&
+            requestedIndices.length === desiredIndices.length &&
+            requestedIndices.every((index) => selectedIndices.includes(index))
+          )
+            break;
+          if (changed && (yield* selectGone)) {
+            if (navigated()) return "reloaded" as const;
+            const replacement = plan.multiple
+              ? null
+              : yield* findReplacement.pipe(Effect.catch(() => Effect.succeed(null)));
+            if (replacement === null) {
+              this.#actionNote = SELECT_GONE_UNCONFIRMED;
+              return;
+            }
+            selectNodeId = replacement;
+          }
+          if (Date.now() < applyUntil) {
+            yield* Effect.sleep(50);
+            continue;
+          }
           const expectedIndices = desiredIndices.map((index, position) => {
             const current = requestedIndices[position];
             return current === undefined || current < 0 ? index : current;
@@ -5962,18 +5993,20 @@ export class BrowserCdpEngine {
   readonly #replacementSelectEffect = Effect.fn("BrowserCdp.replacementSelect")(function* (
     this: BrowserCdpEngine,
     send: SendCommand,
+    selectBackendNodeId: number,
     labels: string[],
     x: number,
     y: number,
     sessionId?: string,
   ): Effect.fn.Return<number | null, BrowserOperationError> {
-    const executionContextId = yield* automationContextId(send, sessionId);
+    const selectObjectId = yield* this.#resolveObject(send, selectBackendNodeId, sessionId, undefined);
+    if (!selectObjectId) return null;
     const found = yield* send(
       "Runtime.callFunctionOn",
       {
-        executionContextId,
+        objectId: selectObjectId,
         functionDeclaration: `function(labels, x, y) {
-          const candidates = Array.from(document.querySelectorAll('select')).filter(select =>
+          const candidates = Array.from(this.ownerDocument.querySelectorAll('select')).filter(select =>
             !select.multiple && select.options.length === labels.length &&
             Array.from(select.options).every((option, index) => (option.label || option.text) === labels[index]));
           return candidates.find(select => {
@@ -5985,7 +6018,7 @@ export class BrowserCdpEngine {
         returnByValue: false,
       },
       sessionId,
-    );
+    ).pipe(Effect.ensuring(send("Runtime.releaseObject", { objectId: selectObjectId }, sessionId).pipe(Effect.ignore)));
     const objectId = stringValue(recordValue(found.result)?.objectId);
     if (!objectId) return null;
     return yield* Effect.gen(function* () {

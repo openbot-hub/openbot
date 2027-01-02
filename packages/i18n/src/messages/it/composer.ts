@@ -146,7 +146,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "Il microfono si è fermato.",
   "composer.voice.stopped.left": "La registrazione si è fermata perché hai lasciato il messaggio che stavi dettando.",
   "composer.voice.languageNotice":
-    "La dettatura installa l’inglese e la lingua scelta per impostazione predefinita. Seleziona un’altra lingua per installare il suo piccolo pacchetto ({size}) tra 65 lingue, oppure passa a un modello più grande per altre lingue.",
+    "La dettatura installa l’inglese e le lingue del computer per impostazione predefinita. Seleziona un’altra lingua per installare il suo piccolo pacchetto ({size}) tra 65 lingue, oppure passa a un modello più grande per altre lingue.",
   "composer.voice.languageNotice.action": "Parlo un’altra lingua",
   "composer.voice.liveLanguageNotice":
     "Se la voce dal vivo ha scritto le tue parole nella lingua sbagliata, scegli la lingua che parli. La prossima chiamata se la aspetterà.",
@@ -191,7 +191,7 @@ export const messages = {
   "composer.voice.noSpeechDetected": "Nessuna voce rilevata.",
   "composer.voice.notUnderstood": "Scusa, non ho capito. Ripeti, per favore.",
   "composer.voice.otherLanguageOffer":
-    "La dettatura installa l’inglese e la lingua scelta per impostazione predefinita. Se hai parlato un’altra lingua, selezionala per installare il suo pacchetto ({size}).",
+    "La dettatura installa l’inglese e le lingue del computer per impostazione predefinita. Se hai parlato un’altra lingua, selezionala per installare il suo pacchetto ({size}).",
   "composer.voice.transcriptTooShort": "È stata trascritta solo una piccola parte di questa registrazione.",
   "composer.voice.silentMicrophone": "Il microfono «{microphone}» non ha inviato alcun suono.",
   "composer.voice.silentMicrophoneUnnamed": "Il microfono non ha inviato alcun suono.",

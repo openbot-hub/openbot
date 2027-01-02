@@ -6,6 +6,7 @@ import {
   type VaultCardSummary,
 } from "@openbot/contracts/ipc";
 import { vaultCardLimitDraft, vaultCardLimitOf } from "@openbot/contracts/vault-card-limit";
+import { sourceTextValues } from "@openbot/i18n";
 import { Button, Text } from "@openbot/ui";
 import { createSignal, Show, untrack } from "solid-js";
 import { useText } from "../../text";
@@ -17,10 +18,19 @@ import { VAULT_BRAND_NAME } from "./VaultPanel";
 export interface CardPaymentCardProps extends PaymentVotes {
   payment: VaultCardPayment;
   card: VaultCardSummary;
+  approvalText?: string | null | undefined;
   onSaveLimit?: ((limit: VaultCardLimit) => Promise<void>) | undefined;
 }
 
 const hostOf = (site: string) => (URL.canParse(site) ? new URL(site).host : site);
+
+function askReason(approvalText: string | null | undefined): string | undefined {
+  if (!approvalText) return undefined;
+  const values =
+    sourceTextValues(approvalText, "status.agent.vaultCardPaymentAsk") ??
+    sourceTextValues(approvalText, "status.agent.vaultCardFillAsk");
+  return values?.reason;
+}
 
 function AlwaysAllowDialog(props: {
   payment: VaultCardPayment;
@@ -77,7 +87,7 @@ function AlwaysAllowDialog(props: {
 }
 
 export function CardPaymentCard(props: CardPaymentCardProps) {
-  const { t, format } = useText();
+  const { t, format, sourceText } = useText();
   const [allowing, setAllowing] = createSignal(false);
   const answer = createPaymentAnswer(props);
   const site = () => hostOf(props.payment.site);
@@ -114,6 +124,13 @@ export function CardPaymentCard(props: CardPaymentCardProps) {
         allowable={allowableAmount() !== undefined}
         onAllow={() => setAllowing(true)}
       >
+        <Show when={askReason(props.approvalText)}>
+          {(reason) => (
+            <Text as="p" variant="body-sm">
+              {sourceText(reason())}
+            </Text>
+          )}
+        </Show>
         <Show when={props.payment.frames.length > 0}>
           <Text as="p" variant="body-sm">
             {t("status.agent.vaultCardFillFrames", { origins: props.payment.frames.join(", ") })}

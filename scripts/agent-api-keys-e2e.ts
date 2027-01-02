@@ -7,6 +7,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import type { AgentEvent, ConversationSnapshot } from "@openbot/contracts/ipc";
 import { UI_API_KEY_SCOPE_FIELD_ID, type UiBlockSpec, uiBlockAnswersFromResponse } from "@openbot/contracts/ui-blocks";
+import { sourceText, sourceTextValues } from "@openbot/i18n/source";
+import { localizeSourceText } from "@openbot/i18n/source-languages";
 import { redactPostText, redactText } from "@openbot/logging";
 import { Effect } from "effect";
 
@@ -84,6 +86,15 @@ class AnsweredClient extends RecordingClient {
     }
   }
 }
+
+type CardAskKey = `status.agent.vaultCard${
+  | "NewSite"
+  | "NewSiteOverLimit"
+  | "NewForm"
+  | "NewFormOverLimit"
+  | "NoAmount"
+  | "OverPayment"
+  | "OverDay"}`;
 
 interface AgentAnswer {
   status: string;
@@ -812,6 +823,89 @@ try {
       ((await Effect.runPromise(restarted.logins.loginsFor(site, AGENT))) ?? []).map((login) => login.username).sort(),
       ["chosen@example.com", "shared@example.com"],
     );
+  });
+
+  await step("a card payment says why it asks, and an approved site then uses the limits (#47298)", async () => {
+    const { vault, registry: payments } = await vaultRegistry("card-reasons");
+    const saveCard = (limit: { paymentCents: number; dayCents: number } | null) =>
+      Effect.runPromise(
+        vault.save(
+          decodeVaultSaveInput({
+            kind: "card",
+            id: vault.state().items[0]?.id ?? null,
+            label: "Work",
+            nameOnCard: "Ada Example",
+            number: "4242424242424242",
+            securityCode: "123",
+            expMonth: 12,
+            expYear: 2030,
+            billingContactId: null,
+            limit,
+          }),
+        ),
+      );
+    await saveCard({ paymentCents: 10_000, dayCents: 15_000 });
+    const cardId = vault.state().items[0]?.id;
+    assert.ok(cardId);
+    const shop = "https://shop.example";
+    const frame = "https://pay.example";
+    const pay = async (
+      page: string,
+      frames: string[],
+      amountCents: number | null,
+      answer: "accept" | "decline",
+      alreadyCharged = false,
+    ) => {
+      const id = nextRequest++;
+      const call = {
+        threadId: THREAD,
+        turnId: `turn-pay-${id}`,
+        callId: `call-pay-${id}`,
+        ownerAgentId: AGENT,
+        namespace: "openbot_browser",
+        tool: "fill_card",
+        arguments: {},
+      };
+      const cards = payments.cardVault(client, { id, method: "item/tool/call", params: call }, call);
+      assert.ok(cards);
+      const item = "Paper.\nFake reason";
+      const fill = { cardId, page, frames: [page, ...frames], amountCents, item: amountCents === null ? "" : item };
+      if (await runCauseEffect(cards.allow(fill, alreadyCharged))) return null;
+      const seen = events.length;
+      const approved = runCauseEffect(cards.approve(fill, alreadyCharged));
+      const event = events.slice(seen).find((entry) => entry.type === "approval");
+      assert.ok(event?.type === "approval" && event.approval.reason, "the payment did not ask");
+      await runCauseEffect(payments.respondToApproval({ requestId: event.approval.requestId, decision: answer }));
+      assert.equal(await approved, answer === "accept");
+      if (answer === "accept") assert.equal(await runCauseEffect(cards.allow(fill, false)), true);
+      return event.approval.reason;
+    };
+    const asks = (text: string | null, key: CardAskKey) => {
+      assert.ok(text, `no question for ${key}`);
+      const values =
+        sourceTextValues(text, "status.agent.vaultCardPaymentAsk") ??
+        sourceTextValues(text, "status.agent.vaultCardFillAsk");
+      assert.equal(values?.reason, sourceText(key));
+      const german = localizeSourceText(text, "de");
+      assert.ok(german.includes(localizeSourceText(sourceText(key), "de")), german);
+      assert.ok(!german.includes(sourceText(key)), german);
+    };
+    asks(await pay(shop, [], 12_000, "decline"), "status.agent.vaultCardNewSiteOverLimit");
+    asks(await pay(shop, [], 2_000, "decline"), "status.agent.vaultCardNewSite");
+    asks(await pay(shop, [], 2_000, "accept"), "status.agent.vaultCardNewSite");
+    assert.equal(await pay(shop, [], 2_000, "decline"), null);
+    asks(await pay(shop, [frame], 12_000, "decline"), "status.agent.vaultCardNewFormOverLimit");
+    asks(await pay(shop, [frame], 2_000, "accept"), "status.agent.vaultCardNewForm");
+    assert.equal(await pay(shop, [frame], 2_000, "decline"), null);
+    const newFrame = "https://code.example";
+    asks(await pay(shop, [newFrame], 9_000, "decline"), "status.agent.vaultCardNewFormOverLimit");
+    asks(await pay(shop, [newFrame], 9_000, "decline", true), "status.agent.vaultCardNewForm");
+    asks(await pay(shop, [], null, "decline"), "status.agent.vaultCardNoAmount");
+    asks(await pay(shop, [], 10_001, "decline"), "status.agent.vaultCardOverPayment");
+    asks(await pay(shop, [], 9_000, "decline"), "status.agent.vaultCardOverDay");
+    await saveCard(null);
+    const plain = await pay(shop, [], 2_000, "decline");
+    assert.ok(plain && sourceTextValues(plain, "status.agent.vaultCardPayment"), "a card with no limits changed");
   });
 
   await step("a new password for another subdomain adds a login and keeps the saved one", async () => {

@@ -142,6 +142,21 @@ export const messages = defineMessages("status.agent", {
     "Pay {amount} to {site} with the saved card {card}: {item}. After you approve, agents can use this card on this site within the limits of the card. Remove the site in Server settings > Vault.",
   "status.agent.vaultCardFillNoAmount":
     "Fill the saved card {card} on {site}. The page shows no amount. After you approve, agents can use this card on this site within the limits of the card. Remove the site in Server settings > Vault.",
+  "status.agent.vaultCardPaymentAsk": "Pay {amount} to {site} with the saved card {card}: {item}.\n{reason}\n{detail}",
+  "status.agent.vaultCardFillAsk":
+    "Fill the saved card {card} on {site}. The page shows no amount.\n{reason}\n{detail}",
+  "status.agent.vaultCardSites": "You can remove approved sites in Server settings > Vault.",
+  "status.agent.vaultCardNewSite":
+    "This site is not approved for this card yet. After you approve, payments within the card limits do not ask here.",
+  "status.agent.vaultCardNewSiteOverLimit":
+    "This site is not approved for this card yet, and the payment is over a card limit. After you approve, payments within the limits do not ask here.",
+  "status.agent.vaultCardNewForm":
+    "The payment form on this site is not approved for this card yet. After you approve, payments within the card limits do not ask here.",
+  "status.agent.vaultCardNewFormOverLimit":
+    "The payment form on this site is not approved for this card yet, and the payment is over a card limit. After you approve, payments within the limits do not ask here.",
+  "status.agent.vaultCardNoAmount": "OpenBot cannot check the card limits without an amount.",
+  "status.agent.vaultCardOverPayment": "This is over the card limit for one payment.",
+  "status.agent.vaultCardOverDay": "This payment puts the card over its daily limit.",
   "status.agent.vaultCardUsed": "Filled the card {card} on {site} for {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "Let this agent solve the security checks (CAPTCHAs) of {site}. After you allow it, it also does this in later tasks and routines. To stop it, delete the memory for {site} in the agent's settings. Deny to solve this check yourself.",

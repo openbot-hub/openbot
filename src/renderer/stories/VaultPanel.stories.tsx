@@ -1,5 +1,6 @@
 import type { VaultCardPayment, VaultCardSummary, VaultItemSummary, VaultTwoStepCodes } from "@openbot/contracts/ipc";
 import { parseTwoStepKey, twoStepCode, twoStepRemainingMs } from "@openbot/contracts/two-step-code";
+import { sourceText } from "@openbot/i18n/source";
 import { CardPaymentCard } from "@openbot/ui/features/vault/CardPaymentCard";
 import { VaultPanel } from "@openbot/ui/features/vault/VaultPanel";
 import { For } from "solid-js";
@@ -178,7 +179,19 @@ const PAYMENT: VaultCardPayment = {
   item: "Printer paper, 5 packs",
 };
 
-function PaymentCards(props: { cards: readonly { payment: VaultCardPayment; card: VaultCardSummary }[] }) {
+const askText = (reason: string, detail = sourceText("status.agent.vaultCardSites")) =>
+  sourceText("status.agent.vaultCardPaymentAsk", {
+    amount: "$38.90",
+    site: PAYMENT.site,
+    card: CARD.label,
+    item: PAYMENT.item,
+    reason,
+    detail,
+  });
+
+function PaymentCards(props: {
+  cards: readonly { payment: VaultCardPayment; card: VaultCardSummary; approvalText?: string }[];
+}) {
   return (
     <main style={{ display: "grid", gap: "12px", width: "100%", "max-width": "720px" }}>
       <For each={props.cards}>
@@ -186,6 +199,7 @@ function PaymentCards(props: { cards: readonly { payment: VaultCardPayment; card
           <CardPaymentCard
             payment={entry.payment}
             card={entry.card}
+            approvalText={entry.approvalText}
             onSaveLimit={fn(async () => undefined)}
             onApprove={fn(async () => true)}
             onReject={fn(async () => true)}
@@ -205,11 +219,18 @@ export const CardPaymentVariants: Story = {
         {
           payment: { ...PAYMENT, amountCents: 12_000, item: "Office chair" },
           card: { ...CARD, limit: { paymentCents: 5_000, dayCents: 10_000 }, spentTodayCents: 3_890 },
+          approvalText: askText(sourceText("status.agent.vaultCardNewSiteOverLimit")),
         },
         { payment: { ...PAYMENT, amountCents: null, item: "" }, card: CARD },
         {
+          payment: PAYMENT,
+          card: { ...CARD, limit: { paymentCents: 5_000, dayCents: 10_000 } },
+          approvalText: askText(sourceText("status.agent.vaultCardNewSite")),
+        },
+        {
           payment: { ...PAYMENT, frames: ["https://js.stripe.com"] },
           card: { ...CARD, limit: { paymentCents: 5_000, dayCents: 10_000 } },
+          approvalText: askText(sourceText("status.agent.vaultCardNewForm")),
         },
       ]}
     />

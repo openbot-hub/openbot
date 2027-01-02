@@ -251,6 +251,7 @@ import {
   CLAUDE_API_KEY_ACCOUNT_TYPE,
   CLAUDE_CLI_API_KEY_ACCOUNT_TYPE,
   type CredentialRefusal,
+  calledToolArguments,
   calledToolName,
   type DynamicToolCallParams,
   decodeRequestedTurnId,
@@ -5934,7 +5935,7 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
     if (!turn || isShowMessageCall(name)) return;
     const bridged =
       name === "mcp__openbot__tool_call" && isRecord(input) && calledToolName(input) === "openbot.send_message";
-    const message = name === "mcp__openbot__send_message" ? input : bridged ? input.arguments : undefined;
+    const message = name === "mcp__openbot__send_message" ? input : bridged ? calledToolArguments(input) : undefined;
     const recipients =
       isRecord(message) && Array.isArray(message.recipientAgentIds)
         ? { recipientAgentIds: message.recipientAgentIds }
@@ -6478,7 +6479,13 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
   #idleReleaseMs(runtime: ThreadRuntime): number {
     if (runtime.awaitsResultTurn || runtime.unreadSteers.size > 0) return CLAUDE_THREAD_IDLE_RELEASE_MS;
     const cacheTtl = this.promptCacheTtlMs(runtime.id);
-    return cacheTtl !== null && cacheTtl >= CLAUDE_ONE_HOUR_CACHE_TTL_MS
+    if (cacheTtl !== null)
+      return cacheTtl >= CLAUDE_ONE_HOUR_CACHE_TTL_MS
+        ? CLAUDE_ONE_HOUR_CACHE_IDLE_RELEASE_MS
+        : CLAUDE_THREAD_IDLE_RELEASE_MS;
+    return runtime.config.promptCache &&
+      (runtime.queryOptions.env?.ENABLE_PROMPT_CACHING_1H === "1" ||
+        runtime.flagEnvironment.ENABLE_PROMPT_CACHING_1H === "1")
       ? CLAUDE_ONE_HOUR_CACHE_IDLE_RELEASE_MS
       : CLAUDE_THREAD_IDLE_RELEASE_MS;
   }
@@ -7691,7 +7698,7 @@ function readDirectTools(params: unknown): DirectToolCapabilities {
   return {
     ...(value.memories === false ? { memories: false } : {}),
     ...(value.reaction === false ? { reaction: false } : {}),
-    ...(value.routineNoUpdate === false ? { routineNoUpdate: false } : {}),
+    ...(typeof value.routineNoUpdate === "boolean" ? { routineNoUpdate: value.routineNoUpdate } : {}),
     ...(value.savedLogins === false ? { savedLogins: false } : {}),
   };
 }
@@ -7705,6 +7712,9 @@ function readWriteAreas(params: unknown): string[] | null {
 function threadConfigKey({ writeAreas: _, ...config }: ThreadConfig, withModel: boolean): string {
   const fields = {
     ...config,
+    additionalDirectories: [...config.additionalDirectories].sort(),
+    excludedFolders: [...config.excludedFolders].sort(),
+    excludedInstructionFiles: [...config.excludedInstructionFiles].sort(),
     model: withModel ? (config.model ?? null) : null,
     effort: withModel ? (config.effort ?? null) : null,
   };

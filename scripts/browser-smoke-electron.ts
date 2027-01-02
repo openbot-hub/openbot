@@ -252,12 +252,24 @@ const server = createServer((request, response) => {
     const multiple = url.searchParams.has("multiple");
     const listBox = url.searchParams.has("list-box");
     response.setHeader("content-type", "text/html; charset=utf-8");
+    if (url.searchParams.has("in-frame")) {
+      url.searchParams.delete("in-frame");
+      response.end(`<iframe src="${url.pathname}?${url.searchParams}" width="400" height="200"></iframe>`);
+      return;
+    }
     response.end(`<label>Color <select id="color"${multiple ? " multiple" : ""}${multiple || listBox ? ' size="6"' : ""}>${labels
       .map((label, index) => `<option value="${index === 0 ? "" : label.toLowerCase() || "none"}">${label}</option>`)
       .join("")}</select></label>
       <script>
         const select = document.querySelector('#color');
         const removeFirst = () => { if (select.options[0].value === '') select.options[0].remove(); };
+        const lateRefuse = (disabled) => {
+          const fresh = select.cloneNode(true);
+          fresh.selectedIndex = 0;
+          fresh.disabled = disabled;
+          select.selectedIndex = 0;
+          top.saving = new top.Promise(resolve => setTimeout(() => { select.replaceWith(fresh); resolve(); }, 180));
+        };
         const reactions = {
           keep: () => {},
           remove: removeFirst,
@@ -274,10 +286,27 @@ const server = createServer((request, response) => {
             if (window.saving) return;
             window.saving = new Promise(resolve => setTimeout(() => { select.value = saved; resolve(); }, 180));
           },
+          'late-apply': () => {
+            const saved = select.value;
+            select.selectedIndex = 0;
+            window.saving = new Promise(resolve => setTimeout(() => { select.value = saved; resolve(); }, 180));
+          },
+          'late-close': () => {
+            select.selectedIndex = 0;
+            top.saving = new top.Promise(resolve => setTimeout(() => { (frameElement ?? select).remove(); resolve(); }, 180));
+          },
+          'late-replace': () => {
+            const fresh = select.cloneNode(true);
+            fresh.value = select.value;
+            select.selectedIndex = 0;
+            window.saving = new Promise(resolve => setTimeout(() => { select.replaceWith(fresh); resolve(); }, 180));
+          },
+          'late-refuse': () => lateRefuse(false),
+          'late-refuse-locked': () => lateRefuse(true),
         };
-        window.changes = [];
+        top.changes = [];
         select.addEventListener('change', event => {
-          window.changes.push(Array.from(select.selectedOptions, option => option.text).join('+') + ':' + event.isTrusted);
+          top.changes.push(Array.from(select.selectedOptions, option => option.text).join('+') + ':' + event.isTrusted);
           reactions[${JSON.stringify(url.searchParams.get("reaction") ?? "keep")}]();
         });
       </script>`);
@@ -3991,6 +4020,22 @@ async function runSelectOptionChanges(browser: BrowserHost, origin: string): Pro
     { reaction: "reset", labels: shared, values: ["rose"], selected: "Blue", error: "expected 1, got 2" },
     { reaction: "late-save", labels: shared, values: ["red"], selected: "Red", error: null },
     { reaction: "late-save", labels: shared, values: ["rose"], selected: "Rose", error: null },
+    { reaction: "late-apply", labels: distinct, values: ["red"], selected: "Red", error: null },
+    { reaction: "late-apply", labels: shared, values: ["rose"], selected: "Rose", error: null },
+    { reaction: "late-close", labels: distinct, values: ["red"], selected: "", error: null, note: "left the page" },
+    { reaction: "late-close", labels: shared, values: ["rose"], selected: "", error: null, note: "left the page" },
+    { reaction: "late-close", labels: distinct, values: ["red"], selected: "", error: null, note: "left", frame: true },
+    { reaction: "late-replace", labels: distinct, values: ["red"], selected: "Red", error: null },
+    { reaction: "late-refuse", labels: distinct, values: ["red"], selected: "Choose", error: "expected 1, got 0" },
+    {
+      reaction: "late-refuse",
+      labels: distinct,
+      values: ["red"],
+      selected: "Choose",
+      error: "expected 1",
+      frame: true,
+    },
+    { reaction: "late-refuse-locked", labels: distinct, values: ["red"], selected: "Choose", error: "expected 1" },
     { reaction: "keep", labels: "Choose,🌐 Auto,Blue", values: ["🌐 Auto"], selected: "🌐 Auto", error: null },
     { reaction: "keep", labels: "Red,Rose,Blue", values: [""], selected: "Red", error: null, listBox: true },
     { reaction: "keep", labels: "Choose,\u00a0Apple,Avocado", values: ["avocado"], selected: "Avocado", error: null },
@@ -4009,29 +4054,34 @@ async function runSelectOptionChanges(browser: BrowserHost, origin: string): Pro
   const outcomes: DynamicRecord[] = [];
   let failed = false;
   try {
-    for (const { reaction, labels, values, selected, error, listBox } of cases) {
+    for (const { reaction, labels, values, selected, error, listBox, note, frame } of cases) {
       const query = new URLSearchParams({
         reaction,
         labels,
         ...(values.length > 1 ? { multiple: "" } : {}),
         ...(listBox ? { "list-box": "" } : {}),
+        ...(frame ? { "in-frame": "" } : {}),
       });
       const { tab, contents } = await openTabWithContents(browser, `${origin}/select-options-change?${query}`);
       try {
         await waitForPresentedFrame(contents);
         const result = await callBrowserTool(browser, "select_option", {
           tabId: tab.id,
-          target: { kind: "css", selector: "#color" },
+          target: frame ? { kind: "role", role: "combobox", name: "Color" } : { kind: "css", selector: "#color" },
           values,
         });
         const page: DynamicRecord = await contents.executeJavaScript(
-          "Promise.resolve(window.saving).then(() => ({ selected: Array.from(document.querySelector('#color').selectedOptions, option => option.text).join(','), changes: window.changes }))",
+          "Promise.resolve(window.saving).then(() => ({ selected: Array.from((document.querySelector('#color') ?? frames[0]?.document.querySelector('#color'))?.selectedOptions ?? [], option => option.text).join(','), changes: window.changes }))",
           true,
         );
         const answer = result.success ? null : toolError(result);
         const oneChange = values.length > 1 || (Array.isArray(page.changes) && page.changes.length === 1);
+        const noted = note === undefined || String(toolTextPayload(result)?.note).includes(note);
         const passed =
-          oneChange && page.selected === selected && (error === null ? answer === null : !!answer?.includes(error));
+          noted &&
+          oneChange &&
+          page.selected === selected &&
+          (error === null ? answer === null : !!answer?.includes(error));
         failed ||= !passed;
         outcomes.push({ reaction, labels, values, passed, answer, ...page });
       } finally {

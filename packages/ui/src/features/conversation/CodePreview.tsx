@@ -14,10 +14,11 @@ import { CHAT_VISUAL_MAX_HEIGHT } from "@openbot/contracts/chat-visual";
 import { Button, Dialog, Maximize2, SlidingTabs } from "@openbot/ui";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { Dynamic, type JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, Errored, Match, onSettled, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, Errored, Match, onSettled, Show, Switch, useContext } from "solid-js";
 import { ScrollEdges } from "../../components/ScrollEdges";
 import { documentColorScheme } from "../../document-color-scheme";
 import { useText } from "../../text";
+import { AppShortcutContext } from "./app-shortcut";
 import { ChartSpecTable } from "./ChartSpecTable";
 import { CodeBlock, type MessageCodeBlock } from "./CodeBlock";
 import { CloseIcon } from "./ConversationIcons";
@@ -481,6 +482,7 @@ function PreviewDialog(props: {
 }
 
 function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; onOpenLink: (url: string) => void }) {
+  const isAppShortcut = useContext(AppShortcutContext);
   const [height, setHeight] = createSignal<number>();
   const [viewportSized, setViewportSized] = createSignal(false);
   let frame: HTMLIFrameElement | undefined;
@@ -531,6 +533,15 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
   const passDragToChat = (event: DragEvent) => {
     frame?.dispatchEvent(new DragEvent("dragenter", { bubbles: true, dataTransfer: event.dataTransfer }));
   };
+  const passShortcutToApp = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || !isAppShortcut(event)) return;
+    const { key, code, metaKey, ctrlKey, shiftKey, altKey, repeat } = event;
+    const modifierAltGraph = event.getModifierState("AltGraph");
+    const keys = { key, code, metaKey, ctrlKey, shiftKey, altKey, modifierAltGraph, repeat };
+    const shortcut = new KeyboardEvent("keydown", { ...keys, bubbles: true, cancelable: true, composed: true });
+    frame?.dispatchEvent(shortcut);
+    if (shortcut.defaultPrevented) event.preventDefault();
+  };
   const observePage = () => {
     const root = frame?.contentDocument?.documentElement;
     if (!resize || !root || root === observedPage) return;
@@ -572,6 +583,7 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
         const page = frame?.contentDocument;
         page?.addEventListener("click", openLink);
         page?.addEventListener("dragover", passDragToChat);
+        page?.addEventListener("keydown", passShortcutToApp);
         if (page) copyPreviewStructure(page);
       }}
     />

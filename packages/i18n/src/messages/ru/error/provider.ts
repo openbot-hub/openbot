@@ -194,6 +194,10 @@ export const messages = {
   "error.provider.codexMissing": "ChatGPT не скачан. Скачайте его в OpenBot, чтобы продолжить.",
   "error.provider.codexToolHostMissing":
     "В Codex нет компонента для выполнения команд. Параметры сервера > Провайдеры > ChatGPT: выберите версию OpenBot или переустановите Codex. Затем отправьте сообщение ещё раз. На сервере это делает владелец или администратор.",
+  "error.provider.codexToolHostSilent":
+    "Codex не смог запустить компонент, который выполняет команды. Перезапустите OpenBot на компьютере, где работает этот агент, и отправьте сообщение ещё раз.",
+  "error.provider.codexToolHostSilentMac":
+    "Codex не смог запустить компонент, который выполняет команды. Возможно, на компьютере, где работает этот агент, ждёт ответа сообщение macOS. Если оно есть, ответьте на него. Если нет, перезапустите там OpenBot. Затем отправьте сообщение ещё раз.",
   "error.provider.claudeOutdated": "Claude Code {version} устарел. OpenBot требует версию 2.1.232 или новее.",
   "error.provider.claudeNotStarted": "Claude CLI найден, но его не удалось запустить.",
   "error.provider.claudeNotStartedHint":

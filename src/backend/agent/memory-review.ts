@@ -385,6 +385,10 @@ export class MemoryReview {
       if (!agent || options.stopping()) return;
       const memoryEnabled = agentOpenBotMemoryActive(agent);
       if (!memoryEnabled && !this.#skillLearningOn()) return yield* this.#saveCursor(conversation);
+      const expandedExcerpt = excerpt.flatMap(withCardAnswers);
+      const browsing = options.browsing && memoryEnabled ? yield* options.browsing.pending(agentId) : [];
+      if (browsing.length === 0 && !hasMeaningfulUserMessage(expandedExcerpt))
+        return yield* this.#saveCursor(conversation);
       const earlySkillInput = memoryEnabled ? undefined : yield* this.#skillInput(agentId, messages);
       if (!memoryEnabled && !earlySkillInput) return yield* this.#saveCursor(conversation);
       const models = yield* options.models(agent);
@@ -413,11 +417,10 @@ export class MemoryReview {
           .filter((entry, index) => entry.memory.text !== base.memories[index]?.memory.text)
           .map((entry) => entry.memory.id),
       );
-      const browsing = options.browsing && memoryEnabled ? yield* options.browsing.pending(agentId) : [];
       const prompt = memoryReviewPrompt(
         agent,
         { ...base, memories: redacted },
-        excerpt.flatMap(withCardAnswers).map((message) => redactedMessage(message, options.redact)),
+        expandedExcerpt.map((message) => redactedMessage(message, options.redact)),
         skillInput ?? undefined,
         browsing.map((step) => redactedStep(step, options.redact)),
         memoryEnabled,
@@ -696,6 +699,21 @@ const REVIEW_TURN_PREFIX = "memory-review-";
 
 function isReviewTurn(turnId: string | undefined): boolean {
   return turnId?.startsWith(REVIEW_TURN_PREFIX) === true;
+}
+
+const TRIVIAL_USER_MESSAGE_MAX_CHARACTERS = 20;
+const TRIVIAL_USER_MESSAGE =
+  /^(?:hi|hey|hello|yo|sup|thanks|thank you|thx|ty|bye|goodbye|cheers|good morning|good afternoon|good evening|good night)[\p{P}\p{S}\s]*$/iu;
+
+function hasMeaningfulUserMessage(messages: readonly ConversationMessage[]): boolean {
+  if (messages.some((message) => message.author === "assistant" && message.text.includes("?"))) return true;
+  return messages.some((message) => {
+    if (message.author !== "user" || message.source === "routine" || message.itemType === "routine") return false;
+    if ((message.attachments?.length ?? 0) > 0) return true;
+    const text = message.text.trim();
+    if (text.length === 0) return false;
+    return text.length > TRIVIAL_USER_MESSAGE_MAX_CHARACTERS || !TRIVIAL_USER_MESSAGE.test(text);
+  });
 }
 
 function reviewExcerpt(messages: readonly ConversationMessage[], cursor: string | null) {

@@ -37,6 +37,7 @@ import {
   DEFAULT_MEET_MODEL_ID,
   decodeChannel,
   defaultPreferredLanguages,
+  defaultTinyAsrLanguages,
   defaultVoiceSettings,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   type HostVoiceLanguageInput,
@@ -6709,6 +6710,8 @@ export async function createApplicationServices({
     spawnHost: () => spawnVoiceHost("voice-transcription-host.js", "OpenBot voice transcription"),
     openStreamSocket: openScribeSocket,
     defaultLanguages: () => [voiceLocale()],
+    computerLanguages: () =>
+      defaultTinyAsrLanguages(voiceLocale(), [app.getLocale(), ...app.getPreferredSystemLanguages()]),
     autoInstall: {
       enabled: () => !runsAsServer && voiceServerPreferences.get().server?.routes.dictation !== true,
       suppressedPath: join(userDataPath, "tinyasr-auto-install-disabled"),

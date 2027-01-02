@@ -1053,12 +1053,15 @@ function stepLabel(node: StepNode | undefined) {
     : { kind: node.kind };
 }
 
-const cut = (text: string) => (text.length > OUTPUT_CHARS ? `${text.slice(0, OUTPUT_CHARS)}… (cut)` : text);
+const cut = (text: string, limit = OUTPUT_CHARS) => {
+  const safe = redactSecretsKeepingUnscanned(text);
+  return safe.length > limit ? `${safe.slice(0, limit)}… (cut)` : safe;
+};
 
-function compactSettings(saved: WorkflowStepSettings | undefined) {
+function compactSettings(saved: WorkflowStepSettings | undefined, limit = OUTPUT_CHARS) {
   if (!saved?.settings) return {};
   const settings = Object.fromEntries(
-    Object.entries(saved.settings).map(([key, value]) => [key, typeof value === "string" ? cut(value) : value]),
+    Object.entries(saved.settings).map(([key, value]) => [key, typeof value === "string" ? cut(value, limit) : value]),
   );
   const inputs = (saved.sources ?? []).map((source) => ({
     from: source.from,
@@ -1075,8 +1078,8 @@ type StepNodes = ReadonlyMap<string, StepNode>;
 
 const nodeMap = (graph: WorkflowGraph): StepNodes => new Map(graph.nodes.map((node) => [node.id, node]));
 
-function stepOutput(step: WorkflowStep, node: StepNode | undefined) {
-  if (step.output) return { output: cut(step.output) };
+function stepOutput(step: WorkflowStep, node: StepNode | undefined, limit = OUTPUT_CHARS) {
+  if (step.output) return { output: cut(step.output, limit) };
   return step.status === "done" && node?.kind === "agent" ? { output: "", noOutput: true } : {};
 }
 
@@ -1090,7 +1093,13 @@ function queueReason(wait: QueuedWait | null) {
   };
 }
 
-function compactStep(step: WorkflowStep, stepNodes: StepNodes, saved: SavedSettings, waits: StepWaits) {
+function compactStep(
+  step: WorkflowStep,
+  stepNodes: StepNodes,
+  saved: SavedSettings,
+  waits: StepWaits,
+  limit = OUTPUT_CHARS,
+) {
   const node = stepNodes.get(step.id);
   return {
     stepId: step.id,
@@ -1101,21 +1110,139 @@ function compactStep(step: WorkflowStep, stepNodes: StepNodes, saved: SavedSetti
     ...(step.startWait ? { providerDidNotStart: step.startWait } : {}),
     ...(waitsWithoutStartReason(step) ? queueReason(waits.get(step.id) ?? null) : {}),
     ...(step.branch ? { branch: step.branch } : {}),
-    ...(step.error ? { error: step.error } : {}),
-    ...stepOutput(step, node),
-    ...compactSettings(saved.get(step.id)),
+    ...(step.error ? { error: cut(step.error, limit) } : {}),
+    ...stepOutput(step, node, limit),
+    ...compactSettings(saved.get(step.id), limit),
   };
 }
 
-function compactRun(detail: WorkflowRunDetail, stepNodes: StepNodes, saved: SavedSettings, waits: StepWaits) {
+function compactRun(
+  detail: WorkflowRunDetail,
+  stepNodes: StepNodes,
+  saved: SavedSettings,
+  waits: StepWaits,
+  limit = OUTPUT_CHARS,
+) {
   return {
     runId: detail.run.id,
     number: detail.run.number,
     status: detail.run.status,
-    ...(detail.run.error ? { error: detail.run.error } : {}),
+    ...(detail.run.error ? { error: cut(detail.run.error, limit) } : {}),
     startedAt: detail.run.startedAt,
-    steps: detail.steps.map((step) => compactStep(step, stepNodes, saved, waits)),
+    steps: detail.steps.map((step) => compactStep(step, stepNodes, saved, waits, limit)),
   };
+}
+
+const RUN_SHRINK_LIMITS = [240, 100] as const;
+
+type CompactRun = ReturnType<typeof compactRun>;
+type BoundedRun = CompactRun & { truncated?: true; omittedSteps?: number };
+
+function boundedSingleRun(
+  detail: WorkflowRunDetail,
+  stepNodes: StepNodes,
+  saved: SavedSettings,
+  waits: StepWaits,
+  maxBytes = READ_WORKFLOW_MAX_BYTES,
+): BoundedRun {
+  const full = compactRun(detail, stepNodes, saved, waits);
+  if (Buffer.byteLength(JSON.stringify(full)) <= maxBytes) return full;
+  let current = full;
+  for (const limit of RUN_SHRINK_LIMITS) {
+    current = compactRun(detail, stepNodes, saved, waits, limit);
+    if (Buffer.byteLength(JSON.stringify({ ...current, truncated: true as const })) <= maxBytes)
+      return { ...current, truncated: true as const };
+  }
+  const totalSteps = current.steps.length;
+  let used = Buffer.byteLength(
+    JSON.stringify({ ...current, steps: [], truncated: true as const, omittedSteps: totalSteps }),
+  );
+  let count = 0;
+  for (const step of current.steps) {
+    const stepBytes = Buffer.byteLength(JSON.stringify(step)) + (count === 0 ? 0 : 1);
+    if (used + stepBytes > maxBytes) break;
+    used += stepBytes;
+    count += 1;
+  }
+  return {
+    ...current,
+    steps: current.steps.slice(0, count),
+    truncated: true as const,
+    ...(count < totalSteps ? { omittedSteps: totalSteps - count } : {}),
+  };
+}
+
+function boundedRunsList(
+  runs: readonly WorkflowRunDetail[],
+  runNodes: ReadonlyMap<string, StepNodes>,
+  soloSteps: readonly WorkflowStep[],
+  soloNodes: StepNodes,
+  saved: SavedSettings,
+  waits: StepWaits,
+) {
+  const build = (limit: number) => ({
+    runs: runs.map((detail) => compactRun(detail, runNodes.get(detail.run.id) ?? new Map(), saved, waits, limit)),
+    ...(soloSteps.length > 0
+      ? { steps: soloSteps.map((step) => compactStep(step, soloNodes, saved, waits, limit)) }
+      : {}),
+  });
+  const full = build(OUTPUT_CHARS);
+  if (Buffer.byteLength(JSON.stringify(full)) <= READ_WORKFLOW_MAX_BYTES) return full;
+  let current = full;
+  for (const limit of RUN_SHRINK_LIMITS) {
+    current = build(limit);
+    if (Buffer.byteLength(JSON.stringify({ ...current, truncated: true as const })) <= READ_WORKFLOW_MAX_BYTES)
+      return { ...current, truncated: true as const };
+  }
+  const totalRuns = current.runs.length;
+  const allSteps = current.steps ?? [];
+  const totalSteps = allSteps.length;
+  const keptRuns: BoundedRun[] = [];
+  const keptSteps: typeof allSteps = [];
+  const payload = () => ({
+    runs: keptRuns,
+    ...(keptSteps.length > 0 ? { steps: keptSteps } : {}),
+    truncated: true as const,
+    ...(keptRuns.length < totalRuns ? { omittedRuns: totalRuns - keptRuns.length } : {}),
+    ...(keptSteps.length < totalSteps ? { omittedSteps: totalSteps - keptSteps.length } : {}),
+  });
+  for (const run of current.runs) {
+    keptRuns.push(run);
+    if (Buffer.byteLength(JSON.stringify(payload())) > READ_WORKFLOW_MAX_BYTES) {
+      keptRuns.pop();
+      const firstRun = runs[0];
+      if (keptRuns.length === 0 && firstRun) {
+        const wrapperBytes = Buffer.byteLength(
+          JSON.stringify({
+            runs: [],
+            truncated: true as const,
+            ...(totalRuns > 1 ? { omittedRuns: totalRuns - 1 } : {}),
+            ...(totalSteps > 0 ? { omittedSteps: totalSteps } : {}),
+          }),
+        );
+        keptRuns.push(
+          boundedSingleRun(
+            firstRun,
+            runNodes.get(firstRun.run.id) ?? new Map(),
+            saved,
+            waits,
+            Math.max(1_024, READ_WORKFLOW_MAX_BYTES - wrapperBytes),
+          ),
+        );
+      }
+      break;
+    }
+  }
+  if (keptRuns.length === totalRuns) {
+    for (const step of allSteps) {
+      keptSteps.push(step);
+      if (Buffer.byteLength(JSON.stringify(payload())) > READ_WORKFLOW_MAX_BYTES) {
+        keptSteps.pop();
+        break;
+      }
+    }
+  }
+  return payload();
 }
 
 interface WorkflowEditProposal {
@@ -1514,7 +1641,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
       const detail = { ...run, steps: run.steps.filter(memberSees) };
       const saved = yield* settingsOf(detail.steps);
       const waits = yield* waitsOf(detail.steps);
-      return openBotToolResult(compactRun(detail, yield* stepNodesOf(run.steps, run.run.id), saved, waits));
+      return openBotToolResult(boundedSingleRun(detail, yield* stepNodesOf(run.steps, run.run.id), saved, waits));
     }
     const all = yield* workflows.runs({ workflowId: input.workflowId, limit: input.limit ?? 1 });
     const page = {
@@ -1530,12 +1657,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
       ),
     );
     const soloNodes = yield* stepNodesOf(page.soloSteps, null);
-    return openBotToolResult({
-      runs: page.runs.map((detail) => compactRun(detail, runNodes.get(detail.run.id) ?? new Map(), saved, waits)),
-      ...(page.soloSteps.length > 0
-        ? { steps: page.soloSteps.map((step) => compactStep(step, soloNodes, saved, waits)) }
-        : {}),
-    });
+    return openBotToolResult(boundedRunsList(page.runs, runNodes, page.soloSteps, soloNodes, saved, waits));
   });
 
   return yield* operation.pipe(

@@ -159,6 +159,12 @@ export const TINYASR_TYPICAL_BYTES = TINYASR_DEFAULT_PACK.bytes + TINYASR_PARA_F
 
 const PACK_BY_ID = new Map<string, TinyAsrPack>(TINYASR_PACKS.map((entry) => [entry.id, entry]));
 
+export const TINYASR_DETECTOR_ID = "tinylid";
+
+export function isInstalledTinyAsrId(value: unknown): value is string {
+  return value === TINYASR_DETECTOR_ID || isTinyAsrPackId(value);
+}
+
 export function isTinyAsrPackId(value: unknown): value is string {
   return typeof value === "string" && PACK_BY_ID.has(value);
 }

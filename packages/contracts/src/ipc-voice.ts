@@ -492,6 +492,13 @@ export function defaultPreferredLanguages(locales: readonly string[]): WhisperLa
   return languages.length > 0 ? languages : ["en"];
 }
 
+export function defaultTinyAsrLanguages(appLocale: string, computerLocales: readonly string[]): WhisperLanguage[] {
+  const known = computerLocales.filter((locale) =>
+    defaultPreferredLanguages([locale]).every((language) => isOneOf(TINYASR_LANGUAGES, language)),
+  );
+  return defaultPreferredLanguages(["en", appLocale, ...known]);
+}
+
 const QWEN3_ASR_FIRST_LANGUAGES = ["zh", "yue"] as const satisfies readonly WhisperLanguage[];
 const TINYASR_BEFORE_WHISPER_LANGUAGES = ["ar", "bn", "hi", "ta", "th"] as const satisfies readonly WhisperLanguage[];
 

@@ -174,6 +174,7 @@ interface VoiceTranscriptionServiceOptions {
   spawnHost: () => VoiceTranscriptionHostProcess;
   openStreamSocket: OpenVoiceStreamSocket;
   defaultLanguages?: () => readonly string[];
+  computerLanguages?: () => readonly string[];
   autoInstall?: {
     enabled: () => boolean;
     suppressedPath: string;
@@ -210,6 +211,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   readonly #tinyAsrLibraryPath: string;
   readonly #speechDetector: string;
   readonly #defaultLanguages: () => readonly string[];
+  readonly #computerLanguages: () => readonly string[];
   readonly #tinyAsr: TinyAsrModelService;
   readonly #autoInstallEnabled: (() => boolean) | null;
   readonly #autoInstallSuppressedPath: string | null;
@@ -238,6 +240,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     this.#tinyAsrLibraryPath = join(options.resourcesRoot, "runtime", tinyAsrLibraryName(process.platform));
     this.#speechDetector = join(options.resourcesRoot, "runtime", VOICE_SPEECH_DETECTOR);
     this.#defaultLanguages = options.defaultLanguages ?? (() => ["en"]);
+    this.#computerLanguages = options.computerLanguages ?? (() => []);
     this.#autoInstallEnabled = options.autoInstall?.enabled ?? null;
     this.#autoInstallSuppressedPath = options.autoInstall?.suppressedPath ?? null;
     this.#autoInstallSuppressed =
@@ -332,6 +335,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     )
       return;
     yield* this.#tinyAsr.prepare(undefined, { background: true }).pipe(
+      Effect.flatMap((status) => (status.phase === "ready" ? this.#addComputerLanguages() : Effect.void)),
       Effect.catch(() => Effect.void),
       Effect.forkIn(this.#scope, { startImmediately: true }),
       Effect.asVoid,
@@ -364,7 +368,9 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     if (missing) return missing;
     if (modelId === "tinyasr") {
       yield* this.#clearAutoInstallSuppression();
-      return yield* this.#tinyAsr.prepare(explicitLanguage);
+      const status = yield* this.#tinyAsr.prepare(explicitLanguage);
+      if (status.phase === "ready") yield* this.#addComputerLanguages();
+      return status;
     }
     return yield* this.#models[modelId].prepare();
   }).bind(this);
@@ -918,6 +924,26 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     return Effect.promise(() => rm(path, { force: true }).catch(() => undefined));
   }
 
+  #usedComputerLanguages(): readonly string[] {
+    const { modelId, language, preferredLanguages } = this.#preferences.get();
+    const isDefault = modelId === "tinyasr" && language === AUTOMATIC_VOICE_LANGUAGE && !preferredLanguages?.length;
+    return isDefault ? this.#computerLanguages() : [];
+  }
+
+  #addComputerLanguages(): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      const languages = this.#usedComputerLanguages();
+      if (this.#shuttingDown || !languages.length || !voiceAutoUpdateEnabled(this.#preferences.get()))
+        return Effect.void;
+      return this.#tinyAsr.addLanguages(languages).pipe(
+        Effect.flatMap((changed) => (changed ? this.refreshDefaultModelStatus() : Effect.void)),
+        Effect.ignore,
+        Effect.forkIn(this.#scope, { startImmediately: true }),
+        Effect.asVoid,
+      );
+    });
+  }
+
   #tinyAsrTargetLanguages(): readonly string[] {
     const { language, preferredLanguages } = this.#preferences.get();
     const selected: string[] = ["en"];
@@ -929,7 +955,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
 
   #tinyAsrCandidates(
     language: VoiceSettings["language"],
-    spokenLanguages: readonly string[],
+    spokenLanguages: readonly string[] = this.#usedComputerLanguages(),
   ): readonly TinyAsrCandidate[] {
     const requested =
       language !== AUTOMATIC_VOICE_LANGUAGE ? [language] : [...this.#tinyAsrTargetLanguages(), ...spokenLanguages];
@@ -970,7 +996,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       modelId === "tinyasr"
         ? {
             tinyAsrLibraryPath: this.#tinyAsrLibraryPath,
-            tinyAsrCandidates: this.#tinyAsrCandidates(language, options?.spokenLanguages ?? []),
+            tinyAsrCandidates: this.#tinyAsrCandidates(language, options?.spokenLanguages),
             ...(options?.expectedLanguage ? { tinyAsrExpectedLanguage: options.expectedLanguage } : {}),
             tinyAsrLidFile: TINYASR_LID_FILE.unpackedName,
             tinyAsrParaFile: TINYASR_PARA_FILE.unpackedName,

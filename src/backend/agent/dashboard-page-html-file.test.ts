@@ -20,6 +20,7 @@ import {
 } from "./dashboard-page-files";
 import {
   type AgentDashboardPages,
+  DASHBOARD_PAGE_TOOL_DESCRIPTION,
   type DashboardPageToolArguments,
   runDashboardPageTool,
 } from "./dashboard-page-tools";
@@ -290,5 +291,30 @@ describe("dashboard page htmlFile input", () => {
     const file = join(agent, "renders", "boundary.html");
     await writeFile(file, html);
     expect(await readDashboardPageHtmlFile(agent, file)).toBe(html);
+  });
+
+  it("keeps the Send guidance: the button hint shows for Markdown with actions, not for HTML or plain Markdown", async () => {
+    expect(DASHBOARD_PAGE_TOOL_DESCRIPTION).toContain("Choices and comments arrive on Send.");
+    expect(DASHBOARD_PAGE_TOOL_DESCRIPTION).toContain("htmlFile");
+    const pages = new MemoryPages();
+    let nextId = 0;
+    const run = (args: DashboardPageToolArguments) =>
+      Effect.runPromise(runDashboardPageTool(pages, "agent-1", args, [], () => `page-${++nextId}`));
+
+    const markdown = await run({
+      action: "write",
+      title: "Choice",
+      markdown: '## Pick\n\n[Approve](action:approve "primary")',
+    });
+    expect(markdown.success).toBe(true);
+    expect(responseBody(markdown).next).toContain("A click on a page button only selects it.");
+
+    const html = await run({ action: "write", title: "Plain", html: "<html><body>plain</body></html>" });
+    expect(html.success).toBe(true);
+    expect(responseBody(html).next ?? "").not.toContain("only selects it");
+
+    const plainMarkdown = await run({ action: "write", title: "Note", markdown: "## Note\n\nJust text." });
+    expect(plainMarkdown.success).toBe(true);
+    expect(responseBody(plainMarkdown).next ?? "").not.toContain("only selects it");
   });
 });

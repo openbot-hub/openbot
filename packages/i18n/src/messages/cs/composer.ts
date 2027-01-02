@@ -141,7 +141,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "Mikrofon se zastavil.",
   "composer.voice.stopped.left": "Nahrávání se zastavilo, protože jste opustili zprávu, do které jste mluvili.",
   "composer.voice.languageNotice":
-    "Diktování ve výchozím nastavení instaluje angličtinu a váš zvolený jazyk. Vyberte jiný jazyk pro instalaci jeho malého balíčku ({size}) z 65 jazyků, nebo přepněte na větší model pro ostatní jazyky.",
+    "Diktování ve výchozím nastavení instaluje angličtinu a jazyky vašeho počítače. Vyberte jiný jazyk pro instalaci jeho malého balíčku ({size}) z 65 jazyků, nebo přepněte na větší model pro ostatní jazyky.",
   "composer.voice.languageNotice.action": "Mluvím jiným jazykem",
   "composer.voice.liveLanguageNotice":
     "Pokud živý hlas přepsal vaše slova ve špatném jazyce, vyberte jazyk, kterým mluvíte. Příští hovor s ním bude počítat.",
@@ -185,7 +185,7 @@ export const messages = {
   "composer.voice.noSpeechDetected": "Nebyla rozpoznána žádná řeč.",
   "composer.voice.notUnderstood": "Promiňte, nebylo vám rozumět. Řekněte to prosím znovu.",
   "composer.voice.otherLanguageOffer":
-    "Diktování ve výchozím nastavení instaluje angličtinu a váš zvolený jazyk. Pokud jste mluvili jiným jazykem, vyberte ho pro instalaci jeho balíčku ({size}).",
+    "Diktování ve výchozím nastavení instaluje angličtinu a jazyky vašeho počítače. Pokud jste mluvili jiným jazykem, vyberte ho pro instalaci jeho balíčku ({size}).",
   "composer.voice.transcriptTooShort": "Přepsala se pouze malá část této nahrávky.",
   "composer.voice.silentMicrophone": "Mikrofon „{microphone}“ neposlal žádný zvuk.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon neposlal žádný zvuk.",

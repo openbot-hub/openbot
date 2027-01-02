@@ -194,6 +194,16 @@ export class MailboxSync {
     };
   }
 
+  showEndedDeliveries(messages: ConversationMessage[]): void {
+    for (const [index, message] of messages.entries()) {
+      if (!message.delivery || !OPEN_STATUSES.has(message.delivery.status)) continue;
+      const current = this.#mailbox.getDelivery(message.delivery.id)?.delivery;
+      if (!current || OPEN_STATUSES.has(current.status)) continue;
+      const { id, status, position } = current;
+      messages[index] = { ...message, delivery: { id, status, position } };
+    }
+  }
+
   #emitThreadRequests(): void {
     const requests = new Map<string, string>();
     for (const request of this.#mailbox.awaitedThreadRequests()) {

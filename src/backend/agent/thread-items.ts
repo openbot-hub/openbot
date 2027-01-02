@@ -27,6 +27,7 @@ import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import { piOpenBotToolName } from "../pi-mcp-names";
 import {
   bridgedToolName,
+  calledToolArguments,
   calledToolName,
   type DynamicToolCallParams,
   getArray,
@@ -926,7 +927,7 @@ function browserProgressText(tool: string): string {
 }
 
 function messageRecipients(item: ThreadItem): string[] {
-  let value = bridgedToolName(item) ? getRecord(item, "arguments")?.arguments : item.arguments;
+  let value = bridgedToolName(item) ? calledToolArguments(item.arguments) : item.arguments;
   if (isString(value)) {
     try {
       value = JSON.parse(value);
@@ -1105,7 +1106,7 @@ export function toolInputText(item: ThreadItem, redact: (text: string) => string
   if (isShellCommand(item)) return null;
   const acp = acpCall(item);
   const sent = acp?.input ?? item.arguments;
-  const input = bridgedToolName(item) || acp?.named === ACP_TOOL_CALL ? getRecord({ sent }, "sent")?.arguments : sent;
+  const input = bridgedToolName(item) || acp?.named === ACP_TOOL_CALL ? calledToolArguments(sent) : sent;
   if (input === undefined || input === null) return null;
   const raw = isString(input) ? input : JSON.stringify(input);
   if (raw.length > FAILURE_WINDOW) return null;

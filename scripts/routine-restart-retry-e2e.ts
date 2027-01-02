@@ -6,6 +6,8 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
   AGENT_PROVIDERS,
+  type AgentEvent,
+  type ConversationSnapshot,
   isNoAnswerNotice,
   type RoutineRun,
   routineRunConversationEventItemType,
@@ -176,7 +178,11 @@ function open() {
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   });
-  return { database, mailbox, agents };
+  const sentThreads: ConversationSnapshot[] = [];
+  agents.on("event", (event: AgentEvent) => {
+    if (event.type === "agent-task-conversation") sentThreads.push(event.snapshot);
+  });
+  return { database, mailbox, agents, sentThreads };
 }
 
 type Service = ReturnType<typeof open>;
@@ -545,6 +551,18 @@ try {
       stopNotices[0]?.turnId === skipTurnId,
     JSON.stringify(stopNotices.map(({ text, turnId }) => ({ text, turnId }))),
   );
+  const skipDeliveryId = skipped.deliveryId ?? "";
+  service.database.connection
+    .prepare(
+      `UPDATE projection_thread_messages SET message_json = json_set(message_json, '$.delivery.status', 'starting')
+       WHERE thread_id = ? AND message_id = ?`,
+    )
+    .run(skipThread.threadId, skipDeliveryId);
+  const jumpTarget = { agentId: mail.id, taskId: skipThread.id, messageId: skipDeliveryId, limit: 10 };
+  const shownStatus = service.agents
+    .readTaskAround(jumpTarget)
+    .conversation.messages.find((message) => message.id === skipDeliveryId)?.delivery?.status;
+  pass("A row that was saved as starting shows that its run ended", shownStatus === "interrupted", shownStatus);
   pass("The cut-off one-time routine run finishes after the restart", reminderDone.status === "succeeded");
   pass(
     "The one-time routine runs one more time, with the note",
@@ -565,6 +583,14 @@ try {
   service = open();
   await runCauseEffect(service.agents.initialize());
   await waitFor("the retry of the next run to start and hold", () => turns(ONCE_INSTRUCTION).length === 4, 60_000);
+  const sentStatus = await waitFor(
+    "the start to send the thread of the ended run",
+    () =>
+      service.sentThreads.flatMap(({ messages }) => messages).find((message) => message.id === skipDeliveryId)?.delivery
+        ?.status,
+    30_000,
+  );
+  pass("The start sends that row with its ended run", sentStatus === "interrupted", sentStatus);
   const retriedAgain = await waitFor(
     "the retried run to run",
     () => runs(service, orders.id, once.id).find((run) => run.id === secondRun.id && run.status === "running"),

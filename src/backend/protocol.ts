@@ -607,6 +607,31 @@ export function calledToolName(call: unknown): string | null {
   return given.find((name) => OPENBOT_TOOL_NAME.test(qualifiedToolName(name))) ?? given[0] ?? null;
 }
 
+const CALL_ARGUMENT_ALIAS_KEYS = ["args", "params", "input"] as const;
+
+export function callArgumentAliasKey(call: DynamicRecord): (typeof CALL_ARGUMENT_ALIAS_KEYS)[number] | null {
+  if (call.arguments !== undefined) return null;
+  const keys = Object.keys(call);
+  const aliases = CALL_ARGUMENT_ALIAS_KEYS.filter((key) => Object.hasOwn(call, key));
+  const alias = aliases.length === 1 ? aliases[0] : undefined;
+  if (
+    !alias ||
+    !keys.some((key) => key === "name" || key === "tool") ||
+    !keys.every((key) => key === "name" || key === "tool" || key === alias)
+  ) {
+    return null;
+  }
+  return alias;
+}
+
+export function calledToolArguments(call: unknown): DynamicRecord | string | null {
+  if (!isDynamicRecord(call)) return null;
+  const alias = callArgumentAliasKey(call);
+  const value = alias ? call[alias] : call.arguments;
+  if (isDynamicRecord(value) || isString(value)) return value;
+  return null;
+}
+
 export function qualifiedToolName(name: string): string {
   const trimmed = name.trim();
   const mcp = /^(?:mcp__)?([A-Za-z0-9_-]+?)__([A-Za-z0-9_-]+)$/.exec(trimmed);

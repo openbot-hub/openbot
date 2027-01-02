@@ -1313,6 +1313,13 @@ is checked again. Each incomplete Codex on the computer gets its own mark, at mo
 on disk, so a repaired Codex of the same version can run again.
 `openbot-provider-use-v1.json` keeps the mark, and a start uses it only while the managed copy is on disk. The same warning with "Falling back to direct tools" does nothing, because commands still work then.
 
+When the file is there but the host does not answer, Codex waits 60 s and then gives the error only to the model and
+to its stderr log. macOS can hold the start of the host while a security message waits for an answer
+(openai/codex#61700). `isCodexToolHostSilent` finds that log line, and the chat says what to check (#47246). The text
+for a Mac depends on `commandPlatform`, the computer that runs Codex, also for a runner. The log line names no thread,
+so with more than one running turn on that Codex process, only the turns with no event for 50 s get the message. This
+does not mark the CLI as incomplete, and OpenBot does not replace the file.
+
 The start-up check verifies each installed copy, and a copy that fails is downloaded again. When an
 older copy passes, OpenBot uses it until the update check, which then downloads the failed version
 again or a newer release, never an older one. This also applies to Gemini, whose CLI replaces its own file when it

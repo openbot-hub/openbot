@@ -1389,7 +1389,7 @@ export class DrainScheduler {
     sessionStart: SessionStart | null,
     compactionKey: string | null,
   ): DeliveredTurnFraming | null {
-    if (sessionStart !== "loaded") return null;
+    if (sessionStart !== "loaded" && sessionStart !== "resumed" && sessionStart !== "reopened") return null;
     if (this.#threads.pendingHandoff(externalThreadId) !== undefined) return null;
     const previous = this.#deliveredFraming.get(externalThreadId);
     if (!previous || previous.agentId !== agentId || previous.compactionKey !== compactionKey) return null;
@@ -3313,6 +3313,20 @@ export class DrainScheduler {
     return { routineName: run.delivery.sender.routineName, task: run.delivery.text };
   }
 
+  #showSettledInThreads(agentId: string, deliveryIds: readonly string[]): void {
+    for (const deliveryId of deliveryIds) {
+      const taskId = this.#mailbox.taskIdForDelivery(deliveryId);
+      const threadId = taskId === null ? null : this.#tasks.threadId(taskId);
+      if (!threadId) continue;
+      this.#mailboxSync.refreshOrRetry(() => {
+        this.#conversation.registerTaskThread(agentId, threadId);
+        const snapshot = this.#conversation.ensureSnapshot(agentId, threadId);
+        this.#mailboxSync.syncDeliveryMessage(snapshot, deliveryId);
+        this.#conversation.emitConversation(snapshot);
+      });
+    }
+  }
+
   readonly #settleUnstarted = Effect.fn("DrainScheduler.settleUnstarted")(
     function* (
       this: DrainScheduler,
@@ -3336,6 +3350,7 @@ export class DrainScheduler {
         settled = true;
       }
       if (!settled) return;
+      this.#showSettledInThreads(agentId, deliveryIds);
       if (transientRoutineId) yield* this.#threads.closeRoutineThread(transientRoutineId);
       releaseReservation();
       this.#mailboxSync.emitQueue(agentId);
@@ -3413,6 +3428,7 @@ export class DrainScheduler {
     this.#conversation.registerTaskThread(agentId, taskThreadId);
     if (!this.#conversation.isExecutionThread(taskThreadId)) return null;
     const snapshot = this.#conversation.ensureSnapshot(agentId, taskThreadId);
+    this.#mailboxSync.showEndedDeliveries(snapshot.messages);
     if (snapshot.activeTurnId) return null;
     const deliveryIds = this.#pushStartingMessages(snapshot, batch, channelDelivery);
     if (deliveryIds.length === 0) return null;
@@ -3533,6 +3549,7 @@ export class DrainScheduler {
         this.#messaging?.deliverySettled(id, "interrupted");
       }
       releaseReservation();
+      this.#showSettledInThreads(agentId, deliveryIds);
       this.#mailboxSync.emitQueue(agentId);
       this.scheduleDrain(agentId);
     },

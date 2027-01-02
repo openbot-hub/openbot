@@ -2236,7 +2236,8 @@ tabs that it opened there, but not the tabs that you opened. This applies to a m
 a message in your chat, and only while the extension shares tabs. A routine, a message from another agent, a message from a chat app
 such as WhatsApp, and a channel message from the app do not reach your Chrome. The extension tells
 your server the address, title and active state of your open web tabs (at most 50, the tab that you
-look at first), through the same encrypted connection, when they change and every 30 seconds. A tab
+look at first), and how long its side panel is open, through the same encrypted connection, when they
+change and every 30 seconds. A tab
 that an agent opens is in a Chrome tab group named "OpenBot" while the agent works in it. Your own tabs do not join the group. When an agent acts on a site for the
 first time, the side panel asks you (Allow once, Always for this site, Deny); the sites that you allow
 always stay in the browser's extension storage until you remove them in the side panel's Settings. The extension
@@ -2372,7 +2373,8 @@ Network traffic can also occur when:
   TinyASR, Parakeet TDT, Parakeet Unified EN, Underdog Bark 3.0 Plus, Whisper turbo, Cohere
   Transcribe, Cohere Transcribe 2 Nano or Lomasub-open, from `huggingface.co`, checks its size and
   SHA-256, and keeps it in `runtimes` in the application data folder. For TinyASR, OpenBot downloads
-  English and the chosen app or preferred language packs automatically in the background unless the
+  English and the packs of the app language, the languages in the language list of the computer (up
+  to three in total) or the preferred languages automatically in the background unless the
   user cancels or removes TinyASR, chooses another model, or uses a voice server for dictation.
   When a member dictates in the Chrome extension or the web app through a server that uses TinyASR,
   the server gets up to three languages of the browser with the recording, and downloads the packs of

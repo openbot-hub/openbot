@@ -193,6 +193,10 @@ export const messages = {
   "error.provider.codexMissing": "ChatGPT nie jest pobrany. Pobierz go w OpenBot, aby kontynuować.",
   "error.provider.codexToolHostMissing":
     "W Codex brakuje części potrzebnej do uruchamiania poleceń. W Ustawienia serwera > Dostawcy > ChatGPT użyj wersji OpenBot lub zainstaluj Codex ponownie. Potem wyślij wiadomość jeszcze raz. Na serwerze robi to właściciel lub administrator.",
+  "error.provider.codexToolHostSilent":
+    "Codex nie mógł uruchomić części, która wykonuje polecenia. Uruchom ponownie OpenBot na komputerze, na którym działa ten agent, a potem wyślij wiadomość jeszcze raz.",
+  "error.provider.codexToolHostSilentMac":
+    "Codex nie mógł uruchomić części, która wykonuje polecenia. Na komputerze, na którym działa ten agent, na odpowiedź może czekać komunikat macOS. Jeśli go widzisz, odpowiedz na niego. Jeśli nie, uruchom tam ponownie OpenBot. Potem wyślij wiadomość jeszcze raz.",
   "error.provider.claudeOutdated": "Claude Code {version} jest za stary. OpenBot wymaga wersji 2.1.232 lub nowszej.",
   "error.provider.claudeNotStarted": "Znaleziono Claude CLI, ale nie udało się go uruchomić.",
   "error.provider.claudeNotStartedHint":

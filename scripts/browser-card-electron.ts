@@ -219,6 +219,7 @@ async function main(): Promise<void> {
     const approvals: Array<{ page: string; frames: readonly string[] }> = [];
     const charges: Array<{ amountCents: number | null; item: string }> = [];
     const notices: string[] = [];
+    const askedAlreadyCharged: boolean[] = [];
     let ownerAnswer = true;
     let limitCents = 0;
     let approvedFill: string | null = null;
@@ -235,9 +236,10 @@ async function main(): Promise<void> {
           return true;
         }),
       charged: ({ item }) => notices.push(item),
-      approve: (fill) =>
+      approve: (fill, alreadyCharged) =>
         Effect.sync(() => {
           const { page, frames } = fill;
+          askedAlreadyCharged.push(alreadyCharged);
           approvals.push({ page, frames });
           if (!ownerAnswer) return false;
           approvedSites.set(page, new Set([...(approvedSites.get(page) ?? []), ...frames]));
@@ -872,6 +874,36 @@ async function main(): Promise<void> {
       "no-amount-asks",
     );
     await runCauseEffect(host.close(paid.tabId));
+
+    approvedSites.set(SHOP, new Set([SHOP]));
+    charges.length = 0;
+    const corrected = await open(`${SHOP}/opaque-and-plain`, 2);
+    for (const withFrame of [false, true]) {
+      const current = await snapshot(corrected.tabId);
+      const field = (name: string, index: number) => {
+        const element = current.elements.filter((item) => item.name === name)[index];
+        assert(element, `The ${name} field ${index} is not in the snapshot.`);
+        return { kind: "ref", ref: element.ref, revision: current.revision };
+      };
+      const result = await call("fill_card", {
+        tabId: corrected.tabId,
+        cardId: CARD_ID,
+        targets: {
+          number: field("Card number", 0),
+          ...(withFrame ? { securityCode: field("Security code", 1) } : {}),
+        },
+        payment: { amountUsd: 20, item: "Stamps" },
+      });
+      assert(result.success, `The corrected fill failed: ${redactText(text(result))}`);
+    }
+    assert.equal(charges.length, 1, "A counted payment in a new frame was charged again.");
+    assert.equal(
+      askedAlreadyCharged.at(-1),
+      true,
+      "The question for a counted payment did not say that it is counted.",
+    );
+    recordCases("counted-payment-new-frame");
+    await runCauseEffect(host.close(corrected.tabId));
 
     phase("refusals");
     const unknown = await call("fill_card", {

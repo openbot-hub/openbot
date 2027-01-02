@@ -1291,6 +1291,7 @@ export const ANTIGRAVITY_GOAL_MARKERS: readonly string[] = ["<!-- GOAL_COMPLETE 
 
 const CUSTOM_ANTIGRAVITY_FLAVOR: AcpFlavor = {
   ...CUSTOM_ACP_FLAVOR,
+  reopenKeepsPrompts: true,
   backgroundCallsStayOpen: true,
   toolCallRunsHiddenMcpTools: true,
   promptUsage: antigravityUsageWithCachedInput,
@@ -1408,7 +1409,7 @@ const CUSTOM_AGENT_FLAVORS: Readonly<Partial<Record<string, AcpFlavor>>> = {
   droid: { ...CUSTOM_ACP_FLAVOR, sessionNotFound: droidSessionNotFound },
   dsh: { ...GENERIC_CUSTOM_ACP_FLAVOR, mcpStartupRefusal: dshMcpStartupRefusal },
   "kiro-cli": KIRO_CLI_FLAVOR,
-  opencode: { ...CUSTOM_ACP_FLAVOR, openCodeExecute: true },
+  opencode: { ...CUSTOM_ACP_FLAVOR, openCodeExecute: true, reopenKeepsPrompts: true },
 };
 
 const KIRO_TOP_LEVEL_SCHEMA_REFUSAL = /input_schema does not support oneOf, allOf, or anyOf at the top level/iu;

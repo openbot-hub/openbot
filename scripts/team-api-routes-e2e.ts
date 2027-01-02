@@ -32971,6 +32971,53 @@ try {
         isDeepStrictEqual(senderTabIds, ["51", "41"]),
       [summary(adaPanel), summary(sentFromFirstChrome), sender, senderCommand, senderResult, senderListText],
     );
+    const badPanel = await call("POST", CLIENT_BROWSER_ROUTES.presence, {
+      token: adaToken,
+      ...v10,
+      json: { sharing: true, tabs: [{ ...tab, id: "51" }], sidePanelMs: "open" },
+    });
+    const openPanel = await call("POST", CLIENT_BROWSER_ROUTES.presence, {
+      token: adaToken,
+      ...v10,
+      json: { sharing: true, tabs: [{ ...tab, id: "51" }], sidePanelMs: 1000 },
+    });
+    const beforePanelOpen = [adaSocket.events.length, adaChromeSocket.events.length] as const;
+    const openedForPanel = Effect.runPromise(
+      runClientBrowserTool(
+        clientBrowser,
+        [adaId],
+        agent,
+        "open",
+        { url: "https://example.org/", browser: "chrome" },
+        undefined,
+        true,
+      ),
+    );
+    await becomesTrue(
+      () => adaSocket.events.length + adaChromeSocket.events.length > beforePanelOpen[0] + beforePanelOpen[1],
+      5_000,
+    );
+    const panelReceived = adaSocket.events.length > beforePanelOpen[0];
+    await call("POST", CLIENT_BROWSER_ROUTES.result, {
+      token: panelReceived ? adaToken : adaChrome,
+      ...v10,
+      json: {
+        id: (panelReceived ? adaSocket : adaChromeSocket).events.at(-1)?.id,
+        ok: false,
+        error: "",
+        code: "denied",
+      },
+    });
+    const panelResult = await openedForPanel;
+    check(
+      "a message from the app opens the page in the Chrome whose side panel is open, when the newer Chrome has an extension that does not send sidePanelMs",
+      badPanel.status === 400 &&
+        openPanel.status === 200 &&
+        panelReceived &&
+        adaChromeSocket.events.length === beforePanelOpen[1] &&
+        toolText(panelResult).includes("denied"),
+      [summary(badPanel), summary(openPanel), beforePanelOpen, panelReceived, panelResult],
+    );
     await call("POST", CLIENT_BROWSER_ROUTES.presence, {
       token: adaToken,
       ...v10,

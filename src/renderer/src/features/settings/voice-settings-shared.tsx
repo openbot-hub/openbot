@@ -2,6 +2,7 @@ import {
   AUTOMATIC_VOICE_LANGUAGE,
   type ComputerUseState,
   defaultPreferredLanguages,
+  defaultTinyAsrLanguages,
   type LocalVoiceModelId,
   localVoiceModelBytes,
   type MacPermissionId,
@@ -11,7 +12,11 @@ import {
   type VoiceModelId,
   voiceAutoUpdateEnabled,
 } from "@openbot/contracts/ipc";
-import { tinyAsrBytesForLanguages } from "@openbot/contracts/tinyasr-models";
+import {
+  TINYASR_DETECTOR_ID,
+  tinyAsrBytesForLanguages,
+  tinyAsrPackForLanguage,
+} from "@openbot/contracts/tinyasr-models";
 import type { AppTextKey } from "@openbot/i18n";
 import {
   Alert,
@@ -225,7 +230,19 @@ function useListenModelState(store: () => SettingsVoiceStore, locale: () => stri
   const server = () => store().state.server;
   const serverDictates = () => server()?.routes.dictation === true;
   const tinyAsrActive = () => !serverDictates() && settings()?.modelId === "tinyasr";
-  const tinyAsrDefaultLanguages = createMemo(() => defaultPreferredLanguages(["en", locale()]));
+  const tinyAsrDefaultLanguages = createMemo(() => {
+    const saved = settings();
+    const always = defaultTinyAsrLanguages(locale(), []);
+    if (saved && saved.language !== AUTOMATIC_VOICE_LANGUAGE) return always;
+    const languages = defaultTinyAsrLanguages(locale(), navigator.languages);
+    if (saved === null || voiceAutoUpdateEnabled(saved)) return languages;
+    const installed = store().state.tinyAsrPacks;
+    const detects = installed.includes(TINYASR_DETECTOR_ID);
+    return languages.filter(
+      (language) =>
+        always.includes(language) || (detects && installed.includes(tinyAsrPackForLanguage(language)?.id ?? "")),
+    );
+  });
   const preferredLanguages = createMemo(() => {
     const saved = settings()?.preferredLanguages;
     if (saved) return saved;
@@ -268,7 +285,6 @@ function useListenModelState(store: () => SettingsVoiceStore, locale: () => stri
     activeModel,
     server,
     serverDictates,
-    tinyAsrDefaultLanguages,
     preferredLanguages,
     chosenLanguages,
     canBeAutomatic,
@@ -281,7 +297,7 @@ function useListenModelState(store: () => SettingsVoiceStore, locale: () => stri
 export function useVoiceLanguageState(store: () => SettingsVoiceStore) {
   const { t, format } = useText();
   const listen = useListenModelState(store, () => format.locale);
-  const { settings, activeModel, serverDictates, tinyAsrDefaultLanguages } = listen;
+  const { settings, activeModel, serverDictates } = listen;
 
   const fixedLanguage = () => {
     const model = activeModel();
@@ -293,7 +309,7 @@ export function useVoiceLanguageState(store: () => SettingsVoiceStore) {
   const languageChoosesModel = () => parakeetFindsLanguage() || parakeetHearsEnglish();
   const modelSize = (id: LocalVoiceModelId) => format.fileSize(localVoiceModelBytes(id));
   const thaiModelSize = () => {
-    const languages = settings()?.preferredLanguages ?? tinyAsrDefaultLanguages();
+    const languages = settings()?.preferredLanguages ?? defaultTinyAsrLanguages(format.locale, []);
     return format.fileSize(tinyAsrBytesForLanguages([...languages, "th"], { explicitLanguage: "th" }));
   };
   const modelLanguages = createMemo(() => (serverDictates() ? undefined : activeModel()?.languages));

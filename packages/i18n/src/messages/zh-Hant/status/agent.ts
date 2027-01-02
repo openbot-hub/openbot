@@ -113,6 +113,18 @@ export const messages = {
     "使用已儲存的銀行卡 {card} 向 {site} 支付 {amount}：{item}。你批准後，助手可以在此卡的限額內在此網站上使用此卡。可在「伺服器選項 > 保險庫設定」中移除該網站。",
   "status.agent.vaultCardFillNoAmount":
     "在 {site} 上填寫已儲存的銀行卡 {card}。頁面未顯示金額。你批准後，助手可以在此卡的限額內在此網站上使用此卡。可在「伺服器選項 > 保險庫設定」中移除該網站。",
+  "status.agent.vaultCardPaymentAsk": "使用已儲存的銀行卡 {card} 向 {site} 支付 {amount}：{item}。\n{reason}\n{detail}",
+  "status.agent.vaultCardFillAsk": "在 {site} 上填寫已儲存的銀行卡 {card}。頁面未顯示金額。\n{reason}\n{detail}",
+  "status.agent.vaultCardSites": "可在「伺服器選項 > 保險庫設定」中移除已批准的網站。",
+  "status.agent.vaultCardNewSite": "此網站尚未獲準使用此卡。你批准後，在此卡限額內的付款不會再在此網站詢問。",
+  "status.agent.vaultCardNewSiteOverLimit":
+    "此網站尚未獲準使用此卡，且這筆付款超出了此卡的限額。你批准後，限額內的付款不會再在此網站詢問。",
+  "status.agent.vaultCardNewForm": "此網站的付款表單尚未獲準使用此卡。你批准後，在此卡限額內的付款不會再在此網站詢問。",
+  "status.agent.vaultCardNewFormOverLimit":
+    "此網站的付款表單尚未獲準使用此卡，且這筆付款超出了此卡的限額。你批准後，限額內的付款不會再在此網站詢問。",
+  "status.agent.vaultCardNoAmount": "沒有金額，OpenBot 無法檢查此卡的限額。",
+  "status.agent.vaultCardOverPayment": "這超出了此卡的單筆付款限額。",
+  "status.agent.vaultCardOverDay": "加上這筆付款，此卡將超出每日限額。",
   "status.agent.vaultCardUsed": "已在 {site} 上填寫銀行卡 {card}，金額 {amount}：{item}",
   "status.agent.solveSecurityCheck":
     "允許此助手完成 {site} 的安全驗證（CAPTCHA）。批准後，它在以後的任務和自動化任務中也會這樣做。要停止，請在助手的設定中刪除 {site} 的記憶。如果想自己完成此驗證，請拒絕。",

@@ -1,6 +1,7 @@
 import {
   AUTOMATIC_VOICE_LANGUAGE,
   defaultPreferredLanguages,
+  defaultTinyAsrLanguages,
   isLocalVoiceModelId,
   type LocalVoiceModelId,
   localVoiceModelBytes,
@@ -333,9 +334,11 @@ export async function maybeShowVoiceModelUpgradeToast(voice: ToastVoicePort): Pr
     ]);
     if (server?.routes.dictation === true || !voiceAutoUpdateEnabled(settings)) return;
     const { t, format } = currentText();
-    const fallbackLocales =
-      settings.modelId === "tinyasr" ? ["en", format.locale] : [format.locale, ...navigator.languages];
-    const preferred = settings.preferredLanguages ?? defaultPreferredLanguages(fallbackLocales);
+    const preferred =
+      settings.preferredLanguages ??
+      (settings.modelId === "tinyasr"
+        ? defaultTinyAsrLanguages(format.locale, navigator.languages)
+        : defaultPreferredLanguages([format.locale, ...navigator.languages]));
     const upgrade = resolveVoiceModelUpgrade(settings, preferred);
     if (!upgrade) return;
     const pair = upgradePairKey(upgrade.fromModelId, upgrade.toModelId);

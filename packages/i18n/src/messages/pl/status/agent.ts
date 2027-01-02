@@ -134,6 +134,21 @@ export const messages = {
     "Zapłać {amount} w {site} zapisaną kartą {card}: {item}. Po twojej zgodzie agenci mogą używać tej karty na tej stronie w ramach limitów karty. Usuń stronę w Ustawienia serwera > Sejf.",
   "status.agent.vaultCardFillNoAmount":
     "Wypełnij dane zapisanej karty {card} na {site}. Strona nie pokazuje kwoty. Po twojej zgodzie agenci mogą używać tej karty na tej stronie w ramach limitów karty. Usuń stronę w Ustawienia serwera > Sejf.",
+  "status.agent.vaultCardPaymentAsk": "Zapłać {amount} na {site} zapisaną kartą {card}: {item}.\n{reason}\n{detail}",
+  "status.agent.vaultCardFillAsk":
+    "Wypełnij dane zapisanej karty {card} na {site}. Strona nie pokazuje kwoty.\n{reason}\n{detail}",
+  "status.agent.vaultCardSites": "Zatwierdzone strony możesz usunąć w Ustawienia serwera > Sejf.",
+  "status.agent.vaultCardNewSite":
+    "Ta strona nie jest jeszcze zatwierdzona dla tej karty. Po twojej zgodzie płatności w ramach limitów karty nie będą tu wymagać pytania.",
+  "status.agent.vaultCardNewSiteOverLimit":
+    "Ta strona nie jest jeszcze zatwierdzona dla tej karty, a płatność przekracza limit karty. Po twojej zgodzie płatności w ramach limitów nie będą tu wymagać pytania.",
+  "status.agent.vaultCardNewForm":
+    "Formularz płatności na tej stronie nie jest jeszcze zatwierdzony dla tej karty. Po twojej zgodzie płatności w ramach limitów karty nie będą tu wymagać pytania.",
+  "status.agent.vaultCardNewFormOverLimit":
+    "Formularz płatności na tej stronie nie jest jeszcze zatwierdzony dla tej karty, a płatność przekracza limit karty. Po twojej zgodzie płatności w ramach limitów nie będą tu wymagać pytania.",
+  "status.agent.vaultCardNoAmount": "Bez kwoty OpenBot nie może sprawdzić limitów karty.",
+  "status.agent.vaultCardOverPayment": "To przekracza limit karty na jedną płatność.",
+  "status.agent.vaultCardOverDay": "Z tą płatnością karta przekroczy limit dzienny.",
   "status.agent.vaultCardUsed": "Wypełniono dane karty {card} na {site}, kwota {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "Pozwól temu agentowi rozwiązywać testy zabezpieczające (CAPTCHA) w {site}. Po zatwierdzeniu będzie to robić także w późniejszych zadaniach i rutynach. Aby to wyłączyć, usuń wspomnienie dla {site} w ustawieniach agenta. Odrzuć, aby rozwiązać ten test samodzielnie.",

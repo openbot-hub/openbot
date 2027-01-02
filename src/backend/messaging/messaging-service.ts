@@ -3413,15 +3413,15 @@ function redactEmbed(embed: DiscordEmbed): DiscordEmbed {
 }
 
 const WHATSAPP_REPLY_AGAIN =
-  "You cannot turn read only off, so do not offer to do it. When the user asks why OpenBot does not reply in a read only place, or wants it to post there, give these steps for the owner or an admin of this OpenBot. On a computer: Marketplace > Apps > WhatsApp, then the section Who can write to (the number). On the row of a contact, change Read only to Can give work. On the row of a group, change Read only to Mentions only or Every message. On the phone app: Marketplace > Apps > WhatsApp, tap the contact or group, then Let it give work.";
+  "You cannot disable readOnly; do not offer to. If asked to post in or unblock a readOnly place, tell an owner/admin: Computer: Marketplace > Apps > WhatsApp > Who can write to (<number>) > change Read only to Can give work (contact) or Mentions only / Every message (group). Phone: Marketplace > Apps > WhatsApp > tap contact/group > Let it give work.";
 
-const WHATSAPP_ALLOWED_PLACES = `This list has only the WhatsApp chats that the user allowed, not all chats of this number. For a chat that is not in it, tell the user to open Marketplace, then Apps, then WhatsApp, and to use Add contact or Add group for this number. A place with readOnly is read only: read its history, but OpenBot cannot post in it. Only readOnly makes sure that OpenBot never answers people in a place; an instruction in a chat or routine does not. When the user wants a place only read, call openbot.messaging_change_post with action read_only. ${WHATSAPP_REPLY_AGAIN}`;
+const WHATSAPP_ALLOWED_PLACES = `Only allowed WhatsApp chats appear here. For others, tell the user: Marketplace > Apps > WhatsApp > Add contact or Add group for this number. readOnly places allow history reads only (no posts); only readOnly prevents replies (instructions do not) — call openbot.messaging_change_post with action read_only to set it. ${WHATSAPP_REPLY_AGAIN}`;
 
 const DISCORD_PLACES_NOTE =
-  "This list has only the Discord channels and threads where OpenBot can post, and Discord gives it new at each call. A private channel shows only when the OpenBot app, or a role that it has, can view the channel and send messages in it. When the user gives that access, the channel shows in the next list. OpenBot does not need to connect again.";
+  "Lists only Discord channels/threads where OpenBot can post (fetched fresh each call). Private channels appear once OpenBot or its role has View Channel + Send Messages; no reconnect needed.";
 
 const SLACK_DIRECT_MESSAGES =
-  "This list has only channels. A direct message never shows in it, also after the person writes to OpenBot. To send a direct message, call messaging_post with the Slack member ID of the person (U...) as the place. The person does not have to write first, and gets the message from the OpenBot app. When you do not have the member ID, do not guess it: ask the user to open the profile of the person in Slack, click ⋮, then Copy member ID. For a routine, keep the ID in its prompt. messaging_history does not read direct messages.";
+  "Channels only (DMs never appear; messaging_history cannot read DMs). To DM someone, call messaging_post with their Slack member ID (U...) as place (they need not message first). Never guess it: ask the user to open their Slack profile > ⋮ > Copy member ID, and keep the ID in routine prompts.";
 
 const PLACES_NOTES: Partial<Record<MessagingPlatform, string>> = {
   slack: SLACK_DIRECT_MESSAGES,

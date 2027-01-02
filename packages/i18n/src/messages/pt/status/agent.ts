@@ -131,6 +131,22 @@ export const messages = {
     "Pagar {amount} a {site} com o cartão salvo {card}: {item}. Depois da sua aprovação, os agentes podem usar este cartão neste site dentro dos limites do cartão. Remova o site em Configurações de servidor > Vault.",
   "status.agent.vaultCardFillNoAmount":
     "Preencher o cartão salvo {card} em {site}. A página não mostra nenhum valor. Depois da sua aprovação, os agentes podem usar este cartão neste site dentro dos limites do cartão. Remova o site em Configurações de servidor > Vault.",
+  "status.agent.vaultCardPaymentAsk":
+    "Pagar {amount} para {site} com o cartão salvo {card}: {item}.\n{reason}\n{detail}",
+  "status.agent.vaultCardFillAsk":
+    "Preencher o cartão salvo {card} em {site}. A página não mostra nenhum valor.\n{reason}\n{detail}",
+  "status.agent.vaultCardSites": "Você pode remover sites aprovados em Configurações de servidor > Vault.",
+  "status.agent.vaultCardNewSite":
+    "Este site ainda não foi aprovado para este cartão. Depois da sua aprovação, pagamentos dentro dos limites do cartão não pedirão confirmação aqui.",
+  "status.agent.vaultCardNewSiteOverLimit":
+    "Este site ainda não foi aprovado para este cartão, e o pagamento está acima de um limite do cartão. Depois da sua aprovação, pagamentos dentro dos limites não pedirão confirmação aqui.",
+  "status.agent.vaultCardNewForm":
+    "O formulário de pagamento deste site ainda não foi aprovado para este cartão. Depois da sua aprovação, pagamentos dentro dos limites do cartão não pedirão confirmação aqui.",
+  "status.agent.vaultCardNewFormOverLimit":
+    "O formulário de pagamento deste site ainda não foi aprovado para este cartão, e o pagamento está acima de um limite do cartão. Depois da sua aprovação, pagamentos dentro dos limites não pedirão confirmação aqui.",
+  "status.agent.vaultCardNoAmount": "Sem um valor, o OpenBot não consegue verificar os limites do cartão.",
+  "status.agent.vaultCardOverPayment": "Está acima do limite do cartão para um pagamento.",
+  "status.agent.vaultCardOverDay": "Com este pagamento, o cartão passa do limite diário.",
   "status.agent.vaultCardUsed": "Cartão {card} preenchido em {site} para {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "Permitir que este agente resolva as verificações de segurança (CAPTCHAs) de {site}. Depois da sua aprovação, ele também fará isso em tarefas e rotinas futuras. Para interromper, exclua a memória de {site} nas configurações do agente. Recuse para resolver esta verificação por conta própria.",

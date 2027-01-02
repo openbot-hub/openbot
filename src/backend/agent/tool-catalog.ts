@@ -7,7 +7,13 @@ import type { DynamicToolNamespace } from "../local-mcp-bridge";
 import type { ListedMcpTool } from "../mcp-probe";
 import { MISSING_KEY_FOLDER_RULE } from "../missing-key-folder-rule";
 import { OPENBOT_DYNAMIC_TOOLS, OPENBOT_TOOL_DEFINITIONS } from "../openbot-tools";
-import { calledToolName, type DynamicToolCallParams, isRecord, qualifiedToolName } from "../protocol";
+import {
+  callArgumentAliasKey,
+  calledToolName,
+  type DynamicToolCallParams,
+  isRecord,
+  qualifiedToolName,
+} from "../protocol";
 import { advertisedJsonSchema } from "./advertised-json-schema";
 import { nullStructuredItemPaths, withSchemaTypes } from "./schema-typed-arguments";
 import { DOWNLOAD_FILE_TOOL } from "./sound-files";
@@ -674,20 +680,27 @@ function compactPrimerSchema(tool: (typeof BUILTIN_TOOL_CATALOG)[number]) {
   };
 }
 
-export function browserToolsPrimer() {
+export function browserToolsPrimer(alreadyGiven?: ReadonlySet<string>) {
+  const missing = alreadyGiven
+    ? BROWSER_PRIMER_TOOLS.filter((tool) => !alreadyGiven.has(tool.name))
+    : BROWSER_PRIMER_TOOLS;
+  if (missing.length === 0) return null;
+  const guidance = !alreadyGiven || alreadyGiven.size === 0 ? toolGuidanceFor(missing) : [];
   return {
     call: CALL_NOTE,
-    tools: BROWSER_PRIMER_TOOLS.map((tool) => ({
+    tools: missing.map((tool) => ({
       name: tool.name,
       description: tool.description,
       inputSchema: compactPrimerSchema(tool),
     })),
-    guidance: toolGuidanceFor(BROWSER_PRIMER_TOOLS),
+    ...(guidance.length > 0 ? { guidance } : {}),
   };
 }
 
-export function givesBrowserSchemas(result: ReturnType<typeof discoverTools>): boolean {
-  return result.tools.some((tool) => "inputSchema" in tool && tool.name.startsWith(`${OPENBOT_BROWSER_NAMESPACE}.`));
+export function givenBrowserToolNames(result: ReturnType<typeof discoverTools>): string[] {
+  return result.tools
+    .filter((tool) => "inputSchema" in tool && tool.name.startsWith(`${OPENBOT_BROWSER_NAMESPACE}.`))
+    .map((tool) => tool.name);
 }
 
 function requireTool(name: string) {
@@ -776,10 +789,18 @@ function withoutRepeatedEnvelope(envelope: DynamicRecord, sent: DynamicRecord | 
   return repeated && keys.length === 2 && keys.includes("arguments") ? callArguments(sent.arguments) : sent;
 }
 
+function normalizeCallEnvelope(envelope: DynamicRecord): { envelope: DynamicRecord; rawArguments: unknown } {
+  const alias = callArgumentAliasKey(envelope);
+  if (!alias) return { envelope, rawArguments: envelope.arguments };
+  const { [alias]: rawArguments, ...rest } = envelope;
+  return { envelope: rest, rawArguments };
+}
+
 function parseCall(params: DynamicToolCallParams) {
-  const envelope = params.arguments;
-  if (!isRecord(envelope)) return callSchema.safeParse(envelope);
-  const sent = callArguments(envelope.arguments);
+  const raw = params.arguments;
+  if (!isRecord(raw)) return callSchema.safeParse(raw);
+  const { envelope, rawArguments } = normalizeCallEnvelope(raw);
+  const sent = callArguments(rawArguments);
   return callSchema.safeParse({ ...envelope, arguments: withoutRepeatedEnvelope(envelope, sent) });
 }
 
@@ -911,6 +932,31 @@ function toolGuidanceFor(entries: readonly (typeof BUILTIN_TOOL_CATALOG)[number]
   return [...new Set(entries.flatMap((entry) => toolGuidance(entry.namespace, entry.tool)))];
 }
 
+const MAX_PARAM_SUMMARY_CHARS = 120;
+
+function compactParamSummary(schema: DynamicRecord): string | undefined {
+  if (!isRecord(schema.properties)) return undefined;
+  const propertyNames = Object.keys(schema.properties);
+  if (propertyNames.length === 0) return undefined;
+  const required = new Set(
+    Array.isArray(schema.required) ? schema.required.filter((item): item is string => typeof item === "string") : [],
+  );
+  const parts = [
+    ...propertyNames.filter((name) => required.has(name)).map((name) => `${name}*`),
+    ...propertyNames.filter((name) => !required.has(name)).map((name) => `${name}?`),
+  ];
+  const full = parts.join(", ");
+  if (full.length <= MAX_PARAM_SUMMARY_CHARS) return full;
+  let summary = "";
+  for (const part of parts) {
+    const next = summary ? `${summary}, ${part}` : part;
+    if (next.length > MAX_PARAM_SUMMARY_CHARS - 1) break;
+    summary = next;
+  }
+  const first = parts[0] ?? "";
+  return summary ? `${summary}…` : `${first.slice(0, MAX_PARAM_SUMMARY_CHARS - 1)}…`;
+}
+
 export function discoverTools(params: DynamicToolCallParams, provider: AgentProviderId) {
   const catalog = catalogFor(provider);
   if (params.tool === "tool_search") {
@@ -924,19 +970,21 @@ export function discoverTools(params: DynamicToolCallParams, provider: AgentProv
       .map((entry, position) => {
         const exact = queries.some((query) => query === entry.name || query === entry.tool);
         const toolWords = words(entry.tool);
-        const strong = exact || toolWords.every((word) => terms.has(word));
+        const matchedWords = toolWords.filter((word) => terms.has(word) || termStems.has(stem(word))).length;
+        const strong = exact || (toolWords.length > 0 && matchedWords === toolWords.length);
         const fields = index.fields[position];
         let score = fields ? searchScore(index, fields, terms) : 0;
-        if (score > 0 && toolWords.length > 0) {
-          const matchedWords = toolWords.filter((word) => terms.has(word) || termStems.has(stem(word))).length;
-          if (matchedWords > 0) score *= 0.6 + 0.4 * (matchedWords / toolWords.length);
+        if (score > 0 && toolWords.length > 0 && matchedWords > 0) {
+          score *= 0.6 + 0.4 * (matchedWords / toolWords.length);
         }
         if (score > 0 && !wantsChannel && entry.tool.startsWith("channel_")) score *= 0.5;
-        return { entry, index: position, exact, strong, score };
+        return { entry, index: position, exact, strong, matchedWords, score };
       })
       .filter((result) => result.exact || result.score > 0)
       .sort((a, b) => Number(b.exact) - Number(a.exact) || b.score - a.score || a.index - b.index);
-    const found = matches.slice(0, search.limit ?? 5).map(({ entry, strong }) => ({ entry, strong }));
+    const found = matches
+      .slice(0, search.limit ?? 5)
+      .map(({ entry, strong, matchedWords }) => ({ entry, strong, matchedWords }));
     const ready = new Set(
       found
         .filter((result) => result.strong)
@@ -961,26 +1009,35 @@ export function discoverTools(params: DynamicToolCallParams, provider: AgentProv
     }
     if (canvasSearch || (workflowSearch && !simpleWorkflowReadList)) {
       for (const entry of WORKFLOW_TOOLS) {
-        if (!found.some((result) => result.entry === entry)) found.push({ entry, strong: true });
+        if (!found.some((result) => result.entry === entry)) found.push({ entry, strong: true, matchedWords: 1 });
         ready.add(entry);
       }
     } else if (simpleWorkflowReadList && ready.size === 0) {
       const topWorkflow = found.find(({ entry }) => WORKFLOW_TOOLS.includes(entry));
       if (topWorkflow) ready.add(topWorkflow.entry);
     }
+    if (ready.size === 0 && !workflowSearch && found.length > 0) {
+      const nameMatched = found.filter((result) => result.matchedWords > 0).slice(0, READY_SEARCH_RESULTS);
+      const promoted = nameMatched.length > 0 ? nameMatched : found.slice(0, 1);
+      for (const { entry } of promoted) ready.add(entry);
+    }
     if (
       [...ready].some((entry) => entry.namespace === OPENBOT_BROWSER_NAMESPACE) &&
       queries.some((query) => BROWSER_SCRIPT_QUERY.test(query))
     ) {
       if (!found.some(({ entry }) => entry === BROWSER_SCRIPT_TOOL))
-        found.push({ entry: BROWSER_SCRIPT_TOOL, strong: true });
+        found.push({ entry: BROWSER_SCRIPT_TOOL, strong: true, matchedWords: 1 });
       ready.add(BROWSER_SCRIPT_TOOL);
     }
-    const tools = found.map(({ entry }) =>
-      ready.has(entry)
-        ? { name: entry.name, description: entry.description, inputSchema: entry.inputSchema }
-        : { name: entry.name, description: entry.description.slice(0, 120) },
-    );
+    const tools = found.map(({ entry }) => {
+      if (ready.has(entry)) return { name: entry.name, description: entry.description, inputSchema: entry.inputSchema };
+      const paramSummary = compactParamSummary(entry.inputSchema);
+      return {
+        name: entry.name,
+        description: entry.description.slice(0, 120),
+        ...(paramSummary ? { params: paramSummary } : {}),
+      };
+    });
     const omitted = omittedSearchQueries(params.arguments);
     const omittedNote =
       omitted.length > 0

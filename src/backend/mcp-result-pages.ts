@@ -621,7 +621,7 @@ function compactExternalSchema(value: DynamicRecord, keepIds: boolean): DynamicR
   return changed ? Object.fromEntries(entries) : value;
 }
 
-function compactExternalTool(tool: unknown) {
+export function compactExternalTool(tool: unknown) {
   if (!isDynamicRecord(tool) || tool.name === MCP_RESULT_PAGE_TOOL.name) return tool;
   let changed = false;
   let next: DynamicRecord = tool;
@@ -629,6 +629,31 @@ function compactExternalTool(tool: unknown) {
     const { outputSchema: _schema, ...rest } = next;
     next = rest;
     changed = true;
+  }
+  if ("icons" in next) {
+    const { icons: _icons, ...rest } = next;
+    next = rest;
+    changed = true;
+  }
+  if ("_meta" in next) {
+    const meta = next._meta;
+    if (isDynamicRecord(meta)) {
+      const entries = (["ui", "ui/resourceUri", "openai/outputTemplate"] as const)
+        .filter((key) => key in meta && meta[key] !== undefined)
+        .map((key) => [key, meta[key]] as const);
+      if (entries.length === 0) {
+        const { _meta: _removedMeta, ...rest } = next;
+        next = rest;
+        changed = true;
+      } else if (entries.length !== Object.keys(meta).length) {
+        next = { ...next, _meta: Object.fromEntries(entries) };
+        changed = true;
+      }
+    } else {
+      const { _meta: _removedMeta, ...rest } = next;
+      next = rest;
+      changed = true;
+    }
   }
   if (isString(next.description)) {
     const trimmed = capDescription(next.description, MAX_EXTERNAL_TOOL_DESCRIPTION_CHARS);

@@ -129,7 +129,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "麦克风已停止。",
   "composer.voice.stopped.left": "你离开了正在口述的消息，录音已停止。",
   "composer.voice.languageNotice":
-    "听写默认安装英语和您选择的语言。选择其他语言可从 65 种语言中安装小型语言包（{size}），其他语言则切换到更大的模型。",
+    "听写默认安装英语和您电脑的语言。选择其他语言可从 65 种语言中安装小型语言包（{size}），其他语言则切换到更大的模型。",
   "composer.voice.languageNotice.action": "我说其他语言",
   "composer.voice.liveLanguageNotice":
     "如果实时语音把你的话写成了错误的语言，请选择你说的语言。下次通话会按这种语言来听。",
@@ -170,7 +170,7 @@ export const messages = {
   "composer.voice.noSpeechDetected": "没有听到语音。",
   "composer.voice.notUnderstood": "抱歉，我没听清。请再说一遍。",
   "composer.voice.otherLanguageOffer":
-    "听写默认安装英语和您选择的语言。如果您说了其他语言，请选择它以安装语言包（{size}）。",
+    "听写默认安装英语和您电脑的语言。如果您说了其他语言，请选择它以安装语言包（{size}）。",
   "composer.voice.transcriptTooShort": "此录音只转写了一小部分。",
   "composer.voice.silentMicrophone": "麦克风“{microphone}”没有传来声音。",
   "composer.voice.silentMicrophoneUnnamed": "麦克风没有传来声音。",

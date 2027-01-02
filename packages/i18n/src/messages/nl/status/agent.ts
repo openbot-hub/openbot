@@ -133,6 +133,22 @@ export const messages = {
     "{amount} betalen aan {site} met de opgeslagen kaart {card}: {item}. Na je goedkeuring kunnen agents deze kaart op deze site gebruiken binnen de limieten van de kaart. Verwijder de site in Serverinstellingen > Kluis.",
   "status.agent.vaultCardFillNoAmount":
     "De opgeslagen kaart {card} invullen op {site}. De pagina toont geen bedrag. Na je goedkeuring kunnen agents deze kaart op deze site gebruiken binnen de limieten van de kaart. Verwijder de site in Serverinstellingen > Kluis.",
+  "status.agent.vaultCardPaymentAsk":
+    "Betaal {amount} aan {site} met de opgeslagen kaart {card}: {item}.\n{reason}\n{detail}",
+  "status.agent.vaultCardFillAsk":
+    "De opgeslagen kaart {card} invullen op {site}. De pagina toont geen bedrag.\n{reason}\n{detail}",
+  "status.agent.vaultCardSites": "Je kunt goedgekeurde sites verwijderen in Serverinstellingen > Kluis.",
+  "status.agent.vaultCardNewSite":
+    "Deze site is nog niet goedgekeurd voor deze kaart. Na je goedkeuring vragen betalingen binnen de kaartlimieten hier niet meer om toestemming.",
+  "status.agent.vaultCardNewSiteOverLimit":
+    "Deze site is nog niet goedgekeurd voor deze kaart en de betaling is hoger dan een kaartlimiet. Na je goedkeuring vragen betalingen binnen de limieten hier niet meer om toestemming.",
+  "status.agent.vaultCardNewForm":
+    "Het betaalformulier op deze site is nog niet goedgekeurd voor deze kaart. Na je goedkeuring vragen betalingen binnen de kaartlimieten hier niet meer om toestemming.",
+  "status.agent.vaultCardNewFormOverLimit":
+    "Het betaalformulier op deze site is nog niet goedgekeurd voor deze kaart en de betaling is hoger dan een kaartlimiet. Na je goedkeuring vragen betalingen binnen de limieten hier niet meer om toestemming.",
+  "status.agent.vaultCardNoAmount": "Zonder bedrag kan OpenBot de kaartlimieten niet controleren.",
+  "status.agent.vaultCardOverPayment": "Dit is hoger dan de kaartlimiet voor één betaling.",
+  "status.agent.vaultCardOverDay": "Met deze betaling gaat de kaart over de daglimiet.",
   "status.agent.vaultCardUsed": "Kaart {card} ingevuld op {site} voor {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "Laat deze agent de beveiligingscontroles (CAPTCHA's) van {site} oplossen. Na je goedkeuring doet hij dit ook in latere taken en routines. Verwijder de herinnering voor {site} in de instellingen van de agent om dit te stoppen. Weiger om deze controle zelf op te lossen.",

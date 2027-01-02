@@ -144,7 +144,7 @@ export const messages = {
   "composer.voice.stopped.microphone": "Mikrofon berhenti.",
   "composer.voice.stopped.left": "Rekaman berhenti karena Anda meninggalkan pesan yang sedang Anda diktekan.",
   "composer.voice.languageNotice":
-    "Dikte memasang bahasa Inggris dan bahasa pilihan Anda secara default. Pilih bahasa lain untuk memasang paket kecilnya ({size}) dari 65 bahasa, atau beralih ke model yang lebih besar untuk bahasa lainnya.",
+    "Dikte memasang bahasa Inggris dan bahasa di komputer Anda secara default. Pilih bahasa lain untuk memasang paket kecilnya ({size}) dari 65 bahasa, atau beralih ke model yang lebih besar untuk bahasa lainnya.",
   "composer.voice.languageNotice.action": "Saya menggunakan bahasa lain",
   "composer.voice.liveLanguageNotice":
     "Jika suara langsung menulis ucapan Anda dalam bahasa yang salah, pilih bahasa yang Anda gunakan. Panggilan berikutnya akan memperkirakan bahasa itu.",
@@ -189,7 +189,7 @@ export const messages = {
   "composer.voice.noSpeechDetected": "Tidak ada ucapan yang terdeteksi.",
   "composer.voice.notUnderstood": "Maaf, saya tidak menangkapnya. Tolong ulangi.",
   "composer.voice.otherLanguageOffer":
-    "Dikte memasang bahasa Inggris dan bahasa pilihan Anda secara default. Jika Anda berbicara dalam bahasa lain, pilih bahasa itu untuk memasang paketnya ({size}).",
+    "Dikte memasang bahasa Inggris dan bahasa di komputer Anda secara default. Jika Anda berbicara dalam bahasa lain, pilih bahasa itu untuk memasang paketnya ({size}).",
   "composer.voice.transcriptTooShort": "Hanya sebagian kecil rekaman ini yang ditranskripsikan.",
   "composer.voice.silentMicrophone": "Mikrofon “{microphone}” tidak mengirim suara.",
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon tidak mengirim suara.",

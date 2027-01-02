@@ -1022,6 +1022,8 @@ type RevertOutcome = "removed" | "kept" | "unknown";
 
 type ToolNoteKind = "form" | "view" | "access";
 
+const CODEX_TOOL_HOST_WAIT_MS = 50_000;
+
 interface RunningTurn extends TokenCounter {
   client: AgentClient;
   agentId: string;
@@ -1732,6 +1734,22 @@ export class TurnLifecycle {
 
   turnSession(turnId: string): string | undefined {
     return this.#runningTurns.get(turnId)?.threadId;
+  }
+
+  noteCodexToolHostSilent(client: AgentClient): void {
+    const turns = [...this.#runningTurns.values()].filter((turn) => turn.client === client);
+    const quietSince = Date.now() - CODEX_TOOL_HOST_WAIT_MS;
+    const waiting = turns.length > 1 ? turns.filter((turn) => turn.lastEventAt <= quietSince) : turns;
+    const context = { provider: "codex", causeCode: "timeout", severity: "warning" } as const;
+    const message = sourceText(
+      client.commandPlatform === "darwin"
+        ? "error.provider.codexToolHostSilentMac"
+        : "error.provider.codexToolHostSilent",
+    );
+    for (const { agentId, threadId } of waiting)
+      if (this.#conversationPlace(agentId, threadId) === "mainChat")
+        this.#hooks.emitError("codex_tool_host_silent", message, agentId, context);
+      else this.#hooks.emitFailure({ code: "codex_tool_host_silent", agentId, ...context });
   }
 
   runsTurnsOf(client: AgentClient): boolean {
@@ -7518,11 +7536,17 @@ export class TurnLifecycle {
       const consideredAnswer = judgedAnswer ?? heldNoAnswerNotice?.unfinished?.reply;
       const checkedAnswer =
         consideredAnswer ?? (heldNoAnswerNotice !== undefined && toolSteps.length > 0 ? "" : undefined);
+      const earlierPlan = earlierPlanOf(snapshot.messages, turnId, (planTurnId) =>
+        this.#mailbox.planWaitedForUser(agentId, planTurnId),
+      );
+      const activePlan = turnPlan ?? earlierPlan;
+      const hasOpenPlan = activePlan?.steps.some((step) => step.status !== "completed") === true;
       const continuesRecentWork =
         checkedAnswer !== undefined &&
         !waitsForUser(checkedAnswer) &&
         deliveries.length > 0 &&
         deliveries.every(({ delivery }) => delivery.sender.kind === "user") &&
+        (hasOpenPlan || !isShortAcknowledgement(deliveries)) &&
         usedToolsInRecentRequests(snapshot.messages);
       const finishCheck: FinishCheckMode =
         checkedAnswer === undefined ||
@@ -7556,9 +7580,7 @@ export class TurnLifecycle {
                 taskId: laneTaskId,
                 deliveryIds: deliveries.map(({ delivery }) => delivery.id),
                 plan: turnPlan,
-                earlierPlan: earlierPlanOf(snapshot.messages, turnId, (planTurnId) =>
-                  this.#mailbox.planWaitedForUser(agentId, planTurnId),
-                ),
+                earlierPlan,
                 answer: consideredAnswer,
                 finishCheck,
                 briefedThread: this.#briefedThread(agentId, laneTaskId, deliveries),
@@ -10579,4 +10601,16 @@ function startedTaskReports(params: unknown): Map<string, string[]> {
     if (origin !== null && text !== null) reports.set(origin, [...(reports.get(origin) ?? []), text]);
   }
   return reports;
+}
+
+const SHORT_ACK_MAX_CHARACTERS = 30;
+const SHORT_ACK_TEXT = /^(?:thanks|thank you|thx|ty|bye|goodbye|cheers|good night|see you)[\p{P}\p{S}\s]*$/iu;
+
+function isShortAcknowledgement(deliveries: readonly DeliveryContext[]): boolean {
+  if (deliveries.length !== 1) return false;
+  const entry = deliveries[0];
+  if (!entry || entry.managedAttachments.length > 0 || entry.delivery.attachments.length > 0 || entry.voiceMessage)
+    return false;
+  const text = entry.delivery.text.trim();
+  return text.length > 0 && text.length <= SHORT_ACK_MAX_CHARACTERS && SHORT_ACK_TEXT.test(text);
 }

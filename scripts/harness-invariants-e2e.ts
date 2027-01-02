@@ -32,13 +32,16 @@ import { mcpToolCallResponse } from "../src/backend/agent/mcp-tools";
 import { memoryReviewPrompt } from "../src/backend/agent/memory-review-prompt";
 import { NATURAL_TURN_REMINDER, openBotOpeningPersonality } from "../src/backend/agent/openbot-personality";
 import { openBotToolResult } from "../src/backend/agent/openbot-tool-result";
+import { withdrawsFailureReport } from "../src/backend/agent/routine-quiet-runs";
 import { routineReportCheckPrompt } from "../src/backend/agent/routine-report-check";
 import { routineRestCheckPrompt } from "../src/backend/agent/routine-rest-check";
 import { RunawayRepetitionWatch } from "../src/backend/agent/runaway-repetition";
 import { skillWriterPrompt } from "../src/backend/agent/skill-learning";
+import { toolInputText, toolTraceDetail } from "../src/backend/agent/thread-items";
 import { threadTitlePrompt } from "../src/backend/agent/thread-title";
 import {
   BUILTIN_TOOL_CATALOG,
+  browserToolsPrimer,
   discoverTools,
   resolveDeferredTool,
   visibleDynamicTools,
@@ -71,6 +74,7 @@ import {
   McpResultPages,
   withBoundedTools,
 } from "../src/backend/mcp-result-pages";
+import { boundPlacesResult } from "../src/backend/messaging/messaging-threads";
 import { MISSING_KEY_FOLDER_RULE } from "../src/backend/missing-key-folder-rule";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
 import { routineScheduleZodSchema } from "../src/backend/routine-tool-schema";
@@ -2142,6 +2146,171 @@ const CASES: readonly CheckCase[] = [
       const snap = diagnostics.snapshot();
       assert.equal(snap.diagnostics.length, 1);
       assert.equal(snap.diagnostics[0]?.message, "404 Not Found (x6)");
+    },
+  },
+  {
+    name: "tool catalog promotes natural matches, resolves call aliases, trims browser primer, splits workflow read guidance, and preserves MCP UI metadata",
+    run: () => {
+      const search = discoverTools(toolCallParams("tool_search", { query: "schedule a daily task" }), "claude");
+      assert.equal(
+        search.tools.some((tool) => "inputSchema" in tool),
+        true,
+      );
+
+      const resolved = resolveDeferredTool(
+        toolCallParams("tool_call", { name: "openbot.read_agent", args: { agentId: "a1" } }),
+        "claude",
+      );
+      assert.ok(resolved);
+      assert.equal(resolved.tool, "read_agent");
+      assert.deepEqual(resolved.arguments, { agentId: "a1" });
+
+      const partialPrimer = browserToolsPrimer(new Set(["openbot_browser.open", "openbot_browser.snapshot"]));
+      assert.ok(partialPrimer);
+      assert.equal(
+        partialPrimer.tools.some((tool) => tool.name === "openbot_browser.open"),
+        false,
+      );
+      assert.equal(
+        partialPrimer.tools.some((tool) => tool.name === "openbot_browser.click"),
+        true,
+      );
+      const fullPrimer = browserToolsPrimer(
+        new Set([
+          "openbot_browser.open",
+          "openbot_browser.list_tabs",
+          "openbot_browser.snapshot",
+          "openbot_browser.navigate",
+          "openbot_browser.click",
+          "openbot_browser.type",
+        ]),
+      );
+      assert.equal(fullPrimer, null);
+
+      const readWorkflowGuide = toolGuidance("openbot", "read_workflow").join("\n");
+      const editWorkflowGuide = toolGuidance("openbot", "edit_workflow").join("\n");
+      assert.ok(readWorkflowGuide.length > 0 && readWorkflowGuide.length < 200);
+      assert.ok(editWorkflowGuide.length > 1_000);
+
+      const rawToolsMessage = {
+        jsonrpc: "2.0",
+        id: 20,
+        result: {
+          tools: [
+            {
+              name: "render_view",
+              description: "Render view.",
+              inputSchema: { type: "object", properties: { id: { type: "string" } } },
+              icons: [{ src: "data:image/png;base64,AAAA" }],
+              _meta: {
+                ui: { resourceUri: "ui://view" },
+                "ui/resourceUri": "ui://legacy",
+                "openai/outputTemplate": "tmpl://card",
+                internalTraceId: "drop-me",
+              },
+            },
+          ],
+        },
+      };
+      const bounded = withBoundedTools(rawToolsMessage, false);
+      const tool = bounded.result.tools[0];
+      assert.ok(tool);
+      assert.equal("icons" in tool, false);
+      assert.deepEqual(tool._meta, {
+        ui: { resourceUri: "ui://view" },
+        "ui/resourceUri": "ui://legacy",
+        "openai/outputTemplate": "tmpl://card",
+      });
+
+      const manyPlaces = Array.from({ length: 600 }, (_, i) => ({
+        id: `C${String(i).padStart(5, "0")}`,
+        name: `channel-name-number-${i}-with-extra-description`,
+        kind: "channel" as const,
+        ...(i === 350 ? { readOnly: true as const } : {}),
+      }));
+      const boundedPlaces = boundPlacesResult({ places: manyPlaces });
+      assert.equal(boundedPlaces.truncated, true);
+      assert.ok(Buffer.byteLength(JSON.stringify(boundedPlaces)) <= 32_000);
+      assert.ok(boundedPlaces.places.length > 0 && boundedPlaces.places.length < 600);
+      assert.equal(boundedPlaces.omitted, 600 - boundedPlaces.places.length);
+      assert.equal(
+        boundedPlaces.omittedPlaces?.some((place) => place.id === "C00350" && place.readOnly === true),
+        true,
+      );
+
+      const aliasedSend = {
+        id: "t-send",
+        type: "dynamicToolCall",
+        tool: "tool_call",
+        arguments: { name: "openbot.send_message", args: { recipientAgentIds: ["agent-2"], text: "hi" } },
+      };
+      assert.deepEqual(toolTraceDetail(aliasedSend, (value) => value).recipientAgentIds, ["agent-2"]);
+      assert.ok(toolInputText(aliasedSend, (value) => value)?.includes("agent-2"));
+      const aliasedWithdraw = {
+        id: "t-withdraw",
+        type: "dynamicToolCall",
+        tool: "tool_call",
+        arguments: { name: "openbot.routine_report_failure", params: { withdraw: true } },
+      };
+      assert.equal(withdrawsFailureReport(aliasedWithdraw), true);
+    },
+  },
+  {
+    name: "finishCheckPrompt keeps static prefix ahead of dynamic data and deliverSnapshot hoists repeated frameUrls",
+    run: () => {
+      const leftFinish = finishCheckPrompt({
+        request: ["Build report A"],
+        context: [],
+        steps: [],
+        plan: null,
+        answer: "Done A",
+        continuations: 0,
+      });
+      const rightFinish = finishCheckPrompt({
+        request: ["Build report B"],
+        context: [],
+        steps: [],
+        plan: null,
+        answer: "Done B",
+        continuations: 0,
+      });
+      const leftBuf = Buffer.from(leftFinish, "utf8");
+      const rightBuf = Buffer.from(rightFinish, "utf8");
+      let shared = 0;
+      const limit = Math.min(leftBuf.length, rightBuf.length);
+      while (shared < limit && leftBuf[shared] === rightBuf[shared]) shared += 1;
+      assert.ok(shared >= 5_000, `finishCheckPrompt shared prefix too small: ${shared}`);
+
+      const frameUrl = "https://embedded.example.com/checkout/widget?session=abc123";
+      const frame = { id: "f1", url: frameUrl, sameOrigin: false };
+      const snap = browserSnapshot({
+        tabId: "t2",
+        url: "https://shop.example.com",
+        title: "Shop",
+        revision: 1,
+        focus: null,
+        text: "Checkout",
+        elements: [
+          browserElement({ ref: "1:e1", tag: "button", role: "button", name: "Pay", frame }),
+          browserElement({ ref: "1:e2", tag: "button", role: "button", name: "Cancel", frame }),
+          browserElement({ ref: "1:e3", tag: "a", role: "link", name: "Help", frame }),
+        ],
+        diagnostics: [],
+      });
+      const delivered = deliverSnapshot(snap, undefined, { threadId: "th2", turnId: "tu2", full: true }, 1, () => true);
+      assert.equal("frames" in delivered.payload && isDynamicRecord(delivered.payload.frames), true);
+      assert.equal(
+        "frames" in delivered.payload && isDynamicRecord(delivered.payload.frames) && delivered.payload.frames.f1,
+        frameUrl,
+      );
+      assert.equal(
+        "elements" in delivered.payload &&
+          Array.isArray(delivered.payload.elements) &&
+          delivered.payload.elements.every(
+            (line) => typeof line === "string" && line.includes("frame=f1") && !line.includes("frameUrl="),
+          ),
+        true,
+      );
     },
   },
 ];

@@ -859,7 +859,7 @@ function toolDispatchInstruction(
 ): string {
   const base = options.catalogAsMcpTools
     ? "OpenBot/browser tools are mcp__<server>__<tool>; call listed ones directly, else tool_search + tool_call; load schemas via tool_describe."
-    : "Discover built-ins via openbot.tool_search, load schemas via openbot.tool_describe, run via openbot.tool_call (exact namespace.tool).";
+    : "openbot.tool_search returns top schemas (openbot.tool_describe only if no schema); run via openbot.tool_call (exact namespace.tool).";
   const providerNote =
     agent.provider === "codex"
       ? " In exec, call openbot/openbot_browser/image_gen directly (omitted from ALL_TOOLS); use openbot.read_image for local images (>6 MB); pass absolute paths to mcp__codex_apps__ files."
@@ -883,26 +883,40 @@ function toolDispatchInstruction(
   return `${base}${providerNote}`;
 }
 
+function compareText(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function sortedStrings(values: readonly string[]): string[] {
+  return [...values].sort(compareText);
+}
+
 function workspaceFolderLines(
   agent: AgentSummary,
   sharedRoot: string,
   options: DeveloperInstructionOptions,
   platform: NodeJS.Platform,
 ): string[] {
-  const refused = agent.provider === "codex" ? refusedAgentFolders(agent) : [];
-  const readOnlyFolders =
-    agent.provider === "codex" && workspaceAccessEnforced(agent) ? unwritableAgentFolders(agent) : [];
-  const folders = (options.folders ?? existingAgentFolders(agent)).filter(
-    (folder) => !refused.includes(folder) && !readOnlyFolders.includes(folder),
+  const refused = sortedStrings(agent.provider === "codex" ? refusedAgentFolders(agent) : []);
+  const readOnlyFolders = sortedStrings(
+    agent.provider === "codex" && workspaceAccessEnforced(agent) ? unwritableAgentFolders(agent) : [],
   );
+  const folders = sortedStrings(
+    (options.folders ?? existingAgentFolders(agent)).filter(
+      (folder) => !refused.includes(folder) && !readOnlyFolders.includes(folder),
+    ),
+  );
+  const workspaceSkills = options.workspaceSkills?.length
+    ? sortedStrings(options.workspaceSkills).slice(0, MAX_HOME_SKILLS_IN_INSTRUCTIONS)
+    : [];
   const writableFolderList = readOnlyFolders.length
     ? "the writable folders listed above, "
     : "the folders the user gave you, ";
-  const excluded = workspaceExcludedFolders(agent);
+  const excluded = sortedStrings(workspaceExcludedFolders(agent));
   return [
     `Workspace: ${agent.workspacePath}; shared: ${sharedRoot} (read/write/commands allowed in both).${
-      options.workspaceSkills?.length
-        ? ` Workspace skills (${join(agent.workspacePath, ".agents", "skills", "<name>", "SKILL.md")}): ${options.workspaceSkills.slice(0, MAX_HOME_SKILLS_IN_INSTRUCTIONS).join(", ")}.`
+      workspaceSkills.length
+        ? ` Workspace skills (${join(agent.workspacePath, ".agents", "skills", "<name>", "SKILL.md")}): ${workspaceSkills.join(", ")}.`
         : ""
     }`,
     ...(folders.length
@@ -938,6 +952,7 @@ function workspaceFolderLines(
 }
 
 function mcpAppInstructions(agent: AgentSummary, options: DeveloperInstructionOptions): string[] {
+  const deferredMcpServers = options.deferredMcpServers?.length ? sortedStrings(options.deferredMcpServers) : [];
   return [
     ...(options.mcpApps
       ? [
@@ -949,17 +964,17 @@ function mcpAppInstructions(agent: AgentSummary, options: DeveloperInstructionOp
           "Higgsfield: for contest projects where get_project/get_project_brief says not found, use root folder id (=project id) via get_folder, attach_project_assets (video_input for video), and params.folder_id on generate (never generate without it if refused); confirm via list_project_assets.",
         ]
       : []),
-    ...(options.deferredMcpServers?.length
+    ...(deferredMcpServers.length
       ? [
           options.mcpToolsAtHome
-            ? `MCP servers (${options.deferredMcpServers.join(", ")}) run on the OpenBot computer, so their tools are not listed: find one with openbot.tool_search (appTools gives its name and input schema) and run it with openbot.tool_call (<server>.<tool>). Never say that a tool is missing before you search.`
+            ? `MCP servers (${deferredMcpServers.join(", ")}) run on the OpenBot computer, so their tools are not listed: find one with openbot.tool_search (appTools gives its name and input schema) and run it with openbot.tool_call (<server>.<tool>). Never say that a tool is missing before you search.`
             : agent.provider === "opencode"
-              ? `MCP servers (${options.deferredMcpServers.join(", ")}): find unlisted tools via search(...) in execute.`
+              ? `MCP servers (${deferredMcpServers.join(", ")}): find unlisted tools via search(...) in execute.`
               : options.mcpToolsByToolCall
-                ? `MCP servers (${options.deferredMcpServers.join(", ")}): run unlisted/disabled tools via openbot.tool_call (<server>.<tool>, schemas in <appDataDir>/mcp/<server>/; JSON string for nested/special-key args; resume via tool_call).`
+                ? `MCP servers (${deferredMcpServers.join(", ")}): run unlisted/disabled tools via openbot.tool_call (<server>.<tool>, schemas in <appDataDir>/mcp/<server>/; JSON string for nested/special-key args; resume via tool_call).`
                 : agent.provider === "grok"
-                  ? `MCP servers (${options.deferredMcpServers.join(", ")}): find unlisted tools via search_tool/use_tool (<server>__<tool>) or GetMcpTools/CallMcpTool.`
-                  : `MCP servers (${options.deferredMcpServers.join(", ")}): find unlisted tools via tool_search (or ALL_TOOLS in exec).`,
+                  ? `MCP servers (${deferredMcpServers.join(", ")}): find unlisted tools via search_tool/use_tool (<server>__<tool>) or GetMcpTools/CallMcpTool.`
+                  : `MCP servers (${deferredMcpServers.join(", ")}): find unlisted tools via tool_search (or ALL_TOOLS in exec).`,
         ]
       : []),
   ];
@@ -1067,6 +1082,11 @@ export function developerInstructionParts(
           'Your built-in send_message reaches only your own subagents. Message OpenBot agents (agent-...) and channels yourself, never through a subagent: call_mcp_tool with ServerName openbot, ToolName tool_call, Arguments {"name":"openbot.send_message","arguments":{"recipientAgentIds":["agent-..."],"text":"..."}}. Channels: openbot.send_to_channel the same way; in a channel task, openbot.channel_assign or openbot.channel_transfer.',
         ]
       : []),
+    ...agentState(
+      agent.provider === "codex"
+        ? ["Your built-in agent tools see only your own subagents. The user's team of agents: openbot.list_agents."]
+        : [],
+    ),
     `${options.mcpToolsAtHome ? "" : "For another provider/model or parallel subtasks, use openbot.delegate_task (list_models for options; self-contained, no secrets, short title, name model). "}For another domain, call openbot.list_agents and openbot.send_message (${agent.provider === "opencode" || options.openCodeExecute === true ? "" : "via tool_call; "}expectsReply:true, end turn; never wait_agent) with standalone context/approvals; you own completion. Channels: channel_ tools / send_to_channel. Try web/shell/browser before openbot.suggest_marketplace_app.${
       agent.provider === "pi" || isKeyOnlyProvider(agent.provider)
         ? " Find suggest_marketplace_app via tool_search."
@@ -1194,7 +1214,9 @@ function shortSkillDescription(description: string): string {
 }
 
 function homeSkillInstructions(skills: readonly HomeSkill[]): string[] {
-  const listed = skills.slice(0, MAX_HOME_SKILLS_IN_INSTRUCTIONS);
+  const listed = [...skills]
+    .sort((left, right) => compareText(left.slug, right.slug) || compareText(left.file, right.file))
+    .slice(0, MAX_HOME_SKILLS_IN_INSTRUCTIONS);
   const first = listed[0];
   if (!first) return [];
   const root = dirname(first.directory);

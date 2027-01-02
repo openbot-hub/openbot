@@ -74,6 +74,7 @@ import {
   usableMcpServer,
 } from "./mcp-provider-shapes";
 import { redactMcpSecrets, redactMcpValues } from "./mcp-redaction";
+import { compactExternalTool } from "./mcp-result-pages";
 import { forgetLearnedServers } from "./mcp-stdio-lists";
 import { withMicrosoftGraphMcpFetch } from "./microsoft-graph-mcp";
 import { UNTRUSTED_CERTIFICATE_CODES } from "./tls-certificate-errors";
@@ -303,12 +304,15 @@ const listToolsOnClient = Effect.fnUntraced(function* ({ client, newer: { opened
     const page = yield* probeIo((signal) =>
       lister.listTools(cursor === undefined ? undefined : { cursor }, { signal }),
     ).pipe(Effect.mapError((failure) => unreadableToolList(opened ? opened.explain(failure) : failure)));
-    for (const { name, description, inputSchema } of page.tools)
+    for (const raw of page.tools) {
+      const compacted = compactExternalTool(raw);
+      const tool = isDynamicRecord(compacted) ? compacted : raw;
       tools.push({
-        name,
-        description: isString(description) ? description : "",
-        inputSchema: inputSchema ?? { type: "object" },
+        name: isString(tool.name) ? tool.name : raw.name,
+        description: isString(tool.description) ? tool.description : "",
+        inputSchema: tool.inputSchema ?? { type: "object" },
       });
+    }
     cursor = page.nextCursor;
     if (cursor === undefined || seen.has(cursor)) break;
     seen.add(cursor);

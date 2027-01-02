@@ -7,6 +7,8 @@ import { App } from "./App";
 import { startActionSounds } from "./action-sounds";
 import { syncAppearance } from "./sync-appearance";
 import "./dev-worktree";
+import { AppShortcutContext } from "@openbot/ui/features/conversation/app-shortcut";
+import { isChatVisualAppShortcut } from "./features/conversation/chat-visual-shortcuts";
 import { createRemoteChatContent, RemoteChatContentProvider } from "./features/servers/remote-chat-content";
 import { WindowBackdropBubbles } from "./features/window/backdrop-bubbles";
 import { readAgentWindowTarget, readServerWindowTarget } from "./features/window/chat-window";
@@ -51,13 +53,15 @@ render(
           <Toaster />
         </I18nProvider>
       ) : (
-        <WindowBackdropBubbles>
-          <App
-            chatWindow={readAgentWindowTarget(window.location.search, "chat")}
-            emailWindow={readServerWindowTarget(window.location.search, "email")}
-            dashboardWindow={readServerWindowTarget(window.location.search, "dashboard")}
-          />
-        </WindowBackdropBubbles>
+        <AppShortcutContext value={isChatVisualAppShortcut}>
+          <WindowBackdropBubbles>
+            <App
+              chatWindow={readAgentWindowTarget(window.location.search, "chat")}
+              emailWindow={readServerWindowTarget(window.location.search, "email")}
+              dashboardWindow={readServerWindowTarget(window.location.search, "dashboard")}
+            />
+          </WindowBackdropBubbles>
+        </AppShortcutContext>
       )}
     </RemoteChatContentProvider>
   ),

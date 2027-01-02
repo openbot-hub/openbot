@@ -690,7 +690,7 @@ try {
     beforeOutside?.lastEvent?.status === "started" &&
       beforeOutside.lastEvent.reason === null &&
       beforeOutside.lastEvent.eventType === "build.failed" &&
-      beforeOutside.lastRun !== null,
+      Boolean(beforeOutside.lastRun),
     JSON.stringify(beforeOutside),
   );
   const outsideId = randomUUID();

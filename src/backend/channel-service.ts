@@ -2039,17 +2039,20 @@ export class ChannelService {
                 title: channel.title,
                 instructions: channel.instructions,
                 lead: keyOf(lead.id),
-                members: channel.members.map((member) => ({ ...member, agentId: keyOf(member.agentId) })),
                 agents: agents.map(({ id, name, title, description }) => ({
                   id: keyOf(id),
                   name,
                   title,
                   description: description.slice(0, descriptionCharacters),
                 })),
-                task: { ...task, instruction: routingRequest(task.instruction) },
                 summary: (inScope === null && summary.text) || undefined,
                 recent,
                 tasks: shownTasks,
+                task: {
+                  id: task.id,
+                  instruction: routingRequest(task.instruction),
+                  ...(task.parentTaskId ? { parentTaskId: task.parentTaskId } : {}),
+                },
               }),
             ].join("\n");
           let prompt = routingPrompt();
