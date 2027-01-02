@@ -148,7 +148,7 @@ export const messages = {
   "files.storage.measured": "{time}统计",
   "files.storage.free": "此磁盘剩余 {size}",
   "files.storage.freeInPlan": "套餐剩余 {size}",
-  "files.storage.otherDescription": "其他服务器文件位于 OpenBot 文件夹之外，例如回收站、提供商数据和临时文件。",
+  "files.storage.otherDescription": "其他服务器文件是套餐计入的所有其余文件，例如回收站、提供商数据和临时文件。",
   "files.storage.justNow": "刚才",
   "files.storage.minutesAgo": "{minutes} 分钟之前",
   "files.storage.hoursAgo": "{hours} 小时之前",

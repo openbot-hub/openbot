@@ -530,7 +530,7 @@ export const messages = {
   "mobile.server.storage.free": "このディスクの空き容量 {size}",
   "mobile.server.storage.freeInPlan": "プランの空き容量 {size}",
   "mobile.server.storage.otherDescription":
-    "その他のサーバーファイルは OpenBot のフォルダー以外にあるファイルです。たとえば、ゴミ箱、プロバイダーのデータ、一時ファイルなどです。",
+    "その他のサーバーファイルは、プランの容量に含まれる残りのすべてのファイルです。たとえば、ゴミ箱、プロバイダーのデータ、一時ファイルなどです。",
   "mobile.server.storage.empty": "保存されているものはまだありません",
   "mobile.server.storage.measuring": "計測中…",
   "mobile.server.storage.measureAgain": "もう一度計測",

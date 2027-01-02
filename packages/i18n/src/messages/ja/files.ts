@@ -144,7 +144,7 @@ export const messages = {
   "files.storage.free": "このディスクの空き容量 {size}",
   "files.storage.freeInPlan": "プランの空き容量 {size}",
   "files.storage.otherDescription":
-    "その他のサーバーファイルは OpenBot のフォルダー以外にあるファイルです。たとえば、ゴミ箱、プロバイダーのデータ、一時ファイルなどです。",
+    "その他のサーバーファイルは、プランの容量に含まれる残りのすべてのファイルです。たとえば、ゴミ箱、プロバイダーのデータ、一時ファイルなどです。",
   "files.storage.justNow": "たった今",
   "files.storage.minutesAgo": "{minutes} 分前",
   "files.storage.hoursAgo": "{hours} 時間前",

@@ -522,7 +522,7 @@ export const messages = {
   "mobile.server.storage.free": "이 디스크에 {size} 남음",
   "mobile.server.storage.freeInPlan": "요금제에서 {size} 남음",
   "mobile.server.storage.otherDescription":
-    "기타 서버 파일은 OpenBot 폴더 밖에 있는 파일입니다. 예를 들어 휴지통, 제공업체 데이터, 임시 파일이 있습니다.",
+    "기타 서버 파일은 요금제 용량에 포함되는 나머지 모든 파일입니다. 예를 들어 휴지통, 제공업체 데이터, 임시 파일이 있습니다.",
   "mobile.server.storage.empty": "저장된 항목이 없어요",
   "mobile.server.storage.measuring": "측정 중…",
   "mobile.server.storage.measureAgain": "다시 측정",

@@ -687,7 +687,7 @@ export const messages = {
   "mobile.server.storage.free": "{size} متاحة على هذا القرص",
   "mobile.server.storage.freeInPlan": "{size} متاحة في الخطة",
   "mobile.server.storage.otherDescription":
-    "ملفات الخادم الأخرى موجودة خارج مجلدات OpenBot، مثل سلة المهملات وبيانات المزوّدين والملفات المؤقتة.",
+    "ملفات الخادم الأخرى هي كل الملفات الباقية التي تحتسبها الخطة، مثل سلة المهملات وبيانات المزوّدين والملفات المؤقتة.",
   "mobile.server.storage.empty": "لا شيء مخزّن بعد",
   "mobile.server.storage.measuring": "جارٍ القياس…",
   "mobile.server.storage.measureAgain": "القياس مجددًا",

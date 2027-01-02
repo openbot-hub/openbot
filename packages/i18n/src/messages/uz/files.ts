@@ -154,7 +154,7 @@ export const messages = {
   "files.storage.free": "Ushbu diskda {size} boʻsh",
   "files.storage.freeInPlan": "Tarifda {size} bo‘sh",
   "files.storage.otherDescription":
-    "Boshqa server fayllari OpenBot jildlaridan tashqarida turadi, masalan, savat, provayder ma’lumotlari va vaqtinchalik fayllar.",
+    "Boshqa server fayllari — tarif hisoblaydigan qolgan barcha fayllar, masalan, savat, provayder ma’lumotlari va vaqtinchalik fayllar.",
   "files.storage.justNow": "hozirgina",
   "files.storage.minutesAgo": "{minutes} daq oldin",
   "files.storage.hoursAgo": "{hours} soat oldin",

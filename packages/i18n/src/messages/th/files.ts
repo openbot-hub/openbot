@@ -136,7 +136,7 @@ export const messages = {
   "files.storage.measured": "วัดเมื่อ {time}",
   "files.storage.free": "ว่าง {size} บนดิสก์นี้",
   "files.storage.freeInPlan": "ว่าง {size} ในแพ็กเกจ",
-  "files.storage.otherDescription": "ไฟล์อื่นของเซิร์ฟเวอร์อยู่นอกโฟลเดอร์ของ OpenBot เช่น ถังขยะ ข้อมูลของผู้ให้บริการ และไฟล์ชั่วคราว",
+  "files.storage.otherDescription": "ไฟล์อื่นของเซิร์ฟเวอร์คือไฟล์อื่นทั้งหมดที่แพ็กเกจนับรวม เช่น ถังขยะ ข้อมูลของผู้ให้บริการ และไฟล์ชั่วคราว",
   "files.storage.justNow": "เมื่อสักครู่",
   "files.storage.minutesAgo": "{minutes} นาทีที่แล้ว",
   "files.storage.hoursAgo": "{hours} ชม. ที่แล้ว",

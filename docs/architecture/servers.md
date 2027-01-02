@@ -121,7 +121,7 @@ Server Settings > Storage of a hosted server shows "Other server files": `userBy
 (`hostedOtherFilesBytes`), never below 0, so the rows add up to the plan use. It has no row when `userBytes` is
 null or missing. It is not a category on the wire, and it cannot be cleared. "Measure again" (a forced `host`
 scan) also makes the host measure `userBytes` again. When `du` needs more than 15 seconds, the host answers
-the last value that it has.
+the last value that it has, and the client reads again until an answer comes sooner (`measuredDisk`).
 
 The optional `library-folders-v1` capability (`team-protocol/library-folders-v1.ts`, protocol 9 only)
 adds `POST /v1/library-folders` and `POST /v1/library-folders/actions` for the folders of the Library

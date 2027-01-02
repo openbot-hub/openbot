@@ -538,7 +538,7 @@ export const messages = {
   "mobile.server.storage.free": "{size} vrij op deze schijf",
   "mobile.server.storage.freeInPlan": "{size} vrij in het abonnement",
   "mobile.server.storage.otherDescription":
-    "Andere serverbestanden staan buiten de OpenBot-mappen, bijvoorbeeld de prullenbak, providergegevens en tijdelijke bestanden.",
+    "Andere serverbestanden zijn alle overige bestanden die het abonnement meetelt, bijvoorbeeld de prullenbak, providergegevens en tijdelijke bestanden.",
   "mobile.server.storage.empty": "Nog niets opgeslagen",
   "mobile.server.storage.measuring": "Meten…",
   "mobile.server.storage.measureAgain": "Opnieuw meten",

@@ -210,7 +210,7 @@ export const messages = {
   "files.storage.free": "{size} volných na tomto disku",
   "files.storage.freeInPlan": "{size} volných v tarifu",
   "files.storage.otherDescription":
-    "Ostatní soubory serveru jsou mimo složky OpenBotu, například koš, data poskytovatelů a dočasné soubory.",
+    "Ostatní soubory serveru jsou všechny další soubory, které tarif počítá, například koš, data poskytovatelů a dočasné soubory.",
   "files.storage.justNow": "právě teď",
   "files.storage.minutesAgo": "před {minutes} min",
   "files.storage.hoursAgo": "před {hours} h",

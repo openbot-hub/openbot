@@ -150,7 +150,7 @@ export const messages = defineMessages("files", {
   "files.storage.free": "{size} free on this disk",
   "files.storage.freeInPlan": "{size} free in the plan",
   "files.storage.otherDescription":
-    "Other server files are outside the OpenBot folders, for example the trash, provider data and temporary files.",
+    "Other server files are all other files that the plan counts, for example the trash, provider data and temporary files.",
   "files.storage.justNow": "just now",
   "files.storage.minutesAgo": "{minutes} min ago",
   "files.storage.hoursAgo": "{hours} h ago",

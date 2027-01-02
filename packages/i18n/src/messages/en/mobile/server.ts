@@ -637,7 +637,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.storage.free": "{size} free on this disk",
   "mobile.server.storage.freeInPlan": "{size} free in the plan",
   "mobile.server.storage.otherDescription":
-    "Other server files are outside the OpenBot folders, for example the trash, provider data and temporary files.",
+    "Other server files are all other files that the plan counts, for example the trash, provider data and temporary files.",
   "mobile.server.storage.empty": "Nothing stored yet",
   "mobile.server.storage.measuring": "Measuring…",
   "mobile.server.storage.measureAgain": "Measure again",

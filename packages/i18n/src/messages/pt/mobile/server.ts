@@ -541,7 +541,7 @@ export const messages = {
   "mobile.server.storage.free": "{size} livres neste disco",
   "mobile.server.storage.freeInPlan": "{size} livres no plano",
   "mobile.server.storage.otherDescription":
-    "Os outros arquivos do servidor ficam fora das pastas do OpenBot, por exemplo a lixeira, os dados dos provedores e os arquivos temporários.",
+    "Os outros arquivos do servidor são todos os demais arquivos que o plano conta, por exemplo a lixeira, os dados dos provedores e os arquivos temporários.",
   "mobile.server.storage.empty": "Nada armazenado ainda",
   "mobile.server.storage.measuring": "Medindo…",
   "mobile.server.storage.measureAgain": "Medir novamente",

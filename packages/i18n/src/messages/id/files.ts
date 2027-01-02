@@ -140,7 +140,7 @@ export const messages = {
   "files.storage.free": "{size} tersedia di disk ini",
   "files.storage.freeInPlan": "{size} kosong dalam paket",
   "files.storage.otherDescription":
-    "File server lainnya berada di luar folder OpenBot, misalnya sampah, data penyedia, dan file sementara.",
+    "File server lainnya adalah semua file lain yang dihitung dalam paket, misalnya sampah, data penyedia, dan file sementara.",
   "files.storage.justNow": "baru saja",
   "files.storage.minutesAgo": "{minutes} mnt lalu",
   "files.storage.hoursAgo": "{hours} jam lalu",

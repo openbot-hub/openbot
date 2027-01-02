@@ -1,4 +1,5 @@
 import type { StorageDisk } from "@openbot/contracts/ipc";
+import { measuredDisk } from "@openbot/team-client/stored-files";
 import { createEffect, createSignal, untrack } from "solid-js";
 import type { FilesPort } from "./files-port";
 
@@ -9,25 +10,31 @@ interface HostedPlanDiskTarget {
 }
 
 export function createHostedPlanDisk(target: () => HostedPlanDiskTarget, calls: () => FilesPort) {
-  const [read, setRead] = createSignal<{ serverId: string; disk: StorageDisk | null } | null>(null);
-  const [readingAgain, setReadingAgain] = createSignal(false);
-  let request = 0;
-
-  async function readDisk(serverId: string): Promise<void> {
-    const getDisk = untrack(calls).storage.getDisk;
-    const current = ++request;
-    const disk = getDisk ? await getDisk(serverId).catch(() => null) : null;
-    if (current !== request) return;
-    setRead((last) => (disk || last?.serverId !== serverId ? { serverId, disk } : last));
-  }
+  const [read, setRead] = createSignal<{ serverId: string; scan: string; disk: StorageDisk | null } | null>(null);
 
   createEffect(
     () => {
       const { serverId, shown, scan } = target();
-      return [shown && scan ? serverId : null, scan] as const;
+      return [serverId, shown ? scan : undefined] as const;
     },
-    ([serverId]) => {
-      if (serverId) void readDisk(serverId);
+    ([serverId, scan]) => {
+      if (!scan) return;
+      let current = true;
+      const getDisk = untrack(calls).storage.getDisk;
+      void (
+        getDisk
+          ? measuredDisk(
+              () => getDisk(serverId),
+              () => current,
+            ).catch(() => null)
+          : Promise.resolve(null)
+      ).then((disk) => {
+        if (!current) return;
+        setRead((last) => ({ serverId, scan, disk: disk ?? (last?.serverId === serverId ? last.disk : null) }));
+      });
+      return () => {
+        current = false;
+      };
     },
   );
 
@@ -37,21 +44,8 @@ export function createHostedPlanDisk(target: () => HostedPlanDiskTarget, calls: 
     return shown && last?.serverId === serverId ? last : null;
   };
 
-  async function readAgain(measure: () => Promise<void>): Promise<void> {
-    const { serverId, shown } = untrack(target);
-    if (!shown) return measure();
-    setReadingAgain(true);
-    try {
-      await measure();
-      await readDisk(serverId);
-    } finally {
-      setReadingAgain(false);
-    }
-  }
-
   return {
     disk: () => ownRead()?.disk ?? null,
-    reading: () => target().shown && (readingAgain() || ownRead() === null),
-    readAgain,
+    reading: () => target().shown && ownRead()?.scan !== target().scan,
   };
 }

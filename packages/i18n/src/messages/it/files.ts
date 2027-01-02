@@ -165,7 +165,7 @@ export const messages = {
   "files.storage.free": "Su questo disco restano liberi {size}",
   "files.storage.freeInPlan": "{size} liberi nel piano",
   "files.storage.otherDescription":
-    "Gli altri file del server sono fuori dalle cartelle di OpenBot, ad esempio il cestino, i dati dei provider e i file temporanei.",
+    "Gli altri file del server sono tutti gli altri file conteggiati dal piano, ad esempio il cestino, i dati dei provider e i file temporanei.",
   "files.storage.justNow": "adesso",
   "files.storage.minutesAgo": "{minutes} min fa",
   "files.storage.hoursAgo": "{hours} h fa",

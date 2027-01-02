@@ -1,3 +1,4 @@
+import { USER_FILES_ANSWER_WAIT_MS, USER_FILES_MEASURE_LIMIT_MS } from "@openbot/contracts/hosted-servers";
 import { type AttachmentSummary, STORAGE_LIMITS, type StorageUsage, type StoredFileRow } from "@openbot/contracts/ipc";
 
 export type FileType = "images" | "documents" | "code" | "spreadsheets" | "media" | "other";
@@ -81,6 +82,16 @@ export function queryFiles(files: readonly StoredFileRow[], query: FileQuery): S
 
 export function leavesFilesOut(usage: StorageUsage | null | undefined): boolean {
   return usage?.truncated === true && usage.files.length >= STORAGE_LIMITS.files;
+}
+
+export async function measuredDisk<Disk>(read: () => Promise<Disk>, current = () => true): Promise<Disk> {
+  const stopAt = Date.now() + USER_FILES_MEASURE_LIMIT_MS;
+  for (;;) {
+    const startedAt = Date.now();
+    const disk = await read();
+    const now = Date.now();
+    if (now - startedAt < USER_FILES_ANSWER_WAIT_MS || now >= stopAt || !current()) return disk;
+  }
 }
 
 export function fileTypeCounts(files: readonly StoredFileRow[]): Record<FileTypeFilter, number> {

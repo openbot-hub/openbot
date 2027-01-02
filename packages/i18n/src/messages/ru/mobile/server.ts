@@ -634,7 +634,7 @@ export const messages = {
   "mobile.server.storage.free": "Свободно на этом диске: {size}",
   "mobile.server.storage.freeInPlan": "{size} свободно в тарифе",
   "mobile.server.storage.otherDescription":
-    "Другие файлы сервера находятся вне папок OpenBot, например корзина, данные провайдеров и временные файлы.",
+    "Другие файлы сервера — это все остальные файлы, которые учитывает тариф, например корзина, данные провайдеров и временные файлы.",
   "mobile.server.storage.empty": "Пока ничего не сохранено",
   "mobile.server.storage.measuring": "Подсчёт…",
   "mobile.server.storage.measureAgain": "Пересчитать",

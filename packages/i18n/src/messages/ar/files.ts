@@ -236,7 +236,7 @@ export const messages = {
   "files.storage.free": "{size} متاحة على هذا القرص",
   "files.storage.freeInPlan": "{size} متاحة في الخطة",
   "files.storage.otherDescription":
-    "ملفات الخادم الأخرى موجودة خارج مجلدات OpenBot، مثل سلة المهملات وبيانات المزوّدين والملفات المؤقتة.",
+    "ملفات الخادم الأخرى هي كل الملفات الباقية التي تحتسبها الخطة، مثل سلة المهملات وبيانات المزوّدين والملفات المؤقتة.",
   "files.storage.justNow": "الآن",
   "files.storage.minutesAgo": "منذ {minutes} د",
   "files.storage.hoursAgo": "منذ {hours} س",

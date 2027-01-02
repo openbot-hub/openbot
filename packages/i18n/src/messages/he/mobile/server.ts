@@ -568,7 +568,7 @@ export const messages = {
   "mobile.server.storage.free": "{size} פנויים בדיסק הזה",
   "mobile.server.storage.freeInPlan": "{size} פנויים בתוכנית",
   "mobile.server.storage.otherDescription":
-    "קבצים אחרים בשרת נמצאים מחוץ לתיקיות של OpenBot, למשל האשפה, נתוני הספקים וקבצים זמניים.",
+    "קבצים אחרים בשרת הם כל שאר הקבצים שהתוכנית סופרת, למשל האשפה, נתוני הספקים וקבצים זמניים.",
   "mobile.server.storage.empty": "עדיין לא נשמר דבר",
   "mobile.server.storage.measuring": "מודד…",
   "mobile.server.storage.measureAgain": "מדידה מחדש",

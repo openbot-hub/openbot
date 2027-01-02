@@ -195,7 +195,7 @@ export const messages = {
   "files.storage.free": "Wolne na tym dysku: {size}",
   "files.storage.freeInPlan": "{size} wolne w planie",
   "files.storage.otherDescription":
-    "Inne pliki serwera są poza folderami OpenBota, na przykład kosz, dane dostawców i pliki tymczasowe.",
+    "Inne pliki serwera to wszystkie pozostałe pliki wliczane do planu, na przykład kosz, dane dostawców i pliki tymczasowe.",
   "files.storage.justNow": "przed chwilą",
   "files.storage.minutesAgo": "{minutes} min temu",
   "files.storage.hoursAgo": "{hours} godz. temu",

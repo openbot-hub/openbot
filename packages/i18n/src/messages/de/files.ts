@@ -167,7 +167,7 @@ export const messages = {
   "files.storage.free": "{size} auf diesem Datenträger frei",
   "files.storage.freeInPlan": "{size} im Tarif frei",
   "files.storage.otherDescription":
-    "Andere Serverdateien liegen außerhalb der OpenBot-Ordner, zum Beispiel der Papierkorb, Anbieterdaten und temporäre Dateien.",
+    "Andere Serverdateien sind alle übrigen Dateien, die der Tarif zählt, zum Beispiel der Papierkorb, Anbieterdaten und temporäre Dateien.",
   "files.storage.justNow": "gerade eben",
   "files.storage.minutesAgo": "vor {minutes} Min.",
   "files.storage.hoursAgo": "vor {hours} Std.",

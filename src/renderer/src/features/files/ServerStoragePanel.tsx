@@ -149,7 +149,7 @@ export function ServerStoragePanel(
       canManage={props.canManage}
       onRescan={() => {
         reloadAgents();
-        void plan.readAgain(() => storage.refresh(true));
+        void storage.refresh(true);
       }}
       opensApps={props.opensApps}
       onOpenAgent={props.onOpenAgent}

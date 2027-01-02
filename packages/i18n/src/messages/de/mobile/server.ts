@@ -546,7 +546,7 @@ export const messages = {
   "mobile.server.storage.free": "{size} auf diesem Datenträger frei",
   "mobile.server.storage.freeInPlan": "{size} im Tarif frei",
   "mobile.server.storage.otherDescription":
-    "Andere Serverdateien liegen außerhalb der OpenBot-Ordner, zum Beispiel der Papierkorb, Anbieterdaten und temporäre Dateien.",
+    "Andere Serverdateien sind alle übrigen Dateien, die der Tarif zählt, zum Beispiel der Papierkorb, Anbieterdaten und temporäre Dateien.",
   "mobile.server.storage.empty": "Noch nichts gespeichert",
   "mobile.server.storage.measuring": "Wird gemessen…",
   "mobile.server.storage.measureAgain": "Erneut messen",

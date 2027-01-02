@@ -639,7 +639,7 @@ export const messages = {
   "mobile.server.storage.free": "Wolne na tym dysku: {size}",
   "mobile.server.storage.freeInPlan": "{size} wolne w planie",
   "mobile.server.storage.otherDescription":
-    "Inne pliki serwera są poza folderami OpenBota, na przykład kosz, dane dostawców i pliki tymczasowe.",
+    "Inne pliki serwera to wszystkie pozostałe pliki wliczane do planu, na przykład kosz, dane dostawców i pliki tymczasowe.",
   "mobile.server.storage.empty": "Nic jeszcze nie zapisano",
   "mobile.server.storage.measuring": "Mierzenie…",
   "mobile.server.storage.measureAgain": "Zmierz ponownie",

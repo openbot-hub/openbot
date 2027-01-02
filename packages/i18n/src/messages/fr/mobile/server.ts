@@ -539,7 +539,7 @@ export const messages = {
   "mobile.server.storage.free": "{size} libres sur ce disque",
   "mobile.server.storage.freeInPlan": "{size} libres dans le forfait",
   "mobile.server.storage.otherDescription":
-    "Les autres fichiers du serveur sont hors des dossiers d’OpenBot, par exemple la corbeille, les données des fournisseurs et les fichiers temporaires.",
+    "Les autres fichiers du serveur sont tous les autres fichiers que le forfait compte, par exemple la corbeille, les données des fournisseurs et les fichiers temporaires.",
   "mobile.server.storage.empty": "Rien n’est encore stocké",
   "mobile.server.storage.measuring": "Mesure…",
   "mobile.server.storage.measureAgain": "Mesurer à nouveau",

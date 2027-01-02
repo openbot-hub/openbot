@@ -640,7 +640,7 @@ export const messages = {
   "mobile.server.storage.free": "{size} tersedia di disk ini",
   "mobile.server.storage.freeInPlan": "{size} kosong dalam paket",
   "mobile.server.storage.otherDescription":
-    "File server lainnya berada di luar folder OpenBot, misalnya sampah, data penyedia, dan file sementara.",
+    "File server lainnya adalah semua file lain yang dihitung dalam paket, misalnya sampah, data penyedia, dan file sementara.",
   "mobile.server.storage.empty": "Belum ada yang disimpan",
   "mobile.server.storage.measuring": "Mengukur…",
   "mobile.server.storage.measureAgain": "Ukur lagi",

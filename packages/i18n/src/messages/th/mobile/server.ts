@@ -506,7 +506,7 @@ export const messages = {
   "mobile.server.storage.free": "ว่าง {size} บนดิสก์นี้",
   "mobile.server.storage.freeInPlan": "ว่าง {size} ในแพ็กเกจ",
   "mobile.server.storage.otherDescription":
-    "ไฟล์อื่นของเซิร์ฟเวอร์อยู่นอกโฟลเดอร์ของ OpenBot เช่น ถังขยะ ข้อมูลของผู้ให้บริการ และไฟล์ชั่วคราว",
+    "ไฟล์อื่นของเซิร์ฟเวอร์คือไฟล์อื่นทั้งหมดที่แพ็กเกจนับรวม เช่น ถังขยะ ข้อมูลของผู้ให้บริการ และไฟล์ชั่วคราว",
   "mobile.server.storage.empty": "ยังไม่มีข้อมูลที่จัดเก็บ",
   "mobile.server.storage.measuring": "กำลังวัด…",
   "mobile.server.storage.measureAgain": "วัดอีกครั้ง",

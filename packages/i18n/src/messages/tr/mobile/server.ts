@@ -541,7 +541,7 @@ export const messages = {
   "mobile.server.storage.free": "Bu diskte {size} boş alan",
   "mobile.server.storage.freeInPlan": "Planda {size} boş",
   "mobile.server.storage.otherDescription":
-    "Diğer sunucu dosyaları OpenBot klasörlerinin dışındadır; örneğin çöp kutusu, sağlayıcı verileri ve geçici dosyalar.",
+    "Diğer sunucu dosyaları, planın saydığı diğer tüm dosyalardır; örneğin çöp kutusu, sağlayıcı verileri ve geçici dosyalar.",
   "mobile.server.storage.empty": "Henüz depolanan bir şey yok",
   "mobile.server.storage.measuring": "Ölçülüyor…",
   "mobile.server.storage.measureAgain": "Tekrar ölç",

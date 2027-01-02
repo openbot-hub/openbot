@@ -770,7 +770,7 @@ export const messages = {
   "mobile.server.storage.free": "{size} volných na tomto disku",
   "mobile.server.storage.freeInPlan": "{size} volných v tarifu",
   "mobile.server.storage.otherDescription":
-    "Ostatní soubory serveru jsou mimo složky OpenBotu, například koš, data poskytovatelů a dočasné soubory.",
+    "Ostatní soubory serveru jsou všechny další soubory, které tarif počítá, například koš, data poskytovatelů a dočasné soubory.",
   "mobile.server.storage.empty": "Zatím není nic uloženo",
   "mobile.server.storage.measuring": "Měření…",
   "mobile.server.storage.measureAgain": "Změřit znovu",

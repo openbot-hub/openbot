@@ -205,7 +205,7 @@ export const messages = {
   "files.storage.free": "{size} свободно на этом диске",
   "files.storage.freeInPlan": "{size} свободно в тарифе",
   "files.storage.otherDescription":
-    "Другие файлы сервера находятся вне папок OpenBot, например корзина, данные провайдеров и временные файлы.",
+    "Другие файлы сервера — это все остальные файлы, которые учитывает тариф, например корзина, данные провайдеров и временные файлы.",
   "files.storage.justNow": "сейчас",
   "files.storage.minutesAgo": "{minutes} мин. назад",
   "files.storage.hoursAgo": "{hours} ч. назад",

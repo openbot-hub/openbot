@@ -160,7 +160,7 @@ export const messages = {
   "files.storage.free": "Bu diskte {size} boş",
   "files.storage.freeInPlan": "Planda {size} boş",
   "files.storage.otherDescription":
-    "Diğer sunucu dosyaları OpenBot klasörlerinin dışındadır; örneğin çöp kutusu, sağlayıcı verileri ve geçici dosyalar.",
+    "Diğer sunucu dosyaları, planın saydığı diğer tüm dosyalardır; örneğin çöp kutusu, sağlayıcı verileri ve geçici dosyalar.",
   "files.storage.justNow": "şimdi",
   "files.storage.minutesAgo": "{minutes} dakika önce",
   "files.storage.hoursAgo": "{hours} saat önce",

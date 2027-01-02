@@ -518,7 +518,8 @@ export const messages = {
   "mobile.server.storage.byType": "按类型查看存储空间",
   "mobile.server.storage.free": "此磁盘还有 {size} 可用",
   "mobile.server.storage.freeInPlan": "套餐剩余 {size}",
-  "mobile.server.storage.otherDescription": "其他服务器文件位于 OpenBot 文件夹之外，例如回收站、提供商数据和临时文件。",
+  "mobile.server.storage.otherDescription":
+    "其他服务器文件是套餐计入的所有其余文件，例如回收站、提供商数据和临时文件。",
   "mobile.server.storage.empty": "尚未存储任何内容",
   "mobile.server.storage.measuring": "正在测量…",
   "mobile.server.storage.measureAgain": "重新测量",

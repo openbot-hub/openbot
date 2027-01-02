@@ -160,7 +160,7 @@ export const messages = {
   "files.storage.free": "{size} disponíveis neste disco",
   "files.storage.freeInPlan": "{size} livres no plano",
   "files.storage.otherDescription":
-    "Os outros arquivos do servidor ficam fora das pastas do OpenBot, por exemplo a lixeira, os dados dos provedores e os arquivos temporários.",
+    "Os outros arquivos do servidor são todos os demais arquivos que o plano conta, por exemplo a lixeira, os dados dos provedores e os arquivos temporários.",
   "files.storage.justNow": "agora há pouco",
   "files.storage.minutesAgo": "{minutes} min atrás",
   "files.storage.hoursAgo": "{hours} h atrás",

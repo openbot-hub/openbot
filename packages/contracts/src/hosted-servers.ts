@@ -56,6 +56,9 @@ export const HOSTED_BOAT_PLAN_SIZE: Readonly<Record<BillingPlanId, HostedServerS
 
 export const HOSTED_SERVER_BASE_IMAGE_GB = 22;
 
+export const USER_FILES_ANSWER_WAIT_MS = 15_000;
+export const USER_FILES_MEASURE_LIMIT_MS = 5 * 60_000;
+
 const GB = 1024 ** 3;
 
 export function hostedPlanDisk(disk: StorageDisk, storageGb: number): StorageDisk {

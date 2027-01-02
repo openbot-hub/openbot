@@ -155,7 +155,7 @@ export const messages = {
   "files.storage.free": "{size} vrij op deze schijf",
   "files.storage.freeInPlan": "{size} vrij in het abonnement",
   "files.storage.otherDescription":
-    "Andere serverbestanden staan buiten de OpenBot-mappen, bijvoorbeeld de prullenbak, providergegevens en tijdelijke bestanden.",
+    "Andere serverbestanden zijn alle overige bestanden die het abonnement meetelt, bijvoorbeeld de prullenbak, providergegevens en tijdelijke bestanden.",
   "files.storage.justNow": "zojuist",
   "files.storage.minutesAgo": "{minutes} min geleden",
   "files.storage.hoursAgo": "{hours} u geleden",

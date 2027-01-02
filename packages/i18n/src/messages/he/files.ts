@@ -158,7 +158,7 @@ export const messages = {
   "files.storage.free": "{size} פנויים בדיסק הזה",
   "files.storage.freeInPlan": "{size} פנויים בתוכנית",
   "files.storage.otherDescription":
-    "קבצים אחרים בשרת נמצאים מחוץ לתיקיות של OpenBot, למשל האשפה, נתוני הספקים וקבצים זמניים.",
+    "קבצים אחרים בשרת הם כל שאר הקבצים שהתוכנית סופרת, למשל האשפה, נתוני הספקים וקבצים זמניים.",
   "files.storage.justNow": "הרגע",
   "files.storage.minutesAgo": "לפני {minutes} דק'",
   "files.storage.hoursAgo": "לפני {hours} שע'",

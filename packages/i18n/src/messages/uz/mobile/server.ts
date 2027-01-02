@@ -662,7 +662,7 @@ export const messages = {
   "mobile.server.storage.free": "Ushbu diskda {size} boʻsh",
   "mobile.server.storage.freeInPlan": "Tarifda {size} bo‘sh",
   "mobile.server.storage.otherDescription":
-    "Boshqa server fayllari OpenBot jildlaridan tashqarida turadi, masalan, savat, provayder ma’lumotlari va vaqtinchalik fayllar.",
+    "Boshqa server fayllari — tarif hisoblaydigan qolgan barcha fayllar, masalan, savat, provayder ma’lumotlari va vaqtinchalik fayllar.",
   "mobile.server.storage.empty": "Hali hech narsa saqlanmagan",
   "mobile.server.storage.measuring": "Oʻlchanmoqda…",
   "mobile.server.storage.measureAgain": "Qayta oʻlchash",
