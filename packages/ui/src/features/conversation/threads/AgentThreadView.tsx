@@ -339,7 +339,7 @@ export interface AgentThreadViewProps {
         cutPath?: string,
       ) => void)
     | undefined;
-  onSelectAgent?: ((agentId: string, tabId?: string) => void) | undefined;
+  onSelectAgent: (agentId: string, tabId?: string) => void;
   changeMarkerActions?: ChangeMarkerActions | undefined;
   onPreview: (attachment: AttachmentSummary) => void;
   onAttachmentAction: (attachment: AttachmentSummary, action: "open" | "reveal" | "download") => void;
@@ -904,7 +904,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     });
   const agentMessageMarker = (message: AgentMessage) => {
     const marker = message.actionMarker;
-    if (marker?.kind !== "agent-message" || !props.onSelectAgent) return undefined;
+    if (marker?.kind !== "agent-message") return undefined;
     if (message.body.trim() === "") return marker;
     return { ...marker, expanded: toggledAgentMessages().has(marker.messageId) !== (marker.expanded === true) };
   };
@@ -945,8 +945,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             skills={props.skills}
             onSelectAgent={(agentId) =>
               agentId === current().exchange?.senderAgentId
-                ? props.onSelectAgent?.(agentId, current().exchange?.senderTaskId ?? MAIN_THREAD_ID)
-                : props.onSelectAgent?.(agentId)
+                ? props.onSelectAgent(agentId, current().exchange?.senderTaskId ?? MAIN_THREAD_ID)
+                : props.onSelectAgent(agentId)
             }
             onOpenTag={props.onOpenTag}
             onOpenLink={props.onOpenLink}
@@ -1462,7 +1462,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                             marker={marker()}
                             agents={namedAgents()}
                             canOpenAgent={props.canOpenAgent}
-                            onSelectAgent={(agentId, tabId) => props.onSelectAgent?.(agentId, tabId)}
+                            onSelectAgent={(agentId, tabId) => props.onSelectAgent(agentId, tabId)}
                             onToggleAgentMessage={toggleAgentMessage}
                             agentMessageText={agentMessageText}
                           />
@@ -1493,7 +1493,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                                 marker={marker()}
                                 agents={namedAgents()}
                                 canOpenAgent={props.canOpenAgent}
-                                onSelectAgent={(agentId, tabId) => props.onSelectAgent?.(agentId, tabId)}
+                                onSelectAgent={(agentId, tabId) => props.onSelectAgent(agentId, tabId)}
                                 routineCard={props.changeMarkerActions?.routineCard}
                                 hasRoutine={props.changeMarkerActions?.hasRoutine}
                                 routineAvailable={props.changeMarkerActions?.hasRoutine?.(marker())}
@@ -1530,7 +1530,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                             showFull={props.showFullMessage?.(message())}
                             agents={props.agents}
                             skills={props.skills}
-                            onSelectAgent={(agentId) => props.onSelectAgent?.(agentId)}
+                            onSelectAgent={(agentId) => props.onSelectAgent(agentId)}
                             onOpenTag={props.onOpenTag}
                             onOpenLink={props.onOpenLink}
                             mailLinks={props.mailLinks}
