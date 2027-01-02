@@ -129,11 +129,7 @@ export function createWebMarketplaceCalls(
         return result ?? signInOnHostTab(serverId, config);
       },
       cancelMcpSignIn: async (input, serverId) => {
-        const cancelledRelay = relay.cancel(input.url);
-        if (cancelledRelay && !hostTabs.has(input.url) && !hostSignIn.hostTab()) return;
-        await runTeamRequest(cancelMcpSignIn(request(serverId), input)).catch((error: unknown) => {
-          if (!cancelledRelay) throw error;
-        });
+        await runTeamRequest(cancelMcpSignIn(request(serverId), input));
       },
     },
     t3Code: {
