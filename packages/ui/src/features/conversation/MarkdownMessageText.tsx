@@ -705,7 +705,7 @@ function MarkdownCode(props: {
       }
     >
       <Match when={props.content.excerpt}>
-        <pre class="message-markdown-excerpt-code" dir="ltr">
+        <pre class="message-markdown-excerpt-code" dir="ltr" translate="no">
           <code>{props.token.text}</code>
         </pre>
       </Match>
@@ -1099,7 +1099,12 @@ function MarkdownInline(props: {
             const link = () => {
               const file = mentionedFileTarget(token.text, props.content.fileDirectory);
               const open = file?.kind === "shared" ? props.content.onOpenSharedFile : props.content.onOpenWorkspaceFile;
-              if (!file || !open) return <code dir="ltr">{token.text}</code>;
+              if (!file || !open)
+                return (
+                  <code dir="ltr" translate="no">
+                    {token.text}
+                  </code>
+                );
               return (
                 <LocalFileLink
                   path={file.path}
@@ -1726,6 +1731,7 @@ function LocalFileLink(props: {
       variant="ghost"
       type="button"
       class="message-file-reference"
+      translate="no"
       data-file-tone={fileReferenceTone(name)}
       aria-label={label()}
       title={props.path}

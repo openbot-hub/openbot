@@ -417,6 +417,7 @@ export function CodeBlock(props: {
     <section
       ref={section}
       class="message-code-block"
+      translate="no"
       data-wrap={wrapped() ? "true" : undefined}
       aria-label={t("chat.code.blockLabel", { language: languageLabel() })}
     >

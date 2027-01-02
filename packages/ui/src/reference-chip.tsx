@@ -49,7 +49,7 @@ export function ReferenceChip(props: {
       <span class={referenceChipClasses.icon} aria-hidden="true">
         {props.icon}
       </span>
-      <span class={referenceChipClasses.name} dir="auto">
+      <span class={referenceChipClasses.name} dir="auto" translate="no">
         {props.name}
       </span>
     </>

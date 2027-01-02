@@ -907,6 +907,7 @@ export function MessageBody(props: {
             <Show when={props.message.author === "agent" ? streamedBody() : props.message.body}>
               <div
                 class={`message-copy message-markdown${animatesTail() ? " t-stream" : ""}`}
+                translate="yes"
                 data-selection-message-id={props.message.streaming !== true ? props.message.id : undefined}
                 ref={(element) => bindParagraphSelection(element, messageParagraphRange)}
               >

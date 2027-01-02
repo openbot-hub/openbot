@@ -213,6 +213,7 @@ export function RichMessageText(props: RichMessageTextProps) {
                 variant="ghost"
                 type="button"
                 class="message-file-reference"
+                translate="no"
                 data-file-tone={fileReferenceTone(name)}
                 aria-label={attachment ? t("chat.file.openAttached", { name }) : t("chat.file.openShared", { name })}
                 aria-describedby={tooltipId}
