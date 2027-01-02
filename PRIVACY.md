@@ -2586,7 +2586,9 @@ Network traffic can also occur when:
   failed deliveries and failed replies from the last hour. A bug report can include up to 5 lines
   from that hour. These can contain counts for the affected area and related tool errors, including
   the number of failures and whether a later call succeeded. They exclude shell commands.
-  The card shows the errors. OpenBot removes known secrets from the text and the errors before it shows them. A bug
+  When the agent does not name the failed OpenBot tool, OpenBot adds its errors and number of failures itself. For a
+  tool that only failed, OpenBot can also raise the severity to "Blocked, with no workaround".
+  The card shows the errors, the count and the severity before the send. OpenBot removes known secrets from the text and the errors before it shows them. A bug
   report about the phone app also has the phone's system, app version, device, network with the name
   of its VPN, and support log lines,
   which the phone adds when the user sends the report there (see
@@ -2596,7 +2598,11 @@ Network traffic can also occur when:
   `openbot-hub/openbot` repository on GitHub, as the OpenBot GitHub App, so the issue does not show
   the account. The service does not store or log the text. It adds a hidden owner mark to the end of
   the text: a random value and a keyed hash of that value and the account ID. The mark does not name
-  the account, and the service stores nothing for it. About one minute after the send, and when the
+  the account, and the service stores nothing for it. It also adds a hidden reporter mark: a keyed hash of the
+  account ID, encrypted with a new random value for each report. Only the service can read it, so nobody else can see
+  that two reports come from one account. The automatic issue triage in the public repository sends the
+  marks of one group of duplicate reports to the service and gets only the number of different accounts, so
+  that one account with many reports counts as one person. About one minute after the send, and when the
   user opens or uses the original chat, OpenBot can send the issue number with the account session to
   check for a question.
   It checks recent reports for up to 14 days. The service verifies the owner mark on the issue

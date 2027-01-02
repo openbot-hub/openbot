@@ -36,6 +36,11 @@ export interface LiveLink {
   live: LiveKeys;
 }
 
+export interface LiveOwnerLink {
+  url: string;
+  live: Pick<LiveKeys, "ownerKey">;
+}
+
 export class LiveLinkFailure extends Schema.TaggedError<LiveLinkFailure>()("LiveLinkFailure", {
   cause: Schema.Defect(),
 }) {}
@@ -108,7 +113,7 @@ function hasNoLiveData({ status }: Response): boolean {
 }
 
 function ownerCall<Value>(
-  link: LiveLink,
+  link: LiveOwnerLink,
   method: "GET" | "POST" | "DELETE",
   path: string,
   decode: (value: unknown) => Value | null,
@@ -159,7 +164,7 @@ export function resetLiveData(link: LiveLink, what: "shared" | "scores", key?: s
   return ownerCall(link, "POST", "owner/reset", accepted, { what, ...(key === undefined ? {} : { key }) });
 }
 
-export function deleteLiveData(link: LiveLink) {
+export function deleteLiveData(link: LiveOwnerLink) {
   return ownerCall(link, "DELETE", "owner", accepted);
 }
 

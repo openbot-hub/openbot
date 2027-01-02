@@ -177,6 +177,10 @@ export const messages = {
   "error.agent.deletedFolderHeld": "另一个程序仍在使用已删除助手的文件夹。请关闭该程序，OpenBot 会自动删除该文件夹。",
   "error.agent.deletedFolderRefused":
     "Windows 拒绝删除已删除助手的部分文件。请关闭该助手启动的程序，或重启运行过它的电脑，OpenBot 会自动删除这些文件。如果 OpenBot 的 Agents 文件夹中仍有文件，请让管理员删除它们。",
+  "error.agent.deletedFolderInUse":
+    "已删除助手的文件夹仍在使用中。请关闭该助手启动的程序，并断开连接在该文件夹内的驱动器。之后 OpenBot 会自动删除该文件夹。",
+  "error.agent.deletedFilesRefused":
+    "电脑拒绝删除已删除助手的部分文件。请关闭该助手启动的程序，或重启运行过它的电脑，OpenBot 会自动删除这些文件。如果 OpenBot 的 Agents 文件夹中仍有文件，请让管理员删除它们。",
   "error.agent.deleteWhenFolderFree":
     "OpenBot 中的其他工作仍在使用此助手的文件夹。该工作结束后，OpenBot 会删除此助手。如果 OpenBot 在此之前关闭或重启，请再次删除此助手。",
   "error.agent.duplicationBusy": "该智能体正在复制中。",

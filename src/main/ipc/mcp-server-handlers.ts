@@ -102,7 +102,7 @@ interface McpServerIpcDependencies {
   startToolRuntimes: () => void;
   ensureToolRuntimesReady: OmitThisParameter<ProviderRuntimeManager["ensureToolRuntimesReady"]>;
   toolRuntimes: () => McpToolRuntimes;
-  relay: Pick<SignInRelayClient, "run" | "page" | "open" | "paste" | "receivesDeepLink">;
+  relay: Pick<SignInRelayClient, "run" | "page" | "open" | "paste" | "receivesDeepLink" | "cancel">;
   writeClipboard: (text: string) => Promise<void>;
 }
 
@@ -322,7 +322,11 @@ export function mcpServerIpcHandlers({
       cancelMcpSignIn: scopedHandler(parseCancelMcpSignIn, {
         local: (parsed) => service.cancelMcpSignIn(parsed),
         remote: (parsed, serverId) => {
-          requireRemoteSignIn(serverId);
+          if (relay.cancel(remotePageKey(serverId, parsed.url))) return;
+          if (!remoteServers.supportsCapability(serverId, MCP_SIGN_IN_CAPABILITY)) {
+            if (remoteServers.supportsCapability(serverId, SIGN_IN_RELAY_CAPABILITY)) return;
+            requireRemoteSignIn(serverId);
+          }
           return runCauseEffect(
             remoteServers.request(serverId, MCP_SIGN_IN_ROUTES.cancel, () => undefined, {
               method: "POST",

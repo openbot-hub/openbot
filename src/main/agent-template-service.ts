@@ -59,12 +59,12 @@ function snapshotProblemText(problem: AgentTemplateSnapshotProblem): string {
     case "localSkills":
       return sourceText("error.marketplace.templateLocalSkills", { count: AGENT_TEMPLATE_LIMITS.embeddedSkills });
     case "skill":
-      return sourceText("error.marketplace.templateSkill", { name: problem.name });
+      return sourceText("error.marketplace.templateSkill", { name: redactTextBeforePublish(problem.name) });
     case "routines":
       return sourceText("error.marketplace.templateRoutines", { count: INPUT_LIMITS.agentRoutines });
     case "routine":
       return sourceText("error.marketplace.templateRoutine", {
-        name: problem.name || sourceText("error.marketplace.templateRoutineNoName"),
+        name: redactTextBeforePublish(problem.name) || sourceText("error.marketplace.templateRoutineNoName"),
         count: INPUT_LIMITS.routineName,
       });
     case "tooLarge":
@@ -449,26 +449,23 @@ function assertNoSecrets(snapshot: AgentTemplateSnapshot): void {
       snapshot.description,
     ],
     ...snapshot.routines.flatMap((routine): SecretField[] => {
-      const message = sourceText("error.marketplace.secretInRoutine", { name: routine.name });
-      const savedValueMessage = sourceText("error.marketplace.savedSecretInRoutine", {
-        name: redactTextBeforePublish(routine.name),
-      });
+      const safeName = redactTextBeforePublish(routine.name);
+      const message = sourceText("error.marketplace.secretInRoutine", { name: safeName });
+      const savedValueMessage = sourceText("error.marketplace.savedSecretInRoutine", { name: safeName });
       return [
         [message, savedValueMessage, routine.name],
         [message, savedValueMessage, routine.instruction],
       ];
     }),
-    ...snapshot.skills.flatMap((skill): SecretField[] =>
-      skill.kind === "embedded"
-        ? [
-            [
-              sourceText("error.marketplace.secretInSkill", { name: skill.name }),
-              sourceText("error.marketplace.savedSecretInSkill", { name: redactTextBeforePublish(skill.name) }),
-              skill.markdown,
-            ],
-          ]
-        : [],
-    ),
+    ...snapshot.skills.flatMap((skill): SecretField[] => {
+      const safeName = redactTextBeforePublish(skill.name);
+      const message = sourceText("error.marketplace.secretInSkill", { name: safeName });
+      const savedValueMessage = sourceText("error.marketplace.savedSecretInSkill", { name: safeName });
+      return [
+        [message, savedValueMessage, skill.name],
+        ...(skill.kind === "embedded" ? [[message, savedValueMessage, skill.markdown] satisfies SecretField] : []),
+      ];
+    }),
   ];
   for (const [message, savedValueMessage, text] of fields)
     if (containsSecret(text)) throw new Error(containsSecretBesidesSavedValues(text) ? message : savedValueMessage);

@@ -37,6 +37,7 @@ export function createSidebarLayoutActions(deps: {
   announceError: (cause: unknown) => void;
   assignedSectionId: (chatId: string) => string;
   canPinDraggedSidebarItem: () => boolean;
+  chatKind: (chatId: string) => "agent" | "channel" | null;
   chatName: (chatId: string) => string;
   draggedSidebarItem: () => SidebarPinnedItem | null;
   filteredChatsBySection: () => Map<string, SidebarChatItem[]>;
@@ -57,6 +58,7 @@ export function createSidebarLayoutActions(deps: {
     announceError,
     assignedSectionId,
     canPinDraggedSidebarItem,
+    chatKind,
     chatName,
     chatPinnedItems,
     draggedSidebarItem,
@@ -128,6 +130,7 @@ export function createSidebarLayoutActions(deps: {
   }
 
   function assignChatSection(chatId: string, sectionId: string | null): void {
+    if (chatKind(chatId) === "agent" && props.canMoveAgent?.(chatId) === false) return;
     void saveSidebarFolder(props, { type: "assign", agentId: chatId, sectionId }).catch(announceError);
   }
 
@@ -259,17 +262,20 @@ export function createSidebarLayoutActions(deps: {
       announce(t("sidebar.section.layoutUnsupported"));
       return;
     }
-    let action: SidebarLayoutAction | null = null;
-    let sectionId = assignedSectionId(source.id);
-    if (target?.kind === "chat") {
-      action = moveChatAction(source.id, target.target);
-      sectionId = target.target.sectionId;
-    } else if (target?.kind === "section") {
-      sectionId = target.sectionId;
-      if (assignedSectionId(source.id) !== target.sectionId) action = appendChatAction(source.id, target.sectionId);
-    }
     const ref = pinnedRef(source.key);
     if (!ref) return;
+    let action: SidebarLayoutAction | null = null;
+    let sectionId = assignedSectionId(source.id);
+    const canMove = ref.kind !== "agent" || (props.canMoveAgent?.(source.id) ?? true);
+    if (canMove) {
+      if (target?.kind === "chat") {
+        action = moveChatAction(source.id, target.target);
+        sectionId = target.target.sectionId;
+      } else if (target?.kind === "section") {
+        sectionId = target.sectionId;
+        if (assignedSectionId(source.id) !== target.sectionId) action = appendChatAction(source.id, target.sectionId);
+      }
+    }
     try {
       if (action) await props.onMutateLayout(action);
       props.onUnpin(ref);
@@ -291,6 +297,7 @@ export function createSidebarLayoutActions(deps: {
 
     if (source.kind === "chat") {
       if (target?.kind === "pinned") pinDraggedSidebarItem();
+      else if (chatKind(source.id) === "agent" && props.canMoveAgent?.(source.id) === false) return;
       else if (target?.kind === "chat") moveDraggedChat(source.id, target.target);
       else if (target?.kind === "section") {
         void props

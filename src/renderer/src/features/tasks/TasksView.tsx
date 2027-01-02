@@ -130,6 +130,7 @@ interface TasksViewProps {
   onOpenInChat?: ((task: AgentTask) => void) | undefined;
   sendShortcut?: SendShortcut | undefined;
   ownChatColor?: AvatarColor | undefined;
+  isOwnSender?: ((senderId: string) => boolean) | undefined;
   responseStyle?: ResponseStyle | undefined;
   turnStepLines?: TurnStepLines | undefined;
 }
@@ -937,6 +938,12 @@ export function TasksView(props: TasksViewProps) {
               agent={agent()}
               bubbleStyle={bubbleStyle()}
               ownChatColor={props.ownChatColor}
+              otherAuthor={(message) => {
+                const sender = message.author === "you" ? message.senderMember : undefined;
+                return sender && props.isOwnSender && !props.isOwnSender(sender.id)
+                  ? { kind: "member", name: sender.name, avatarSeed: sender.id }
+                  : undefined;
+              }}
               responseStyle={props.responseStyle}
               agents={props.agents}
               namedAgents={props.namedAgents}

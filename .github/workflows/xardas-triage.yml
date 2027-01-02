@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
   issues: write
   pull-requests: read
 
@@ -18,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: openbot-hub/xardas
-          ref: 07e1ac077e371fb4709e4b3989b3758c96d2fc4c
+          ref: a32705b05ddc23960686452a14c8ae82f5ca7e61
           token: ${{ secrets.XARDAS_READ_TOKEN }}
           path: .xardas
           persist-credentials: false
@@ -31,3 +32,4 @@ jobs:
           confirm-model: claude-sonnet-5-6
           score-features: "true"
           score-bugs: "true"
+          reporters-url: https://api.openbot.run/v1/feedback/reporters

@@ -30,6 +30,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { isOneOf } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
+import { redactBeforeSend } from "@openbot/logging";
 import { Duration, Effect, Schema, Semaphore } from "effect";
 import {
   checkMediaInputSize,
@@ -186,7 +187,7 @@ function creditJobRequest(
   return {
     jobId,
     model: model.id,
-    prompt: request.prompt.slice(0, CREDIT_MEDIA_PROMPT_LIMIT),
+    prompt: redactBeforeSend(request.prompt).slice(0, CREDIT_MEDIA_PROMPT_LIMIT),
     aspect: chosen(model.aspects, specs.aspect, model.defaultAspect),
     resolution:
       specs.resolution === null

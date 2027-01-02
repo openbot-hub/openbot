@@ -208,6 +208,10 @@ export const messages = {
     "Boshqa dastur hali ham oʻchirilgan agent jildidan foydalanmoqda. Oʻsha dasturni yoping va OpenBot jildni oʻzi oʻchiradi.",
   "error.agent.deletedFolderRefused":
     "Windows oʻchirilgan agentning ayrim fayllarini oʻchirishni rad etdi. Agent ishga tushirgan dasturlarni yoping yoki kompyuterni qayta ishga tushiring, shunda OpenBot fayllarni oʻzi oʻchiradi. Agar fayllar OpenBotʼning Agents jildida qolsa, administratordan ularni oʻchirishni soʻrang.",
+  "error.agent.deletedFolderInUse":
+    "Oʻchirilgan agent jildi hali ham ishlatilmoqda. Agent ishga tushirgan dasturlarni yoping va shu jild ichiga ulangan disklarni uzing. Shundan keyin OpenBot jildni oʻzi oʻchiradi.",
+  "error.agent.deletedFilesRefused":
+    "Kompyuter oʻchirilgan agentning ayrim fayllarini oʻchirishni rad etdi. Agent ishga tushirgan dasturlarni yoping yoki kompyuterni qayta ishga tushiring, shunda OpenBot fayllarni oʻzi oʻchiradi. Agar fayllar OpenBotʼning Agents jildida qolsa, administratordan ularni oʻchirishni soʻrang.",
   "error.agent.deleteWhenFolderFree":
     "OpenBotʼdagi boshqa ish hali ham ushbu agent jildidan foydalanmoqda. Oʻsha ish tugagach OpenBot ushbu agentni oʻchiradi. Agar ungacha OpenBot yopilsa yoki qayta ishga tushsa, ushbu agentni qayta oʻchiring.",
   "error.agent.duplicationBusy": "Ushbu agentdan nusxa olish allaqachon jarayonda.",

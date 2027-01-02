@@ -220,6 +220,7 @@ interface StoredMessage {
   reminderRef?: ReminderReference;
   takeoverAnswer?: true;
   fromScript?: true;
+  joinsThread?: true;
   workflowRunReport?: WorkflowRunReport;
   createdAt: string;
 }
@@ -511,6 +512,7 @@ interface EnqueueInput {
   reminder?: { ref?: ReminderReference; current(): boolean };
   takeoverAnswer?: boolean;
   fromScript?: boolean;
+  joinsThread?: boolean;
   workflowRunReport?: WorkflowRunReport;
   draftIds?: string[];
   voiceRecordingDraftId?: string;
@@ -1056,13 +1058,13 @@ export class MailboxStore {
       this.#keptThreadSenders,
       this.#state.messages,
       () => new Map(),
-      (threads, { taskId: threadTaskId, sender, senderMember }) => {
+      (threads, { taskId: threadTaskId, sender, senderMember, joinsThread }) => {
         if (!threadTaskId) return;
         const senders = threads.get(threadTaskId) ?? {
           starterAgentId: sender.kind === "agent" ? sender.agentId : null,
           memberIds: new Set(),
         };
-        if (senderMember) senders.memberIds.add(senderMember.id);
+        if (senderMember && !joinsThread) senders.memberIds.add(senderMember.id);
         threads.set(threadTaskId, senders);
       },
     );
@@ -1308,6 +1310,7 @@ export class MailboxStore {
           : {}),
         ...(input.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
         ...(input.fromScript ? { fromScript: true as const } : {}),
+        ...(input.joinsThread ? { joinsThread: true as const } : {}),
         ...(input.workflowRunReport ? { workflowRunReport: input.workflowRunReport } : {}),
         createdAt,
       };
@@ -8139,6 +8142,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     (value.reminderRef === undefined || (value.reminder === true && isReminderReference(value.reminderRef))) &&
     (value.takeoverAnswer === undefined || value.takeoverAnswer === true) &&
     (value.fromScript === undefined || value.fromScript === true) &&
+    (value.joinsThread === undefined || value.joinsThread === true) &&
     (value.workflowRunReport === undefined || isWorkflowRunReport(value.workflowRunReport)) &&
     isString(value.createdAt)
   );

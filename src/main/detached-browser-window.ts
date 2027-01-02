@@ -89,7 +89,10 @@ export class DetachedBrowserWindow {
     this.#options.browser.setPictureInPictureWindow(window, { shortcuts: true });
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     window.webContents.on("will-navigate", (event, targetUrl) => {
-      if (!isTrustedRendererUrl(targetUrl)) event.preventDefault();
+      if (!isTrustedRendererUrl(targetUrl, this.#options.developmentUrl)) event.preventDefault();
+    });
+    window.webContents.on("will-redirect", (event, targetUrl) => {
+      if (event.isMainFrame && !isTrustedRendererUrl(targetUrl, this.#options.developmentUrl)) event.preventDefault();
     });
     const sendBounds = () => {
       if (window.isDestroyed()) return;

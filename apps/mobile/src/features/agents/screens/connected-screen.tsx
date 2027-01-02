@@ -119,6 +119,7 @@ import { setHomeSearchUnavailable } from "@/features/search/model/home-search-re
 import { useAppDrawer, useServerSwitching } from "@/features/servers/components/app-drawer-shell";
 import { PlanLimitsHeaderButton } from "@/features/servers/components/plan-limits-header-button";
 import { usePlanLimits } from "@/features/servers/model/plan-limits";
+import { useAgentAccessLevels } from "@/features/servers/model/use-server-roles";
 import { saveChatOrderPreference, useChatOrderPreference } from "@/features/settings/model/chat-order";
 import { useMutedAgentIds } from "@/features/settings/model/notification-levels";
 import { ConnectionHeaderStatus } from "@/features/workspace/components/connection-header-status";
@@ -843,6 +844,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   });
   const pinCount = pinnedAgentIds.length + pinnedChannelIds.length;
   const editableLayout = activeServerOnline ? sidebarLayout : null;
+  const agentAccess = useAgentAccessLevels(serverId);
+  const agentAccessRef = useRef(agentAccess);
+  agentAccessRef.current = agentAccess;
   const dragScreen = useMemo<ChatDragScreen>(
     () => ({
       items,
@@ -854,6 +858,7 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       ],
       collapsedSectionIds,
       drops: editableLayout === null ? "none" : sidebarChatOrderSortsSections(chatOrder) ? "folders" : "positions",
+      canMoveChat: (chat) => chat.kind !== "agent" || agentAccessRef.current.level(chat.id) !== "view",
       canPin: canAddChatPin(pinCount),
       scrollInsets: { top: headerHeight, bottom: insets.bottom + HOME_SEARCH_HEIGHT },
       beginScroll: () => {

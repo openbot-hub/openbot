@@ -8,6 +8,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
+import { isMcpSignInCancelled } from "../servers/mcp-servers";
 import { openWebLink } from "./web-attachments";
 import { webMcpRelay } from "./web-mcp-relay";
 
@@ -49,7 +50,8 @@ export function webMessageLinks(request: () => TeamApiRequest, enabled: () => bo
         show = resolve;
         shown.set(page, resolve);
         done.then(
-          (result) => resolve(result.error === null ? null : new Error(result.error)),
+          (result) =>
+            resolve(result.error === null || isMcpSignInCancelled(result.error) ? null : new Error(result.error)),
           () => resolve(null),
         );
       });

@@ -19,6 +19,7 @@ import {
   BUG_REPORT_REGRESSIONS,
   BUG_REPORT_SEVERITIES,
   type BugReportArea,
+  type BugReportSeverity,
   bugReportFormUrl,
   bugReportPlatform,
   bugReportProviderFacts,
@@ -680,6 +681,11 @@ const FEEDBACK_ERRORS = 5;
 const FEEDBACK_ERROR_AGE_MS = 60 * 60 * 1000;
 const FEEDBACK_ERROR_LENGTH = 280;
 const FEEDBACK_ERROR_THREADS = 200;
+const BLOCKED_SEVERITY: BugReportSeverity = "Blocked, with no workaround";
+const MINOR_SEVERITIES: ReadonlySet<BugReportSeverity> = new Set([
+  "Works, but incorrectly or slowly",
+  "Visual or text problem",
+]);
 const FEEDBACK_NEW_REPORT_MS = 60 * 60_000;
 const FEEDBACK_NEW_REPORT_RECHECK_MS = 2 * 60_000;
 const ROUTINE_RUN_TURNS = 200;
@@ -1256,6 +1262,7 @@ export class OpenBotToolRouter {
     string,
     { at: number; turn: string; tool: string; text: string; count: number; laterSuccess: boolean }[]
   >();
+  readonly #turnSuccesses = new Map<string, { turn: string; tools: Set<string> }>();
   readonly #pendingMessageSends = new Map<string, Deferred.Deferred<QueuedMessageReceipt, ToolOperationFailed>>();
   readonly #feedbackChecks = new Map<number, number>();
   readonly #routineRunTurns = new Map<string, RoutineRunTurn>();
@@ -2921,10 +2928,20 @@ export class OpenBotToolRouter {
     const { provider } = agent;
     const providerVersion = this.#hooks.providerVersion(provider) ?? "";
     const facts = this.#feedbackFacts ?? { platform: bugReportPlatform(process.platform) };
-    const occurrences =
+    const details = [args.title, args.text, args.details].filter(isString).join(" ");
+    const named = isString(args.operation) ? args.operation.replace(/^openbot\./u, "") : "";
+    const operations = idea
+      ? []
+      : this.#reportedTools(params.threadId, params.turnId, named, details, args.found_by === "agent");
+    const failed = this.#turnFailures(params.threadId, params.turnId, operations);
+    const reported =
       typeof args.occurrences === "number" && Number.isSafeInteger(args.occurrences) && args.occurrences > 0
         ? args.occurrences
         : null;
+    const counted = failed.count > 0 && (reported !== null || !isOneOf(BUG_REPORT_FREQUENCIES, args.frequency));
+    const occurrences = counted ? Math.max(reported ?? 0, failed.count) : reported;
+    const severity = isOneOf(BUG_REPORT_SEVERITIES, args.severity) ? args.severity : null;
+    const blocked = args.found_by === "agent" && failed.blocked;
     const bug = {
       title,
       description: text(args.text),
@@ -2936,7 +2953,11 @@ export class OpenBotToolRouter {
           ? { frequency: args.frequency }
           : {}),
       ...(isOneOf(BUG_REPORT_REGRESSIONS, args.regression) ? { regression: args.regression } : {}),
-      ...(isOneOf(BUG_REPORT_SEVERITIES, args.severity) ? { severity: args.severity } : {}),
+      ...(blocked && (severity === null || MINOR_SEVERITIES.has(severity))
+        ? { severity: BLOCKED_SEVERITY }
+        : severity
+          ? { severity }
+          : {}),
     };
     const feature = {
       title,
@@ -2979,14 +3000,7 @@ export class OpenBotToolRouter {
       foundBy: args.found_by === "agent" ? "agent" : "user",
       recentErrors: idea
         ? ""
-        : this.#recentErrors(
-            senderAgentId,
-            params.threadId,
-            params.turnId,
-            title,
-            bug.area,
-            isString(args.operation) ? args.operation.replace(/^openbot\./u, "") : "",
-          ),
+        : this.#recentErrors(senderAgentId, params.threadId, params.turnId, title, bug.area, operations),
       sameAs,
     });
     if (!feedback) return openBotToolFailure("title and text must not be empty.");
@@ -3164,6 +3178,15 @@ export class OpenBotToolRouter {
     if (tool === "send_feedback" || tool === "withdraw_feedback") return result;
     const history = this.#toolFailures.get(threadId);
     if (result.success) {
+      const successes = this.#turnSuccesses.get(threadId);
+      this.#turnSuccesses.delete(threadId);
+      this.#turnSuccesses.set(
+        threadId,
+        successes?.turn === turnId
+          ? { turn: turnId, tools: successes.tools.add(tool) }
+          : { turn: turnId, tools: new Set([tool]) },
+      );
+      dropOldest(this.#turnSuccesses, FEEDBACK_ERROR_THREADS);
       for (const event of history ?? []) if (event.tool === tool && event.turn === turnId) event.laterSuccess = true;
       return result;
     }
@@ -3193,10 +3216,7 @@ export class OpenBotToolRouter {
         { at: now, tool, turn: turnId, text, count, laterSuccess: false },
       ].slice(-FEEDBACK_ERRORS),
     );
-    if (this.#toolFailures.size > FEEDBACK_ERROR_THREADS) {
-      const [oldest] = this.#toolFailures.keys();
-      if (oldest !== undefined) this.#toolFailures.delete(oldest);
-    }
+    dropOldest(this.#toolFailures, FEEDBACK_ERROR_THREADS);
     if (count !== 2) return result;
     return {
       ...result,
@@ -3210,13 +3230,40 @@ export class OpenBotToolRouter {
     };
   }
 
+  #reportedTools(threadId: string, turnId: string, named: string, details: string, foundByAgent: boolean): string[] {
+    if (named) return [named];
+    const since = Date.now() - FEEDBACK_ERROR_AGE_MS;
+    const failures = (this.#toolFailures.get(threadId) ?? []).filter((failure) => failure.at >= since);
+    const words = new Set(details.split(/[^a-zA-Z0-9_]+/u));
+    const mentioned = failures.map((failure) => failure.tool).filter((tool) => tool.includes("_") && words.has(tool));
+    if (mentioned.length) return [...new Set(mentioned)];
+    if (!foundByAgent) return [];
+    const open = new Set(
+      failures.filter((failure) => failure.turn === turnId && !failure.laterSuccess).map((failure) => failure.tool),
+    );
+    return open.size === 1 ? [...open] : [];
+  }
+
+  #turnFailures(threadId: string, turnId: string, tools: readonly string[]): { count: number; blocked: boolean } {
+    const counts = new Map<string, number>();
+    for (const failure of this.#toolFailures.get(threadId) ?? [])
+      if (failure.turn === turnId && tools.includes(failure.tool))
+        counts.set(failure.tool, (counts.get(failure.tool) ?? 0) + failure.count);
+    const successes = this.#turnSuccesses.get(threadId);
+    const worked = (tool: string) => successes?.turn === turnId && successes.tools.has(tool);
+    return {
+      count: Math.max(0, ...counts.values()),
+      blocked: [...counts].some(([tool, count]) => count >= 2 && !worked(tool)),
+    };
+  }
+
   #recentErrors(
     agentId: string,
     threadId: string,
     turnId: string,
     title: string,
     area: BugReportArea | undefined,
-    operation: string,
+    operations: readonly string[],
   ): string {
     const since = Date.now() - FEEDBACK_ERROR_AGE_MS;
     const terms = feedbackSearchTerms(title);
@@ -3230,12 +3277,12 @@ export class OpenBotToolRouter {
       if (lines.size >= FEEDBACK_ERRORS) break;
       if (failure.at < since) continue;
       const label = this.#hooks.redactMcp(redactText(`openbot.${failure.tool}`));
-      if (operation ? operation !== failure.tool : !related(`${label} ${failure.text}`)) continue;
+      if (operations.length ? !operations.includes(failure.tool) : !related(`${label} ${failure.text}`)) continue;
       const note = failure.laterSuccess ? ", later call succeeded" : "";
       lines.add(this.#hooks.redactMcp(redactText(`${label} (${failure.count} failed${note}): ${failure.text}`)));
     }
     for (const message of (snapshot?.messages ?? []).slice(-100).reverse()) {
-      if (message.turnId !== turnId && !operation) continue;
+      if (message.turnId !== turnId && !operations.length) continue;
       for (const step of message.trace?.steps.toReversed() ?? []) {
         if (lines.size >= FEEDBACK_ERRORS) break;
         if (
@@ -3249,7 +3296,10 @@ export class OpenBotToolRouter {
         const text = this.#hooks
           .redactMcp(redactText(`${step.text ?? ""} ${step.error}`.replace(/\s+/gu, " ").trim()))
           .slice(0, FEEDBACK_ERROR_LENGTH);
-        if (operation ? step.text?.split(/[^a-zA-Z0-9_]+/u).includes(operation) : related(text)) lines.add(text);
+        const matches = operations.length
+          ? step.text?.split(/[^a-zA-Z0-9_]+/u).some((word) => operations.includes(word))
+          : related(text);
+        if (matches) lines.add(text);
       }
     }
     return [...lines].join("\n").slice(0, FEEDBACK_LIMITS.errors);
@@ -7294,6 +7344,12 @@ const PERSON_WAITS = {
 
 const PROVIDER_UNSUPPORTED_NOTE =
   "Recipient is busy and its provider cannot take mid-turn messages. Saved and starts by itself after—do not send it again.";
+
+function dropOldest(entries: Map<string, unknown>, limit: number): void {
+  if (entries.size <= limit) return;
+  const [oldest] = entries.keys();
+  if (oldest !== undefined) entries.delete(oldest);
+}
 
 function sentDelivery(
   delivery: QueuedMessageReceipt["deliveries"][number],

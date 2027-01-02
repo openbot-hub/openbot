@@ -13,7 +13,7 @@ import { followAppearance, windowBackgroundColor } from "./window-appearance";
 
 interface BrowserPictureInPictureOptions {
   mainWindow: BrowserWindow;
-  browser: BrowserHost;
+  browser: Pick<BrowserHost, "setPictureInPictureWindow" | "setPictureInPictureOverlayView">;
   preloadPath: string;
   iconPath: string;
   developmentUrl?: string | undefined;
@@ -107,11 +107,17 @@ export class BrowserPictureInPicture {
     }
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     window.webContents.on("will-navigate", (event, targetUrl) => {
-      if (!isTrustedRendererUrl(targetUrl)) event.preventDefault();
+      if (!isTrustedRendererUrl(targetUrl, this.#options.developmentUrl)) event.preventDefault();
+    });
+    window.webContents.on("will-redirect", (event, targetUrl) => {
+      if (event.isMainFrame && !isTrustedRendererUrl(targetUrl, this.#options.developmentUrl)) event.preventDefault();
     });
     controlsView.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     controlsView.webContents.on("will-navigate", (event, targetUrl) => {
-      if (!isTrustedRendererUrl(targetUrl)) event.preventDefault();
+      if (!isTrustedRendererUrl(targetUrl, this.#options.developmentUrl)) event.preventDefault();
+    });
+    controlsView.webContents.on("will-redirect", (event, targetUrl) => {
+      if (event.isMainFrame && !isTrustedRendererUrl(targetUrl, this.#options.developmentUrl)) event.preventDefault();
     });
     const sendBounds = () => {
       if (window.isDestroyed()) return;

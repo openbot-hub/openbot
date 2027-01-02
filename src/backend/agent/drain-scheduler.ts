@@ -3643,11 +3643,13 @@ export class DrainScheduler {
     for (const { delivery: item, senderTaskId } of batch) {
       if (snapshot.messages.some((message) => message.id === item.id)) continue;
       pushed.push(item.id);
+      const member = this.#mailbox.senderMember(item.messageId);
       snapshot.messages.push({
         id: item.id,
         author: item.sender.kind === "agent" ? "agent" : "user",
         source: item.sender.kind === "agent" ? "agent" : item.sender.kind === "routine" ? "routine" : "user",
         ...(item.sender.kind === "agent" ? { senderAgentId: item.sender.agentId } : {}),
+        ...(member && isMcpTaskSender(member.id) ? { senderMember: structuredClone(member) } : {}),
         replyToMessageId: item.replyToMessageId,
         attachments: item.attachments,
         delivery: { id: item.id, status: "starting", position: null },
