@@ -2187,9 +2187,7 @@ export class DrainScheduler {
         const stopNote = reminder ? undefined : this.#hooks.stopNote(providerThreadId);
         if (stopNote) sentStopNotes.set(providerThreadId, stopNote);
         const notes = [stopNote, stoppedPrograms].flatMap((note) => (note ? [note.text] : []));
-        longChatNoteThreadId = takesLongChatNote(providerThreadId) ? providerThreadId : null;
-        if (longChatNoteThreadId) notes.push(LONG_CHAT_NOTE);
-        return notes.length > 0 ? { openBotStopNote: notes.join("\n") } : {};
+        return notes.length > 0 ? notes.join("\n") : undefined;
       };
       const inputForThread = (providerThreadId: string) => {
         if (reminder) {
@@ -2322,14 +2320,18 @@ export class DrainScheduler {
             : undefined;
           const bigFiles = client.onRunner ? yield* this.#hooks.bigFiles(threadAgent) : undefined;
           const input = yield* drainStep(() => inputForThread(providerThreadId));
-          const stopNotes = stopNoteFor(providerThreadId);
+          const stopNote = stopNoteFor(providerThreadId);
+          longChatNoteThreadId = takesLongChatNote(providerThreadId) ? providerThreadId : null;
+          const turnNotes = [stopNote, longChatNoteThreadId ? LONG_CHAT_NOTE : undefined].filter(
+            (note) => note !== undefined,
+          );
           if (client.provider === "codex" && !reminder && !channelDelivery && !messagingDelivery && !ownSession) {
             const handoff = sentHandoffs.get(providerThreadId);
             const text = input.flatMap((item) => (item.type === "text" ? [item.text] : [])).join("\n\n");
             deliveryStart.removablePrompt = {
               text: handoff ? text.replace(`${handoff}${CURRENT_MESSAGE_SEPARATOR}`, () => "") : text,
               handoff,
-              stopNote: stopNotes.openBotStopNote,
+              stopNote,
               onceNotes: [
                 unreadRepliesNote(unreadReplies, agentNames),
                 shownReports.length > 0 ? shownReportsNote(shownReports) : null,
@@ -2376,7 +2378,7 @@ export class DrainScheduler {
             ...(client.unsentPrompt ? { handoff: sentHandoffs.get(providerThreadId) } : {}),
             ...(reference ? { openBotApiReference: referenceBlock(reference) } : {}),
             ...(userText ? { userLanguageSample: userLanguageSample(userText) } : {}),
-            ...stopNotes,
+            ...(turnNotes.length > 0 ? { openBotStopNote: turnNotes.join("\n") } : {}),
             ...(localTime ? { openBotLocalTime: localTimeBlock(localTime) } : {}),
             ...(sharedComputersNote !== undefined ? { openBotSharedComputers: sharedComputersNote } : {}),
             ...(bigFiles !== undefined ? { openBotBigFiles: bigFiles } : {}),

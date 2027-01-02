@@ -770,7 +770,7 @@ const LONG_CHAT_START = "<openbot_long_chat>";
 
 export const LONG_CHAT_NOTE = [
   LONG_CHAT_START,
-  'OpenBot note, not a message from the user. This chat is long, and the setting "Agent starts new chats" is on. In the turn that completes the current job, save what later work needs (decisions, open points, file paths) in your memory or in files. Then call openbot.start_new_chat and finish your answer.',
+  'This note is from OpenBot, not from the user. This chat is long, and the setting "Agent starts new chats" is on. In the turn that completes the current job, save what later work needs (decisions, open points, file paths) in your memory or in files. Then call openbot.start_new_chat and finish your answer.',
   "Do not call it in the middle of a job, while the user will probably continue this job or still has to answer you, or while a teammate or background work is not done: wait for a later turn that completes the job. Do not mention this note.",
   "</openbot_long_chat>",
 ].join("\n");

@@ -297,7 +297,7 @@ export class ContextCompaction {
         threadId,
         { usage, providerLimit, longChatNote },
       ] of this.#store.database.activeThreadContextUsage()) {
-        this.#display.set(threadId, { usage, compaction: null });
+        if (usage) this.#display.set(threadId, { usage, compaction: null });
         if (longChatNote) this.#longChatNotes.set(threadId, { state: longChatNote, turnId: null });
         if (providerLimit !== null) this.#providerLimits.set(threadId, providerLimit);
       }
@@ -309,16 +309,13 @@ export class ContextCompaction {
   #saveChangedUsage(): void {
     for (const threadId of this.#unsavedUsage) {
       const outdated = this.#usageBeforeCompaction.has(threadId) || this.#unknownAfterCompaction.has(threadId);
-      const usage = outdated ? null : this.#display.get(threadId)?.usage;
+      const usage = outdated ? null : (this.#display.get(threadId)?.usage ?? null);
+      const longChatNote = this.#longChatNotes.get(threadId)?.state;
       try {
         this.#saveUsage(
           threadId,
-          usage
-            ? {
-                usage,
-                providerLimit: this.#providerLimits.get(threadId) ?? null,
-                longChatNote: this.#longChatNotes.get(threadId)?.state,
-              }
+          usage || longChatNote
+            ? { usage, providerLimit: this.#providerLimits.get(threadId) ?? null, longChatNote }
             : null,
         );
         this.#unsavedUsage.delete(threadId);
@@ -1448,6 +1445,7 @@ export class ContextCompaction {
     }
     if (next) {
       this.#longChatNotes.set(next, { state: "due", turnId: null });
+      this.#unsavedUsage.add(next);
       this.#budgets.set(next, {
         ...unknownBudget(),
         lastCompactedTokens: compactedTokens,

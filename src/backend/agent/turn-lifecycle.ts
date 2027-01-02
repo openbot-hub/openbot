@@ -8542,9 +8542,11 @@ export class TurnLifecycle {
           });
           return Effect.succeed(isRequestTimeout(error.cause, "thread/revert") ? "unknown" : "kept");
         }),
-        Effect.tap((outcome) =>
-          outcome === "kept" ? Effect.void : (this.#hooks.forgetDeliveredTurnContext?.(threadId) ?? Effect.void),
-        ),
+        Effect.tap((outcome) => {
+          if (outcome === "kept") return Effect.void;
+          this.#compaction.longChatNoteLost(threadId, turnId);
+          return this.#hooks.forgetDeliveredTurnContext?.(threadId) ?? Effect.void;
+        }),
       );
   }
 

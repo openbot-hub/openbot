@@ -61,6 +61,7 @@ const lines = fs.existsSync(transcript)
   : [];
 const copy = lines.some((entry) => entry.type === "custom-title" && entry.customTitle === "OpenBot (background compaction)");
 let parentUuid = lines.filter((entry) => typeof entry.uuid === "string" && ["user", "assistant", "system"].includes(entry.type)).at(-1)?.uuid ?? null;
+let sizeUnknown = false;
 let contextTokens = fs.existsSync(tokensFile) ? Number(fs.readFileSync(tokensFile, "utf8")) : 0;
 const setTokens = (value) => {
   contextTokens = value;
@@ -90,7 +91,7 @@ const compact = (message) => {
     content: "This session is being continued from a previous conversation that ran out of context. Summary." } });
   fs.appendFileSync(transcript, "\\n");
   write(frame({ type: "system", subtype: "compact_boundary", uuid: boundary,
-    compact_metadata: { trigger: "manual", pre_tokens: contextTokens, post_tokens: ${COPY_TOKENS} } }));
+    compact_metadata: { trigger: "manual", pre_tokens: contextTokens, ...(sizeUnknown ? {} : { post_tokens: ${COPY_TOKENS} }) } }));
   setTokens(${COPY_TOKENS});
   write(frame({ type: "system", subtype: "status", status: null, compact_result: "success", uuid: randomUUID() }));
   result(message, "Compacted.");
@@ -102,6 +103,7 @@ const turn = (message) => {
   if (text === "/compact") {
     if (!copy) {
       log({ event: "live-compact" });
+      sizeUnknown = true;
       compact(message);
       return;
     }
@@ -188,7 +190,7 @@ const controlResponse = (request) => {
     threshold = size - ${COMPACT_BUFFER};
     log({ event: "new-size", tokens: size });
   }
-  return request.subtype === "get_context_usage"
+  return request.subtype === "get_context_usage" && !sizeUnknown
     ? { totalTokens: contextTokens, rawMaxTokens: 1000000, autoCompactThreshold: threshold, isAutoCompactEnabled: true, categories: [] }
     : {};
 };`,
@@ -834,6 +836,9 @@ async function runLongChatCase(allowed: boolean): Promise<LongChatReport> {
     await runCauseEffect(agents.initialize());
     await send("after a restart", "Seventh TOKENS=480000.");
     await send("compaction", "/compact");
+    await runCauseEffect(agents.stop());
+    agents = start();
+    await runCauseEffect(agents.initialize());
     await send("after the compaction", "Eighth TOKENS=60000.");
     await send("told after the compaction", "Ninth TOKENS=70000.");
     const told = new Set(["long chat, failed turn", "after the failed turn", "after the compaction"]);
