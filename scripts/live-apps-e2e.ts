@@ -10,8 +10,9 @@ import {
   chatVisualDocument,
   chatVisualStandaloneFrame,
 } from "@openbot/contracts/chat-visual";
-import { GAME_ENGINE_VERSION, hostedGameEngineKey } from "@openbot/contracts/game-studio";
+import { GAME_ENGINE_VERSION, hostedGameEngineKey, WEB_GAME_FILE } from "@openbot/contracts/game-studio";
 import { hostedSiteDeploymentPrefix } from "@openbot/contracts/hosted-sites";
+import type { AgentSummary, HostedSiteSummary } from "@openbot/contracts/ipc";
 import {
   LIVE_APP_FILE,
   LIVE_APP_PATH,
@@ -25,6 +26,9 @@ import { chromium, type Page } from "playwright-core";
 import { unstable_dev } from "wrangler";
 import { StudioAppData } from "../src/backend/agent/studio-app-data";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { HostedSiteFailure } from "../src/main/hosted-site-service";
+import { SHARED_GAMES_FILE, SharedGamesStore } from "../src/main/shared-games-store";
+import { StudioGameSharing } from "../src/main/studio-game-sharing";
 import {
   collectLiveAnswers,
   createLiveKeys,
@@ -556,6 +560,197 @@ async function checkSavedAppData() {
   pass("saved app data survives a restart, a half-written change and an old journal");
 }
 
+async function checkFailedLiveDeleteRetry() {
+  const root = join(out, "delete-retry");
+  await rm(root, { recursive: true, force: true });
+  const workspace = join(root, "workspace");
+  await mkdir(workspace, { recursive: true });
+  await writeFile(
+    join(workspace, WEB_GAME_FILE),
+    "<!doctype html><html><head><title>Retry</title></head><body><script>void openbot.shared.get('x')</script></body></html>",
+  );
+  let failDelete = true;
+  let replaceGone = false;
+  let siteNumber = 0;
+  const deletedKeys = new Set<string>();
+  const deleteAttempts: string[] = [];
+  const server = createServer((request, response) => {
+    response.setHeader("Content-Type", "application/json");
+    if (request.url?.startsWith(`${LIVE_APP_PATH}owner/answers`)) {
+      response.end(JSON.stringify({ answers: [], more: false }));
+      return;
+    }
+    if (request.method === "DELETE" && request.url === `${LIVE_APP_PATH}owner`) {
+      const auth = request.headers.authorization ?? "";
+      const key = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+      deleteAttempts.push(key);
+      if (failDelete) {
+        response.statusCode = 503;
+        response.end(JSON.stringify({ reason: "failed" }));
+        return;
+      }
+      deletedKeys.add(key);
+      response.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    response.statusCode = 404;
+    response.end(JSON.stringify({ reason: "missing" }));
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const liveOrigin = `http://127.0.0.1:${address.port}`;
+  const agent: AgentSummary = {
+    id: "retry-agent",
+    name: "Retry Game",
+    title: "Retry Game",
+    description: "",
+    notifications: false,
+    provider: "codex",
+    model: "gpt-5.4",
+    reasoningEffort: "medium",
+    threadId: null,
+    workspacePath: workspace,
+    preview: "",
+    updatedAt: null,
+    avatarSeed: "retry",
+    avatarHue: null,
+    avatarUrl: null,
+  };
+  const makeSite = (): HostedSiteSummary => {
+    siteNumber += 1;
+    const id = `retry-site-${siteNumber}`;
+    return {
+      id,
+      hostname: `${id}.openbot.site`,
+      url: `${liveOrigin}/`,
+      title: agent.name,
+      description: "",
+      framework: "vanilla",
+      status: "active",
+      fileCount: 2,
+      size: 200,
+      expiresAt: null,
+      updatedAt: new Date().toISOString(),
+      serverId: null,
+      liveCreditCap: 0,
+    };
+  };
+  const open = async () => {
+    const store = new SharedGamesStore(join(root, SHARED_GAMES_FILE));
+    await runCauseEffect(store.initialize());
+    const sites = {
+      list: () => Effect.succeed({ sites: [] }),
+      setLiveCreditCap: (siteId: string, liveCreditCap: number) =>
+        Effect.succeed({ ...makeSite(), id: siteId, liveCreditCap }),
+      buySiteSlots: () => Effect.succeed({ addedSlots: 1, extraSlots: 1, creditsCharged: 1 }),
+      publish: () => Effect.succeed(makeSite()),
+      replace: () => {
+        if (!replaceGone) return Effect.succeed(makeSite());
+        const gone = Object.assign(new Error("Site deleted."), { code: "site_deleted" });
+        return Effect.fail(new HostedSiteFailure({ cause: gone }));
+      },
+      delete: () => Effect.void,
+    };
+    const sharing = new StudioGameSharing({
+      store,
+      agent: (id) => (id === agent.id ? agent : undefined),
+      sites,
+      folder: join(root, "tmp"),
+      localSites: true,
+      signedIn: () => true,
+      saveAnswers: () => Effect.void,
+    });
+    sharing.start();
+    return { store, sharing };
+  };
+  const waitFor = async (check: () => boolean, labelText: string) => {
+    for (const deadline = Date.now() + 8_000; !check(); ) {
+      assert.ok(Date.now() < deadline, labelText);
+      await new Promise((done) => setTimeout(done, 40));
+    }
+  };
+  try {
+    let { store, sharing } = await open();
+    assert.equal((await runCauseEffect(sharing.request({ kind: "share", agentId: agent.id }, agent))).kind, "shared");
+    const firstKey = store.get(agent.id)?.live?.ownerKey;
+    assert.ok(firstKey);
+    assert.equal((await runCauseEffect(sharing.request({ kind: "stop", agentId: agent.id }, agent))).kind, "private");
+    await waitFor(() => deleteAttempts.includes(firstKey), "Stopped site did not try to delete live data.");
+    assert.equal(store.get(agent.id)?.stopped, true);
+    await runCauseEffect(sharing.stop());
+    failDelete = false;
+    ({ store, sharing } = await open());
+    await waitFor(() => store.get(agent.id) === undefined && deletedKeys.has(firstKey), "Stopped site did not retry.");
+    await runCauseEffect(sharing.stop());
+
+    failDelete = true;
+    ({ store, sharing } = await open());
+    assert.equal((await runCauseEffect(sharing.request({ kind: "share", agentId: agent.id }, agent))).kind, "shared");
+    const secondKey = store.get(agent.id)?.live?.ownerKey;
+    assert.ok(secondKey);
+    assert.equal((await runCauseEffect(sharing.request({ kind: "stop", agentId: agent.id }, agent))).kind, "private");
+    await waitFor(() => deleteAttempts.includes(secondKey), "Second stopped site did not try delete.");
+    assert.equal((await runCauseEffect(sharing.request({ kind: "share", agentId: agent.id }, agent))).kind, "shared");
+    assert.equal(
+      store.pendingLiveDeletes().some((entry) => entry.ownerKey === secondKey),
+      true,
+    );
+    const thirdKey = store.get(agent.id)?.live?.ownerKey;
+    assert.ok(thirdKey && thirdKey !== secondKey);
+    await runCauseEffect(sharing.stop());
+    failDelete = false;
+    ({ store, sharing } = await open());
+    await waitFor(
+      () => store.pendingLiveDeletes().length === 0 && deletedKeys.has(secondKey),
+      "Re-shared stopped site did not retry deleting the old live data.",
+    );
+
+    failDelete = true;
+    replaceGone = true;
+    const thirdSiteId = store.get(agent.id)?.siteId;
+    assert.ok(thirdSiteId);
+    deletedKeys.clear();
+    assert.equal((await runCauseEffect(sharing.request({ kind: "share", agentId: agent.id }, agent))).kind, "shared");
+    assert.equal(
+      store.pendingLiveDeletes().some((entry) => entry.siteId === thirdSiteId),
+      true,
+    );
+    const fourthSiteId = store.get(agent.id)?.siteId;
+    const fourthKey = store.get(agent.id)?.live?.ownerKey;
+    assert.ok(fourthSiteId && fourthSiteId !== thirdSiteId && fourthKey);
+    replaceGone = false;
+    await runCauseEffect(sharing.stop());
+    failDelete = false;
+    ({ store, sharing } = await open());
+    await waitFor(
+      () => store.pendingLiveDeletes().length === 0 && deletedKeys.has(thirdKey),
+      "Replaced gone site did not retry deleting the old live data.",
+    );
+
+    failDelete = true;
+    deletedKeys.clear();
+    await runCauseEffect(sharing.removeAgent(agent.id));
+    assert.equal(store.get(agent.id), undefined);
+    assert.equal(
+      store.pendingLiveDeletes().some((entry) => entry.siteId === fourthSiteId),
+      true,
+    );
+    await runCauseEffect(sharing.stop());
+    failDelete = false;
+    ({ store, sharing } = await open());
+    await waitFor(
+      () => store.pendingLiveDeletes().length === 0 && deletedKeys.has(fourthKey),
+      "Removed agent did not retry deleting live data.",
+    );
+    await runCauseEffect(sharing.stop());
+    pass("a failed live-data delete retries after stop, re-share, gone replace and agent removal");
+  } finally {
+    server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
 const engineBytes = Buffer.from("godot ".repeat(2_000));
 
 function loadEngine(encodings: string): Promise<Buffer> {
@@ -817,6 +1012,7 @@ document.getElementById("restart").onclick=()=>setTimeout(()=>{frame.remove();do
 
 try {
   await checkSavedAppData();
+  await checkFailedLiveDeleteRetry();
   await checkReloadKeepsSavedData();
   await checkRestartKeepsLastSave();
   await publish("active");
