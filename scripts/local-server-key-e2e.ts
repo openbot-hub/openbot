@@ -245,14 +245,14 @@ async function check() {
       accountPending: () => false,
       register: ({ devicePublicKey, name, automatic }) =>
         Effect.suspend(() => {
+          if (failedRegistrations > 0) {
+            failedRegistrations--;
+            return Effect.fail(new RemoteWorkflowError({ cause: new Error("The account service is not available.") }));
+          }
           if (removedFromAccount && automatic) {
             refusedAutomatic++;
             const cause = Object.assign(new Error("The owner removed this host."), { code: "host_removed" });
             return Effect.fail(new RemoteWorkflowError({ cause }));
-          }
-          if (failedRegistrations > 0) {
-            failedRegistrations--;
-            return Effect.fail(new RemoteWorkflowError({ cause: new Error("The account service is not available.") }));
           }
           const held = heldRegistration;
           return Effect.promise(async () => {
@@ -463,9 +463,11 @@ async function check() {
     while (registrations.length === beforeStaleList) await new Promise((resolve) => setTimeout(resolve, 30));
     await published();
     assert.equal(shown().removed, false);
+    failedRegistrations = 1;
     removedFromAccount = true;
     locals.accountListed(new Set());
     await staysRemoved(1);
+    assert.equal(failedRegistrations, 0);
     await runCauseEffect(locals.restart(server.id));
     await staysRemoved(2);
     accountId = null;
@@ -479,6 +481,13 @@ async function check() {
     await assert.rejects(runCauseEffect(locals.publish(server.id)), /not available/u);
     await staysRemoved(3);
     await runCauseEffect(locals.publish(server.id));
+    await published();
+    assert.deepEqual(shown(), { removed: false, state: "online" });
+    removedFromAccount = true;
+    locals.accountListed(new Set());
+    await staysRemoved(4);
+    removedFromAccount = false;
+    locals.accountListed(new Set([server.id]));
     await published();
     assert.deepEqual(shown(), { removed: false, state: "online" });
     const report = {

@@ -708,7 +708,7 @@ export class LocalServers {
 
   accountListed(hostIds: ReadonlySet<string>): void {
     for (const { id, serverId } of this.#registry.servers)
-      if (serverId && !hostIds.has(serverId) && this.#published.has(id))
+      if (serverId && (hostIds.has(serverId) ? this.#removed : this.#published).has(id))
         this.#background(this.checkRegistration(serverId));
   }
 
@@ -717,7 +717,7 @@ export class LocalServers {
       Effect.suspend(() => {
         const entry = this.#registry.findByServerId(serverId);
         const running = entry && this.#running.get(entry.id);
-        if (!running || !this.#published.has(entry.id)) return Effect.void;
+        if (!running || !(this.#published.has(entry.id) || this.#removed.has(entry.id))) return Effect.void;
         return Effect.asVoid(this.#publishUnlocked(entry, running, 0, "check"));
       }),
     );
@@ -1093,13 +1093,8 @@ export class LocalServers {
         Effect.andThen(
           Effect.suspend(() => {
             this.#publishRetries.delete(running);
-            if (
-              this.#running.get(entry.id) !== running ||
-              running.stopping ||
-              (this.#registered(entry.id, running) && !this.#ready.get(entry.id)?.keyPending)
-            )
-              return Effect.void;
-            return this.#accountSteps.withPermit(this.#publishUnlocked(entry, running, attempt + 1));
+            if (this.#running.get(entry.id) !== running || running.stopping) return Effect.void;
+            return this.#accountSteps.withPermit(this.#publishUnlocked(entry, running, attempt + 1, "check"));
           }),
         ),
       ),
