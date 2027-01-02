@@ -16,6 +16,8 @@ export interface AgentTaskCardsSource {
   teammateThreads?: TeammateThreads | undefined;
   thread?: AgentTask | undefined;
   previous: readonly AgentTaskCardData[];
+  rowHomes: Map<string, Pick<AgentTaskCardData, "id" | "anchorId">>;
+  answersOnTheWay: Map<string, AgentTaskRow>;
 }
 
 interface TurnRequests {
@@ -53,7 +55,10 @@ export function agentTaskCards(source: AgentTaskCardsSource): readonly AgentTask
       if (queued) shownReplies.add(queued.id);
       if (!queued && status === "cancelled" && !source.agents.some((agent) => agent.id === agentId)) continue;
       const reply = thread && endedWithoutResult(status) ? undefined : queued;
-      const result = reply?.text ?? (endedWithoutResult(status) ? undefined : resultByRequest.get(id));
+      const delivered = resultByRequest.get(id);
+      if (delivered !== undefined) source.answersOnTheWay.delete(id);
+      const result =
+        reply?.text ?? (endedWithoutResult(status) ? undefined : (delivered ?? source.answersOnTheWay.get(id)?.result));
       const state = reply ? replyState(reply) : result === undefined ? deliveryState(status) : "replied";
       const row: AgentTaskRow = {
         id,
@@ -63,6 +68,7 @@ export function agentTaskCards(source: AgentTaskCardsSource): readonly AgentTask
         ...(result === undefined ? {} : { result }),
         ...(reply ? { replyDeliveryId: reply.id } : {}),
       };
+      if (reply && state === "replied") source.answersOnTheWay.set(id, row);
       const open = state === "asked" || state === "working";
       if (thread) addThread(row, agentId, thread, open, source.teammateThreads);
       else if (open) claimWait(waitHolders, agentId, row);
@@ -106,7 +112,7 @@ function threadCards(
   thread: AgentTask,
   open: readonly AgentTaskRow[],
 ): readonly AgentTaskCardData[] {
-  const { messages, drawn } = source;
+  const { messages, drawn, rowHomes, answersOnTheWay } = source;
   const openIds = new Set(open.map((row) => row.id));
   const answered = new Map<string, { row: AgentTaskRow; place: number }>();
   const answer = (agentId: string, requestId: string, body: string, place: number) => {
@@ -116,6 +122,8 @@ function threadCards(
       ? { id, agentId, state: "failed" }
       : { id, agentId, state: "replied", result: body };
     answered.set(id, { row, place: answered.get(id)?.place ?? place });
+    if (place < messages.length) answersOnTheWay.delete(id);
+    else answersOnTheWay.set(id, row);
   };
   for (const [place, { exchange, body }] of messages.entries())
     if (exchange?.direction === "incoming" && exchange.replyToMessageId && exchange.expectsReply === false)
@@ -123,20 +131,24 @@ function threadCards(
   for (const { sender, replyToMessageId, expectsReply, text } of thread.queue ?? [])
     if (sender.kind === "agent" && replyToMessageId && expectsReply === false)
       answer(sender.agentId, replyToMessageId, text, messages.length);
+  for (const [id, row] of answersOnTheWay)
+    if (!answered.has(id) && !openIds.has(id) && drawn.has(rowHomes.get(id)?.anchorId ?? ""))
+      answered.set(id, { row, place: messages.length });
   const places = new Map(messages.map((message, index) => [message.id, index]));
-  const before = new Map(source.previous.flatMap((card) => card.rows.map((row, index) => [row.id, { card, index }])));
   const cards = new Map<string, AgentTaskCardData>();
   for (const { row, place } of [...answered.values(), ...open.map((row) => ({ row, place: messages.length }))]) {
     const start = messages.slice(0, place).findLastIndex((message) => message.author === "you" && !message.exchange);
-    const held = before.get(row.id)?.card;
+    const held = rowHomes.get(row.id);
     const keeps = held !== undefined && drawn.has(held.anchorId) && (places.get(held.anchorId) ?? 0) < start;
     const id = keeps ? held.id : (messages[start]?.id ?? LOOSE_CARD_ID);
     const anchorId = keeps ? held.anchorId : requestAnchor(messages.slice(0, place), start, drawn);
     if (anchorId === undefined) continue;
+    rowHomes.set(row.id, { id, anchorId });
     const card = cards.get(id);
     cards.set(id, card ? { ...card, rows: [...card.rows, row] } : { id, anchorId, rows: [row] });
   }
-  const rank = (row: AgentTaskRow) => before.get(row.id)?.index ?? Number.MAX_SAFE_INTEGER;
+  const ranks = new Map([...rowHomes.keys()].map((id, index) => [id, index]));
+  const rank = (row: AgentTaskRow) => ranks.get(row.id) ?? ranks.size;
   return [...cards.values()]
     .map((card) => ({ ...card, rows: card.rows.toSorted((left, right) => rank(left) - rank(right)) }))
     .sort((left, right) => (places.get(left.anchorId) ?? 0) - (places.get(right.anchorId) ?? 0));

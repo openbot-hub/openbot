@@ -9,7 +9,7 @@ import {
 } from "@openbot/ui/features/conversation/AgentTaskCards";
 import { rowMessageIds } from "@openbot/ui/features/conversation/chat-grouping";
 import { type Accessor, createMemo } from "solid-js";
-import { agentTaskCards } from "../../agent-task-cards";
+import { type AgentTaskCardsSource, agentTaskCards } from "../../agent-task-cards";
 import { ACTIVITY_GROUP_ENTRY_SUFFIX } from "./activity-group-timeline";
 import type { ConversationProps } from "./conversation-types";
 
@@ -46,6 +46,8 @@ export function createConversationAgentTasks(deps: ConversationAgentTasksDeps): 
     equals: (left, right) => left.size === right.size && [...left].every((id) => right.has(id)),
   });
   const agents = () => props.namedAgents ?? props.agents;
+  const rowHomes: AgentTaskCardsSource["rowHomes"] = new Map();
+  const answersOnTheWay: AgentTaskCardsSource["answersOnTheWay"] = new Map();
   const cards = createMemo((previous: readonly AgentTaskCardData[] | undefined) =>
     agentTaskCards({
       messages: deps.messages(),
@@ -56,6 +58,8 @@ export function createConversationAgentTasks(deps: ConversationAgentTasksDeps): 
       teammateThreads: props.teammateThreads,
       thread: deps.thread?.(),
       previous: previous ?? [],
+      rowHomes,
+      answersOnTheWay,
     }),
   );
   const tasks = createAgentTaskCards({
