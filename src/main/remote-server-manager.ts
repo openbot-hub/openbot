@@ -121,8 +121,14 @@ import {
 } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import {
   ATTACHMENT_RANGES_CAPABILITY,
+  type AttachmentByteRange,
   attachmentRangePath,
 } from "@openbot/contracts/team-protocol/attachment-ranges-v1";
+import {
+  ATTACHMENT_UPLOAD_PART_BYTES,
+  ATTACHMENT_UPLOAD_PARTS_ROUTES,
+  attachmentUploadPartPath,
+} from "@openbot/contracts/team-protocol/attachment-upload-parts-v1";
 import { BROWSER_EGRESS_CAPABILITY } from "@openbot/contracts/team-protocol/browser-egress-v1";
 import { BROWSER_PROXIES_ROUTES } from "@openbot/contracts/team-protocol/browser-proxies-v1";
 import {
@@ -154,8 +160,10 @@ import {
   decodeHostFileInfo,
   FILE_INFO_ROUTE,
   FILE_RANGES_CAPABILITY,
+  type HostFileInfo,
   type HostFileTarget,
   hostFilePath,
+  hostFileRangePath,
 } from "@openbot/contracts/team-protocol/file-ranges-v1";
 import { FOCUS_USE_CAPABILITY, FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
 import type { GeminiLiveVoiceEvent } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
@@ -256,6 +264,7 @@ import {
 } from "./remote-conversation-decoding";
 import { decodeRemoteDesktopSetupFromHost, decodeRemoteDesktopTestFromHost } from "./remote-desktop-setup-decoding";
 import { decodeRemoteDesktopSession } from "./remote-device-decoding";
+import { saveRangesTo, sendFileInParts } from "./remote-file-parts";
 import { isPlayableFileName, RemoteFileStreams } from "./remote-file-streams";
 import { acceptEmpty, decodeComputerActivityReply, decodeVoid, type ResponseDecoder } from "./remote-host-decoding";
 import { type RemotePicture, RemotePictureCache } from "./remote-picture-cache";
@@ -2917,6 +2926,56 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     (operation) => this.#owned(operation).pipe(Effect.mapError(stoppedUploadError)),
   ).bind(this);
 
+  readonly uploadAttachmentInParts = Effect.fn("RemoteManager.uploadAttachmentInParts")(
+    function* (
+      this: RemoteServerManager,
+      file: { name: string; path: string; size: number },
+      serverId: string,
+      requestId?: string,
+    ): Effect.fn.Return<DraftAttachment, RemoteWorkflowError, RemoteRequest> {
+      const server = yield* remoteDecode(() => this.#store.require(serverId));
+      const progress = requestId === undefined ? undefined : this.#importProgress(serverId, requestId);
+      const upload = yield* this.request(serverId, ATTACHMENT_UPLOAD_PARTS_ROUTES.begin, decodeAttachmentUpload, {
+        method: "POST",
+        body: { name: file.name, size: file.size },
+      });
+      return yield* sendFileInParts(
+        { path: file.path, size: file.size, partBytes: upload.partBytes },
+        (part, bytes, onProgress) =>
+          Effect.gen({ self: this }, function* () {
+            const url = new URL(attachmentUploadPartPath(upload.uploadId, part.index, part.sha256), server.apiUrl);
+            const response = yield* this.#client.fetch(
+              server,
+              url,
+              { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: Buffer.from(bytes) },
+              true,
+              INSTANCE_TRANSFER_PART_TIMEOUT_MS,
+              undefined,
+              onProgress,
+              INSTANCE_TRANSFER_PART_IDLE_MS,
+            );
+            yield* this.#rejectHostError(response, url);
+          }),
+        progress,
+      ).pipe(
+        Effect.andThen(
+          this.request(serverId, ATTACHMENT_UPLOAD_PARTS_ROUTES.finish, decodeDraftAttachment, {
+            method: "POST",
+            body: { uploadId: upload.uploadId },
+            timeoutMs: AGENT_IMPORT_UPLOAD_TIMEOUT_MS,
+          }),
+        ),
+        Effect.onError(() =>
+          this.request(serverId, ATTACHMENT_UPLOAD_PARTS_ROUTES.abort, decodeVoid, {
+            method: "POST",
+            body: { uploadId: upload.uploadId },
+          }).pipe(Effect.ignore),
+        ),
+      );
+    },
+    (operation) => this.#owned(operation).pipe(Effect.mapError(stoppedUploadError)),
+  ).bind(this);
+
   finishAttachmentDraft(serverId: string, draftId: string, fileId?: string): void {
     this.#attachments.finishDraft(serverId, draftId, fileId);
   }
@@ -3370,6 +3429,59 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     (operation) => this.#owned(operation),
   ).bind(this);
 
+  #readRange(serverId: string, path: string, progress: RemoteFileProgress) {
+    return Effect.gen({ self: this }, function* () {
+      const server = yield* remoteDecode(() => this.#store.require(serverId));
+      const url = new URL(path, server.apiUrl);
+      const response = yield* this.#client.fetch(server, url, {}, true, INSTANCE_TRANSFER_PART_TIMEOUT_MS, progress);
+      yield* this.#rejectHostError(response, url);
+      return yield* remoteCall((signal) =>
+        server.transport === "webrtc-v2"
+          ? response.arrayBuffer().then((buffer) => new Uint8Array(buffer))
+          : countedResponseBytes(response, progress, signal),
+      );
+    });
+  }
+
+  readonly saveAttachmentTo = Effect.fn("RemoteManager.saveAttachmentTo")(
+    function* (
+      this: RemoteServerManager,
+      destination: string,
+      attachmentId: string,
+      serverId: string,
+      size: number,
+    ): Effect.fn.Return<void, RemoteWorkflowError, RemoteRequest> {
+      const progress = this.#attachmentProgress(serverId, attachmentId, size);
+      const read = (range: AttachmentByteRange, partProgress: RemoteFileProgress) =>
+        this.#readRange(serverId, attachmentRangePath(attachmentId, range), partProgress);
+      yield* this.#stoppable(
+        serverId,
+        attachmentId,
+        saveRangesTo(destination, size, read, (received, total) => progress.onProgress(received, total)),
+      );
+    },
+    (operation) => this.#owned(operation),
+  ).bind(this);
+
+  hostFileInfo(file: HostFileTarget, serverId: string): Effect.Effect<HostFileInfo, RemoteWorkflowError> {
+    return this.request(serverId, FILE_INFO_ROUTE, decodeHostFileInfo, { method: "POST", body: file });
+  }
+
+  readonly saveHostFileTo = Effect.fn("RemoteManager.saveHostFileTo")(
+    function* (
+      this: RemoteServerManager,
+      destination: string,
+      file: HostFileTarget,
+      info: HostFileInfo,
+      serverId: string,
+    ): Effect.fn.Return<void, RemoteWorkflowError, RemoteRequest> {
+      yield* saveRangesTo(destination, info.size, (range, progress) =>
+        this.#readRange(serverId, hostFileRangePath(file, info.version, range), progress),
+      );
+    },
+    (operation) => this.#owned(operation),
+  ).bind(this);
+
   readonly downloadAttachmentPreview = Effect.fn("RemoteManager.downloadAttachmentPreview")(
     function* (
       this: RemoteServerManager,
@@ -3506,7 +3618,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   ): Effect.fn.Return<FilePreview | null, RemoteWorkflowError> {
     const writtenPath = withoutLocationSuffix(decodeURIComponentSafely(file.path.trim()));
     if (!isPlayableFileName(writtenPath) || !this.supportsCapability(serverId, FILE_RANGES_CAPABILITY)) return null;
-    const info = yield* this.request(serverId, FILE_INFO_ROUTE, decodeHostFileInfo, { method: "POST", body: file });
+    const info = yield* this.hostFileInfo(file, serverId);
     if (info.size === 0 || !isPlayableFileName(info.name)) return null;
     const mimeType = attachmentMimeTypeForName(info.name);
     return {
@@ -4013,6 +4125,19 @@ function longestMute(mutes: readonly (ServerMuteState | null)[]): ServerMuteStat
 function sameAppearance(left: ServerAppearance | null | undefined, right: ServerAppearance | null): boolean {
   if (!left || !right) return (left ?? null) === right;
   return left.shape === right.shape && left.color === right.color;
+}
+
+function decodeAttachmentUpload(value: unknown): { uploadId: string; partBytes: number } {
+  if (
+    !isDynamicRecord(value) ||
+    typeof value.uploadId !== "string" ||
+    typeof value.partBytes !== "number" ||
+    !Number.isSafeInteger(value.partBytes) ||
+    value.partBytes < 1 ||
+    value.partBytes > ATTACHMENT_UPLOAD_PART_BYTES
+  )
+    throw new Error("The server answered an invalid upload.");
+  return { uploadId: value.uploadId, partBytes: value.partBytes };
 }
 
 function stoppedUploadError(error: RemoteWorkflowError): RemoteWorkflowError {

@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
+import { LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import {
   decodeWorkflowFile,
   encodeWorkflowFile,
@@ -190,7 +190,7 @@ try {
   const overfilled = fillWorkflowFileText(
     hostText,
     exported.assets,
-    new Map([["file-1", new Uint8Array(ATTACHMENT_LIMITS.fileBytes + 1)]]),
+    new Map([["file-1", new Uint8Array(LOADED_FILE_LIMITS.fileBytes + 1)]]),
   );
   check(
     "bytes over the file limit stop the export",
@@ -395,7 +395,7 @@ try {
     source(
       "Daily note",
       saved.graph,
-      new Map([["file-on-host-a", { name: "big.bin", type: "", size: ATTACHMENT_LIMITS.fileBytes + 1 }]]),
+      new Map([["file-on-host-a", { name: "big.bin", type: "", size: LOADED_FILE_LIMITS.fileBytes + 1 }]]),
     ),
   );
   check(

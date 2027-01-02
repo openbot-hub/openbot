@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { isIP } from "node:net";
-import { basename, extname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
@@ -953,6 +953,7 @@ export class BrowserHost {
   readonly #userBrowsing: BrowserUserBrowsing | null;
   readonly #hideFromWindowSwitchers: (window: BaseWindow) => void;
   readonly #downloadsRoot: string;
+  readonly #agentDownloadsRoot: (agentId: string) => string | null;
   readonly #statePath: string;
   #stateWritePath: string;
   readonly #tabs = new Map<string, BrowserHostTab>();
@@ -1100,6 +1101,7 @@ export class BrowserHost {
       siteMemories?: (agentId: string, hostname: string) => BrowserSiteMemory[];
       userBrowsing?: BrowserUserBrowsing;
       hideFromWindowSwitchers?: (window: BaseWindow) => void;
+      agentDownloadsRoot?: (agentId: string) => string | null;
       downloadStallMs?: number;
       userControlWaitMs?: number;
     } = {},
@@ -1154,6 +1156,7 @@ export class BrowserHost {
     this.#webPreferences = browserWebPreferences(options.pagePreload);
     this.#serviceWorkerPreload = options.serviceWorkerPreload;
     this.#downloadsRoot = downloadsRoot;
+    this.#agentDownloadsRoot = options.agentDownloadsRoot ?? (() => null);
     this.#downloadStallMs = options.downloadStallMs ?? DOWNLOAD_STALL_MS;
     this.#statePath = statePath;
     this.#stateWritePath = statePath;
@@ -6453,7 +6456,7 @@ export class BrowserHost {
         ? neutralDownloadName(suggestedName, (name) => tab.engine.fileNameHoldsSecret(name))
         : downloadFileName(suggestedName);
       const downloadPath = uniqueDownloadPath(
-        this.#downloadsRoot,
+        this.#downloadsFolder(tab?.ownerAgentId ?? null),
         safeName || `download-${Date.now()}`,
         this.#reservedDownloadPaths,
       );
@@ -6513,6 +6516,19 @@ export class BrowserHost {
         noteDownload(`${message}.`);
       });
     });
+  }
+
+  #downloadsFolder(agentId: string | null): string {
+    const folder = agentId === null ? null : this.#agentDownloadsRoot(agentId);
+    if (folder === null) return this.#downloadsRoot;
+    try {
+      if (!existsSync(dirname(folder))) return this.#downloadsRoot;
+      mkdirSync(folder, { recursive: true, mode: 0o700 });
+      return folder;
+    } catch (error) {
+      logger.warn("OpenBot could not make the download folder of an agent", toLogValue(error));
+      return this.#downloadsRoot;
+    }
   }
 
   #agentRunsTab(tab: BrowserHostTab, duringSecureSubmit = false): boolean {

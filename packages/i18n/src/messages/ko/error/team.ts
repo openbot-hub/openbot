@@ -200,6 +200,8 @@ export const messages = {
   "error.team.attachmentNotFound": "첨부 파일을 찾을 수 없어요.",
   "error.team.sharedFileTooLarge": "공유 파일이 100 MB 제한을 넘어요.",
   "error.team.workspaceFileTooLarge": "워크스페이스 파일이 100 MB 제한을 넘어요.",
+  "error.team.fileOverOneGb": "서버 파일의 크기는 최대 1GB입니다.",
+  "error.team.attachmentNeedsParts": "이 파일은 100MB를 초과합니다. 컴퓨터의 최신 OpenBot에서 다운로드하세요.",
   "error.team.browserViewUnavailable": "실시간 브라우저 화면을 사용할 수 없어요.",
   "error.team.browserSessionNotFound": "브라우저 화면 세션을 찾을 수 없어요.",
   "error.team.mcpUnsupported": "이 연결에서는 MCP 서버를 지원하지 않아요.",

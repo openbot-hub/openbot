@@ -18,4 +18,10 @@ export const messages = {
   "error.attachment.mp4Unsupported": "该服务器不支持 MP4 附件。请更新主机上的 OpenBot 后重试。",
   "error.attachment.svgUnsupported": "该服务器不支持 SVG 附件。请更新主机上的 OpenBot 后重试。",
   "error.attachment.previewTooLarge": "该文件超过 100 MB 的上限。",
+  "error.attachment.fileOverOneGb": "每个文件最大 1 GB。",
+  "error.attachment.namedFileOverOneGb": "{name} 超过 1 GB。",
+  "error.attachment.totalOverTwoGb": "一条消息的文件总计最大 2 GB。",
+  "error.attachment.serverNoSpace": "服务器的可用磁盘空间不足，无法存放此文件。",
+  "error.attachment.uploadClosed": "文件上传已停止。请重试。",
+  "error.attachment.uploadPartInvalid": "文件的一部分未正确送达。请重试。",
 } as const satisfies PartialTranslation<typeof source>;

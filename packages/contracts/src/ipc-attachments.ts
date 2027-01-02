@@ -65,6 +65,7 @@ export interface ImportAttachmentsInput {
   paths: string[];
   data: AttachmentDataInput[];
   requestId?: string;
+  totalBytes?: number;
 }
 
 export interface AttachmentImportFile {

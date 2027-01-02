@@ -102,6 +102,7 @@ import { TEAM_ATTACHMENT_DIMENSIONS_CAPABILITY } from "./attachment-dimensions-v
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "./attachment-preview-v1";
 import { ATTACHMENT_RANGES_CAPABILITY } from "./attachment-ranges-v1";
 import { ATTACHMENT_THUMBHASH_CAPABILITY } from "./attachment-thumbhash-v1";
+import { ATTACHMENT_UPLOAD_PARTS_CAPABILITY } from "./attachment-upload-parts-v1";
 import { ATTENTION_QUEUE_CAPABILITY } from "./attention-queue-v1";
 import { BACKGROUND_COMPACTION_CAPABILITY } from "./background-compaction-v1";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "./background-processes-v1";
@@ -1446,6 +1447,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [AGENT_CYBER_ACCESS_CAPABILITY, V10],
   [LAYERED_VOICE_CAPABILITY, V10],
   [DASHBOARD_FILTERS_CAPABILITY, V10],
+  [ATTACHMENT_UPLOAD_PARTS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
@@ -1461,6 +1463,7 @@ export const TEAM_CLIENT_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string
   SYNC_ONLY_RELOAD_CAPABILITY,
   GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY,
   ATTACHMENT_THUMBHASH_CAPABILITY,
+  AGENT_PLAN_STEPS_CAPABILITY,
   STOPPED_NOTICE_TURN_CAPABILITY,
   AGENT_WAITS_EVENTS_CAPABILITY,
   MCP_LINK_CHECK_CAPABILITY,
@@ -1493,6 +1496,7 @@ export const TEAM_CLIENT_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string
   USER_ANSWER_TURN_CAPABILITY,
 ]);
 export const TEAM_HOST_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<string>([
+  ATTACHMENT_UPLOAD_PARTS_CAPABILITY,
   WEBHOOK_SENDER_FORMATS_CAPABILITY,
   OUTLOOK_MCP_CAPABILITY,
   SEARCH_CONSOLE_MCP_CAPABILITY,

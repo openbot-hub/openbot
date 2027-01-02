@@ -1,4 +1,4 @@
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "./input-limits";
+import { INPUT_LIMITS, LOADED_FILE_LIMITS } from "./input-limits";
 import { integerInRange, isBoundedString, isIdentifier } from "./ipc-bounded-values";
 import { WORKFLOW_FORMAT, workflowGraphFormat, workflowGraphHasUnknownKey } from "./ipc-workflow-format";
 import {
@@ -24,7 +24,7 @@ export const WORKFLOW_FILE_FORMAT = "openbot.workflow";
 export const WORKFLOW_FILE_VERSION = 1;
 export const WORKFLOW_FILE_EXTENSION = "openbot-workflow.json";
 export const WORKFLOW_FILE_MAX_BYTES =
-  2 * INPUT_LIMITS.workflowGraphBytes + Math.ceil((ATTACHMENT_LIMITS.totalBytes * 4) / 3) + 64 * 1024;
+  2 * INPUT_LIMITS.workflowGraphBytes + Math.ceil((LOADED_FILE_LIMITS.totalBytes * 4) / 3) + 64 * 1024;
 
 const REFERENCE_KINDS = ["agent", "channel"] as const;
 export type WorkflowFileReferenceKind = (typeof REFERENCE_KINDS)[number];
@@ -278,8 +278,8 @@ function portableField(
   const asset = source.assets.get(value);
   const step = workflowFileStepName(node);
   if (!asset) problems.push({ kind: "asset-missing", node: node.id, step });
-  else if (asset.size > ATTACHMENT_LIMITS.fileBytes) problems.push({ kind: "asset-too-large", node: node.id, step });
-  if (!asset || asset.size > ATTACHMENT_LIMITS.fileBytes) return "";
+  else if (asset.size > LOADED_FILE_LIMITS.fileBytes) problems.push({ kind: "asset-too-large", node: node.id, step });
+  if (!asset || asset.size > LOADED_FILE_LIMITS.fileBytes) return "";
   if (!uses.has(value)) uses.set(value, { node: node.id, step });
   return keys.assets.key(value, () => ({ name: asset.name, type: asset.type, data: "" }));
 }
@@ -321,7 +321,7 @@ export function encodeWorkflowFile(source: WorkflowFileSource): WorkflowFileExpo
   const graph: WorkflowGraph = { ...source.graph, nodes };
   const fileIds = assetIds.map((asset) => asset.id);
   if (
-    declaredBytes(source, fileIds) > ATTACHMENT_LIMITS.totalBytes ||
+    declaredBytes(source, fileIds) > LOADED_FILE_LIMITS.totalBytes ||
     graphBytes(graph) > INPUT_LIMITS.workflowGraphBytes
   )
     return { ok: false, problem: { kind: "too-large" } };
@@ -371,12 +371,12 @@ export function fillWorkflowFileText(
     if (!isDynamicRecord(asset)) throw new Error("The host sent a workflow file that is not valid.");
     const where = { node: source.node, step: source.step };
     if (!bytes) return { ok: false, problem: { kind: "asset-missing", ...where } };
-    if (bytes.byteLength > ATTACHMENT_LIMITS.fileBytes)
+    if (bytes.byteLength > LOADED_FILE_LIMITS.fileBytes)
       return { ok: false, problem: { kind: "asset-too-large", ...where } };
     total += bytes.byteLength;
     filled[source.key] = { ...asset, data: base64(bytes) };
   }
-  if (total > ATTACHMENT_LIMITS.totalBytes) return { ok: false, problem: { kind: "too-large" } };
+  if (total > LOADED_FILE_LIMITS.totalBytes) return { ok: false, problem: { kind: "too-large" } };
   const filledText = `${JSON.stringify({ ...value, assets: { ...assets, ...filled } }, null, 2)}\n`;
   if (filledText.length > WORKFLOW_FILE_MAX_BYTES) return { ok: false, problem: { kind: "too-large" } };
   return { ok: true, text: filledText, name: workflowFileName(typeof value.title === "string" ? value.title : "") };
@@ -488,7 +488,7 @@ function isAsset(value: unknown): value is WorkflowFileAsset {
     isString(value.data) &&
     value.data !== "" &&
     BASE64.test(value.data) &&
-    base64Length(value.data) <= ATTACHMENT_LIMITS.fileBytes
+    base64Length(value.data) <= LOADED_FILE_LIMITS.fileBytes
   );
 }
 
@@ -539,7 +539,7 @@ function isWorkflowFileBody(value: DynamicRecord): value is DynamicRecord & Work
     return false;
   const nodes = new Set(value.graph.nodes.map((node) => node.id));
   return (
-    assetBytes(value.assets) <= ATTACHMENT_LIMITS.totalBytes &&
+    assetBytes(value.assets) <= LOADED_FILE_LIMITS.totalBytes &&
     value.links.every((link) => nodes.has(link.node)) &&
     referencesResolve(value.graph, value.references, value.assets)
   );

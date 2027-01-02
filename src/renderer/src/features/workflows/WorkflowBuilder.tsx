@@ -197,8 +197,8 @@ function BuilderMessage(props: {
         frame={frame}
         onSelectAgent={() => undefined}
         onOpenLink={props.session.openUrl}
-        onPreview={(attachment) => props.session.openAttachment(attachment.id)}
-        onAttachmentAction={(attachment) => props.session.openAttachment(attachment.id)}
+        onPreview={(attachment) => props.session.openAttachment(attachment)}
+        onAttachmentAction={(attachment) => props.session.openAttachment(attachment)}
       />
     </div>
   );
@@ -359,7 +359,7 @@ function BuilderComposer(props: { session: WorkflowBuilderSessionApi; selected: 
             onValueChange={(value) => props.session.setDraft(value)}
             onSubmit={submit}
             onPasteFiles={(files, selection) => props.session.addFiles(files, selection)}
-            onOpenAttachment={(attachment) => props.session.openAttachment(attachment.id)}
+            onOpenAttachment={(attachment) => props.session.openAttachment(attachment)}
           />
         </div>
         <div class="composer-toolbar">

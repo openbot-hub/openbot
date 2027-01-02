@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { attachmentReferenceIds, expandAttachmentReferences } from "@openbot/contracts/attachment-references";
 import { chatTagReferences, expandChatTagReferences } from "@openbot/contracts/chat-tag-references";
 import { feedbackRequest, feedbackSentIssue } from "@openbot/contracts/feedback";
-import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AgentProviderId,
   AgentSummary,
@@ -1606,7 +1606,9 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     ...prompt,
     ...managedAttachments.map(
       (attachment): DeliveryInputItem =>
-        attachment.kind === "image" && !linkedPictures.has(attachment)
+        attachment.kind === "image" &&
+        attachment.size <= LOADED_FILE_LIMITS.fileBytes &&
+        !linkedPictures.has(attachment)
           ? { type: "localImage", path: attachment.path }
           : { type: "mention", name: attachment.name, path: attachment.path },
     ),

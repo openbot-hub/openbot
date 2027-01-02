@@ -1,6 +1,6 @@
 import { mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
-import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
+import { LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { WAMessage } from "@openbot/whatsapp/baileys";
 import type { AuthoredEntry, MessagingHistoryStore } from "../messaging-history-store";
@@ -16,7 +16,7 @@ export const UNREADABLE_TEXT = "[A WhatsApp message that OpenBot cannot read]";
 export const PHONE_ONLY_TEXT = "[A WhatsApp message that only the phone can show]";
 const NO_CONTENT_TEXTS: readonly string[] = [UNREADABLE_TEXT, PHONE_ONLY_TEXT];
 const DOWNLOAD_DEADLINE_MS = 10 * 60_000;
-const TOO_LARGE_NOTE = `not saved: larger than the ${ATTACHMENT_LIMITS.fileBytes / 1024 ** 2} MB limit`;
+const TOO_LARGE_NOTE = `not saved: larger than the ${LOADED_FILE_LIMITS.fileBytes / 1024 ** 2} MB limit`;
 const FAILED_NOTE = "not saved: the download failed; the sender can send it again";
 
 export interface WhatsAppHistory {
@@ -134,7 +134,7 @@ export class WhatsAppArchive {
     try {
       mkdirSync(this.#folder, { recursive: true, mode: 0o700 });
       const signal = AbortSignal.any([this.#closed.signal, AbortSignal.timeout(DOWNLOAD_DEADLINE_MS)]);
-      await downloadWhatsAppMedia(this.#session, media, part, ATTACHMENT_LIMITS.fileBytes, signal);
+      await downloadWhatsAppMedia(this.#session, media, part, LOADED_FILE_LIMITS.fileBytes, signal);
       renameSync(part, path);
       size = statSync(path).size;
     } catch (cause) {
@@ -196,5 +196,5 @@ export function hasNoContent(entry: ContextEntry): boolean {
 }
 
 function fits(file: InboundFile): boolean {
-  return file.size <= ATTACHMENT_LIMITS.fileBytes;
+  return file.size <= LOADED_FILE_LIMITS.fileBytes;
 }

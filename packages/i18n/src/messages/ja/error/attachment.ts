@@ -27,4 +27,10 @@ export const messages = {
   "error.attachment.svgUnsupported":
     "このサーバーは SVG の添付ファイルに対応していません。ホストの OpenBot をアップデートしてから、もう一度お試しください。",
   "error.attachment.previewTooLarge": "ファイルが 100 MB の上限を超えています。",
+  "error.attachment.fileOverOneGb": "1 つのファイルは最大 1 GB です。",
+  "error.attachment.namedFileOverOneGb": "{name} は 1 GB を超えています。",
+  "error.attachment.totalOverTwoGb": "1 件のメッセージのファイルは合計で最大 2 GB です。",
+  "error.attachment.serverNoSpace": "サーバーのディスクに、このファイルのための空き容量が足りません。",
+  "error.attachment.uploadClosed": "ファイルのアップロードが停止しました。もう一度お試しください。",
+  "error.attachment.uploadPartInvalid": "ファイルの一部が正しく届きませんでした。もう一度お試しください。",
 } as const satisfies PartialTranslation<typeof source>;

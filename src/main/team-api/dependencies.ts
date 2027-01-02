@@ -65,6 +65,7 @@ import type { AgentSkillLimitPreferenceStore } from "../agent-skill-limit-prefer
 import type { AgentTemplateService } from "../agent-template-service";
 import type { AppStudioControl } from "../app-studio-preference-store";
 import type { PreviewFile } from "../attachment-previews";
+import type { AttachmentUploads } from "../attachment-uploads";
 import type { BackgroundCompactionControl } from "../background-compaction-preference-store";
 import type { listBackgroundProcesses, stopBackgroundProcess } from "../background-processes";
 import type { BitwardenConnectorService } from "../bitwarden-connector-service";
@@ -523,6 +524,8 @@ export type TeamApiInstanceTransfer = Pick<
   "summary" | "exportForMember" | "stageUpload" | "apply" | "discard" | "chunks"
 >;
 
+export type TeamApiAttachmentUploads = Pick<AttachmentUploads, "begin" | "writePart" | "finish" | "abort">;
+
 export type TeamApiRoutineFlows = Pick<
   RoutineFlowsHandle,
   "canvas" | "savePosition" | "removePosition" | "connect" | "disconnect" | "updateLink" | "agentsOf" | "stopRun"
@@ -920,6 +923,7 @@ export interface TeamApiOptions {
   agentImport?: TeamApiAgentImport;
   hermesImport?: TeamApiHermesImport;
   instanceTransfer?: TeamApiInstanceTransfer;
+  attachmentUploads?: TeamApiAttachmentUploads;
   routineFlows?: TeamApiRoutineFlows;
   workflows?: TeamApiWorkflows;
   workflowBuilder?: TeamApiWorkflowBuilder;

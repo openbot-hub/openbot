@@ -204,6 +204,9 @@ export const messages = {
   "error.team.attachmentNotFound": "Такого вложения нет.",
   "error.team.sharedFileTooLarge": "Общий файл превышает лимит в 100 МБ.",
   "error.team.workspaceFileTooLarge": "Файл рабочего пространства превышает лимит в 100 МБ.",
+  "error.team.fileOverOneGb": "Размер файла с сервера может быть до 1 ГБ.",
+  "error.team.attachmentNeedsParts":
+    "Размер этого файла больше 100 МБ. Скачайте его в последней версии OpenBot на компьютере.",
   "error.team.browserViewUnavailable": "Просмотр браузера в реальном времени недоступен.",
   "error.team.browserSessionNotFound": "Сеанс просмотра браузера не найден.",
   "error.team.mcpUnsupported": "Серверы MCP через это подключение недоступны.",

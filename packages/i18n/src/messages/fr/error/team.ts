@@ -233,6 +233,9 @@ export const messages = {
   "error.team.attachmentNotFound": "Pièce jointe introuvable.",
   "error.team.sharedFileTooLarge": "Le fichier partagé dépasse la limite de 100 Mo.",
   "error.team.workspaceFileTooLarge": "Le fichier de l’espace de travail dépasse la limite de 100 Mo.",
+  "error.team.fileOverOneGb": "Un fichier du serveur peut faire jusqu’à 1 Go.",
+  "error.team.attachmentNeedsParts":
+    "Ce fichier dépasse 100 Mo. Téléchargez-le dans la dernière version d’OpenBot sur un ordinateur.",
   "error.team.browserViewUnavailable": "La vue du navigateur en direct n’est pas disponible.",
   "error.team.browserSessionNotFound": "Session de vue du navigateur introuvable.",
   "error.team.mcpUnsupported": "Les serveurs MCP ne sont pas pris en charge par cette connexion.",

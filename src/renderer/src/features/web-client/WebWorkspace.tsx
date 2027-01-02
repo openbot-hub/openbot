@@ -5694,7 +5694,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       onOpenLink={(url) => void openWebLink(url)}
                       onAttachmentAction={(attachment) =>
                         void runtime.agent
-                          .openAttachment({ attachmentId: attachment.id, action: "download" })
+                          .openAttachment({ attachmentId: attachment.id, action: "download", size: attachment.size })
                           .catch((error) => actionToast.error(text.errorMessage(error, t("attachment.error.download"))))
                       }
                       approvals={workspace.state.approvals}

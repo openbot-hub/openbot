@@ -15,7 +15,7 @@ const visualPageReads = new WeakMap<VisualPageRemote, DownloadLimit>();
 type VisualPageRemote = Pick<WebWorkspaceRuntime, "download">;
 
 export function createWebAttachmentFiles(
-  remote: Pick<WebWorkspaceRuntime, "download" | "sharedFile" | "workspaceFile">,
+  remote: Pick<WebWorkspaceRuntime, "download" | "largeAttachment" | "saveHostFile" | "sharedFile" | "workspaceFile">,
   hostId: () => string,
   media: Pick<WebAttachmentMedia, "file" | "keep">,
 ) {
@@ -27,6 +27,11 @@ export function createWebAttachmentFiles(
       const held = await media.file(id);
       if (held) {
         save({ name: held.name, blob: new Blob([held.blob], { type: "application/octet-stream" }) });
+        return;
+      }
+      const large = progress && remote.largeAttachment({ id, size: progress.size }, progress.onProgress);
+      if (large) {
+        save(await large);
         return;
       }
       const file = await remote.download(id, progress);
@@ -71,12 +76,10 @@ export function createWebAttachmentFiles(
       return page;
     },
     async saveShared(path: string): Promise<void> {
-      const file = await remote.sharedFile(path);
-      save({ name: file.name, blob: new Blob([webFileBytes(file)], { type: "application/octet-stream" }) });
+      save(await remote.saveHostFile({ kind: "shared", path }));
     },
     async saveWorkspace(agentId: string, path: string): Promise<void> {
-      const file = await remote.workspaceFile(agentId, path);
-      save({ name: file.name, blob: new Blob([webFileBytes(file)], { type: "application/octet-stream" }) });
+      save(await remote.saveHostFile({ kind: "workspace", agentId, path, exactPath: false }));
     },
     async previewShared(path: string): Promise<FilePreview> {
       const file = await remote.sharedFile(path);

@@ -1,5 +1,5 @@
 import { isChatVisualMimeType } from "@openbot/contracts/chat-visual";
-import { ATTACHMENT_LIMITS, PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
+import { LOADED_FILE_LIMITS, PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import {
   type FilePreview,
   filePreviewKindForFile,
@@ -163,7 +163,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
       !props.pageHtml &&
       isChatVisualMimeType(preview.mimeType) &&
       preview.size > PAGE_FILE_LIMIT &&
-      preview.size <= ATTACHMENT_LIMITS.fileBytes
+      preview.size <= LOADED_FILE_LIMITS.fileBytes
     );
   };
   const previewKind = () => (pageTooLarge() ? "none" : file()?.previewKind);
@@ -179,7 +179,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
     const preview = file();
     return (
       preview?.previewKind === "none" &&
-      preview.size > ATTACHMENT_LIMITS.fileBytes &&
+      preview.size > LOADED_FILE_LIMITS.fileBytes &&
       filePreviewKindForFile(preview.name, preview.mimeType) !== "none"
     );
   };

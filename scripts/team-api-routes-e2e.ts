@@ -15,13 +15,15 @@ import {
   statSync,
   writeFileSync,
   symlinkSync,
+  truncateSync,
+  appendFileSync,
 } from "node:fs";
 import { open as openFile } from "node:fs/promises";
 import { createServer, request as httpRequest } from "node:http";
 import { connect } from "node:net";
 import { createServer as createTlsServer } from "node:tls";
 import { constants, homedir, tmpdir } from "node:os";
-import { join, parse, resolve } from "node:path";
+import { basename, join, parse, resolve } from "node:path";
 import { setImmediate as nextTurn, setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { itemTypeCountsAsUnread } from "@openbot/contracts/conversation-read";
@@ -32,7 +34,7 @@ import { defaultFollowUpPreferences } from "@openbot/contracts/follow-up-prefere
 import { GAME_STUDIO_PROFILE, type StudioShareInput } from "@openbot/contracts/game-studio";
 import type { StudioExploreHostInput, StudioExploreHostResult } from "@openbot/contracts/studio-explore";
 import type { StudioAppInput, StudioAppResult } from "@openbot/contracts/studio-apps";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { ATTACHMENT_LIMITS, INPUT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type BuyHostedSiteSlotsInput,
   AGENT_TEMPLATE_LIMITS,
@@ -1216,6 +1218,12 @@ import {
   resolveSharedFile as resolveSharedFileOnDisk,
   resolveWorkspaceFile as resolveWorkspaceFileOnDisk,
 } from "../src/backend/workspace-paths";
+import {
+  ATTACHMENT_UPLOAD_PART_BYTES,
+  ATTACHMENT_UPLOAD_PARTS_CAPABILITY,
+  ATTACHMENT_UPLOAD_PARTS_ROUTES,
+  attachmentUploadPartPath,
+} from "@openbot/contracts/team-protocol/attachment-upload-parts-v1";
 import { HostAccountActivity } from "../src/main/account-activity-reporter";
 import { type AgentAccessState, otherMembersAgentIds } from "../src/main/agent-access-store";
 import { createAgentDefaultsPreferenceStore } from "../src/main/agent-defaults-preference-store";
@@ -1240,6 +1248,7 @@ import { BitwardenConnectorStore } from "../src/main/bitwarden-connector-store";
 import { createBrowserProfileService } from "../src/main/browser-profile-service";
 import { BrowsingMemoryPreferenceStore } from "../src/main/browsing-memory-preference-store";
 import { createBusyMessageModePreferenceStore } from "../src/main/busy-message-mode-preference-store";
+import { AttachmentUploads } from "../src/main/attachment-uploads";
 import { appStudioControl, createAppStudioPreferenceStore } from "../src/main/app-studio-preference-store";
 import {
   cacheExpiryCompactionControl,
@@ -1508,6 +1517,10 @@ const hostSignalHome = new HostSignalHomeService({
     }),
 });
 const transferUploads = join(root, "user-data", "instance-transfer-uploads");
+const attachmentParts = join(root, "user-data", "attachment-uploads");
+const largeFilePath = join(root, "large-file.bin");
+const largeFileBytes = LOADED_FILE_LIMITS.fileBytes + 3;
+const partUploads: { path: string; sha256: string }[] = [];
 const checks: Check[] = [];
 const calls: RecordedCall[] = [];
 const logged: string[] = [];
@@ -1776,6 +1789,9 @@ writeFileSync(attachmentPath, attachmentBytes);
 const sharedPath = join(files, "shared.txt");
 writeFileSync(sharedPath, "shared file bytes\n");
 const workspacePath = join(files, "notes.md");
+writeFileSync(largeFilePath, "");
+truncateSync(largeFilePath, largeFileBytes - 3);
+appendFileSync(largeFilePath, "end");
 const folderLinkName = "reports";
 mkdirSync(join(files, folderLinkName), { recursive: true });
 writeFileSync(workspacePath, "# workspace notes\n");
@@ -2710,7 +2726,9 @@ const fakeAgents: TeamApiAgents = {
     }).pipe(
       Effect.flatMap(() =>
         path === "big.bin"
-          ? Effect.succeed({ path: sharedPath, name: "big.bin", size: ATTACHMENT_LIMITS.fileBytes + 1 })
+          ? Effect.succeed({ path: largeFilePath, name: "big.bin", size: largeFileBytes })
+          : path === "huge.bin"
+            ? Effect.succeed({ path: sharedPath, name: "huge.bin", size: ATTACHMENT_LIMITS.fileBytes + 1 })
           : resolveSharedFileOnDisk(files, path, options).pipe(
               Effect.mapError(
                 (failure) => new AgentLifecycleFailed({ operation: "resolveSharedFile", cause: failure.cause }),
@@ -2735,7 +2753,7 @@ const fakeAgents: TeamApiAgents = {
               insideWorkspace: true,
             };
           return path === "big.bin"
-            ? { path: workspacePath, name: "big.bin", size: ATTACHMENT_LIMITS.fileBytes + 1, insideWorkspace: true }
+            ? { path: largeFilePath, name: "big.bin", size: largeFileBytes, insideWorkspace: true }
             : {
                 path: workspacePath,
                 name: "notes.md",
@@ -3716,9 +3734,27 @@ const mailbox: TeamApiMailbox = {
               ? { path: attachmentPath, mimeType: "video/mp4", name: "clip.mp4" }
               : id === "att-asar"
                 ? { path: attachmentPath, mimeType: "application/octet-stream", name: "app.asar" }
-                : null,
+                : id === "att-large"
+                  ? { path: largeFilePath, mimeType: "application/octet-stream", name: "large.bin" }
+                  : null,
     ),
 };
+
+const attachmentUploads = new AttachmentUploads(attachmentParts, (path) =>
+  Effect.sync(() => {
+    const bytes = readFileSync(path);
+    partUploads.push({ path, sha256: createHash("sha256").update(bytes).digest("hex") });
+    return {
+      id: `part-draft-${partUploads.length}`,
+      name: basename(path),
+      size: bytes.length,
+      kind: "file",
+      mimeType: "application/octet-stream",
+      previewKind: "none",
+      previewUrl: null,
+    };
+  }),
+);
 
 const attachmentPreviews: TeamApiAttachmentPreviews = {
   file: (attachmentId, source) =>
@@ -5751,6 +5787,7 @@ try {
     connectors,
     vault,
     nearWallet,
+    attachmentUploads,
     instanceTransfer: emptyInstanceTransferService(transferUploads, [transferAgent], () => store.getOwnerMemberId()),
     browserProfiles,
     machine,
@@ -28576,6 +28613,141 @@ try {
   }
 
   {
+    const routes = ATTACHMENT_UPLOAD_PARTS_ROUTES;
+    const capabilities = [ATTACHMENT_UPLOAD_PARTS_CAPABILITY];
+    const partsCall = capabilityCall(capabilities);
+    const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+    const sendPart = (
+      token: string,
+      uploadId: string,
+      index: number,
+      bytes: Uint8Array<ArrayBuffer>,
+      digest = sha256(bytes),
+    ) =>
+      call("POST", attachmentUploadPartPath(uploadId, index, digest), {
+        token,
+        bytes,
+        capabilities,
+        headers: { "Content-Type": "application/octet-stream" },
+      });
+    const folders = () => (existsSync(attachmentParts) ? readdirSync(attachmentParts) : []);
+    const file = new Uint8Array(randomBytes(ATTACHMENT_UPLOAD_PART_BYTES + 4096));
+    const firstPart = file.slice(0, ATTACHMENT_UPLOAD_PART_BYTES);
+    const lastPart = file.slice(ATTACHMENT_UPLOAD_PART_BYTES);
+    const begin = { name: "film.mov", size: file.length };
+
+    await checkAdvertised(
+      "the host advertises attachment-upload-parts-v1 to a protocol 10 peer only",
+      ATTACHMENT_UPLOAD_PARTS_CAPABILITY,
+      10,
+      { expanded: true },
+    );
+    const noToken = await call("POST", routes.begin, { json: begin, capabilities });
+    const refused = [
+      await partsCall(bobToken, routes.begin, { ...begin, size: ATTACHMENT_LIMITS.fileBytes + 1 }),
+      await partsCall(bobToken, routes.begin, { ...begin, size: 0 }),
+      await partsCall(bobToken, routes.begin, { ...begin, size: 1.5 }),
+      await partsCall(bobToken, routes.begin, { ...begin, name: "../film.mov" }),
+      await partsCall(bobToken, routes.begin, { ...begin, name: ".." }),
+    ];
+    check(
+      "an upload in parts needs a session, a plain file name and a size of 1 byte to 1 GB",
+      noToken.status === 401 && refused.every((reply) => reply.status === 400) && folders().length === 0,
+      [noToken, ...refused].map(summary),
+    );
+
+    const started = await partsCall(bobToken, routes.begin, begin);
+    const uploadId = String(field(started.body, "uploadId"));
+    const wrongDigest = await sendPart(bobToken, uploadId, 0, firstPart, "0".repeat(64));
+    const shortPart = await sendPart(bobToken, uploadId, 0, lastPart);
+    const longPart = await sendPart(bobToken, uploadId, 1, firstPart);
+    const pastEnd = await sendPart(bobToken, uploadId, 2, lastPart);
+    const otherMember = await sendPart(adaToken, uploadId, 0, firstPart);
+    await partsCall(adaToken, routes.abort, { uploadId });
+    check(
+      "a part with a wrong SHA-256, length or index is refused, and another member cannot use or stop the upload",
+      started.status === 200 &&
+        field(started.body, "partBytes") === ATTACHMENT_UPLOAD_PART_BYTES &&
+        [wrongDigest, shortPart, pastEnd].every((reply) =>
+          errorIs(reply, 400, sourceText("error.attachment.uploadPartInvalid")),
+        ) &&
+        errorIs(longPart, 413, sourceText("error.attachment.uploadPartInvalid")) &&
+        errorIs(otherMember, 400, sourceText("error.attachment.uploadClosed")) &&
+        isDeepStrictEqual(folders(), [uploadId]),
+      [started, wrongDigest, shortPart, longPart, pastEnd, otherMember].map(summary),
+    );
+
+    const last = await sendPart(bobToken, uploadId, 1, lastPart);
+    const early = await partsCall(bobToken, routes.finish, { uploadId });
+    const first = await sendPart(bobToken, uploadId, 0, firstPart);
+    const repeated = await sendPart(bobToken, uploadId, 0, firstPart);
+    const otherFinish = await partsCall(adaToken, routes.finish, { uploadId });
+    const finished = await partsCall(bobToken, routes.finish, { uploadId });
+    const finishedAgain = await partsCall(bobToken, routes.finish, { uploadId });
+    check(
+      "parts arrive in any order and more than one time, and the finish gives one draft with the exact bytes and deletes the parts",
+      field(last.body, "receivedBytes") === lastPart.length &&
+        errorIs(early, 400, sourceText("error.attachment.uploadPartInvalid")) &&
+        field(first.body, "receivedBytes") === file.length &&
+        field(repeated.body, "receivedBytes") === file.length &&
+        errorIs(otherFinish, 400, sourceText("error.attachment.uploadClosed")) &&
+        finished.status === 200 &&
+        field(finished.body, "name") === begin.name &&
+        field(finished.body, "size") === file.length &&
+        isDeepStrictEqual(finishedAgain.body, finished.body) &&
+        partUploads.length === 1 &&
+        partUploads[0]?.sha256 === sha256(file) &&
+        folders().length === 0,
+      [last, early, first, repeated, otherFinish, finished, finishedAgain].map(summary),
+    );
+
+    const stopped = String(field((await partsCall(bobToken, routes.begin, begin)).body, "uploadId"));
+    const aborted = await partsCall(bobToken, routes.abort, { uploadId: stopped });
+    const afterAbort = await sendPart(bobToken, stopped, 0, firstPart);
+    check(
+      "a stopped upload deletes its parts and takes no more parts",
+      aborted.status === 200 &&
+        errorIs(afterAbort, 400, sourceText("error.attachment.uploadClosed")) &&
+        folders().length === 0,
+      [aborted, afterAbort].map(summary),
+    );
+
+    const begun = await Promise.all(
+      Array.from({ length: INPUT_LIMITS.messageAttachments + 1 }, () =>
+        partsCall(bobToken, routes.begin, { ...begin, size: 1 }),
+      ),
+    );
+    const ids = begun.flatMap((reply) => (reply.status === 200 ? [String(field(reply.body, "uploadId"))] : []));
+    const adaBegun = await partsCall(adaToken, routes.begin, begin);
+    await Promise.all(ids.map((id) => partsCall(bobToken, routes.abort, { uploadId: id })));
+    await partsCall(adaToken, routes.abort, { uploadId: String(field(adaBegun.body, "uploadId")) });
+    check(
+      "a member can upload the files of one full message at a time, and this does not stop another member",
+      ids.length === INPUT_LIMITS.messageAttachments &&
+        begun.some((reply) =>
+          errorIs(reply, 400, sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.messageAttachments })),
+        ) &&
+        adaBegun.status === 200 &&
+        folders().length === 0,
+      [ids.length, summary(adaBegun), folders()],
+    );
+
+    const restartParts = join(root, "user-data", "restart-uploads");
+    mkdirSync(join(restartParts, "left-over"), { recursive: true });
+    writeFileSync(join(restartParts, "left-over", "upload.part"), "left over");
+    const restarted = new AttachmentUploads(restartParts, () => Effect.die("no finish"));
+    await runCauseEffect(restarted.prepareDirectory());
+    const kept = await runCauseEffect(restarted.begin({ name: "film.mov", size: 1 }, bobId));
+    await runCauseEffect(restarted.prepareDirectory());
+    check(
+      "a host start deletes the parts of an earlier run and keeps the new uploads",
+      isDeepStrictEqual(readdirSync(restartParts), [kept.uploadId]),
+      readdirSync(restartParts),
+    );
+    await runCauseEffect(restarted.abort(kept.uploadId, bobId));
+  }
+
+  {
     const nameRequired = sourceText("error.team.attachmentNameRequired");
     const prepareCalls = () => callsOf("prepareImportedAttachments").length;
     const bytes = new TextEncoder().encode("hello attachment");
@@ -28607,7 +28779,7 @@ try {
     const oversized = await rawCall(
       `${TEAM_API_ROUTES.attachments}?name=big.bin`,
       bobToken,
-      ATTACHMENT_LIMITS.fileBytes + 1,
+      LOADED_FILE_LIMITS.fileBytes + 1,
       null,
     );
     check(
@@ -28684,6 +28856,19 @@ try {
       "a missing attachment gets 404 attachmentNotFound",
       errorIs(missing, 404, sourceText("error.team.attachmentNotFound")),
       summary(missing),
+    );
+    const largeWhole = await call("GET", TEAM_API_ROUTES.attachment("att-large"), { token: bobToken });
+    const largeEnd = await call(
+      "GET",
+      attachmentRangePath("att-large", { start: LOADED_FILE_LIMITS.fileBytes, length: 100 }),
+      { token: bobToken },
+    );
+    check(
+      "an attachment over 100 MB gets 413 as one file, and its ranges give its bytes",
+      errorIs(largeWhole, 413, sourceText("error.team.attachmentNeedsParts")) &&
+        largeEnd.status === 200 &&
+        largeEnd.text === "end",
+      [summary(largeWhole), summary(largeEnd)],
     );
     const discard = await call("DELETE", TEAM_API_ROUTES.attachment("draft-1"), { token: bobToken });
     check(
@@ -29022,14 +29207,29 @@ try {
     const tooBig = await call("POST", FILE_INFO_ROUTE, {
       ...use,
       token: bobToken,
-      json: { kind: "shared", path: "big.bin" },
+      json: { kind: "shared", path: "huge.bin" },
     });
+    const bigTarget: HostFileTarget = { kind: "shared", path: "big.bin" };
+    const bigInfo = await call("POST", FILE_INFO_ROUTE, { ...use, token: bobToken, json: bigTarget });
+    const bigEnd = await call(
+      "GET",
+      hostFileRangePath(bigTarget, decodeHostFileInfo(bigInfo.body).version, {
+        start: LOADED_FILE_LIMITS.fileBytes,
+        length: 100,
+      }),
+      { token: bobToken },
+    );
+    check(
+      "file ranges: a shared file over 100 MB gives its information and its ranges",
+      field(bigInfo.body, "size") === largeFileBytes && bigEnd.status === 200 && bigEnd.text === "end",
+      [summary(bigInfo), summary(bigEnd)],
+    );
     const malformed = await call("POST", FILE_INFO_ROUTE, { ...use, token: bobToken, json: { path: clipName } });
     check(
-      "file information: no session gets 401, a member does not leave the shared folder, a file over 100 MB gets 413, and a request with no kind gets 400",
+      "file information: no session gets 401, a member does not leave the shared folder, a file over 1 GB gets 413, and a request with no kind gets 400",
       noSession.status === 401 &&
         outside.status >= 400 &&
-        errorIs(tooBig, 413, sourceText("error.team.sharedFileTooLarge")) &&
+        errorIs(tooBig, 413, sourceText("error.team.fileOverOneGb")) &&
         malformed.status === 400,
       [summary(noSession), summary(outside), summary(tooBig), summary(malformed)],
     );

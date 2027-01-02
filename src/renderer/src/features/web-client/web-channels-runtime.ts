@@ -90,7 +90,8 @@ export function createWebChannelsPort(
           if (event.type === "channel-memories-changed" || event.type === "channel-routines-changed") listener(event);
         }),
       chooseAttachments: async () => importAttachments(await chooseFiles()),
-      openAttachment: ({ attachmentId }) => files.download(attachmentId),
+      openAttachment: ({ attachmentId, size }) =>
+        files.download(attachmentId, size === undefined ? undefined : { size, onProgress: () => undefined }),
       respondToApproval: (input) => remote.approve(input),
       readMediaApproval: (input) => remote.readMediaApproval?.(input) ?? Promise.resolve({ media: null, hold: null }),
       respondToMediaApproval: (input) => remote.respondToMediaApproval?.(input) ?? unavailable(),

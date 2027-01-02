@@ -27,4 +27,10 @@ export const messages = {
   "error.attachment.svgUnsupported":
     "Ce serveur ne prend pas en charge les pièces jointes SVG. Mettez à jour OpenBot sur l’hôte, puis réessayez.",
   "error.attachment.previewTooLarge": "Le fichier dépasse la limite de 100 Mo.",
+  "error.attachment.fileOverOneGb": "Chaque fichier peut faire jusqu’à 1 Go.",
+  "error.attachment.namedFileOverOneGb": "{name} dépasse 1 Go.",
+  "error.attachment.totalOverTwoGb": "Les fichiers d’un message peuvent faire jusqu’à 2 Go au total.",
+  "error.attachment.serverNoSpace": "Le serveur n’a pas assez d’espace disque libre pour ce fichier.",
+  "error.attachment.uploadClosed": "L’envoi du fichier s’est arrêté. Réessayez.",
+  "error.attachment.uploadPartInvalid": "Une partie du fichier n’est pas arrivée correctement. Réessayez.",
 } as const satisfies PartialTranslation<typeof source>;

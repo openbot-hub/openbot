@@ -1,4 +1,4 @@
-import { ATTACHMENT_LIMITS, INPUT_LIMITS, PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS, LOADED_FILE_LIMITS, PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import {
   type AcknowledgeFailedTurnInput,
   type AgentIpcRequest,
@@ -1016,12 +1016,19 @@ export function parseImportAttachments(value: unknown): ImportAttachmentsInput {
   if (!value.paths.every((path) => isString(path) && path.length > 0 && path.length <= INPUT_LIMITS.path)) {
     throw new Error("Invalid attachment path.");
   }
+  const data = decodeAttachmentItems(value.data);
+  const sizes = data.map((item) => item.bytes.byteLength);
+  if (sizes.some((size) => size > LOADED_FILE_LIMITS.fileBytes))
+    throw new Error(sourceText("error.attachment.fileTooLarge"));
+  if (sizes.reduce((total, size) => total + size, 0) > LOADED_FILE_LIMITS.totalBytes)
+    throw new Error(sourceText("error.attachment.totalTooLarge"));
   return {
     paths: value.paths,
-    data: decodeAttachmentItems(value.data),
+    data,
     ...(value.requestId === undefined
       ? {}
       : { requestId: requireString(value.requestId, "requestId", INPUT_LIMITS.identifier) }),
+    ...(typeof value.totalBytes === "number" ? { totalBytes: value.totalBytes } : {}),
   };
 }
 
@@ -1209,7 +1216,7 @@ export function parseSpreadsheetPreviewCellInput(value: unknown): SpreadsheetPre
 
 function optionalPreviewByteLimit(value: unknown): { maxBytes?: number } {
   if (value === undefined) return {};
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > ATTACHMENT_LIMITS.fileBytes)
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > LOADED_FILE_LIMITS.fileBytes)
     throw new Error("Invalid preview size limit.");
   return { maxBytes: value };
 }

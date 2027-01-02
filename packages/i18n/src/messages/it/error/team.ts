@@ -220,6 +220,9 @@ export const messages = {
   "error.team.attachmentNotFound": "Nessun allegato trovato.",
   "error.team.sharedFileTooLarge": "Il file condiviso è oltre il limite di 100 MB.",
   "error.team.workspaceFileTooLarge": "Il file del workspace è oltre il limite di 100 MB.",
+  "error.team.fileOverOneGb": "Un file dal server può avere una dimensione massima di 1 GB.",
+  "error.team.attachmentNeedsParts":
+    "Questo file supera i 100 MB. Scaricalo nell’ultima versione di OpenBot su un computer.",
   "error.team.browserViewUnavailable": "La vista in diretta del browser non è disponibile.",
   "error.team.browserSessionNotFound": "Nessuna sessione della vista browser trovata.",
   "error.team.mcpUnsupported": "Questa connessione non gestisce i server MCP.",

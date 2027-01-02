@@ -1,4 +1,4 @@
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AttachmentDataInput,
   BROWSER_LIVE_VIEW_MAX_PASTE_TEXT,
@@ -259,11 +259,11 @@ export default function BrowserLiveView(props: BrowserLiveViewProps) {
       toast.error(t("error.attachment.tooMany", { limit: INPUT_LIMITS.attachments }));
       return false;
     }
-    if (files.some((file) => file.size > ATTACHMENT_LIMITS.fileBytes)) {
+    if (files.some((file) => file.size > LOADED_FILE_LIMITS.fileBytes)) {
       toast.error(t("error.attachment.fileTooLarge"));
       return false;
     }
-    if (files.reduce((total, file) => total + file.size, 0) > ATTACHMENT_LIMITS.totalBytes) {
+    if (files.reduce((total, file) => total + file.size, 0) > LOADED_FILE_LIMITS.totalBytes) {
       toast.error(t("error.attachment.totalTooLarge"));
       return false;
     }

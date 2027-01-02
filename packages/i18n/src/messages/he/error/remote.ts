@@ -111,6 +111,8 @@ export const messages = {
   "error.remote.malformedKnownEvent": "המארח החזיר אירוע מוכר שגוי.",
   "error.remote.fileTransportIsStopped": "שכבת העברת הקבצים של WebRTC נעצרה.",
   "error.remote.fileTooLarge": "הקובץ גדול מ-100 MB.",
+  "error.remote.hostFileTooLarge":
+    "השרת הזה מקבל קבצים של עד 100 MB. עדכנו את OpenBot בשרת כדי לשלוח קבצים גדולים יותר.",
   "error.remote.fileSetTooLarge": "קבוצת הקבצים הפעילה גדולה מ-250 MB.",
   "error.remote.fileSetBusy": "יותר מדי קבצים גדולים מועברים בו-זמנית. יש להמתין לסיום ההעברה ולנסות שוב.",
   "error.remote.fileTransferTimeout": "העברת הקובץ ב-WebRTC חרגה ממגבלת הזמן.",

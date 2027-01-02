@@ -18,4 +18,10 @@ export const messages = {
   "error.attachment.mp4Unsupported": "เซิร์ฟเวอร์นี้ไม่รองรับไฟล์แนบ MP4 อัปเดต OpenBot บนโฮสต์แล้วลองอีกครั้ง",
   "error.attachment.svgUnsupported": "เซิร์ฟเวอร์นี้ไม่รองรับไฟล์แนบ SVG อัปเดต OpenBot บนโฮสต์แล้วลองอีกครั้ง",
   "error.attachment.previewTooLarge": "ไฟล์เกินขีดจำกัด 100 MB",
+  "error.attachment.fileOverOneGb": "แต่ละไฟล์มีขนาดได้สูงสุด 1 GB",
+  "error.attachment.namedFileOverOneGb": "{name} มีขนาดใหญ่กว่า 1 GB",
+  "error.attachment.totalOverTwoGb": "ไฟล์ในหนึ่งข้อความรวมกันมีขนาดได้สูงสุด 2 GB",
+  "error.attachment.serverNoSpace": "เซิร์ฟเวอร์มีพื้นที่ว่างในดิสก์ไม่พอสำหรับไฟล์นี้",
+  "error.attachment.uploadClosed": "การอัปโหลดไฟล์หยุดลง ลองอีกครั้ง",
+  "error.attachment.uploadPartInvalid": "บางส่วนของไฟล์มาถึงไม่ถูกต้อง ลองอีกครั้ง",
 } as const satisfies PartialTranslation<typeof source>;

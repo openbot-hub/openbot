@@ -1,3 +1,4 @@
+import { LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AttachmentDownloadProgress,
   AttachmentSummary,
@@ -66,8 +67,9 @@ export function createAttachmentDownloads<Target>(options: {
         draft[key] = { action, state: { phase: "downloading", received: 0, total: attachment.size } };
       });
     }
+    const sendsSize = shows || (serverId !== LOCAL_SERVER_ID && attachment.size > LOADED_FILE_LIMITS.fileBytes);
     const input = { attachmentId: attachment.id, action, name: attachment.name };
-    const request = calls.open({ ...input, ...(shows ? { size: attachment.size } : {}) }).then(
+    const request = calls.open({ ...input, ...(sendsSize ? { size: attachment.size } : {}) }).then(
       () => {
         if (!shows) return;
         setTracked((draft) => {

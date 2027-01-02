@@ -6,7 +6,7 @@ import {
   chatVisualStandaloneUrl,
   isChatVisualMimeType,
 } from "@openbot/contracts/chat-visual";
-import { ATTACHMENT_LIMITS, PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
+import { LOADED_FILE_LIMITS, PAGE_FILE_LIMIT } from "@openbot/contracts/input-limits";
 import { isFilePreviewPageUrl } from "@openbot/contracts/ipc";
 import { runCauseEffect } from "../backend/effect-boundary";
 import { isPathInside } from "../backend/path-containment";
@@ -79,7 +79,7 @@ function isPdfMimeType(mimeType: string): boolean {
 }
 
 function pageByteLimit(mimeType: string): number {
-  if (isPdfMimeType(mimeType)) return ATTACHMENT_LIMITS.fileBytes;
+  if (isPdfMimeType(mimeType)) return LOADED_FILE_LIMITS.fileBytes;
   return isChatVisualMimeType(mimeType) ? PAGE_FILE_LIMIT : -1;
 }
 

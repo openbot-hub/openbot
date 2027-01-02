@@ -92,6 +92,7 @@ export function workflowMediaStoreError(cause: unknown): string {
 }
 
 const MEDIA_STORE_TEXTS: ReadonlySet<string> = new Set([
+  "error.attachment.namedFileOverOneGb",
   "error.attachment.namedFileTooLarge",
   "error.backend.generatedImageTooLarge",
   "error.backend.generatedVideoTooLarge",

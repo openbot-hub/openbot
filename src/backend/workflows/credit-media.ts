@@ -31,7 +31,13 @@ import {
 import { isOneOf } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Duration, Effect, Schema, Semaphore } from "effect";
-import { type McpMediaDependencies, type McpMediaFailed, mediaFail, mediaFailed } from "./mcp-media";
+import {
+  checkMediaInputSize,
+  type McpMediaDependencies,
+  type McpMediaFailed,
+  mediaFail,
+  mediaFailed,
+} from "./mcp-media";
 import type { MediaPictureRole } from "./workflow-walk";
 
 const CATALOG_TTL_MS = 10 * 60_000;
@@ -229,10 +235,14 @@ function workflowAttachmentRead(resolveAttachment: McpMediaDependencies["resolve
         file
           ? {
               mimeType: file.mimeType,
-              bytes: Effect.tryPromise({
-                try: async () => new Uint8Array(await readFile(file.path)),
-                catch: () => mediaFail(sourceText("error.workflow.mediaInputMissing")),
-              }),
+              bytes: checkMediaInputSize(file.path).pipe(
+                Effect.andThen(
+                  Effect.tryPromise({
+                    try: async () => new Uint8Array(await readFile(file.path)),
+                    catch: () => mediaFail(sourceText("error.workflow.mediaInputMissing")),
+                  }),
+                ),
+              ),
             }
           : null,
       ),

@@ -24,4 +24,10 @@ export const messages = defineMessages("error.attachment", {
   "error.attachment.svgUnsupported":
     "This server does not support SVG attachments. Update OpenBot on the host and retry.",
   "error.attachment.previewTooLarge": "The file exceeds the 100 MB limit.",
+  "error.attachment.fileOverOneGb": "Each file can be up to 1 GB.",
+  "error.attachment.namedFileOverOneGb": "{name} is larger than 1 GB.",
+  "error.attachment.totalOverTwoGb": "The files of one message can be up to 2 GB together.",
+  "error.attachment.serverNoSpace": "There is not enough free disk space on the server for this file.",
+  "error.attachment.uploadClosed": "The upload of the file stopped. Try again.",
+  "error.attachment.uploadPartInvalid": "Part of the file did not arrive correctly. Try again.",
 });

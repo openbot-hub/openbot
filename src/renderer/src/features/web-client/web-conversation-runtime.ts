@@ -1,4 +1,4 @@
-import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
+import { ATTACHMENT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import type { NearWalletDesktopApi } from "@openbot/contracts/ipc";
 import {
   type AgentEvent,
@@ -28,6 +28,7 @@ import {
 } from "@openbot/contracts/team-protocol/agent-memory-source-v1";
 import { AGENT_SKILL_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-skill-limit-v1";
 import { AGENT_TURN_RETRY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-turn-retry-v1";
+import { ATTACHMENT_UPLOAD_PARTS_CAPABILITY } from "@openbot/contracts/team-protocol/attachment-upload-parts-v1";
 import { emailEvent } from "@openbot/contracts/team-protocol/email-v1";
 import {
   decodeFeedbackWithdrawResult,
@@ -393,10 +394,15 @@ export function createWebConversationRuntime(
       return;
     }
     const generation = cancelGeneration;
-    const fits = (file: File) => file.size <= ATTACHMENT_LIMITS.fileBytes;
+    const takesParts = hasCapability(ATTACHMENT_UPLOAD_PARTS_CAPABILITY);
+    const fits = (file: File) => file.size <= (takesParts ? ATTACHMENT_LIMITS : LOADED_FILE_LIMITS).fileBytes;
+    const refusal = (file: File) =>
+      file.size > ATTACHMENT_LIMITS.fileBytes
+        ? t("error.attachment.namedFileOverOneGb", { name: file.name })
+        : t("error.remote.hostFileTooLarge");
     const imports = files.filter(fits).map((file) => ({ requestId: crypto.randomUUID(), files: [file] }));
     for (const item of imports) announceImport(item.requestId, serverId, item.files);
-    for (const file of files) if (!fits(file)) refuseImport(serverId, [file], t("error.remote.fileTooLarge"));
+    for (const file of files) if (!fits(file)) refuseImport(serverId, [file], refusal(file));
     for (const item of imports) {
       if (generation !== cancelGeneration || hostId() !== serverId)
         emit({ type: "completed", serverId, requestId: item.requestId, attachments: [] });

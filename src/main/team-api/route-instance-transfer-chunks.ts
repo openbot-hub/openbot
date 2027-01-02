@@ -16,7 +16,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiInstanceTransfer } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readBinary, readJson, requireAdmin, stringField } from "./request-helpers";
+import { queryIndex, querySha256, readBinary, readJson, requireAdmin, stringField } from "./request-helpers";
 import { answer, previewForClient } from "./route-agent-import";
 import { sendFile } from "./route-files";
 
@@ -26,16 +26,6 @@ const ROUTES: ReadonlySet<string> = new Set([
   ...Object.values(INSTANCE_TRANSFER_LARGE_ROUTES),
 ]);
 const LARGE_ROUTES: ReadonlySet<string> = new Set(Object.values(INSTANCE_TRANSFER_LARGE_ROUTES));
-
-function queryIndex(value: string | null): number {
-  if (value === null || !/^\d{1,4}$/u.test(value)) throw new HttpError(400, "index is required.");
-  return Number(value);
-}
-
-function querySha256(value: string | null): string {
-  if (value === null || !/^[0-9a-f]{64}$/u.test(value)) throw new HttpError(400, "sha256 is required.");
-  return value;
-}
 
 export async function routeInstanceTransferChunks(
   context: TeamApiRequestContext,

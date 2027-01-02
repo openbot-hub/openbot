@@ -1,8 +1,9 @@
+import { stat } from "node:fs/promises";
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport, StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
-import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
+import { LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import type { WorkflowMediaKind } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
@@ -35,6 +36,14 @@ export class McpMediaFailed extends Schema.TaggedError<McpMediaFailed>()("McpMed
 export const mediaFail = (message: string) => new McpMediaFailed({ message });
 export const mediaFailed = () => mediaFail(sourceText("error.workflow.mediaFailed"));
 
+export const checkMediaInputSize = Effect.fnUntraced(function* (path: string) {
+  const { size } = yield* Effect.tryPromise({
+    try: () => stat(path),
+    catch: () => mediaFail(sourceText("error.workflow.mediaInputMissing")),
+  });
+  if (size > LOADED_FILE_LIMITS.fileBytes) return yield* mediaFail(sourceText("error.attachment.fileTooLarge"));
+});
+
 export const resolveMediaInputs = Effect.fnUntraced(function* <Role>(
   dependencies: McpMediaDependencies,
   images: readonly { role: Role; attachmentId: string }[],
@@ -51,6 +60,7 @@ export const resolveMediaInputs = Effect.fnUntraced(function* <Role>(
         return yield* mediaFail(sourceText("error.workflow.mediaInputNotClip"));
     } else if (!file.mimeType.startsWith("image/"))
       return yield* mediaFail(sourceText("error.workflow.mediaInputNotImage"));
+    yield* checkMediaInputSize(file.path);
     files.push({ role: image.role, ...file });
   }
   return files;
@@ -255,7 +265,7 @@ export const downloadMedia = Effect.fnUntraced(function* (
       address = URL.canParse(location, next) ? new URL(location, next).href : "";
     }
     if (!response?.ok) return yield* mediaFailed();
-    const bytes = yield* readLimitedBody(response, ATTACHMENT_LIMITS.fileBytes, (reason) =>
+    const bytes = yield* readLimitedBody(response, LOADED_FILE_LIMITS.fileBytes, (reason) =>
       reason === "too-large" ? tooLarge() : mediaFailed(),
     );
     return { response, bytes: new Uint8Array(bytes) };

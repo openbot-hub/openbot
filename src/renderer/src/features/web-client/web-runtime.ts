@@ -13,6 +13,7 @@ import {
   type StudioShareInput,
   type StudioShareResult,
 } from "@openbot/contracts/game-studio";
+import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
 import type {
   AccountUsage,
   AgentApproval,
@@ -195,6 +196,13 @@ import {
 } from "@openbot/contracts/team-protocol/agent-waits-v1";
 import { attachmentPosterPath } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import {
+  ATTACHMENT_RANGE_MAX_BYTES,
+  ATTACHMENT_RANGES_CAPABILITY,
+  type AttachmentByteRange,
+  attachmentRangePath,
+} from "@openbot/contracts/team-protocol/attachment-ranges-v1";
+import { ATTACHMENT_UPLOAD_PARTS_CAPABILITY } from "@openbot/contracts/team-protocol/attachment-upload-parts-v1";
+import {
   BROWSER_APP_LINKS_CAPABILITY,
   BROWSER_APP_LINKS_ROUTES,
   decodeBrowserAppLinksSnapshot,
@@ -276,6 +284,14 @@ import {
   TEAM_BROWSER_NAVIGATION_CAPABILITY,
   TEAM_WEB_CLIENT_PROTOCOL,
 } from "@openbot/contracts/team-protocol/current";
+import {
+  decodeHostFileInfo,
+  FILE_INFO_ROUTE,
+  FILE_RANGES_CAPABILITY,
+  type HostFileTarget,
+  hostFilePath,
+  hostFileRangePath,
+} from "@openbot/contracts/team-protocol/file-ranges-v1";
 import { FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
 import { FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { INSTANCE_TRANSFER_FULL_COPY_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-full-copy-v1";
@@ -441,8 +457,10 @@ import {
   type TeamApiRequest,
   type TeamChannelsApi,
   teamChannelsApi,
+  teamFilePart,
   updateQueuedMessage,
   uploadAttachmentDraft,
+  uploadAttachmentInParts,
 } from "@openbot/team-client/team-api-requests";
 import type { BrowserViewRuntime } from "@openbot/ui/features/browser/BrowserLiveView";
 import { currentText } from "@openbot/ui/text";
@@ -483,6 +501,11 @@ export interface WebFile {
   mimeType: string;
   base64: string;
   bytes?: Uint8Array<ArrayBuffer> | undefined;
+}
+
+export interface WebSavedFile {
+  name: string;
+  blob: Blob;
 }
 
 export function webFileBytes(file: WebFile): Uint8Array<ArrayBuffer> {
@@ -620,6 +643,11 @@ export interface WebWorkspaceRuntime {
   download(attachmentId: string, progress?: RemoteDownloadWatch): Promise<WebFile>;
   downloadPreview(attachmentId: string): Promise<WebFile>;
   downloadPoster(attachmentId: string): Promise<WebFile>;
+  largeAttachment(
+    file: { id: string; size: number },
+    onProgress?: RemoteDownloadWatch["onProgress"],
+  ): Promise<WebSavedFile> | null;
+  saveHostFile(file: HostFileTarget): Promise<WebSavedFile>;
   sharedFile(path: string): Promise<WebFile>;
   workspaceFile(agentId: string, path: string, options?: { exactPath?: boolean }): Promise<WebFile>;
   studioHistory(input: StudioHistoryInput): Promise<StudioHistoryResult>;
@@ -1427,7 +1455,69 @@ export function createWebWorkspaceRuntime(
     };
     if (!support.anyFile) assertSupportedAttachmentName(name);
     if (!isSupportedAttachmentNameFor(name, support)) throw new Error(currentText().t("webClient.error.fileType"));
-    if (size > WEB_FILE_BYTES) throw new Error(currentText().t("error.remote.fileTooLarge"));
+    if (size > ATTACHMENT_LIMITS.fileBytes)
+      throw new Error(currentText().t("error.attachment.namedFileOverOneGb", { name }));
+    if (size > WEB_FILE_BYTES && !capabilities.includes(ATTACHMENT_UPLOAD_PARTS_CAPABILITY))
+      throw new Error(currentText().t("error.remote.hostFileTooLarge"));
+  }
+  const uploadWebFileInParts = (file: File, active: () => boolean, onProgress?: UploadProgressListener) =>
+    Effect.runPromise(
+      uploadAttachmentInParts(
+        teamApi,
+        {
+          name: file.name,
+          size: file.size,
+          active,
+          digest: async (bytes) => hexText(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))),
+          async readBytes(offset, length) {
+            if (!active()) throw new Error(currentText().t("webClient.error.uploadCancelled"));
+            return new Uint8Array(await file.slice(offset, offset + length).arrayBuffer());
+          },
+        },
+        onProgress,
+      ).pipe(Effect.mapError((error) => error.cause)),
+    );
+  async function readRanges(
+    size: number,
+    pathOf: (range: AttachmentByteRange) => string,
+    onProgress?: RemoteDownloadWatch["onProgress"],
+  ): Promise<WebSavedFile> {
+    const readGeneration = generation;
+    const parts: Blob[] = [];
+    let name = "";
+    for (let start = 0; start < size; start += ATTACHMENT_RANGE_MAX_BYTES) {
+      const length = Math.min(ATTACHMENT_RANGE_MAX_BYTES, size - start);
+      const read = () =>
+        requestFile("GET", pathOf({ start, length }), {}, WEB_BINARY_FILE_DOWNLOAD, {
+          size: length,
+          onProgress: (received) => onProgress?.(start + received, size),
+        });
+      const part = decodeWebFile(
+        await Effect.runPromise(
+          teamFilePart(read, (error) => readGeneration === generation && !isFilePartRefusal(error)).pipe(
+            Effect.mapError((error) => error.cause),
+          ),
+        ),
+      );
+      const bytes = webFileBytes(part);
+      if (bytes.byteLength !== length) throw new Error(currentText().t("error.attachment.uploadPartInvalid"));
+      name = part.name;
+      parts.push(new Blob([bytes]));
+    }
+    return { name, blob: new Blob(parts, { type: "application/octet-stream" }) };
+  }
+  async function saveHostFile(file: HostFileTarget): Promise<WebSavedFile> {
+    try {
+      const whole = decodeWebFile(await requestFile("GET", hostFilePath(file), {}, WEB_BINARY_FILE_DOWNLOAD));
+      return { name: whole.name, blob: new Blob([webFileBytes(whole)], { type: "application/octet-stream" }) };
+    } catch (error) {
+      if (!isTooLargeRefusal(error) || !capabilities.includes(FILE_RANGES_CAPABILITY)) throw error;
+    }
+    const info = await teamApi("POST", FILE_INFO_ROUTE, decodeHostFileInfo, { ...file });
+    return {
+      ...(await readRanges(info.size, (range) => hostFileRangePath(file, info.version, range))),
+      name: info.name,
+    };
   }
   const uploadRequest =
     (onProgress: UploadProgressListener): TeamApiRequest =>
@@ -2229,17 +2319,13 @@ export function createWebWorkspaceRuntime(
       const uploadHostGeneration = generation;
       const currentUpload = ++uploadGeneration;
       assertWebUpload(file.name, file.size);
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      if (currentUpload !== uploadGeneration || uploadHostGeneration !== generation)
-        throw new Error(currentText().t("webClient.error.uploadCancelled"));
-      const value = await uploadWebFile(
-        {
-          name: file.name,
-          mimeType: file.type || "application/octet-stream",
-          bytes,
-        },
-        onProgress,
-      );
+      const active = () => currentUpload === uploadGeneration && uploadHostGeneration === generation;
+      const uploadWhole = async () => {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (!active()) throw new Error(currentText().t("webClient.error.uploadCancelled"));
+        return uploadWebFile({ name: file.name, mimeType: file.type || "application/octet-stream", bytes }, onProgress);
+      };
+      const value = await (file.size > WEB_FILE_BYTES ? uploadWebFileInParts(file, active, onProgress) : uploadWhole());
       if (currentUpload !== uploadGeneration) {
         if (uploadHostGeneration === generation)
           await Effect.runPromise(
@@ -2278,6 +2364,11 @@ export function createWebWorkspaceRuntime(
     async downloadPoster(id) {
       return decodeWebFile(await requestFile("GET", attachmentPosterPath(id), {}, WEB_BINARY_FILE_DOWNLOAD));
     },
+    largeAttachment: ({ id, size }, onProgress) =>
+      size > WEB_FILE_BYTES && capabilities.includes(ATTACHMENT_RANGES_CAPABILITY)
+        ? readRanges(size, (range) => attachmentRangePath(id, range), onProgress)
+        : null,
+    saveHostFile,
     async sharedFile(path) {
       const query = new URLSearchParams({ path });
       return decodeWebFile(
@@ -2734,6 +2825,15 @@ export function createWebWorkspaceRuntime(
     },
   };
 }
+
+const hexText = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+const isFilePartRefusal = (error: unknown) =>
+  error instanceof WebHostConnectionError ||
+  (error instanceof WebHostRequestError && /\/4(?!08|29)\d\d(?:\/|$)/u.test(error.reference ?? ""));
+
+const isTooLargeRefusal = (error: unknown) =>
+  error instanceof WebHostRequestError && /\/413(?:\/|$)/u.test(error.reference ?? "");
 
 const WEB_FILE_BYTES = TEAM_PROTOCOL_V2_MAX_FILE_BYTES;
 const WEB_FILE_DOWNLOAD: RemoteLargeDownload = { maxBytes: WEB_FILE_BYTES };

@@ -1,5 +1,5 @@
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
-import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
+import { LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import {
   BROWSER_VIEW_FILE_CHOOSER_MAX_FILES,
   type BrowserViewFileChooser,
@@ -77,8 +77,8 @@ function assertWithinLimits(sizes: readonly number[]) {
   const { t } = currentText();
   if (sizes.length > BROWSER_VIEW_FILE_CHOOSER_MAX_FILES)
     throw new Error(t("error.attachment.tooMany", { limit: BROWSER_VIEW_FILE_CHOOSER_MAX_FILES }));
-  if (sizes.some((size) => size > ATTACHMENT_LIMITS.fileBytes)) throw new Error(t("error.attachment.fileTooLarge"));
-  if (sizes.reduce((total, size) => total + size, 0) > ATTACHMENT_LIMITS.totalBytes)
+  if (sizes.some((size) => size > LOADED_FILE_LIMITS.fileBytes)) throw new Error(t("error.attachment.fileTooLarge"));
+  if (sizes.reduce((total, size) => total + size, 0) > LOADED_FILE_LIMITS.totalBytes)
     throw new Error(t("error.attachment.totalTooLarge"));
 }
 

@@ -115,6 +115,8 @@ export const messages = {
   "error.remote.malformedKnownEvent": "Ana makine bozuk biçimli bir bilinen olay döndürdü.",
   "error.remote.fileTransportIsStopped": "WebRTC dosya aktarımı durdu.",
   "error.remote.fileTooLarge": "Dosya 100 MB'tan büyük.",
+  "error.remote.hostFileTooLarge":
+    "Bu sunucu 100 MB’ye kadar dosya kabul eder. Daha büyük dosyalar göndermek için sunucudaki OpenBot’u güncelleyin.",
   "error.remote.fileSetTooLarge": "Etkin dosya kümesi 250 MB'tan büyük.",
   "error.remote.fileSetBusy":
     "Aynı anda çok fazla büyük dosya aktarılıyor. Bitmelerini bekleyin, ardından tekrar deneyin.",

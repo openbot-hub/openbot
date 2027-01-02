@@ -199,6 +199,7 @@ interface HostServiceOptions {
   agentImport?: ForwardedApiOptions["agentImport"];
   hermesImport?: ForwardedApiOptions["hermesImport"];
   instanceTransfer?: ForwardedApiOptions["instanceTransfer"];
+  attachmentUploads?: ForwardedApiOptions["attachmentUploads"];
   routineFlows?: ForwardedApiOptions["routineFlows"];
   workflows?: ForwardedApiOptions["workflows"];
   workflowBuilder?: ForwardedApiOptions["workflowBuilder"];
@@ -620,6 +621,7 @@ export class HostService extends EventEmitter<HostEvents> {
       ...(options.agentImport === undefined ? {} : { agentImport: options.agentImport }),
       ...(options.hermesImport === undefined ? {} : { hermesImport: options.hermesImport }),
       ...(options.instanceTransfer === undefined ? {} : { instanceTransfer: options.instanceTransfer }),
+      ...(options.attachmentUploads === undefined ? {} : { attachmentUploads: options.attachmentUploads }),
       ...(options.routineFlows === undefined ? {} : { routineFlows: options.routineFlows }),
       ...(options.workflows === undefined ? {} : { workflows: options.workflows }),
       ...(options.workflowBuilder === undefined ? {} : { workflowBuilder: options.workflowBuilder }),

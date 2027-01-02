@@ -118,6 +118,8 @@ export const messages = {
   "error.remote.malformedKnownEvent": "Xost buzilgan maʼlum hodisa qaytardi.",
   "error.remote.fileTransportIsStopped": "WebRTC fayl transporti toʻxtatilgan.",
   "error.remote.fileTooLarge": "Fayl 100 MB dan katta.",
+  "error.remote.hostFileTooLarge":
+    "Bu server 100 MB gacha fayllarni qabul qiladi. Kattaroq fayllar yuborish uchun serverdagi OpenBot’ni yangilang.",
   "error.remote.fileSetTooLarge": "Faol fayllar toʻplami 250 MB dan katta.",
   "error.remote.fileSetBusy":
     "Bir vaqtning oʻzida juda koʻp katta fayllar koʻchirilmoqda. Ular tugaguncha kuting, soʻngra qayta urinib koʻring.",

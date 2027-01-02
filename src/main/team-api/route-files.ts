@@ -4,7 +4,7 @@ import type { IncomingMessage, OutgoingHttpHeaders, ServerResponse } from "node:
 import { basename } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { playableMediaKind } from "@openbot/contracts/attachment-files";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { ATTACHMENT_LIMITS, INPUT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import { canAdministerServer } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES, WORKSPACE_FILE_EXACT_PATH_QUERY } from "@openbot/contracts/team-api-routes";
@@ -68,7 +68,7 @@ export async function routeFiles(
     const [attachment] = await runCauseEffect(
       attachmentUploads.withPermits(1)(
         Effect.gen(function* () {
-          const bytes = yield* remoteCall(() => readBinary(request, ATTACHMENT_LIMITS.fileBytes));
+          const bytes = yield* remoteCall(() => readBinary(request, LOADED_FILE_LIMITS.fileBytes));
           return yield* agents.prepareImportedAttachments([], [{ name, mimeType, bytes }], { preserveOnRestart: true });
         }),
       ),
@@ -91,7 +91,7 @@ export async function routeFiles(
       return sendFile(
         response,
         attachment.path,
-        null,
+        range ? null : sourceText("error.team.attachmentNeedsParts"),
         (size) => ({
           "Content-Type": attachment.mimeType || "application/octet-stream",
           "Content-Length": String(size),
@@ -141,7 +141,7 @@ export async function routeFiles(
     if (file.kind === "workspace" && hiddenAgentIds.has(file.agentId))
       throw new HttpError(404, sourceText("error.team.agentNotFound"));
     const { path, name, size } = await resolveHostFile(context, agents, file);
-    if (size > ATTACHMENT_LIMITS.fileBytes) throw new HttpError(413, tooLargeText(file));
+    if (size > ATTACHMENT_LIMITS.fileBytes) throw new HttpError(413, sourceText("error.team.fileOverOneGb"));
     const metadata = await stat(path);
     return json(200, { name, size: metadata.size, version: fileVersion(metadata) });
   }
@@ -210,12 +210,11 @@ async function sendHostFile(
   const version = searchParams.get(FILE_VERSION_QUERY);
   if (range === "invalid" || (range && !version)) throw new HttpError(400, "The file range is invalid.");
   const file = await resolveHostFile(context, agents, target);
-  const tooLarge = tooLargeText(target);
-  if (file.size > ATTACHMENT_LIMITS.fileBytes) throw new HttpError(413, tooLarge);
+  if (file.size > ATTACHMENT_LIMITS.fileBytes) throw new HttpError(413, sourceText("error.team.fileOverOneGb"));
   return sendFile(
     context.response,
     file.path,
-    tooLarge,
+    range ? null : tooLargeText(target),
     (size) => ({
       "Content-Type": "application/octet-stream",
       "Content-Length": String(size),
@@ -245,7 +244,7 @@ export async function sendFile(
   try {
     const metadata = await file.stat();
     if (!metadata.isFile()) throw new Error("The requested path is not a file.");
-    if (tooLarge !== null && metadata.size > ATTACHMENT_LIMITS.fileBytes) throw new HttpError(413, tooLarge);
+    if (tooLarge !== null && metadata.size > LOADED_FILE_LIMITS.fileBytes) throw new HttpError(413, tooLarge);
     if (version !== null && fileVersion(metadata) !== version)
       throw new HttpError(409, "The file changed after its information was read.");
     size = range ? Math.max(0, Math.min(range.length, metadata.size - start)) : metadata.size;

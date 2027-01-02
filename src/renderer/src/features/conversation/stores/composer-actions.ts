@@ -6,7 +6,7 @@ import {
   serializeAttachmentReference,
 } from "@openbot/contracts/attachment-references";
 import { fileQuoteTarget, readableQuotes } from "@openbot/contracts/chat-tag-references";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { INPUT_LIMITS, LOADED_FILE_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type AttachmentDataInput,
   type AttachmentImportFile,
@@ -209,9 +209,9 @@ export async function importPastedFiles(
       originals.map(({ name, size }) => ({ name, size })),
     );
   if (originals.length + attached() > limit) throw refuse(t("composer.error.attachmentLimit", { limit }));
-  const tooLarge = originals.find((file) => file.size > ATTACHMENT_LIMITS.fileBytes);
+  const tooLarge = originals.find((file) => file.size > LOADED_FILE_LIMITS.fileBytes);
   if (tooLarge) throw refuse(t("error.attachment.namedFileTooLarge", { name: tooLarge.name }));
-  if (originals.reduce((total, file) => total + file.size, 0) > ATTACHMENT_LIMITS.totalBytes)
+  if (originals.reduce((total, file) => total + file.size, 0) > LOADED_FILE_LIMITS.totalBytes)
     throw refuse(t("error.attachment.totalTooLarge"));
   onAccepted?.(originals);
   const data = await Promise.all(
