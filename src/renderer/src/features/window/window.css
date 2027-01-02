@@ -1235,10 +1235,10 @@
 }
 
 .settings-page-content > .settings-modal-page .settings-modal-content {
-  width: 100%;
-  max-width: var(--settings-page-column-width);
-  margin-inline: auto;
-  padding-inline: var(--openbot-space-6);
+  padding-inline: max(
+    var(--openbot-space-6),
+    calc((100% - var(--settings-page-column-width)) / 2 + var(--openbot-space-6))
+  );
 }
 
 .settings-page-content [data-search-match] {
