@@ -216,7 +216,7 @@ export type ScreenAskLaunch = ScreenAskSnapshot | ScreenAskQuickLaunch;
 export type ScreenAskModeChange =
   | ScreenAskQuickLaunch
   | { mode: "closing"; id: number }
-  | { mode: "talk"; held: boolean };
+  | { mode: "talk"; held: boolean; cancelled?: boolean };
 
 export interface ScreenAskTarget extends ChatWindowTarget {
   messageId: string;

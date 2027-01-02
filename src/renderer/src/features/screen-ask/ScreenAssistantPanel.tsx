@@ -43,12 +43,14 @@ import {
 import { createRandomShape, RESTING_SHAPE } from "./screen-assistant-shape";
 import { microphoneLabel, screenEndCommand, screenStopCommand, voiceStatus } from "./screen-session";
 
+export type GlobalTalk = "held" | "released" | "cancelled";
+
 export function ScreenAssistantPanel(props: {
   workspace: GlideWorkspace;
   topInset: number;
   shown: boolean;
   closing: boolean;
-  talkHeld: boolean;
+  globalTalk: GlobalTalk;
   onFace: (element: HTMLElement) => void;
   onClose: () => void;
 }) {
@@ -435,14 +437,14 @@ export function ScreenAssistantPanel(props: {
     microphoneToggle();
   }
   createEffect(
-    () => ({ ready: props.talkHeld && canTalk(), talkHeld: props.talkHeld }),
-    ({ ready, talkHeld }) => {
+    () => ({ ready: props.globalTalk === "held" && canTalk(), globalTalk: props.globalTalk }),
+    ({ ready, globalTalk }) => {
       untrack(() => {
         if (ready) {
           if (heldBy === "shortcut") heldBy = "global";
           else startTalking("global");
-        } else if (!talkHeld) finishTalking("global");
-        else if (heldBy === "global") cancelTalking();
+        } else if (globalTalk === "released") finishTalking("global");
+        else if (heldBy === "global" || (globalTalk === "cancelled" && heldBy === "shortcut")) cancelTalking();
       });
     },
   );

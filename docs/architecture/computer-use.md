@@ -437,6 +437,9 @@ In push-to-talk mode, the user holds the microphone button or the configured tal
 On Mac and Windows, `watchTalkKey` reads the system key state while the quick panel is open.
 The user can hold the key in another app or hold the global Glide shortcut to talk. Loss of
 focus cancels a hold that started in the panel. A global hold continues until release.
+When the talk key has only modifiers, another key during a global hold cancels it and sends nothing,
+as in Wisper. No key cancels it while a Computer Use call runs, because that call can type keys. On
+Windows, `watchTalkKey` finds the saved key position with the keyboard layout of the front window.
 On Linux, the global shortcut opens and closes Glide.
 
 Windows and X11 send a global shortcut again and again while the user holds the keys. Without a

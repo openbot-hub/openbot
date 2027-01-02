@@ -260,6 +260,10 @@ export class CuaDriverRuntime {
     return this.#waylandInputRefused;
   }
 
+  callInProgress(): boolean {
+    return this.#tap.callInProgress();
+  }
+
   missingPermissions(): MacPermissionId[] {
     if (!this.#permissionsRead || this.#state.status !== "permissions-required") return [];
     return this.#state.permissions.filter((permission) => !permission.granted).map((permission) => permission.id);

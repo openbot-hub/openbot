@@ -44,7 +44,7 @@ import { sendToRenderer } from "./renderer-ipc";
 import type { AssistantPanel, AssistantSession } from "./screen-assistant-bridge";
 import { sameRectangle } from "./screen-geometry";
 import { insideScreen, screenSessionImage, selectionBounds } from "./screen-session-image";
-import type { ShortcutHold } from "./shortcut-key-state";
+import type { ModifierChordState, ShortcutHold } from "./shortcut-key-state";
 
 const logger = createOpenBotLogger("screen-ask");
 const STARTUP_LIMIT_MS = 15_000;
@@ -69,6 +69,8 @@ interface ScreenAskOptions extends DesktopShortcutOptions {
   onShortcutRecording: (recording: boolean) => void;
   holdShortcut: (shortcut: GlobalShortcutKey) => ShortcutHold | null;
   watchTalkKey?: (talkKey: GlideTalkKey, excludeCode: string | null) => ShortcutHold | null;
+  watchModifierChordState?: (talkKey: GlideTalkKey) => ModifierChordState | null;
+  computerUseActive?: () => boolean;
   assistantSupported: (serverId: string) => boolean;
   createAssistant: (panel: AssistantPanel) => AssistantSession;
   screen: {
@@ -148,8 +150,10 @@ interface TalkKeyWatch {
   entry: SelectionWindow;
   key: string;
   held: ShortcutHold;
+  chord: ModifierChordState | null;
   ticks: number;
   active: boolean;
+  interrupted: boolean;
   waitForRelease: boolean;
   timer: ReturnType<typeof setInterval>;
 }
@@ -451,7 +455,7 @@ export class ScreenAskWindowController {
     const shortcut = this.#workspace?.modeShortcut;
     const held = this.#workspace?.glide.input === "push" && shortcut ? this.#options.holdShortcut(shortcut) : null;
     if (!held) return false;
-    this.#cancelGlobalTalkKey();
+    this.#cancelGlobalTalkKey(!!this.#talkKeyWatch?.chord);
     if (!quick) this.openMode(undefined, "hold");
     if (this.#selection?.session?.kind !== "quick") return true;
     this.#talkHold = {
@@ -500,13 +504,13 @@ export class ScreenAskWindowController {
     if (watch.active) this.#sendTalk(false);
   }
 
-  #cancelGlobalTalkKey(): void {
+  #cancelGlobalTalkKey(discard = false): void {
     const watch = this.#talkKeyWatch;
     if (!watch) return;
     watch.ticks = 0;
     if (watch.active) {
       watch.active = false;
-      this.#sendTalk(false);
+      this.#sendTalk(false, discard);
     }
   }
 
@@ -535,8 +539,10 @@ export class ScreenAskWindowController {
       entry,
       key,
       held,
+      chord: this.#options.watchModifierChordState?.(talkKey) ?? null,
       ticks: 0,
       active: false,
+      interrupted: false,
       waitForRelease: false,
       timer: setInterval(() => this.#pollTalkKey(), HOLD_CHECK_MS),
     };
@@ -552,6 +558,14 @@ export class ScreenAskWindowController {
     }
     if (this.#talkHold || entry.confirming) {
       this.#cancelGlobalTalkKey();
+      return;
+    }
+    if (this.#talkKeyInterrupted(watch)) {
+      watch.ticks = 0;
+      if (watch.active) {
+        watch.active = false;
+        this.#sendTalk(false, true);
+      }
       return;
     }
     const down = watch.held();
@@ -574,10 +588,22 @@ export class ScreenAskWindowController {
     }
   }
 
-  #sendTalk(held: boolean): void {
+  #talkKeyInterrupted(watch: TalkKeyWatch): boolean {
+    const { chord } = watch;
+    if (!chord?.anyModifierDown()) watch.interrupted = false;
+    else if (!watch.interrupted && (chord.extraModifierDown() || chord.anyNonModifierDown()))
+      watch.interrupted = !this.#options.computerUseActive?.();
+    return watch.interrupted;
+  }
+
+  #sendTalk(held: boolean, cancelled = false): void {
     const entry = this.#selection;
     if (entry?.shown && entry.session?.kind === "quick")
-      sendToRenderer(entry.window, IPC_ENDPOINTS.screenAsk.modeChange, { mode: "talk", held });
+      sendToRenderer(entry.window, IPC_ENDPOINTS.screenAsk.modeChange, {
+        mode: "talk",
+        held,
+        ...(cancelled && { cancelled }),
+      });
   }
 
   #shortcutChanged(): void {
