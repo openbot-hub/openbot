@@ -1393,10 +1393,11 @@ export function createConversationViewScope(props: ConversationProps) {
   createEffect(
     () => {
       const open = props.threads?.open;
-      return open === undefined ? undefined : (open?.id ?? null);
+      const threadId = open === undefined ? MAIN_THREAD_ID : (open?.id ?? DRAFT_THREAD_ID);
+      return `${props.server?.id ?? "local"}:${conversationOwnerId(props) ?? ""}:${threadId}`;
     },
-    () => {
-      if (untrack(threadSearchOpen)) threadSearch.closeChatSearch(false);
+    (thread, previous) => {
+      if (thread !== previous && untrack(threadSearchOpen)) threadSearch.closeChatSearch(false);
     },
   );
   createEffect(threadSearchOpen, (open) => {
