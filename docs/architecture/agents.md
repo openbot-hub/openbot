@@ -3215,7 +3215,11 @@ end the turn (#20454). The message of a person who shares a computer with the se
 holds a report or an answer from an agent, because `user_computer` refuses a turn with such a message (#46227).
 It goes before the reports that wait directly in front of it, so it waits for one turn only.
 For the same reason, a message from an agent stays out of the turn of a person who shares a computer.
-A manual Steer on the queued message still takes it into that turn. The desktop
+A manual Steer on the queued message still takes it into that turn.
+A message from an agent also waits for its own turn while Codex writes its final answer (`writesFinalAnswer`,
+#47447). Codex drops an answer that a steer interrupts and writes a new one, so the chat kept a cut answer and a
+full one. Progress notes and tool steps still take the message at once. A message from a person still interrupts
+the answer. `scripts/codex-lost-steer-e2e.ts` checks this. The desktop
 shows "Not steered" and the reason for its own agents. A turn that reads an answer for a passed-on request counts as
 such a request: the queue lists that running delivery with `expectsReply: true` (`#listedDelivery`). The Team API does not send the mark in the main
 chat queue, so each client of a joined server finds the reason from the delivery that runs in the active turn

@@ -5803,6 +5803,13 @@ export class TurnLifecycle {
     return [...snapshot.messages.filter((message) => message.turnId === turnId), ...held];
   }
 
+  writesFinalAnswer(snapshot: ConversationSnapshot, turnId: string): boolean {
+    const lastItemId = this.#lastTurnItems.get(turnId);
+    return this.#turnAnswers(snapshot, turnId).some(
+      (message) => message.id === lastItemId && message.itemType === "final_answer" && message.status === "streaming",
+    );
+  }
+
   #noteRetriedAnswers(agentId: string, threadId: string, turnId: string): void {
     if (!this.#runningTurns.has(turnId)) return;
     const snapshot = this.#conversation.ensureSnapshot(agentId, this.#conversation.publicThreadId(agentId, threadId));
