@@ -16,6 +16,7 @@ import { createSimpleContext } from "../../simple-context";
 import { deleteSavedSendsOf, keepSavedSendsOf } from "../conversation/stores/pending-send-storage";
 import { keepFirstRunOf } from "../first-morning/first-morning-store";
 import { forgetUnsavedAppData } from "../game-studio/studio-app-data";
+import { deleteRemoteWorkspaceFrames, keepRemoteWorkspaceFramesOf } from "../servers/remote-workspace-frame";
 import { clearServerLastOnline } from "../servers/server-last-online";
 import { requestKeepAwakeOffer } from "../settings/keep-awake-offer";
 import { accountPort } from "./account-port";
@@ -238,7 +239,10 @@ const Auth = createSimpleContext({
         .auth.getAccounts()
         .catch(() => savedAccountsState());
       if (!complete) {
-        if (accountId) deleteSavedSendsOf(accountId);
+        if (accountId) {
+          deleteSavedSendsOf(accountId);
+          deleteRemoteWorkspaceFrames(accountId);
+        }
         keepFirstRunOf((ownerId) => ownerId !== accountId);
         return;
       }
@@ -247,6 +251,7 @@ const Auth = createSimpleContext({
       );
       keepSavedSendsOf(kept);
       keepFirstRunOf((ownerId) => kept.includes(ownerId));
+      keepRemoteWorkspaceFramesOf(kept);
     }
 
     async function updateAccountAvatar(image: AvatarImageInput | null): Promise<void> {

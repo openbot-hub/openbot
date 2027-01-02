@@ -210,19 +210,44 @@ function frameKeys(prefix: string): string[] {
 export function deleteRemoteWorkspaceFrames(accountId: string | null, keepServerIds: readonly string[] = []): void {
   savedChannelRows.clear();
   savedUnreadCounts.clear();
+  const prefix = accountId === null ? FRAME_KEY_PREFIX : `${FRAME_KEY_PREFIX}${encodeURIComponent(accountId)}:`;
   const kept = new Set(accountId === null ? [] : keepServerIds.map((serverId) => frameKey(accountId, serverId)));
   for (const key of [...cachedFrames.keys()]) {
-    if (key.startsWith(FRAME_KEY_PREFIX) && !kept.has(key)) cachedFrames.delete(key);
+    if (key.startsWith(prefix) && !kept.has(key)) cachedFrames.delete(key);
   }
   for (const key of [...pendingFrameWrites.keys()]) {
-    if (key.startsWith(FRAME_KEY_PREFIX) && !kept.has(key)) pendingFrameWrites.delete(key);
+    if (key.startsWith(prefix) && !kept.has(key)) pendingFrameWrites.delete(key);
   }
   if (pendingFrameWrites.size === 0 && frameWriteTimer !== undefined) {
     clearTimeout(frameWriteTimer);
     frameWriteTimer = undefined;
   }
   try {
-    for (const key of frameKeys(FRAME_KEY_PREFIX)) if (!kept.has(key)) window.localStorage.removeItem(key);
+    for (const key of frameKeys(prefix)) if (!kept.has(key)) window.localStorage.removeItem(key);
+  } catch {}
+}
+
+export function keepRemoteWorkspaceFramesOf(accountIds: readonly string[]): void {
+  if (accountIds.length === 0) {
+    deleteRemoteWorkspaceFrames(null);
+    return;
+  }
+  savedChannelRows.clear();
+  savedUnreadCounts.clear();
+  const prefixes = accountIds.map((accountId) => `${FRAME_KEY_PREFIX}${encodeURIComponent(accountId)}:`);
+  const kept = (key: string) => prefixes.some((prefix) => key.startsWith(prefix));
+  for (const key of [...cachedFrames.keys()]) {
+    if (key.startsWith(FRAME_KEY_PREFIX) && !kept(key)) cachedFrames.delete(key);
+  }
+  for (const key of [...pendingFrameWrites.keys()]) {
+    if (key.startsWith(FRAME_KEY_PREFIX) && !kept(key)) pendingFrameWrites.delete(key);
+  }
+  if (pendingFrameWrites.size === 0 && frameWriteTimer !== undefined) {
+    clearTimeout(frameWriteTimer);
+    frameWriteTimer = undefined;
+  }
+  try {
+    for (const key of frameKeys(FRAME_KEY_PREFIX)) if (!kept(key)) window.localStorage.removeItem(key);
   } catch {}
 }
 
