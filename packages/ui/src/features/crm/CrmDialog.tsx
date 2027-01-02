@@ -15,7 +15,16 @@ import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, createStore, createUniqueId, For, Show } from "solid-js";
 import { ChoiceSelect, CrmPopupLayer, LabelledControl, OwnerSelect, usePopupMount } from "./CrmParts";
 import { CrmSourceDialog } from "./CrmSourceDialog";
-import { addDays, CRM_CURRENCIES, EVERY_KEY, FIELD_KEY, METHOD_KEY, moneyInput, parseMoney } from "./crm-model";
+import {
+  addDays,
+  CRM_CURRENCIES,
+  EVERY_KEY,
+  FIELD_KEY,
+  METHOD_KEY,
+  moneyInput,
+  parseMoney,
+  withoutSpaces,
+} from "./crm-model";
 import type { CrmForm, CrmViewModel } from "./crm-state";
 import { useCrmText } from "./crm-text";
 
@@ -266,10 +275,18 @@ function CustomerForm(props: { crm: CrmViewModel }) {
   );
 }
 
+function AmountInput(props: { value: string; onChange: (value: string) => void }) {
+  const showWithoutSpaces = () => {
+    const shown = withoutSpaces(props.value);
+    if (shown !== props.value) props.onChange(shown);
+  };
+  return <Input inputmode="decimal" value={props.value} onValueChange={props.onChange} onBlur={showWithoutSpaces} />;
+}
+
 function AmountField(props: { label: string; value: string; currency: string; onChange: (value: string) => void }) {
   return (
     <Field label={`${props.label} (${props.currency})`} required>
-      <Input inputmode="decimal" value={props.value} onValueChange={props.onChange} />
+      <AmountInput value={props.value} onChange={props.onChange} />
     </Field>
   );
 }
@@ -627,10 +644,9 @@ function SplitForm(props: { crm: CrmViewModel; payment: CrmPayment }) {
           {(part, index) => (
             <li class="crm-split-part">
               <Field label={t("crm.form.partAmount", { number: index + 1, currency: payment.currency })}>
-                <Input
-                  inputmode="decimal"
+                <AmountInput
                   value={part().amount}
-                  onValueChange={(value) =>
+                  onChange={(value) =>
                     setParts((draft) => {
                       const item = draft.list[index];
                       if (item) item.amount = value;

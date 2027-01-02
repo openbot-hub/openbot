@@ -370,8 +370,12 @@ export function moneyInput(minor: number, currency: string): string {
 
 const AMOUNT_MAX = 1_000_000_000_000;
 
+export function withoutSpaces(text: string): string {
+  return text.replace(/\s/gu, "");
+}
+
 export function parseMoney(text: string, currency: string): number | null {
-  const clean = text.trim().replace(/\s/gu, "").replace(",", ".");
+  const clean = withoutSpaces(text).replace(",", ".");
   if (!/^\d+(\.\d+)?$/u.test(clean)) return null;
   const digits = crmFractionDigits(currency);
   const [whole = "0", fraction = ""] = clean.split(".");
