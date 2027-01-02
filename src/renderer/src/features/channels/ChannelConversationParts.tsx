@@ -1,9 +1,4 @@
-import {
-  type ChannelPage,
-  type ChannelTask,
-  type ChannelTaskWait,
-  cancelEndsOtherChannelWork,
-} from "@openbot/contracts/ipc";
+import type { ChannelPage, ChannelTask, ChannelTaskWait } from "@openbot/contracts/ipc";
 import type { ChannelLimitWait } from "@openbot/team-client/channel-limit-waits";
 import { Button, ErrorReference } from "@openbot/ui";
 import { SettingsPanel, SettingsPanelContent, SettingsPanelHeader } from "@openbot/ui/components/SettingsPanel";
@@ -14,7 +9,6 @@ import {
   createChannelFolders,
 } from "@openbot/ui/features/channels/ChannelFolders";
 import { type ChannelMessageWait, ChannelMessageWaitList } from "@openbot/ui/features/channels/ChannelMessageWaitList";
-import { ChannelStoppedTasks } from "@openbot/ui/features/channels/ChannelStoppedTasks";
 import { type HostFolderPick, HostFolderPicker } from "@openbot/ui/features/conversation/HostFolderPicker";
 import { MainTabPicture, mainTabWaitLabel } from "@openbot/ui/features/conversation/threads/MainTabPicture";
 import { sidebarUsageResetTime } from "@openbot/ui/features/sidebar/sidebar-filtering";
@@ -40,7 +34,7 @@ import { channelMemoriesPort } from "../conversation/memories-port";
 import { desktopEventRoutinesApi } from "../conversation/routine-webhooks-api";
 import { channelRoutinesPort, eventRoutinesPort } from "../conversation/routines-port";
 import { ChannelEditor } from "./ChannelEditor";
-import { channelWaitMessageId, stoppedChannelTasks, withRootHandoffs } from "./channel-conversation-rows";
+import { channelWaitMessageId } from "./channel-conversation-rows";
 import { localChannelFolderCalls, remoteChannelFolderCalls } from "./channel-folders-port";
 import { useChannels } from "./channels-context";
 import type { ChannelsController } from "./channels-controller";
@@ -85,8 +79,7 @@ function waitsWork(t: ReturnType<typeof useText>["t"], name: string): WaitText {
   };
 }
 
-function useWaitText(channelId: string) {
-  const channels = useChannels();
+export function useWaitText(channels: ChannelsController, channelId: string) {
   const { t, format } = useText();
   const agentName = (id: string | undefined) =>
     id === undefined ? undefined : channels.agents().find((agent) => agent.id === id)?.name;
@@ -171,8 +164,7 @@ function useWaitText(channelId: string) {
   };
 }
 
-function useLimitWaitText() {
-  const channels = useChannels();
+export function useLimitWaitText(channels: ChannelsController) {
   const { t, format } = useText();
   return (wait: ShownLimitWait): WaitText | null => {
     const name = channels.agents().find((agent) => agent.id === wait.agentId)?.name;
@@ -408,34 +400,11 @@ export function ChannelEmptyState(props: { channelId: string }) {
 }
 
 export function ChannelAboveComposer(props: { channelId: string; limitWaits: LimitWaits }) {
-  const channels = useChannels();
   const { t } = useText();
   const page = useOpenChannel(props.channelId);
-  const name = (id: string | null) =>
-    channels.agents().find((agent) => agent.id === id)?.name ?? t("sidebar.section.unassigned");
-  const resumeTask = (taskId: string, recipientAgentId: string | null) =>
-    channels.command({
-      type: recipientAgentId ? "reassign" : "resume",
-      operationId: crypto.randomUUID(),
-      channelId: props.channelId,
-      taskId,
-      recipientAgentId,
-    });
-  const cancelTask = (taskId: string) =>
-    channels.command({
-      type: "cancel",
-      operationId: crypto.randomUUID(),
-      channelId: props.channelId,
-      taskId,
-      recipientAgentId: null,
-    });
-  const scheduled = (current: ChannelPage) =>
-    channels.taskRetrySupported() && !current.channel.archived
-      ? current.tasks.filter((task) => task.state === "waiting" && task.retry?.at != null)
-      : [];
-  const onCancel = () => (channels.taskCancelSupported() ? cancelTask : undefined);
-  const waitText = useWaitText(props.channelId);
-  const limitWaitText = useLimitWaitText();
+  const channels = useChannels();
+  const waitText = useWaitText(channels, props.channelId);
+  const limitWaitText = useLimitWaitText(channels);
   const waitNotes = (current: ChannelPage) => {
     const taskWaits = current.waits ?? EMPTY_TASK_WAITS;
     const limits = props.limitWaits();
@@ -468,25 +437,6 @@ export function ChannelAboveComposer(props: { channelId: string; limitWaits: Lim
               </p>
             )}
           </For>
-          <ChannelStoppedTasks
-            tasks={stoppedChannelTasks(current())}
-            pending={channels.state.pending}
-            agents={channels.agents()}
-            scheduled={scheduled(current())}
-            activity={withRootHandoffs(
-              current(),
-              current().tasks.filter((task) => task.retry || task.error),
-            ).reverse()}
-            onRetry={(taskId, revision, type) =>
-              channels.command({ type, taskId, revision, channelId: props.channelId, operationId: crypto.randomUUID() })
-            }
-            members={current().channel.members}
-            name={name}
-            onResume={resumeTask}
-            onCancel={onCancel()}
-            cancelEndsOtherWork={(taskId) => cancelEndsOtherChannelWork(current().tasks, taskId)}
-            assignmentLimit={channels.assignmentLimitSettings(current().channel)}
-          />
         </>
       )}
     </Show>
@@ -498,19 +448,20 @@ export function ChannelMessageWaits(props: {
   messageId: string;
   readOnly: () => boolean;
   limitWaits: LimitWaits;
+  shownTaskIds: () => ReadonlySet<string>;
 }) {
   const shared = useContext(ChannelWaitIndexContext);
   const channels = useChannels();
   const page = useOpenChannel(props.channelId);
   const messageWaits = createMemo(() => {
-    if (shared && shared.channelId() === props.channelId) {
-      return shared.index().waitsByMessageId.get(props.messageId) ?? EMPTY_TASK_WAITS;
-    }
-    return indexChannelWaits(page()).waitsByMessageId.get(props.messageId) ?? EMPTY_TASK_WAITS;
+    const index = shared && shared.channelId() === props.channelId ? shared.index() : indexChannelWaits(page());
+    const waits = index.waitsByMessageId.get(props.messageId);
+    return waits ? waits.filter((wait) => !props.shownTaskIds().has(wait.taskId)) : EMPTY_TASK_WAITS;
   });
-  const messageLimitWaits = createMemo(
-    () => indexLimitWaits(props.limitWaits()).get(props.messageId) ?? EMPTY_LIMIT_WAITS,
-  );
+  const messageLimitWaits = createMemo(() => {
+    const waits = indexLimitWaits(props.limitWaits()).get(props.messageId);
+    return waits ? waits.filter((wait) => !props.shownTaskIds().has(wait.taskId)) : EMPTY_LIMIT_WAITS;
+  });
   const hasWaits = () => messageWaits().length > 0 || messageLimitWaits().length > 0;
   return (
     <Show when={hasWaits()}>
@@ -534,8 +485,8 @@ function ChannelMessageWaitsContent(props: {
   channels: ChannelsController;
   page: () => ChannelPage | null;
 }) {
-  const waitText = useWaitText(props.channelId);
-  const limitWaitText = useLimitWaitText();
+  const waitText = useWaitText(props.channels, props.channelId);
+  const limitWaitText = useLimitWaitText(props.channels);
   const waits = (): ChannelMessageWait[] => {
     const taskWaits = props.messageWaits();
     const limitWaits = props.messageLimitWaits();

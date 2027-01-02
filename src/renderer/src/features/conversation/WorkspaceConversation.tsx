@@ -526,7 +526,6 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
             prompts: Object.values(pendingPrompts()).filter((event) => event?.type === "prompt"),
             takeovers: pendingTakeovers(),
           },
-          canChat: canChatWithAgent,
           threads: (agentId) => threadsOf(agentList().find((agent) => agent.id === agentId)),
         })
       : undefined,

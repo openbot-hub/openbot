@@ -437,6 +437,19 @@ function teammateMayAnswer(pending: PendingPrompt): boolean {
   );
 }
 
+function ownerMayAnswer(pending: PendingPrompt): boolean {
+  if (teammateMayAnswer(pending)) return true;
+  return (
+    pending.responseKind === "user-input" &&
+    pending.client.provider !== "pi" &&
+    !isPlanApprovalRequest(pending.params) &&
+    getArray(pending.params, "onlyChoices").length === 0 &&
+    (!isRecord(pending.params) || pending.params.answersTakeText !== false) &&
+    !pending.subagent &&
+    !pending.questions.some(localQuestionNeedsOpenBot)
+  );
+}
+
 function providerStopsCall(request: AppServerRequest): boolean {
   return request.detachAfterMs !== undefined || request.answerBeforeMs !== undefined;
 }
@@ -1247,6 +1260,7 @@ export interface AttentionRegistryOptions {
   personAnsweredPrompt?(requestId: RequestId, answers: Readonly<Record<string, readonly string[]>>): void;
   promptDetached?(requestId: RequestId): void;
   asksTeammate?(requestId: RequestId): boolean;
+  askOwner?(agentId: string, turnId: string, questions: readonly AgentPromptQuestion[]): string | null;
   apiKeys?: AgentApiKeys | null | undefined;
   codexSubagentParent?: CodexSubagentLookup;
   lateAnswerTarget?(agentId: string, publicThreadId: string): LateAnswerTarget | null;
@@ -1317,6 +1331,7 @@ export class AttentionRegistry {
   readonly #personAnsweredPrompt: AttentionRegistryOptions["personAnsweredPrompt"];
   readonly #promptDetached: AttentionRegistryOptions["promptDetached"];
   readonly #asksTeammate: AttentionRegistryOptions["asksTeammate"];
+  readonly #askOwner: AttentionRegistryOptions["askOwner"];
   readonly #apiKeys: AgentApiKeys | null;
   readonly #codexSubagentParent: CodexSubagentLookup;
   readonly #lateAnswerTarget: (agentId: string, publicThreadId: string) => LateAnswerTarget | null;
@@ -1383,6 +1398,7 @@ export class AttentionRegistry {
     this.#personAnsweredPrompt = options.personAnsweredPrompt;
     this.#promptDetached = options.promptDetached;
     this.#asksTeammate = options.asksTeammate;
+    this.#askOwner = options.askOwner;
     this.#apiKeys = options.apiKeys ?? null;
     this.#lateAnswerTarget = options.lateAnswerTarget ?? (() => null);
     this.#routineAnswerTarget = options.routineAnswerTarget ?? (() => null);
@@ -3791,6 +3807,11 @@ export class AttentionRegistry {
     return openBotToolResult(shown);
   }).bind(this);
 
+  #handedToOwner(pending: PendingPrompt): string | null {
+    if (!ownerMayAnswer(pending)) return null;
+    return this.#askOwner?.(pending.agentId, pending.turnId, pending.questions) ?? null;
+  }
+
   #directPromptOwner(params: unknown) {
     const thread = getString(params, "threadId");
     const turnId = getString(params, "turnId");
@@ -3849,9 +3870,6 @@ export class AttentionRegistry {
       return;
     }
 
-    const messageId = this.#persistToolPrompt(client, request, agentId, publicThreadId, turnId, questions);
-    if (messageId === null) return;
-    this.#expireDetachedInChat(agentId, publicThreadId, turnId);
     const pending: PendingPrompt = {
       client,
       id: request.id,
@@ -3860,10 +3878,19 @@ export class AttentionRegistry {
       agentId,
       publicThreadId,
       turnId,
-      messageId,
+      messageId: "",
       questions,
       ...(request.subagent ? { subagent: true as const } : {}),
     };
+    const handedOver = this.#handedToOwner(pending);
+    if (handedOver !== null) {
+      client.respond(request.id, openBotToolResult({ note: handedOver }));
+      return;
+    }
+    const messageId = this.#persistToolPrompt(client, request, agentId, publicThreadId, turnId, questions);
+    if (messageId === null) return;
+    pending.messageId = messageId;
+    this.#expireDetachedInChat(agentId, publicThreadId, turnId);
     this.#limitQuestion(request, pending);
     this.#publishPrompt(pending);
   }
@@ -4108,8 +4135,6 @@ export class AttentionRegistry {
       client.respond(request.id, { answers: {} });
       return;
     }
-    const messageId = this.#persistQuestionPrompt(agentId, publicThreadId, turnId, request.id, questions);
-    this.#expireDetachedInChat(agentId, publicThreadId, turnId);
     const pending: PendingPrompt = {
       client,
       id: request.id,
@@ -4118,9 +4143,18 @@ export class AttentionRegistry {
       agentId,
       publicThreadId,
       turnId,
-      messageId,
+      messageId: "",
       questions,
     };
+    const handedOver = this.#handedToOwner(pending);
+    if (handedOver !== null) {
+      client.respond(request.id, {
+        answers: Object.fromEntries(questions.map((question) => [question.id, { answers: [handedOver] }])),
+      });
+      return;
+    }
+    pending.messageId = this.#persistQuestionPrompt(agentId, publicThreadId, turnId, request.id, questions);
+    this.#expireDetachedInChat(agentId, publicThreadId, turnId);
     if (client.userInputNote) this.#limitQuestion(request, pending);
     this.#publishPrompt(pending);
   }

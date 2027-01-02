@@ -30,7 +30,7 @@
   padding-bottom: var(--composer-stack-overlap);
 }
 
-.composer-stack :is(.awaiting-replies, .agent-queue-panel, .composer-notice, .composer-reply-preview) {
+.composer-stack :is(.open-waits, .agent-queue-panel, .composer-notice, .composer-reply-preview) {
   z-index: auto;
   margin: -1px 0 0;
   border: 0;
@@ -39,7 +39,7 @@
   box-shadow: none;
 }
 
-.composer-stack :is(.awaiting-replies, .agent-queue-panel) {
+.composer-stack :is(.open-waits, .agent-queue-panel) {
   padding-bottom: 0;
 }
 
@@ -87,7 +87,7 @@
   padding-inline: var(--stack-row-inset);
 }
 
-.composer-stack :is(.task-list-title, .awaiting-replies-text, .open-waits-row-note) {
+.composer-stack :is(.task-list-title, .open-waits-row-note) {
   font-size: var(--openbot-text-lg);
   line-height: 20px;
 }
@@ -112,10 +112,6 @@
 
 .composer-stack .open-waits-row {
   padding-block: var(--stack-row-gutter);
-}
-
-.composer-stack .awaiting-replies-avatar {
-  margin-inline: calc((var(--stack-row-glyph) - var(--openbot-icon-md)) / 2);
 }
 
 .composer-stack .composer-notice {
@@ -236,7 +232,7 @@
   }
 }
 
-.composer-stack-card-inner > :is(.awaiting-replies, .composer-notice, .composer-reply-preview) {
+.composer-stack-card-inner > :is(.open-waits, .composer-notice, .composer-reply-preview) {
   margin-top: 0;
   animation: none;
 }

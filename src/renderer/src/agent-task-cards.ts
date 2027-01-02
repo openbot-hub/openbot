@@ -1,0 +1,254 @@
+import { type AgentTask, isQueuedAgentReply, type QueueDelivery, type QueueSnapshot } from "@openbot/contracts/ipc";
+import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
+import type { AgentTaskCardData, AgentTaskRow, AgentTaskState } from "@openbot/ui/features/conversation/AgentTaskCards";
+import type { SidebarAgentWait } from "@openbot/ui/features/sidebar/sidebar-agent-states";
+import { endedWithoutResult, type TeammateThreads } from "./teammate-thread-results";
+
+const LOOSE_CARD_ID = "other-requests";
+const UNFINISHED_NOTE = /^Status: blocked\s+Result: OpenBot note, not written by this /u;
+
+export interface AgentTaskCardsSource {
+  messages: readonly AgentMessage[];
+  drawn: ReadonlySet<string>;
+  queue: QueueSnapshot | undefined;
+  agents: readonly AgentProfile[];
+  waits: Record<string, SidebarAgentWait> | undefined;
+  teammateThreads?: TeammateThreads | undefined;
+  thread?: AgentTask | undefined;
+  previous: readonly AgentTaskCardData[];
+}
+
+interface TurnRequests {
+  id: string;
+  messageIds: string[];
+  rows: AgentTaskRow[];
+}
+
+export function agentTaskCards(source: AgentTaskCardsSource): readonly AgentTaskCardData[] {
+  const replies = (source.queue?.deliveries ?? []).filter(isQueuedAgentReply);
+  const replyByRequest = new Map<string, QueueDelivery>();
+  for (const reply of replies)
+    if (reply.sender.kind === "agent" && reply.replyToMessageId)
+      replyByRequest.set(rowId(reply.replyToMessageId, reply.sender.agentId), reply);
+  const resultByRequest = new Map<string, string>();
+  for (const { exchange, body } of source.messages.filter((message) => message.exchange?.direction === "incoming"))
+    if (exchange?.replyToMessageId) resultByRequest.set(rowId(exchange.replyToMessageId, exchange.senderAgentId), body);
+  const awaited = new Map(
+    (source.thread?.awaitedReplies ?? []).map((reply) => [rowId(reply.messageId, reply.recipientAgentId), reply]),
+  );
+  const shownReplies = new Set<string>();
+  const shownRows = new Set<string>();
+  const waitHolders = new Map<string, AgentTaskRow>();
+  const turns = new Map<string, TurnRequests>();
+
+  for (const message of source.messages) {
+    const exchange = message.exchange;
+    if (exchange?.direction !== "outgoing" || exchange.expectsReply === false) continue;
+    for (const delivery of exchange.deliveries) {
+      const agentId = delivery.recipientAgentId;
+      const id = rowId(exchange.messageId, agentId);
+      const status = awaited.get(id)?.status ?? delivery.status;
+      const thread = exchange.recipientThread;
+      const queued = replyByRequest.get(id);
+      if (queued) shownReplies.add(queued.id);
+      if (!queued && status === "cancelled" && !source.agents.some((agent) => agent.id === agentId)) continue;
+      const reply = thread && endedWithoutResult(status) ? undefined : queued;
+      const result = reply?.text ?? (endedWithoutResult(status) ? undefined : resultByRequest.get(id));
+      const state = reply ? replyState(reply) : result === undefined ? deliveryState(status) : "replied";
+      const row: AgentTaskRow = {
+        id,
+        agentId,
+        state,
+        request: message.body,
+        ...(result === undefined ? {} : { result }),
+        ...(reply ? { replyDeliveryId: reply.id } : {}),
+      };
+      const open = state === "asked" || state === "working";
+      if (thread) addThread(row, agentId, thread, open, source.teammateThreads);
+      else if (open) claimWait(waitHolders, agentId, row);
+      shownRows.add(id);
+      const turnId = message.turnId ?? message.id;
+      const turn = turns.get(turnId) ?? { id: turnId, messageIds: [], rows: [] };
+      turn.messageIds.push(message.id);
+      turn.rows.push(row);
+      turns.set(turnId, turn);
+    }
+  }
+
+  const loose: AgentTaskRow[] = [];
+  for (const [id, { recipientAgentId, status }] of awaited) {
+    if (shownRows.has(id)) continue;
+    const row: AgentTaskRow = { id, agentId: recipientAgentId, state: deliveryState(status) };
+    claimWait(waitHolders, recipientAgentId, row);
+    loose.push(row);
+  }
+  for (const [agentId, row] of waitHolders) {
+    const wait = source.waits?.[agentId];
+    if (wait) row.wait = wait;
+  }
+  loose.push(...channelRequestRows(source));
+  if (source.thread) return threadCards(source, source.thread, loose);
+  for (const reply of replies) {
+    if (shownReplies.has(reply.id) || reply.sender.kind !== "agent") continue;
+    loose.push({
+      id: reply.id,
+      agentId: reply.sender.agentId,
+      state: replyState(reply),
+      result: reply.text,
+      replyDeliveryId: reply.id,
+    });
+  }
+  return placeCards(source, [...turns.values()], loose);
+}
+
+function threadCards(
+  source: AgentTaskCardsSource,
+  thread: AgentTask,
+  open: readonly AgentTaskRow[],
+): readonly AgentTaskCardData[] {
+  const { messages, drawn } = source;
+  const openIds = new Set(open.map((row) => row.id));
+  const answered = new Map<string, { row: AgentTaskRow; place: number }>();
+  const answer = (agentId: string, requestId: string, body: string, place: number) => {
+    const id = rowId(requestId, agentId);
+    if (openIds.has(id) || agentId === thread.startedByAgentId) return;
+    const row: AgentTaskRow = UNFINISHED_NOTE.test(body)
+      ? { id, agentId, state: "failed" }
+      : { id, agentId, state: "replied", result: body };
+    answered.set(id, { row, place: answered.get(id)?.place ?? place });
+  };
+  for (const [place, { exchange, body }] of messages.entries())
+    if (exchange?.direction === "incoming" && exchange.replyToMessageId && exchange.expectsReply === false)
+      answer(exchange.senderAgentId, exchange.replyToMessageId, body, place);
+  for (const { sender, replyToMessageId, expectsReply, text } of thread.queue ?? [])
+    if (sender.kind === "agent" && replyToMessageId && expectsReply === false)
+      answer(sender.agentId, replyToMessageId, text, messages.length);
+  const places = new Map(messages.map((message, index) => [message.id, index]));
+  const before = new Map(source.previous.flatMap((card) => card.rows.map((row, index) => [row.id, { card, index }])));
+  const cards = new Map<string, AgentTaskCardData>();
+  for (const { row, place } of [...answered.values(), ...open.map((row) => ({ row, place: messages.length }))]) {
+    const start = messages.slice(0, place).findLastIndex((message) => message.author === "you" && !message.exchange);
+    const held = before.get(row.id)?.card;
+    const keeps = held !== undefined && drawn.has(held.anchorId) && (places.get(held.anchorId) ?? 0) < start;
+    const id = keeps ? held.id : (messages[start]?.id ?? LOOSE_CARD_ID);
+    const anchorId = keeps ? held.anchorId : requestAnchor(messages.slice(0, place), start, drawn);
+    if (anchorId === undefined) continue;
+    const card = cards.get(id);
+    cards.set(id, card ? { ...card, rows: [...card.rows, row] } : { id, anchorId, rows: [row] });
+  }
+  const rank = (row: AgentTaskRow) => before.get(row.id)?.index ?? Number.MAX_SAFE_INTEGER;
+  return [...cards.values()]
+    .map((card) => ({ ...card, rows: card.rows.toSorted((left, right) => rank(left) - rank(right)) }))
+    .sort((left, right) => (places.get(left.anchorId) ?? 0) - (places.get(right.anchorId) ?? 0));
+}
+
+function requestAnchor(
+  messages: readonly AgentMessage[],
+  start: number,
+  drawn: ReadonlySet<string>,
+): string | undefined {
+  const answers = messages
+    .slice(start + 1)
+    .filter((message) => message.author === "agent" && !message.exchange && drawn.has(message.id));
+  const turnId = answers[0]?.turnId;
+  return (
+    answers.findLast((message) => message.turnId === turnId)?.id ??
+    messages.findLast((message) => drawn.has(message.id))?.id
+  );
+}
+
+function placeCards(
+  source: AgentTaskCardsSource,
+  turns: readonly TurnRequests[],
+  loose: readonly AgentTaskRow[],
+): readonly AgentTaskCardData[] {
+  const drawn = source.messages.filter((message) => source.drawn.has(message.id));
+  const cards = new Map<string, AgentTaskCardData>();
+  const add = (id: string, anchorId: string | undefined, rows: readonly AgentTaskRow[]) => {
+    if (anchorId === undefined || rows.length === 0) return;
+    const placed = cards.get(anchorId);
+    cards.set(anchorId, placed ? { ...placed, rows: [...placed.rows, ...rows] } : { id, anchorId, rows });
+  };
+  const places = new Map(source.messages.map((message, index) => [message.id, index]));
+  const nearest = (messageId: string | undefined) => {
+    const place = (messageId && places.get(messageId)) || 0;
+    return source.messages.slice(0, place).findLast((message) => source.drawn.has(message.id)) ?? drawn[0];
+  };
+  for (const turn of turns) {
+    const anchorId =
+      turn.messageIds.find((id) => source.drawn.has(id)) ??
+      drawn.find((message) => message.turnId === turn.id)?.id ??
+      nearest(turn.messageIds[0])?.id;
+    add(turn.id, anchorId, turn.rows);
+  }
+  const kept = source.previous.find((card) => card.id === LOOSE_CARD_ID)?.anchorId;
+  const newest = drawn.findLast((message) => message.author === "agent") ?? drawn.at(-1);
+  add(LOOSE_CARD_ID, kept !== undefined && source.drawn.has(kept) ? kept : newest?.id, loose);
+  return [...cards.values()].sort(
+    (left, right) => (places.get(left.anchorId) ?? 0) - (places.get(right.anchorId) ?? 0),
+  );
+}
+
+function rowId(messageId: string, agentId: string): string {
+  return `${messageId}:${agentId}`;
+}
+
+function addThread(
+  row: AgentTaskRow,
+  agentId: string,
+  thread: { taskId: string; title: string },
+  open: boolean,
+  teammateThreads: TeammateThreads | undefined,
+): void {
+  const task = teammateThreads?.task(agentId, thread.taskId);
+  row.thread = { taskId: thread.taskId, title: task?.title ?? thread.title };
+  if (!task || !open) return;
+  if (task.progress) row.progress = task.progress;
+  const reason = teammateThreads?.waitsFor(task);
+  if (reason) row.wait = { kind: "waiting", reason, detail: null };
+}
+
+function channelRequestRows(source: AgentTaskCardsSource): AgentTaskRow[] {
+  const { queue, thread, agents } = source;
+  if (thread && queue?.agentId !== thread.agentId) return [];
+  return (queue?.channelRequests ?? []).flatMap((request) => {
+    if (request.taskId !== (thread?.id ?? null)) return [];
+    const workerIds = request.agentIds.filter((id) => agents.some((agent) => agent.id === id));
+    return [
+      {
+        id: request.id,
+        agentId: workerIds[0] ?? null,
+        workerIds,
+        channel: { id: request.channelId, name: request.channelName },
+        state: request.state,
+      },
+    ];
+  });
+}
+
+function claimWait(holders: Map<string, AgentTaskRow>, agentId: string, row: AgentTaskRow): void {
+  const held = holders.get(agentId);
+  if (!held || row.state === "working" || held.state !== "working") holders.set(agentId, row);
+}
+
+function deliveryState(status: QueueDelivery["status"]): AgentTaskState {
+  switch (status) {
+    case "queued":
+      return "asked";
+    case "starting":
+    case "running":
+      return "working";
+    case "cancelled":
+      return "stopped";
+    case "failed":
+      return "failed";
+    case "interrupted":
+      return "interrupted";
+    default:
+      return "replied";
+  }
+}
+
+function replyState(reply: QueueDelivery): AgentTaskState {
+  return reply.requestOutcome ? deliveryState(reply.requestOutcome) : "replied";
+}

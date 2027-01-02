@@ -3758,7 +3758,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       tasks,
       tabs,
       waits: threadWaits(),
-      canChat: canChatWithAgent,
       threads: (agentId) => threadsOf(workspace.profiles().find((agent) => agent.id === agentId)),
     });
   });

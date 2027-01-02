@@ -43,6 +43,7 @@ import { ContextCompactionMarker, type ContextCompactionView } from "@openbot/ui
 import {
   continuesSenderRun,
   groupedMessageIds,
+  rowMessageIds,
   rowShownAt,
   timeMarkerLabel,
 } from "@openbot/ui/features/conversation/chat-grouping";
@@ -119,6 +120,7 @@ import { ConversationQuestionPrompt } from "./ConversationQuestionPrompt";
 import { answerShownApproval, useCardPaymentApproval } from "./card-payment-approval";
 import { chatSearchCanOpen, chatSearchOpensMessage } from "./chat-search";
 import { shownVisualReply } from "./chat-visual-url";
+import { createConversationAgentTasks } from "./conversation-agent-tasks";
 import {
   ApprovalCard,
   CardPaymentCard,
@@ -313,14 +315,34 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
     messagePins,
     browserTakeoverResolution,
     typedPromptAnswersOf,
+    shownTeammateThread,
+    toggleTeammateThread,
+    openWaitingAgent,
   } = useConversationViewScope();
+  const agentTasks = channel
+    ? undefined
+    : createConversationAgentTasks({
+        props,
+        messages: () => props.messages,
+        rows: timelineMessages,
+        openWaitingAgent,
+        toggleTeammateThread,
+        shownTeammateThread,
+      });
+  const agentTaskIds = (row: AgentMessage | undefined) => agentTasks?.rowCardIds(row) ?? [];
   const ChannelMessageStatus = channel?.MessageStatus;
   const channelMessageStatusId = (messageId: string | undefined): string | undefined => {
     if (!ChannelMessageStatus || !messageId) return undefined;
     const waitIndex = timelineProps.channelWaitIndex;
     if (!waitIndex) return messageId;
-    return waitIndex.statusMessageIds().has(messageId) ? messageId : undefined;
+    return waitIndex.statusMessageIds().has(messageId) || channel?.taskCardIds?.().has(messageId)
+      ? messageId
+      : undefined;
   };
+  const rowStatusIds = (message: AgentMessage | undefined): readonly string[] =>
+    ChannelMessageStatus && message
+      ? rowMessageIds(message).filter((messageId) => channelMessageStatusId(messageId) !== undefined)
+      : [];
   function promptHistory(
     message: () => AgentMessage | undefined,
     question: NonNullable<AgentMessage["questionPrompt"]>,
@@ -866,6 +888,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
   const runDock = createChatRunDock({
     rows: timelineMessages,
     routineTasks: () => (channel ? undefined : props.threads?.tasks),
+    taskCards: channel?.barCardIds ?? agentTasks?.barCardIds,
     drawnRows: virtualMessageRows,
     scrollElement: () => timelineScrollElement,
     hidden: sideThreadOpen,
@@ -1075,6 +1098,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
       <ChatRunDock
         agent={props.agent}
         dock={runDock}
+        TaskBar={channel?.TaskBar ?? agentTasks?.TaskBar}
         routineCard={changeMarkerActions.routineCard}
         hasRoutine={(run) => routineMarkerAvailable(run, availableRoutineIds())}
         onOpenRoutine={openRoutineSettings}
@@ -1604,6 +1628,26 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
                               </Show>
                             )}
                           </Show>
+                          <For each={rowStatusIds(message())}>
+                            {(messageId) => (
+                              <div class="chat-action-status">
+                                {ChannelMessageStatus && (
+                                  <ChannelMessageStatus
+                                    messageId={messageId}
+                                    selectedTaskId={shownSubagentId()}
+                                    onOpenTask={toggleSubagentPanel}
+                                  />
+                                )}
+                              </div>
+                            )}
+                          </For>
+                          <For each={agentTaskIds(message())}>
+                            {(messageId) => (
+                              <div class="chat-action-status">
+                                {agentTasks && <agentTasks.MessageTasks messageId={messageId} />}
+                              </div>
+                            )}
+                          </For>
                           <Show
                             when={
                               initialMessage.exchange?.direction === "incoming" &&
@@ -2123,9 +2167,18 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
                               <>
                                 <Show when={channelMessageStatusId(message()?.id)} keyed>
                                   {(messageId) =>
-                                    ChannelMessageStatus && <ChannelMessageStatus messageId={messageId} />
+                                    ChannelMessageStatus && (
+                                      <ChannelMessageStatus
+                                        messageId={messageId}
+                                        selectedTaskId={shownSubagentId()}
+                                        onOpenTask={toggleSubagentPanel}
+                                      />
+                                    )
                                   }
                                 </Show>
+                                <For each={agentTaskIds(message())}>
+                                  {(messageId) => agentTasks && <agentTasks.MessageTasks messageId={messageId} />}
+                                </For>
                                 <Show when={pending()}>
                                   <PendingSendStatus
                                     state={pendingState()}

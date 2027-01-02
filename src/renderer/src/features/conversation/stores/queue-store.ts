@@ -1,16 +1,13 @@
 import { agentSteersTurns } from "@openbot/contracts/agent-providers";
 import { type QueueDelivery, type QueueWait, queueWaitCause, runningWaitCause } from "@openbot/contracts/ipc";
-import { awaitingReplyEnded } from "@openbot/ui/features/conversation/AwaitingReplies";
 import { agentActivityExitDuration } from "@openbot/ui/features/conversation/activity-timing";
 import { type Accessor, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
-import { agentAwaitingReplies } from "../../../awaiting-replies";
 import { activeQueueDeliveries, presentQueueDeliveries, queuedDeliveriesInOrder } from "../../../queue-reconciliation";
 import type { ConversationProps } from "../conversation-types";
 import { currentConversationTarget } from "./composer-store";
 
 export interface QueueStoreDeps {
   props: ConversationProps;
-  hiddenAwaitingReplyIds: Accessor<ReadonlySet<string>>;
   startingDeliveryIds: Accessor<ReadonlySet<string>>;
 }
 
@@ -44,17 +41,6 @@ export function createQueueStore(deps: QueueStoreDeps) {
     const cause = runningWaitCause(activeDeliveries());
     const turnWaits = queueWaitCause(deps.props.queue?.deliveries, deps.props.activeTurnId) !== null;
     return cause && { cause, marksUserMessages: turnWaits && hostOmitsSteerMark(deps.props) };
-  });
-  const awaitingReplies = createMemo(() => {
-    const hidden = deps.hiddenAwaitingReplyIds();
-    return agentAwaitingReplies({
-      messages: deps.props.messages,
-      queue: deps.props.queue?.agentId === deps.props.agent?.id ? deps.props.queue : undefined,
-      agents: deps.props.namedAgents ?? deps.props.agents,
-      self: deps.props.agent,
-      waits: deps.props.agentWaits,
-      teammateThreads: deps.props.teammateThreads,
-    }).filter((row) => !(hidden.has(row.id) && awaitingReplyEnded(row.state)));
   });
   const [renderedQueueDeliveries, setRenderedQueueDeliveries] = createSignal<QueueDelivery[]>([]);
   const queuePanelVisible = createMemo(() => renderedQueueDeliveries().length > 0);
@@ -95,7 +81,6 @@ export function createQueueStore(deps: QueueStoreDeps) {
 
   return {
     activeDeliveries,
-    awaitingReplies,
     orderedQueuedDeliveries,
     presentedQueueDeliveries,
     renderedQueueDeliveries,
