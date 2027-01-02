@@ -405,7 +405,7 @@ function antigravityKeyOptions(cli: AgentCliInfo, context: ProviderClientContext
       const saved = savedKey();
       return {
         ...windowsPowerShellPathEnv({ ...process.env, ...cliPathEnvironment(cli) }),
-        ...(agentEnvironment ? context.agentEnvironment?.() : {}),
+        ...(agentEnvironment ? context.agentEnvironment?.() : context.serverEnvironment),
         ...account,
         ...(saved ? { GEMINI_API_KEY: saved } : {}),
         ...variables(),
@@ -976,15 +976,26 @@ function openCodeSecrets(context: ProviderClientContext): () => readonly string[
   return () => (accountKey ? [...endpointSecrets(), accountKey] : endpointSecrets());
 }
 
+function profileServerEnvironment(context: ProviderClientContext): (() => Record<string, string>) | undefined {
+  return context.serverEnvironment ? () => ({ ...context.serverEnvironment }) : undefined;
+}
+
+function profileAccountEnvironment(context: ProviderClientContext): (() => Record<string, string>) | undefined {
+  if (!context.serverEnvironment && !context.accountEnvironment) return undefined;
+  return () => ({ ...context.serverEnvironment, ...context.accountEnvironment });
+}
+
 function piProfileClient(
   provider: "pi" | KeyOnlyProviderId,
   cli: AgentCliInfo,
   timeout: number,
   context: ProviderClientContext,
 ): AgentClient {
+  const extraEnv = profileServerEnvironment(context);
   return new PiAgentClient(cli, {
     requestTimeoutMs: timeout,
     profileGeneration: true,
+    ...(extraEnv ? { extraEnv } : {}),
     ...piKeyProvider(provider, context),
     ...(context.providerStateDirectory ? { providerStateDirectory: context.providerStateDirectory } : {}),
   });
@@ -1002,8 +1013,10 @@ function keyOnlyDriver(id: KeyOnlyProviderId): BuiltInProviderDriver {
   };
 }
 
-function acpProfileOptions({ launchProcess, hostedPlan, servesModel }: ProviderClientContext) {
-  return { launchProcess, hostedPlan, servesModel };
+function acpProfileOptions(context: ProviderClientContext) {
+  const { launchProcess, hostedPlan, servesModel } = context;
+  const extraEnv = profileServerEnvironment(context);
+  return { launchProcess, hostedPlan, servesModel, ...(extraEnv ? { extraEnv } : {}) };
 }
 
 function acpAgentOptions(context: ProviderClientContext) {
@@ -1065,12 +1078,15 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         ...(context.mcpToolRuntimes ? { mcpToolRuntimes: context.mcpToolRuntimes } : {}),
         ...(context.mcpEndpoint ? { mcpEndpoint: context.mcpEndpoint } : {}),
       }),
-    createProfileClient: (cli, timeout, context) =>
-      new MuseAgentClient(cli, {
+    createProfileClient: (cli, timeout, context) => {
+      const extraEnv = profileServerEnvironment(context);
+      return new MuseAgentClient(cli, {
         requestTimeoutMs: timeout,
         apiKey: () => context.apiKey("muse"),
+        ...(extraEnv ? { extraEnv } : {}),
         profileGeneration: true,
-      }),
+      });
+    },
     authState: (account) =>
       account?.type === "muse" ? { kind: "muse", email: account.email ?? null } : { kind: "unknown" },
   },
@@ -1225,7 +1241,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         () => discoveryFolder("grok"),
         context.launchProcess,
       ),
-    createProfileClient: (cli, requestTimeoutMs, { accountEnvironment }) =>
+    createProfileClient: (cli, requestTimeoutMs, context) =>
       new GrokAgentClient(
         cli,
         requestTimeoutMs,
@@ -1235,12 +1251,12 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         undefined,
         undefined,
         undefined,
-        accountEnvironment && (() => accountEnvironment),
+        profileAccountEnvironment(context),
         undefined,
         undefined,
         () => discoveryFolder("grok"),
       ),
-    createMediaClient: (cli, requestTimeoutMs, { accountEnvironment }) =>
+    createMediaClient: (cli, requestTimeoutMs, context) =>
       new GrokAgentClient(
         cli,
         requestTimeoutMs,
@@ -1250,7 +1266,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         undefined,
         undefined,
         undefined,
-        accountEnvironment && (() => accountEnvironment),
+        profileAccountEnvironment(context),
         undefined,
         undefined,
         () => discoveryFolder("grok"),
@@ -1439,6 +1455,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         encodesModelIds: "afterProvider",
         redactValues: openCodeSecrets(context),
         extraEnv: () => ({
+          ...context.serverEnvironment,
           ...opencodeEnv(cli),
           ...fileWatcher.env(),
           ...openCodeConfigEnv(OPENCODE_PROFILE_CONFIG, openCodeEndpoints(context), openCodeGoKey(context), {
@@ -1584,8 +1601,9 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
             }),
         history: context.history?.("cursor"),
       }),
-    createProfileClient: (cli, timeout, context) =>
-      new AcpAgentClient(cli, timeout, {
+    createProfileClient: (cli, timeout, context) => {
+      const extraEnv = profileAccountEnvironment(context);
+      return new AcpAgentClient(cli, timeout, {
         ...acpProfileOptions(context),
         provider: "cursor",
         flavor: CURSOR_ACP_FLAVOR,
@@ -1593,9 +1611,10 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         profileGeneration: true,
         env: {},
         discoveryCwd: () => discoveryFolder("cursor"),
-        ...(context.accountEnvironment ? { extraEnv: () => ({ ...context.accountEnvironment }) } : {}),
+        ...(extraEnv ? { extraEnv } : {}),
         signInMessage: sourceText("error.provider.cursorSignIn"),
-      }),
+      });
+    },
     authState: (account) => ({ kind: "cursor", email: account?.email ?? null }),
   },
   {
@@ -1725,7 +1744,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         argv: ["acp"],
         profileGeneration: true,
         env: { ...KIMI_ENV },
-        extraEnv: () => kimiProcessEnv(cli, undefined),
+        extraEnv: () => kimiProcessEnv(cli, context.serverEnvironment),
         signInMessage: sourceText("error.provider.kimiSignIn"),
       }),
     authState: (account) => ({ kind: "kimi", email: account?.email ?? null }),
@@ -1934,6 +1953,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
         env: {},
         causeLine: isHermesRepairLine,
         extraEnv: () => ({
+          ...context.serverEnvironment,
           ...hermesSettingsEnvironment(hermesEnvironment(), context.providerStateDirectory),
           ...savedHermesHomeEnvironment(),
         }),
@@ -2044,7 +2064,16 @@ function customAgentChild(
     steer: steerAcpSession,
     steers: acpSessionSteers,
     ...(profileGeneration
-      ? {}
+      ? context.serverEnvironment
+        ? {
+            extraEnv: () =>
+              Object.fromEntries(
+                Object.entries(context.serverEnvironment ?? {}).filter(
+                  ([name]) => !(name in env || (name === "SSL_CERT_FILE" && "SSL_CERT_DIR" in env)),
+                ),
+              ),
+          }
+        : {}
       : {
           extraEnv: () =>
             Object.fromEntries(
