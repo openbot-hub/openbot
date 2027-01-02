@@ -405,32 +405,6 @@ function ruleSentences(text: string): string[] {
     .filter(Boolean);
 }
 
-function linesWithPlace(text: string): Map<string, string> {
-  const places = new Map<string, string>();
-  let heading = "";
-  let intro = "";
-  let parents: { indent: number; line: string }[] = [];
-  for (const raw of text.split("\n")) {
-    const line = raw.trim();
-    if (!line) continue;
-    const indent = raw.length - raw.trimStart().length;
-    if (/^#{1,6}\s/u.test(line)) {
-      places.set(line, "");
-      [heading, intro, parents] = [line, "", []];
-      continue;
-    }
-    const item = /^(?:[-*+]|\d+[.)])\s/u.test(line);
-    parents = item ? parents.filter((parent) => parent.indent < indent) : [];
-    places.set(
-      line,
-      [heading, ...(item ? [intro, ...parents.map((parent) => parent.line)] : [])].filter(Boolean).join(" > "),
-    );
-    if (item) parents.push({ indent, line });
-    else intro = line;
-  }
-  return places;
-}
-
 function changedInstructionLines(
   before: InstructionsFileText,
   after: InstructionsFileText,
@@ -438,23 +412,40 @@ function changedInstructionLines(
 ): string[] {
   if (before.truncated || after.truncated) return [];
   if (Math.max(before.text.length, after.text.length) <= INPUT_LIMITS.agentInstructionsFile) return [];
-  const places = (file: InstructionsFileText) => linesWithPlace(escapeInstructionsTags(redactPostText(file.text)));
-  const old = places(before);
-  const current = places(after);
-  const elsewhere = new Set([...otherRules, after.text].flatMap(ruleSentences));
-  const named = (kind: string, [line, place]: [string, string]) =>
-    `${kind}${place ? ` under "${place}"` : ""}: ${line}`;
-  const changed = [
-    ...[...old]
-      .filter(([line]) => !current.has(line) && !ruleSentences(line).every((rule) => elsewhere.has(rule)))
-      .map((entry) => named("Gone", entry)),
-    ...[...current].filter(([line]) => !old.has(line)).map((entry) => named("New", entry)),
+  const lines = (file: InstructionsFileText) =>
+    escapeInstructionsTags(redactPostText(file.text))
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+  const old = lines(before);
+  const current = lines(after);
+  const known = new Set(old);
+  const places = current.flatMap((line, index) =>
+    !known.has(line) && (index === 0 || known.has(current[index - 1] ?? ""))
+      ? [
+          index === 0
+            ? "New lines are at the start of the file."
+            : `New lines are in the file after: ${current[index - 1]}`,
+        ]
+      : [],
+  );
+  const stillThere = new Set([...otherRules, after.text].flatMap(ruleSentences));
+  const gone = old.filter((line) => !ruleSentences(line).every((rule) => stillThere.has(rule)));
+  const list = [
+    ...(places.length > 0
+      ? [
+          "This file has new lines since your last copy. Read them at their place in the file above and apply them from now on.",
+          ...places,
+        ]
+      : []),
+    ...(gone.length > 0
+      ? [
+          "These lines are gone from this file since your last copy. They do not count any more, not as something to do and not as something to avoid, unless the file as it is now still asks for the same, also in other words. Read the file to decide. Your earlier answers do not count.",
+          ...gone.map((line) => `Gone: ${line}`),
+        ]
+      : []),
   ];
-  if (changed.length === 0 || changed.join("\n").length > CHANGED_LINES_CHARACTERS) return [];
-  return [
-    "What changed in this file since your last copy, each line with its heading. Only the file as it is now counts. Before you follow or stop something from this list, check what the file still asks for, also in other words; your earlier answers do not count:",
-    ...changed,
-  ];
+  return list.join("\n").length > CHANGED_LINES_CHARACTERS ? [] : list;
 }
 
 export function instructionsFileUpdate(

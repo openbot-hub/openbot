@@ -718,7 +718,7 @@ try {
     const file = await send("instructions-changed");
     assert.deepEqual(blocks(file), { context: false, file: true });
     assert.ok(file.text.includes("- Answer in short sentences."));
-    assert.ok(!file.text.includes("What changed in this file"), "A short file got a list of changed lines.");
+    assert.ok(!file.text.includes("since your last copy"), "A short file got a list of gone lines.");
     assert.deepEqual(blocks(await send("instructions-delivered")), none, "The changed file was sent twice.");
 
     for (const characters of [60_000, 140_000]) {
@@ -754,13 +754,11 @@ try {
         !(await send(`long-${characters}-same-rule-once`)).text.includes("\nGone"),
         "A rule that the file still has was named as gone.",
       );
-      await writeFile(instructionsPath, `${long}\n## Never\n- Use emojis.\n`);
-      assert.equal(
-        (await send(`long-${characters}-rule-under-heading`)).text.includes('\nNew under "## Never": - Use emojis.\n'),
-        characters < 128_000,
-        "A new line was named without its heading.",
-      );
-      await writeFile(instructionsPath, `- New rule at the top.\n${long}\n## Never\n- Use emojis.\n`);
+      await writeFile(instructionsPath, `${long}\nSign each note.\n## Never\n- Use emojis.\n`);
+      const list = (await send(`long-${characters}-rule-under-heading`)).text.split("</agent_instructions>")[1] ?? "";
+      assert.equal(list.includes("New lines are in the file after: Sign each note.\n"), characters < 128_000);
+      assert.ok(!list.includes("Use emojis"), "A new line was named without its place in the file.");
+      await writeFile(instructionsPath, `- New rule at the top.\n${long}\nSign each note.\n## Never\n- Use emojis.\n`);
       const top = await send(`long-${characters}-rule-on-top`);
       assert.ok(top.text.includes("- New rule at the top.") && !top.text.includes("\nGone"));
     }

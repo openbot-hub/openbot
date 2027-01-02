@@ -2,4 +2,4 @@
 
 - Agents with long instructions now get each change in an open chat. Before, when the instruction file was
   longer than 32,000 characters, a new rule at the end did not reach the chat, and nothing told you. Agents
-  now get up to 128,000 characters of the file, and for a long file the lines that changed.
+  now get up to 128,000 characters of the file, and for a long file what changed in it.
