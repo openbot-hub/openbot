@@ -1,5 +1,5 @@
 import { type AgentApproval, type ChannelSummary, type QueueSnapshot, queueHoldWorker } from "@openbot/contracts/ipc";
-import type { SidebarAgentState, SidebarChannelWait, SidebarRoutinePhase } from "./sidebar-types";
+import type { SidebarAgentState, SidebarAgentThreads, SidebarChannelWait, SidebarRoutinePhase } from "./sidebar-types";
 
 export type SidebarAttention =
   | { type: "prompt"; turnId: string; questions?: readonly { question: string }[] }
@@ -206,6 +206,15 @@ export function sidebarChannelBadge(
   wait?: SidebarChannelWait,
 ): SidebarAgentState | undefined {
   return wait ?? (channel.activeTasks > 0 ? CHANNEL_WORKING : sidebarUnreadBadge(channel.unreadCount));
+}
+
+export function sidebarChannelUnreadThreads(
+  channel: Pick<ChannelSummary, "id" | "unreadCount">,
+  threads: Pick<SidebarAgentThreads, "threads"> | undefined,
+): SidebarAgentState | undefined {
+  if (!threads || channel.unreadCount <= 0) return undefined;
+  const inThreads = threads.threads(channel.id).reduce((total, thread) => total + (thread.unread ?? 0), 0);
+  return inThreads === channel.unreadCount ? { kind: "unread", count: inThreads, inThreads: true } : undefined;
 }
 
 export function sidebarUnreadBadge(unreadCount: number, wait?: SidebarAgentState): SidebarAgentState | undefined {

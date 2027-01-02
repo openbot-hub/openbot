@@ -7,7 +7,7 @@ import { SidebarAgentContextMenu } from "./SidebarAgentContextMenu";
 import { SidebarAgentIndicator, SidebarPinnedAvatar } from "./SidebarAgentIndicator";
 import { SidebarChannelContextMenu } from "./SidebarChannelContextMenu";
 import { SidebarNameTooltip } from "./SidebarNameTooltip";
-import { sidebarChannelBadge } from "./sidebar-agent-states";
+import { sidebarChannelBadge, sidebarChannelUnreadThreads } from "./sidebar-agent-states";
 import { sidebarAgentStateLabel } from "./sidebar-filtering";
 import { sidebarPinnedItemKey } from "./sidebar-pins";
 import { useSidebarScope } from "./sidebar-scope";
@@ -80,10 +80,14 @@ export function SidebarPinnedGroup() {
                   return state ? sidebarAgentStateLabel(state, t, format, sourceText) : "";
                 }
                 const count = item.chat.channel.unreadCount;
+                const inThreads = sidebarChannelUnreadThreads(item.chat.channel, props.channelThreads);
+                const unread = inThreads
+                  ? sidebarAgentStateLabel(inThreads, t, format, sourceText)
+                  : count > 0
+                    ? t("sidebar.channel.unread", { count })
+                    : "";
                 const working = channelBadge()?.kind === "working" ? t("common.statusMessages.working") : "";
-                return [stateLabel(), working, count > 0 ? t("sidebar.channel.unread", { count }) : ""]
-                  .filter(Boolean)
-                  .join(". ");
+                return [stateLabel(), working, unread].filter(Boolean).join(". ");
               };
               const rowLabel = () => {
                 if (item.chat.kind === "channel") {

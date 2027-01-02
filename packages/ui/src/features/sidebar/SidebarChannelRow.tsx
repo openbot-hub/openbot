@@ -10,7 +10,7 @@ import { SidebarAgentThreads } from "./SidebarAgentThreads";
 import { SidebarChannelContextMenu, SidebarDeletedChannelContextMenu } from "./SidebarChannelContextMenu";
 import { SidebarFolderPinMark } from "./SidebarFolderPinItem";
 import { SidebarNameTooltip } from "./SidebarNameTooltip";
-import { sidebarChannelBadge } from "./sidebar-agent-states";
+import { sidebarChannelBadge, sidebarChannelUnreadThreads } from "./sidebar-agent-states";
 import { sidebarAgentStateLabel, sidebarMessageTime } from "./sidebar-filtering";
 import { useSidebarScope } from "./sidebar-scope";
 
@@ -61,18 +61,27 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
     if (!message) return undefined;
     return coordinatorText(message.author, message.text, sourceText);
   };
+  const unreadThreads = createMemo(() => {
+    const state = sidebarChannelUnreadThreads(rowProps.channel, props.channelThreads);
+    return state ? sidebarAgentStateLabel(state, t, format, sourceText) : "";
+  });
+  const threadsDetail = () => (badgeState()?.kind === "unread" ? unreadThreads() : "");
   const preview = () => {
     const waitDetail = wait()?.detail;
     return (
       (waitDetail && sourceText(waitDetail)) ||
+      threadsDetail() ||
       (lastMessageText() ?? (previewPending() ? "" : t("sidebar.channel.noMessages")))
     );
   };
   const spokenPreview = () =>
     rowProps.channel.activeTasks > 0 ? t("sidebar.channel.workingPreview", { preview: preview() }) : preview();
   const labelPreview = () => (wait()?.detail && rowProps.channel.activeTasks === 0 ? "" : `. ${spokenPreview()}`);
-  const unreadLabel = () =>
-    rowProps.channel.unreadCount > 0 ? `. ${t("sidebar.channel.unread", { count: rowProps.channel.unreadCount })}` : "";
+  const unreadLabel = () => {
+    const count = rowProps.channel.unreadCount;
+    if (count <= 0 || threadsDetail()) return "";
+    return `. ${unreadThreads() || t("sidebar.channel.unread", { count })}`;
+  };
   const row = (): JSX.Element => (
     <ContextMenu.Root modal={false} onOpenChange={handleMenuOpenChange}>
       <ContextMenu.Trigger

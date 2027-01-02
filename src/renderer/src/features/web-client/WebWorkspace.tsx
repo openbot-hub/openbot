@@ -447,7 +447,7 @@ import { ChannelErrorNotice } from "../channels/ChannelConversationParts";
 import { type ChannelConversationEnvironment, createChannelConversation } from "../channels/channel-conversation";
 import { readChannelSelection, writeChannelSelection } from "../channels/channel-selection";
 import { createChannelThreadTabs } from "../channels/channel-thread-tabs";
-import { sidebarChannelThreads, waitingChannelThread, withThreadActivity } from "../channels/channel-threads";
+import { channelRowTarget, sidebarChannelThreads, withThreadActivity } from "../channels/channel-threads";
 import { ChannelsControllerProvider } from "../channels/channels-context";
 import { createChannelsController } from "../channels/channels-controller";
 import { globalSearchChannels } from "../channels/global-search-channels";
@@ -4079,9 +4079,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   }
   function openSidebarChannel(id: string) {
     const input = channelThreadsInput();
-    const shown = !tasksOpen() && channels.openChannelId() === id;
-    const waiting = shown || !input || !sidebarChannelThreadModel() ? undefined : waitingChannelThread(input, id);
-    openChannel(waiting ?? id);
+    const shown = !conversationHidden() && channels.openChannelId() === id;
+    const opensThreads = input && sidebarChannelThreadModel();
+    openChannel(opensThreads ? channelRowTarget({ ...input, panels: controller }, id, shown) : id);
   }
   async function openAddedAgent(agent: AddedAgent) {
     setMobilePane("conversation");

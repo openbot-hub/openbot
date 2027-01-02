@@ -885,6 +885,10 @@ refused erases nothing, and no thread can be made while the channel is deleted.
   message yet exists only on that device.
 - An event or a notification of a thread names the parent channel and the thread (`sideThreadId`), so a
   view that does not know threads opens the channel.
+- The number on the sidebar row of a channel adds the unread replies of its open threads. A click on the row
+  (`channelRowTarget`, desktop and web client) uses the order of the agent rows: a thread that waits for the
+  user, then the main chat when it waits for the user or has unread messages, then the newest unread thread.
+  When a thread is on screen, the click goes back to the main chat.
 - `channel-threads-v1` adds `POST /v1/channel-threads/list` and `/v1/channel-threads/command` (create,
   rename, archive, restore, delete). A member who sees the channel can use them, but only an owner or an
   admin can delete. Messages go through the channel routes with the thread ID. The list has pages of 500
