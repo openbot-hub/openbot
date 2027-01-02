@@ -315,6 +315,19 @@ Plain clicks, drags and scrolls can leave the user's pointer in place. Model tex
 use the foreground. A click with a modifier key moves the system pointer. Glide does not retry
 a refused drag with the system pointer.
 
+On Windows, the desktop ("Program Manager") stays below all other windows, also when it has the
+focus, and the driver does not list the taskbar. `windowsDesktopAt` thus takes the desktop as the
+target when no listed window covers the point. `#desktopInput` reads the windows again and sends
+each click or drag with `scope: "desktop"`. While an app window is open, a step can have only one.
+The driver does not check that input for a covering window, so Glide looks at the windows of all
+displays. It sends the input only on the main display.
+
+After a click on the taskbar, `keysNeedWindow` refuses text and keys, also of a local command,
+until Glide clicks in a window or a new app window opens. A taskbar that hides reserves no work
+area, so the lowest 64 px of the display then count as the taskbar. Glide never types in Start or
+Search after a click on the desktop or the taskbar: the driver lists them below all other windows,
+and they can start an app that Glide must not control. Escape is always permitted.
+
 A successful driver call confirms delivery of the input. The client can check the visible result
 with a new picture. The driver session ends after a short idle period or on Stop.
 
