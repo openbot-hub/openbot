@@ -282,13 +282,16 @@ async function publish(status: "active" | "deleted", at = origin, accountKey = "
     accountKey,
     siteId: "live-e2e",
     ...credits,
-    deploymentId: "first",
+    deploymentId: status === "active" ? "first" : null,
     expiresAt: Date.now() + 86_400_000,
     spaFallback: false,
-    files: {
-      "index.html": file("index.html", html, "text/html"),
-      [LIVE_APP_FILE]: file(LIVE_APP_FILE, settings, "application/json"),
-    },
+    files:
+      status === "active"
+        ? {
+            "index.html": file("index.html", html, "text/html"),
+            [LIVE_APP_FILE]: file(LIVE_APP_FILE, settings, "application/json"),
+          }
+        : {},
   };
   const response = await fetch(`${at}/seed`, {
     method: "POST",
@@ -722,6 +725,36 @@ async function checkLateWriteAfterDelete() {
   pass("a late write after deleting a site gets 410 and stores no data, also after an object restart");
 }
 
+async function checkWrongOwnerKeys(at: string, deletedAt: number) {
+  const remainingWait = deletedAt + 21_000 - Date.now();
+  if (remainingWait > 0) await new Promise((done) => setTimeout(done, remainingWait));
+  const before = await siteRows<{ remaining: number }>(at, "SELECT remaining FROM purse");
+  const statuses = await Promise.all(
+    Array.from(
+      { length: 130 },
+      async () =>
+        (
+          await fetch(`${at}${LIVE_APP_PATH}owner/data`, {
+            headers: {
+              Authorization: `Bearer ${randomBytes(32).toString("base64url")}`,
+              "X-Test-Address": "192.0.2.62",
+            },
+          })
+        ).status,
+    ),
+  );
+  assert.ok(statuses.includes(401), `Expected 401 among wrong-key responses: ${JSON.stringify(statuses.slice(0, 30))}`);
+  assert.ok(statuses.includes(429), `Expected 429 among wrong-key responses: ${JSON.stringify(statuses.slice(-30))}`);
+  assert.ok(statuses.every((status) => status === 401 || status === 429));
+  const after = await siteRows<{ remaining: number }>(at, "SELECT remaining FROM purse");
+  assert.deepEqual(after, before);
+  const owner = await fetch(`${at}${LIVE_APP_PATH}owner/answers?after=0`, {
+    headers: { Authorization: `Bearer ${live.ownerKey}`, "X-Test-Address": "203.0.113.99" },
+  });
+  assert.equal(owner.status, 200);
+  pass("wrong owner keys spend no allowance or purse and cannot lock out the real owner");
+}
+
 const run = <Value = unknown>(page: Page, script: string) => page.evaluate<Value>(script);
 const until = (page: Page, condition: string) =>
   page.waitForFunction(condition, undefined, { timeout: 8_000, polling: 20 });
@@ -788,11 +821,17 @@ try {
   await checkRestartKeepsLastSave();
   await publish("active");
   await checkStorageReads();
+  const wrongOwnerOrigin = `http://wrong-owner.localhost:${worker.port}`;
+  await publish("active", wrongOwnerOrigin);
+  assert.equal(await readShared(wrongOwnerOrigin, "192.0.2.61"), 200);
+  await publish("deleted", wrongOwnerOrigin);
+  const wrongOwnerDeletedAt = Date.now();
   await checkManyQuietSites();
   await checkEmptyRoomLifecycle();
   await checkLateWriteAfterDelete();
   await checkCostLimits();
   await checkPaidCredits();
+  await checkWrongOwnerKeys(wrongOwnerOrigin, wrongOwnerDeletedAt);
   const idleOrigin = `http://idle.localhost:${worker.port}`;
   await publish("active", idleOrigin);
   const idle = await visitor(`${idleOrigin}/`);

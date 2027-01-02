@@ -78,6 +78,7 @@ export class LiveSite extends DurableObject<LiveEnv> {
   readonly #visitors = new Map<string, Allowance>();
   readonly #everyone = new Allowance(20, 400);
   readonly #ownerAllowance = new Allowance(1, 100);
+  readonly #wrongOwnerAllowance = new Allowance(0.5, 20);
   readonly #purse: LivePurse;
   #owner: string | undefined;
   #name: string | undefined;
@@ -599,10 +600,8 @@ export class LiveSite extends DurableObject<LiveEnv> {
 
   async #ownerCall(request: Request, url: URL, path: string): Promise<Response> {
     if (!this.#owner) return liveRefusal(404, "missing");
-    if (!(await hasOwnerKey(request, this.#owner))) {
-      await this.#pay(LIVE_COST.refused);
-      return liveRefusal(401, "failed");
-    }
+    if (!(await hasOwnerKey(request, this.#owner)))
+      return this.#wrongOwnerAllowance.take(Date.now()) ? liveRefusal(401, "failed") : liveRefusal(429, "limit");
     if (!this.#ownerAllowance.take(Date.now())) return this.#refuse();
     await this.#pay(LIVE_COST.owner);
     if (path === "owner") {
