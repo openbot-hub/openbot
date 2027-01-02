@@ -459,13 +459,11 @@ export const ServerConnection = memo(function ServerConnection({
       if (resumeOnReturn.current) {
         resumeOnReturn.current = false;
         startResume();
+        controller.current?.resetBackoff();
         const last = lastStatus.current;
         if (last && last.status.phase !== "online") onStatusRef.current(hostId, last.status, last.failure, true);
       }
-      if (Date.now() - inactiveSince.current >= lostAfterMs.current) {
-        if (resuming.current) controller.current?.resetBackoff();
-        controller.current?.offline();
-      }
+      if (Date.now() - inactiveSince.current >= lostAfterMs.current) controller.current?.offline();
       inactiveSince.current = null;
     }
     controller.current?.setActive(active && !reconnectHold.held());
