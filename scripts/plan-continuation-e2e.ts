@@ -84,6 +84,7 @@ interface AskedQuestion {
   id: string;
   header: string;
   question: string;
+  detail?: string;
   isSecret?: boolean;
   options?: { label: string }[];
 }
@@ -7796,7 +7797,7 @@ try {
     const questions: AskedQuestion[] = [
       { id: "notes", header: "Notes", question: "What else must it say?" },
       { id: "start", header, question: "Which start date?", options: [{ label: "Today" }, { label: option }] },
-      { id: "wifi", header: "Guest Wi-Fi", question: "Which password does the office use?" },
+      { id: "wifi", header: "Guest Wi-Fi", question: "What do guests type?", detail: "The password of the office." },
       { id: "contact", header: "Contact", question: "Who signs?", options: [{ label: "Me" }, { label: "My manager" }] },
       { id: "code", header: "Code", question: "Which one-time code?", isSecret: true },
     ];
@@ -7824,7 +7825,7 @@ try {
     assert.equal(await settled(id), "completed");
     const ran = loggedChecks().slice(checks);
     assert.equal(ran.length, 2, "The user verdict ends the request.");
-    const form = `answered: question (Notes: typed "${notes.slice(0, 300)}… [${notes.length - 300} more characters]", ${header}: "${option}", Guest Wi-Fi, Contact: typed "${typed}" with no option chosen, Code)`;
+    const form = `answered: question (Notes: typed "${notes.slice(0, 80)}… [${notes.length - 80} more characters]", ${header}: "${option}", Guest Wi-Fi, Contact: typed "${typed}" with no option chosen, Code)`;
     for (const [index, entry] of ran.entries()) {
       assert.ok(
         entry.text.includes(`<completed-forms>\n- ${form}\n</completed-forms>`),

@@ -51,6 +51,7 @@ import {
 } from "@openbot/contracts/ui-blocks";
 import { vaultWebsiteAddresses } from "@openbot/contracts/vault-website";
 import { sourceText } from "@openbot/i18n/source";
+import { namesSecret } from "@openbot/logging";
 import type { SavedApiKey } from "../agent-api-keys";
 import { SUBMIT_BUTTON_NOT_READY } from "../browser-effects";
 import type { BrowserUserControlWait } from "../browser-tool-actions";
@@ -71,11 +72,12 @@ const SECRET_FIELD_PATTERN = /api[_-]?key|secret|token|password|passphrase|crede
 
 export type ElicitationFieldValue = string | number | boolean | string[];
 
-const SECRET_QUESTION_PATTERN = /api key|passcode|\b(?:pin|otp|cvc|cvv)\b|(?:one-time|verification) code/i;
+const SECRET_QUESTION_PATTERN =
+  /\b(?:otp|cvc|cvv|2fa)\b|(?:one-time|verification|security|recovery|backup|login|sign-in|access) codes?|(?:private|recovery|signing) key|(?:recovery|seed|secret) phrase/i;
 
-export function asksForSecret({ header, question, isSecret }: AgentPromptQuestion): boolean {
-  const asked = `${header} ${question}`;
-  return isSecret || SECRET_FIELD_PATTERN.test(asked) || SECRET_QUESTION_PATTERN.test(asked);
+export function asksForSecret({ id, header, question, detail, isSecret }: AgentPromptQuestion): boolean {
+  const asked = [id, header, question, detail ?? ""].join(" ");
+  return isSecret || namesSecret(asked) || SECRET_FIELD_PATTERN.test(asked) || SECRET_QUESTION_PATTERN.test(asked);
 }
 
 export function secretElicitationField(id: string, property: DynamicRecord | undefined): boolean {

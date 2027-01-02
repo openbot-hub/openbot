@@ -2594,8 +2594,8 @@ chose (`completedFormLine`). An option such as "I will provide the date" is not 
 see it (#36357). A typed answer to a question is in the list too, marked as typed and masked as the other lines.
 Without it, "I have to ask my colleague first" showed only as answered above the options of the card, and the check
 told the agent to use an option that nobody chose (#47568). Only the part that needs the missing fact waits: other
-open work goes on. A typed answer is cut at 300 characters after the masking, so it does not push out the next
-answers. A question that names a password, a token, a PIN or another secret (`asksForSecret`) shows no typed answer,
+open work goes on. Typed answers are cut after the masking, at 300 characters or less when a form has more
+answers, so they do not push out the next answers. A question that names a password, a token, a PIN or another secret (`asksForSecret`) shows no typed answer,
 also when the agent did not mark it as secret. An answer of another agent shows no text. Secret answers, and the
 values of API key, Vault, location and Apple Health forms, are not in this list.
 The check runs inside the event queue of the chat, so the events of the agent's next turn wait behind it. Thus the

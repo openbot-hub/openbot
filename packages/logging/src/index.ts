@@ -356,6 +356,10 @@ export function isSecretName(name: string): boolean {
   return SECRET_KEY.test(name);
 }
 
+export function namesSecret(text: string): boolean {
+  return LABEL_NAME.test(text);
+}
+
 export function redactText(value: string): string {
   return redact(value, true);
 }

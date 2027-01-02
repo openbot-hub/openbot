@@ -524,6 +524,7 @@ function givenAnswer(
   spec: UiBlockSpec | undefined,
   answers: readonly string[],
   maskTyped: MaskText | null,
+  typedLimit = TYPED_ANSWER_CHARACTERS,
 ): string {
   if (question.isSecret) return "";
   const labels = new Set(optionLabels(question, spec).map((label) => label.trim()));
@@ -538,7 +539,7 @@ function givenAnswer(
               .join("\n")
               .trim(),
           ),
-          TYPED_ANSWER_CHARACTERS,
+          typedLimit,
         )
       : "";
   const parts = [
@@ -587,11 +588,12 @@ export function completedFormLine(
   const title = block && "title" in block.spec && block.spec.title ? ` "${oneLine(block.spec.title)}"` : "";
   const hidesAnswers = block?.apiKey || block?.vault || block?.location || block?.health;
   const showsTyped = !block && resolution.answeredBy === undefined;
+  const typedLimit = Math.min(TYPED_ANSWER_CHARACTERS, Math.floor(FORM_CHARACTERS / 2 / answered.length));
   const fields = answered
     .map((question) => {
       const response = resolution.responses[question.id];
       const answers = response?.status === "answered" && !hidesAnswers ? (response.answers ?? []) : [];
-      return `${oneLine(question.header)}${givenAnswer(question, block?.spec, answers, showsTyped ? maskTyped : null)}`;
+      return `${oneLine(question.header)}${givenAnswer(question, block?.spec, answers, showsTyped ? maskTyped : null, typedLimit)}`;
     })
     .join(", ");
   return `${status}: ${kind}${title} (${fields})`;
