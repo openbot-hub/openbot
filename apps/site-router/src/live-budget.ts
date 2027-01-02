@@ -7,7 +7,7 @@ import {
   LIVE_MICRODOLLARS_PER_CREDIT,
 } from "@openbot/contracts/live-apps";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
-import { type LiveEnv, shortHash } from "./live-objects";
+import type { LiveEnv } from "./live-objects";
 import type { LivePause } from "./live-route";
 
 const DOLLAR = 1_000_000;
@@ -108,7 +108,7 @@ export class LiveBudget extends DurableObject<LiveEnv> {
       return { granted: 0, opensAt };
     }
 
-    const freeHolder = account ? `account:${account}` : `app:${await shortHash(app)}`;
+    const freeHolder = account ? `account:${account}` : `app:${app}`;
     const freeLimit = limitOf(this.env.LIVE_BUDGET_ACCOUNT, {
       day: DEFAULT_ACCOUNT_FREE_DOLLARS,
       month: DEFAULT_ACCOUNT_FREE_DOLLARS,
@@ -243,7 +243,6 @@ export class LiveBudget extends DurableObject<LiveEnv> {
     if (row && holder === EVERYONE && row.month !== month) {
       this.#sql.exec("DELETE FROM spending WHERE month < ?", month);
       this.#sql.exec("DELETE FROM paid_credits WHERE month < ?", month);
-      this.#sql.exec("DELETE FROM open_purchases WHERE month < ?", month);
     }
     return {
       day: row?.day === today ? row.day_cost : 0,
@@ -326,7 +325,6 @@ export function nextMonth(now: number): number {
 export class LivePurse {
   readonly #ctx: DurableObjectState;
   readonly #env: LiveEnv;
-  #generation = 0;
   #ready = 0;
   #draw = FIRST_DRAW;
   #leasing: Promise<boolean> | undefined;
@@ -349,38 +347,24 @@ export class LivePurse {
     );
   }
 
-  reset(): void {
-    this.#generation += 1;
-    this.#ready = 0;
-    this.#draw = FIRST_DRAW;
-    this.#leasing = undefined;
-    this.#pause = { askAgainAt: 0, opensAt: 0 };
-    this.#pausedCap = 0;
-  }
-
   async pay(cost: number, target: LiveLeaseTarget): Promise<boolean> {
-    const generation = this.#generation;
     const cap = target.creditCap;
     if (cap > this.#pausedCap && this.#pause.askAgainAt > 0) {
       this.#pause = { askAgainAt: 0, opensAt: 0 };
     }
     while (this.#ready < cost) {
-      if (this.#generation !== generation || this.pause) return false;
+      if (this.pause) return false;
       const saved = this.#saved();
       if (saved > 0) this.#take(saved, cost);
-      else if (!(await this.#lease(target, generation))) return false;
-      if (this.#generation !== generation) return false;
+      else if (!(await this.#lease(target))) return false;
     }
     this.#ready -= cost;
-    if (this.#ready < cost && !this.#leasing && this.#saved() < LOW_PURSE)
-      this.#ctx.waitUntil(this.#lease(target, generation));
+    if (this.#ready < cost && !this.#leasing && this.#saved() < LOW_PURSE) this.#ctx.waitUntil(this.#lease(target));
     return true;
   }
 
   async payOrOwe(cost: number, target: LiveLeaseTarget): Promise<boolean> {
-    const generation = this.#generation;
     if (await this.pay(cost, target)) return true;
-    if (this.#generation !== generation) return false;
     const owed = this.#saved() - cost;
     if (this.#pause.opensAt || owed < -LARGEST_DEBT) return false;
     this.#save(owed);
@@ -406,21 +390,20 @@ export class LivePurse {
     this.#ready += taken;
   }
 
-  #lease(target: LiveLeaseTarget, generation: number): Promise<boolean> {
-    this.#leasing ??= this.#askForLease(target, generation).finally(() => {
-      if (this.#generation === generation) this.#leasing = undefined;
+  #lease(target: LiveLeaseTarget): Promise<boolean> {
+    this.#leasing ??= this.#askForLease(target).finally(() => {
+      this.#leasing = undefined;
     });
     return this.#leasing;
   }
 
-  async #askForLease(target: LiveLeaseTarget, generation: number): Promise<boolean> {
+  async #askForLease(target: LiveLeaseTarget): Promise<boolean> {
     const { LIVE_BUDGET: budget } = this.#env;
     const cap = target.creditCap;
     try {
       const { granted, opensAt } = await budget
         .get(budget.idFromName(EVERYONE))
         .lease(target.app, target.account, target.siteId, cap);
-      if (this.#generation !== generation) return false;
       if (granted > 0) {
         this.#save(this.#saved() + granted);
       } else if (opensAt > 0) {
@@ -430,7 +413,6 @@ export class LivePurse {
       }
       return granted > 0;
     } catch (error) {
-      if (this.#generation !== generation) return false;
       console.error(JSON.stringify({ event: "live_budget_error", message: String(error).slice(0, 300) }));
       this.#pauseAt(cap, Date.now() + RETRY_MS, 0);
       return false;

@@ -77,15 +77,13 @@ export class LiveSite extends DurableObject<LiveEnv> {
   readonly #everyone = new Allowance(20, 400);
   readonly #ownerAllowance = new Allowance(1, 100);
   readonly #purse: LivePurse;
-  #generation = 0;
-  #forgottenAt = 0;
   #owner: string | undefined;
   #name: string | undefined;
   #siteId: string | null = null;
   #account: string | null = null;
   #creditCap = 0;
   #waiting: number | undefined;
-  #checked: { at: number; open: boolean; expiresAt: number | null } = { at: 0, open: true, expiresAt: null };
+  #checked = { at: 0, open: true };
   #nextRoomPruneAt = 0;
 
   constructor(ctx: DurableObjectState, env: LiveEnv) {
@@ -108,30 +106,18 @@ export class LiveSite extends DurableObject<LiveEnv> {
     if (path === "owner" || path.startsWith("owner/")) return this.#ownerCall(request, url, path);
     const visit = liveVisit(request.headers);
     if (!visit) return liveRefusal(400, "failed");
-    if (!(await this.#adopt(visit))) return liveRefusal(410, "ended");
-    const generation = this.#generation;
+    await this.#adopt(visit);
     const kind = allowanceKind(request.method, path);
     const writes = kind === "answer" || kind === "score" || kind === "shared";
     if (!this.#allowed(kind, visit.visitor) || (writes && !this.#everyone.take(Date.now()))) return this.#refuse();
-    if (!(await this.#pay(kind === "join" ? LIVE_COST.read : LIVE_COST[kind])))
-      return this.#generation !== generation ? liveRefusal(410, "ended") : this.#closed();
-    if (this.#generation !== generation || !this.#name) return liveRefusal(410, "ended");
+    if (!(await this.#pay(kind === "join" ? LIVE_COST.read : LIVE_COST[kind]))) return this.#closed();
     if (kind === "join") return this.#openRoom(liveRoomSize(url.searchParams.get("max")));
     if (kind === "watch") return this.#watch(visit.visitor);
     if (kind === "read")
       return path === "shared" ? answer({ values: this.#shared() }) : this.#topScores(url.searchParams);
-    if (kind === "answer") {
-      const body = await readBody(request, decodeLiveSealedAnswer);
-      return this.#generation !== generation || !this.#name ? liveRefusal(410, "ended") : this.#addAnswer(body);
-    }
-    if (kind === "shared") {
-      const body = await readBody(request, decodeLiveSharedChange);
-      return this.#generation !== generation || !this.#name ? liveRefusal(410, "ended") : this.#changeShared(body);
-    }
-    const body = await readBody(request, decodeScoreRequest);
-    return this.#generation !== generation || !this.#name
-      ? liveRefusal(410, "ended")
-      : this.#addScore(body, generation);
+    if (kind === "answer") return this.#addAnswer(await readBody(request, decodeLiveSealedAnswer));
+    if (kind === "shared") return this.#changeShared(await readBody(request, decodeLiveSharedChange));
+    return this.#addScore(await readBody(request, decodeScoreRequest));
   }
 
   #leaseTarget() {
@@ -204,16 +190,14 @@ export class LiveSite extends DurableObject<LiveEnv> {
   }
 
   async admit(visit: LiveVisit, place: LiveRoomPlace, wish: "join" | "return" | "refuse"): Promise<LiveAdmission> {
-    if (!(await this.#adopt(visit))) return { reason: "ended" };
-    const generation = this.#generation;
+    await this.#adopt(visit);
     const allowed = this.#allowed("join", visit.visitor);
     if (!(await this.#pay(allowed && wish !== "refuse" ? LIVE_COST.join : LIVE_COST.refused)))
-      return this.#generation !== generation ? { reason: "ended" } : { reason: "limit", pause: this.#purse.pause };
-    if (this.#generation !== generation || !this.#name) return { reason: "ended" };
+      return { reason: "limit", pause: this.#purse.pause };
     if (!allowed) return { reason: "limit" };
     if (wish === "refuse") return { reason: "ok" };
     const now = Date.now();
-    if (!(await this.#isOpen(now)) || this.#generation !== generation || !this.#name) return { reason: "ended" };
+    if (!(await this.#isOpen(now))) return { reason: "ended" };
     if (this.#isPlayedOut(now)) return { reason: "limit", pause: playPause(now) };
     if (wish === "return") return { reason: "ok" };
     this.#dropOldRooms(now);
@@ -234,16 +218,9 @@ export class LiveSite extends DurableObject<LiveEnv> {
 
   async report(place: LiveRoomPlace, players: number, play: LivePlay): Promise<LiveAdmission> {
     if (!this.#name) return { reason: "ended" };
-    const generation = this.#generation;
     const now = Date.now();
     if (players) this.#seeRoom(place, players, now);
-    else
-      this.#sql.exec(
-        "INSERT INTO rooms (code, players, max, open, seen) VALUES (?1, 0, ?2, 0, ?3) ON CONFLICT (code) DO UPDATE SET players = 0, max = ?2, open = 0, seen = ?3",
-        place.code,
-        place.max,
-        now,
-      );
+    else this.#sql.exec("DELETE FROM rooms WHERE code = ?", place.code);
     if (play.playerSeconds > 0)
       this.#sql.exec(
         "INSERT INTO play (month, seconds) VALUES (?1, ?2) ON CONFLICT (month) DO UPDATE SET seconds = seconds + ?2",
@@ -253,9 +230,7 @@ export class LiveSite extends DurableObject<LiveEnv> {
     const cost =
       LIVE_COST.report + LIVE_COST.roomSecond * play.roomSeconds + LIVE_COST.playerSecond * play.playerSeconds;
     const open = await this.#isOpen(now);
-    if (this.#generation !== generation || !this.#name) return { reason: "ended" };
     const paid = await this.#settle(cost);
-    if (this.#generation !== generation || !this.#name) return { reason: "ended" };
     const playedOut = this.#isPlayedOut(now);
     if (open && paid && !playedOut) return { reason: "ok" };
     this.#sql.exec("DELETE FROM rooms WHERE code = ?", place.code);
@@ -269,21 +244,14 @@ export class LiveSite extends DurableObject<LiveEnv> {
 
   override async alarm(): Promise<void> {
     if (!this.#name) return;
-    const generation = this.#generation;
     const now = Date.now();
     this.#checked.at = 0;
     const open = await this.#isOpen(now);
-    if (this.#generation !== generation || !this.#name) return;
     const paid = await this.#settle(LIVE_COST.check);
-    if (this.#generation !== generation || !this.#name) return;
     if (!paid) for (const socket of this.ctx.getWebSockets()) closeSocket(socket, LIVE_CLOSE.limit, this.#purse.pause);
     if (!open) {
       for (const socket of this.ctx.getWebSockets()) closeSocket(socket, LIVE_CLOSE.ended);
-      if (await this.#isOver(now)) {
-        if (this.#generation === generation && this.#name) await this.#forget();
-        return;
-      }
-      if (this.#generation !== generation || !this.#name) return;
+      if (await this.#isOver(now)) return this.#forget();
     }
     this.#dropOldRooms(now, true);
     this.#sql.exec("DELETE FROM play WHERE month < ?", month(now));
@@ -315,24 +283,14 @@ export class LiveSite extends DurableObject<LiveEnv> {
     );
   }
 
-  async #adopt({ owner, site, siteId, account, creditCap }: LiveVisit): Promise<boolean> {
+  async #adopt({ owner, site, siteId, account, creditCap }: LiveVisit): Promise<void> {
     if (
       this.#owner === owner &&
       (!account || this.#account === account) &&
       (!siteId || this.#siteId === siteId) &&
       this.#creditCap === creditCap
     ) {
-      return true;
-    }
-    const generation = this.#generation;
-    if (!this.#name && this.#forgottenAt > 0) {
-      const now = Date.now();
-      const [route, block] = await Promise.all([this.#routeOf(site), this.env.SITES.get(hostedSiteBlockKey(site))]);
-      if (this.#generation !== generation) return false;
-      const open = !block && route?.status === "active" && (route.expiresAt === null || route.expiresAt > now);
-      if (!open) return false;
-      this.#forgottenAt = 0;
-      this.#checked = { at: now, open: true, expiresAt: route.expiresAt };
+      return;
     }
     if (!this.#name) this.#begin();
     if (this.#owner && this.#owner !== owner)
@@ -352,7 +310,6 @@ export class LiveSite extends DurableObject<LiveEnv> {
     this.#account = account ?? this.#account;
     this.#creditCap = creditCap;
     await this.#plan(Date.now());
-    return this.#generation === generation && this.#name !== undefined;
   }
 
   async #plan(now: number): Promise<void> {
@@ -361,35 +318,28 @@ export class LiveSite extends DurableObject<LiveEnv> {
     if (planned === null || planned > next) await this.ctx.storage.setAlarm(next);
   }
 
-  async #routeOf(name: string) {
-    const object = await this.env.SITES.get(hostedSiteRouteKey(name));
+  async #route() {
+    if (!this.#name) return null;
+    const object = await this.env.SITES.get(hostedSiteRouteKey(this.#name));
     if (!object || !("body" in object)) return null;
     const route = decodeHostedSiteRouteManifest(await object.json());
     if (!route) throw new Error("The route manifest is not readable.");
     return route;
   }
 
-  async #route() {
-    return this.#name ? this.#routeOf(this.#name) : null;
-  }
-
   async #isOpen(now: number): Promise<boolean> {
     if (this.env.LIVE_ENABLED !== "true") return false;
-    if (!this.#name) return false;
-    if (this.#checked.expiresAt !== null && this.#checked.expiresAt <= now) return false;
-    if (now - this.#checked.at < SITE_CHECK_MS) return this.#checked.open;
-    const generation = this.#generation;
+    if (!this.#name || now - this.#checked.at < SITE_CHECK_MS) return this.#checked.open;
     const name = this.#name;
     try {
-      const [route, block] = await Promise.all([this.#routeOf(name), this.env.SITES.get(hostedSiteBlockKey(name))]);
-      if (this.#generation !== generation || !this.#name) return false;
+      const [route, block] = await Promise.all([this.#route(), this.env.SITES.get(hostedSiteBlockKey(name))]);
       const open = !block && route?.status === "active" && (route.expiresAt === null || route.expiresAt > now);
       const creditCap = route?.liveCreditCap ?? this.#creditCap;
       if (creditCap !== this.#creditCap) {
         this.#creditCap = creditCap;
         this.#setMeta("creditCap", String(creditCap));
       }
-      this.#checked = { at: now, open, expiresAt: route?.expiresAt ?? null };
+      this.#checked = { at: now, open };
     } catch {
       return this.#checked.open;
     }
@@ -408,12 +358,14 @@ export class LiveSite extends DurableObject<LiveEnv> {
   }
 
   async #forget(): Promise<void> {
-    const site = this.#name;
-    const rooms = site ? this.#sql.exec<{ code: string }>("SELECT code FROM rooms").toArray() : [];
-    this.#generation += 1;
-    this.#forgottenAt = Date.now();
-    this.#checked = { at: 0, open: false, expiresAt: null };
-    this.#purse.reset();
+    const rooms = this.#sql.exec<{ code: string }>("SELECT code FROM rooms").toArray();
+    for (const socket of this.ctx.getWebSockets()) closeSocket(socket, LIVE_CLOSE.ended);
+    const namespace = this.env.LIVE_ROOMS;
+    await Promise.allSettled(
+      rooms.map(({ code }) => namespace.get(namespace.idFromName(`${this.#name}/${code}`)).end()),
+    );
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
     this.#owner = undefined;
     this.#name = undefined;
     this.#siteId = null;
@@ -421,12 +373,6 @@ export class LiveSite extends DurableObject<LiveEnv> {
     this.#creditCap = 0;
     this.#waiting = undefined;
     this.#nextRoomPruneAt = 0;
-    for (const socket of this.ctx.getWebSockets()) closeSocket(socket, LIVE_CLOSE.ended);
-    await this.ctx.storage.deleteAlarm();
-    await this.ctx.storage.deleteAll();
-    if (!site || !rooms.length) return;
-    const namespace = this.env.LIVE_ROOMS;
-    await Promise.allSettled(rooms.map(({ code }) => namespace.get(namespace.idFromName(`${site}/${code}`)).end()));
   }
 
   #allowed(kind: AllowanceKind, visitor: string): boolean {
@@ -520,10 +466,9 @@ export class LiveSite extends DurableObject<LiveEnv> {
     return answer(this.#ranking(board, owner, query.get("lowest") === "1", Number(query.get("limit"))));
   }
 
-  async #addScore(given: ReturnType<typeof decodeScoreRequest>, generation: number): Promise<Response> {
+  async #addScore(given: ReturnType<typeof decodeScoreRequest>): Promise<Response> {
     if (!given) return liveRefusal(400, "failed");
     const owner = await shortHash(given.token);
-    if (this.#generation !== generation || !this.#name) return liveRefusal(410, "ended");
     const { board, lowest, name, score } = given;
     const old = this.#sql
       .exec<{ name: string; score: number; at: number }>(
@@ -610,12 +555,12 @@ export class LiveSite extends DurableObject<LiveEnv> {
 
   async #ownerCall(request: Request, url: URL, path: string): Promise<Response> {
     if (!this.#owner) return liveRefusal(404, "missing");
-    if (!this.#ownerAllowance.take(Date.now())) return liveRefusal(429, "limit");
-    const generation = this.#generation;
-    if (!(await hasOwnerKey(request, this.#owner))) return liveRefusal(401, "failed");
-    if (this.#generation !== generation || !this.#name) return liveRefusal(404, "missing");
+    if (!(await hasOwnerKey(request, this.#owner))) {
+      await this.#pay(LIVE_COST.refused);
+      return liveRefusal(401, "failed");
+    }
+    if (!this.#ownerAllowance.take(Date.now())) return this.#refuse();
     await this.#pay(LIVE_COST.owner);
-    if (this.#generation !== generation || !this.#name) return liveRefusal(404, "missing");
     if (path === "owner") {
       await this.#forget();
       return answer({ ok: true });
@@ -623,7 +568,6 @@ export class LiveSite extends DurableObject<LiveEnv> {
     if (path === "owner/answers") return answer(this.#waitingAnswers(Number(url.searchParams.get("after")) || 0));
     if (path === "owner/data") return answer(this.#ownerData());
     const body = await readBody(request, (value) => (isDynamicRecord(value) ? value : null));
-    if (this.#generation !== generation || !this.#name) return liveRefusal(404, "missing");
     if (!body) return liveRefusal(400, "failed");
     if (path === "owner/received") {
       if (isNumber(body.upTo)) this.#sql.exec("DELETE FROM answers WHERE id <= ?", body.upTo);

@@ -302,9 +302,7 @@ export class StudioGameSharing implements StudioShareHost {
       Effect.flatMap((collected) =>
         collected
           ? this.#deleteLiveData(game).pipe(
-              Effect.flatMap((deleted) =>
-                deleted ? this.#options.store.forgetSite(game.siteId).pipe(rewrap) : Effect.void,
-              ),
+              Effect.andThen(() => this.#options.store.forgetSite(game.siteId).pipe(rewrap)),
             )
           : Effect.void,
       ),
@@ -393,15 +391,12 @@ export class StudioGameSharing implements StudioShareHost {
     if (online.length > 0) yield* store.clearEndDates(online).pipe(Effect.ignore);
   });
 
-  #deleteLiveData({ url, live, expiresAt }: SharedGame): Effect.Effect<boolean> {
-    if (!live || isPastGrace(expiresAt)) return Effect.succeed(true);
+  #deleteLiveData({ url, live, expiresAt }: SharedGame): Effect.Effect<void> {
+    if (!live || isPastGrace(expiresAt)) return Effect.void;
     return deleteLiveData({ url, live }).pipe(
-      Effect.as(true),
+      Effect.asVoid,
       Effect.catch(({ cause }) =>
-        Effect.sync(() => {
-          logger.warn("Could not delete the data of a shared app.", { cause: toLogValue(cause) });
-          return false;
-        }),
+        Effect.sync(() => logger.warn("Could not delete the data of a shared app.", { cause: toLogValue(cause) })),
       ),
     );
   }
