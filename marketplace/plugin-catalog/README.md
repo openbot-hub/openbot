@@ -598,3 +598,11 @@ The agent works only on the apps of the signed-in Outer account, with the same r
 account. It can also delete apps, restore a database from a backup, set app secrets and custom
 domains, and add collaborators by email. Outer marks logs, database rows and diffs that can hold
 visitor text as untrusted.
+
+## Owndale
+
+The listing connects to Owndale's public read-only MCP server at `https://owndale.com/mcp`. It
+answers `initialize`, `tools/list`, `search_apps`, `get_app`, and `list_categories` with no
+account and no key.
+
+All checkout and software downloads happen externally on `owndale.com`, not inside the MCP server.

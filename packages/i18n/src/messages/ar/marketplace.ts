@@ -2819,4 +2819,12 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "مهام Notion",
   "marketplace.notion.webhook.routineInstruction":
     "وصل حدث webhook من Notion. استخدم أدوات Notion لجلب الصفحة أو سلسلة التعليقات، وتحقق مما إذا طُلب منك المساعدة أو عُينت لك مهمة، ثم رد أو حدّث الصفحة. إذا لم يلزم إجراء فأجب [[no-update]].",
+  "marketplace.plugin.owndale.tagline": "تطبيقات شخصية وسير عمل موثقة بدفعة واحدة",
+  "marketplace.plugin.owndale.description":
+    "يتيح Owndale للوكلاء البحث في البرامج الشخصية الموثقة المتاحة بدفعة واحدة، وسير عمل أتمتة n8n وMake، ومخططات وكلاء الذكاء الاصطناعي، وأدوات CLI وMCP، وفحص بطاقة الثقة الأمنية المكونة من 6 بوابات والأذونات المعلنة لكل منتج. لا يتطلب البحث في الكتالوج أو فحص بطاقة الثقة حساباً أو مفتاحاً. تتم جميع عمليات الدفع والتنزيل على owndale.com.",
+  "marketplace.plugin.owndale.app":
+    "ابحث في البرامج الشخصية الموثقة وافحص بطاقات الثقة الأمنية عبر خادم MCP العام لـ Owndale دون تسجيل دخول.",
+  "marketplace.plugin.owndale.prompt.findTool": "ابحث في Owndale عن سير عمل أو أداة موثقة بدفعة واحدة.",
+  "marketplace.plugin.owndale.prompt.trustCard": "افحص بطاقة الثقة الأمنية لـ uptime-kuma-self-hosted على Owndale.",
+  "marketplace.plugin.owndale.prompt.categories": "اعرض فئات البرامج ووكلاء الذكاء الاصطناعي المدعومين على Owndale.",
 } as const satisfies PartialTranslation<typeof source>;

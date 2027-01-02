@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "c1898e36dc9e61b5cb1dada13c16b45c2608104c6fb647da7a1ece2d71f7040d",
+  catalogSha256: "eb3e462d6ac98dcb32072a70a55f1432fa4a89997a6d73473b11e200155fb9fa",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -217,6 +217,7 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     { slug: "openart", version: "1.0.0", featured: false },
     { slug: "opusclip", version: "1.0.0", featured: false },
     { slug: "otter", version: "1.0.0", featured: false },
+    { slug: "owndale", version: "1.0.0", featured: false },
     { slug: "pandadoc", version: "1.0.0", featured: false },
     { slug: "parallel", version: "1.0.0", featured: false },
     { slug: "pennylane", version: "1.0.0", featured: false },
@@ -7537,6 +7538,36 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     websiteUrl: "https://otter.ai",
     privacyPolicyUrl: "https://otter.ai/privacy-policy",
     termsUrl: "https://otter.ai/terms-of-service",
+    skills: [],
+  },
+  owndale: {
+    slug: "owndale",
+    name: "Owndale",
+    tagline: "Verified one-time personal apps and workflows",
+    description:
+      "Owndale lets agents search verified one-time-purchase personal software, n8n and Make automation workflows, AI agent blueprints, and CLI or MCP tools, and inspect each listing's 6-gate security Trust Card and declared permissions. Catalog search and Trust Card inspection need no account and no key. All checkout and downloads happen on owndale.com.",
+    category: "automation",
+    creatorName: "Owndale",
+    iconUrl: "https://owndale.com/brand/owndale-plugin-icon-ink-512.png",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-find-tool", text: "Search Owndale for a verified one-time-purchase workflow or utility." },
+      { id: "prompt-trust-card", text: "Inspect the security Trust Card for uptime-kuma-self-hosted on Owndale." },
+      { id: "prompt-categories", text: "List the software categories and supported AI agents on Owndale." },
+    ],
+    apps: [
+      {
+        id: "app-owndale-mcp",
+        name: "Owndale",
+        description:
+          "Search verified one-time personal software and inspect security Trust Cards over Owndale's public MCP server with no sign-in.",
+        iconUrl: "https://owndale.com/brand/owndale-plugin-icon-ink-512.png",
+        server: { name: "owndale", transport: "http", url: "https://owndale.com/mcp" },
+      },
+    ],
+    websiteUrl: "https://owndale.com",
+    privacyPolicyUrl: "https://owndale.com/privacy",
+    termsUrl: "https://owndale.com/terms",
     skills: [],
   },
   pandadoc: {

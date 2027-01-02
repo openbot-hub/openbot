@@ -2951,4 +2951,12 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Notionタスク",
   "marketplace.notion.webhook.routineInstruction":
     "NotionのWebhookイベントが届きました。Notionツールで対象ページやコメントを取得し、対応や割り当てタスクがあるか確認して返信または更新してください。不要な場合は [[no-update]] と返答してください。",
+  "marketplace.plugin.owndale.tagline": "買い切りの検証済み個人アプリとワークフロー",
+  "marketplace.plugin.owndale.description":
+    "Owndaleを使うと、エージェントは検証済みの買い切り個人向けソフトウェア、n8n・Make自動化ワークフロー、AIエージェント設計図、CLI・MCPツールを検索し、6段階のセキュリティTrust Cardと宣言済み権限を確認できます。検索と確認にアカウントやキーは不要です。購入とダウンロードはowndale.comで行われます。",
+  "marketplace.plugin.owndale.app":
+    "ログイン不要でOwndaleの公開MCPサーバーから検証済みソフトウェアを検索し、セキュリティTrust Cardを確認します。",
+  "marketplace.plugin.owndale.prompt.findTool": "Owndaleで検証済みの買い切りワークフローやユーティリティを検索して。",
+  "marketplace.plugin.owndale.prompt.trustCard": "Owndaleでuptime-kuma-self-hostedのセキュリティTrust Cardを確認して。",
+  "marketplace.plugin.owndale.prompt.categories": "Owndaleのソフトウェアカテゴリと対応AIエージェントを一覧表示して。",
 } as const satisfies PartialTranslation<typeof source>;

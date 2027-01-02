@@ -2564,4 +2564,13 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "งาน Notion",
   "marketplace.notion.webhook.routineInstruction":
     "ได้รับเหตุการณ์ Webhook จาก Notion ใช้เครื่องมือ Notion เพื่อดึงหน้าหรือกระทู้ความคิดเห็นที่อ้างถึง ตรวจสอบว่ามีการขอความช่วยเหลือหรือมอบหมายงานหรือไม่ แล้วตอบกลับหรืออัปเดตหน้า หากไม่ต้องทำอะไรให้ตอบ [[no-update]]",
+  "marketplace.plugin.owndale.tagline": "แอปส่วนตัวและเวิร์กโฟลว์ที่ผ่านการตรวจสอบแบบซื้อครั้งเดียว",
+  "marketplace.plugin.owndale.description":
+    "Owndale ช่วยให้เอเจนต์ค้นหาซอฟต์แวร์ส่วนตัวแบบซื้อครั้งเดียวที่ผ่านการตรวจสอบ เวิร์กโฟลว์อัตโนมัติ n8n และ Make พิมพ์เขียวเอเจนต์ AI และเครื่องมือ CLI หรือ MCP พร้อมตรวจสอบ Trust Card ด้านความปลอดภัย 6 ขั้นตอนและสิทธิ์ที่ประกาศไว้ การค้นหาและตรวจสอบไม่ต้องใช้บัญชีหรือคีย์ การชำระเงินและดาวน์โหลดทำบน owndale.com",
+  "marketplace.plugin.owndale.app":
+    "ค้นหาซอฟต์แวร์ส่วนตัวที่ผ่านการตรวจสอบและดู Trust Card ด้านความปลอดภัยผ่านเซิร์ฟเวอร์ MCP สาธารณะของ Owndale โดยไม่ต้องลงชื่อเข้าใช้",
+  "marketplace.plugin.owndale.prompt.findTool": "ค้นหาเวิร์กโฟลว์หรือเครื่องมือแบบซื้อครั้งเดียวที่ผ่านการตรวจสอบบน Owndale",
+  "marketplace.plugin.owndale.prompt.trustCard":
+    "ตรวจสอบ Trust Card ด้านความปลอดภัยของ uptime-kuma-self-hosted บน Owndale",
+  "marketplace.plugin.owndale.prompt.categories": "แสดงหมวดหมู่ซอฟต์แวร์และเอเจนต์ AI ที่รองรับบน Owndale",
 } as const satisfies PartialTranslation<typeof source>;

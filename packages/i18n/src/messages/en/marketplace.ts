@@ -2798,4 +2798,13 @@ export const messages = defineMessages("marketplace", {
   "marketplace.notion.webhook.routineTasksName": "Notion tasks",
   "marketplace.notion.webhook.routineInstruction":
     "A Notion webhook event arrived. Use your Notion tools to fetch the referenced page or comment thread, check whether you were asked to help or assigned a task, and reply on the page or update it. If no action is needed, answer [[no-update]].",
+  "marketplace.plugin.owndale.tagline": "Verified one-time personal apps and workflows",
+  "marketplace.plugin.owndale.description":
+    "Owndale lets agents search verified one-time-purchase personal software, n8n and Make automation workflows, AI agent blueprints, and CLI or MCP tools, and inspect each listing's 6-gate security Trust Card and declared permissions. Catalog search and Trust Card inspection need no account and no key. All checkout and downloads happen on owndale.com.",
+  "marketplace.plugin.owndale.app":
+    "Search verified one-time personal software and inspect security Trust Cards over Owndale's public MCP server with no sign-in.",
+  "marketplace.plugin.owndale.prompt.findTool": "Search Owndale for a verified one-time-purchase workflow or utility.",
+  "marketplace.plugin.owndale.prompt.trustCard":
+    "Inspect the security Trust Card for uptime-kuma-self-hosted on Owndale.",
+  "marketplace.plugin.owndale.prompt.categories": "List the software categories and supported AI agents on Owndale.",
 });

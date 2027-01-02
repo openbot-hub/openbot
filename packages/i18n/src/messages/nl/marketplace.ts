@@ -2960,4 +2960,15 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Notion-taken",
   "marketplace.notion.webhook.routineInstruction":
     "Er is een Notion-webhookevent binnengekomen. Gebruik je Notion-tools om de pagina of opmerkingen op te halen, controleer of je om hulp of een taak bent gevraagd en reageer of werk de pagina bij. Als er niets nodig is, antwoord [[no-update]].",
+  "marketplace.plugin.owndale.tagline": "Geverifieerde persoonlijke apps en workflows voor een eenmalige prijs",
+  "marketplace.plugin.owndale.description":
+    "Met Owndale kunnen agenten geverifieerde persoonlijke software voor een eenmalige prijs, n8n- en Make-workflows, AI-agentblauwdrukken en CLI- of MCP-tools doorzoeken en de 6-staps beveiligings-Trust Card en opgegeven machtigingen bekijken. Zoeken en controleren vereisen geen account of sleutel. Afrekenen en downloaden gebeurt op owndale.com.",
+  "marketplace.plugin.owndale.app":
+    "Doorzoek geverifieerde persoonlijke software en bekijk beveiligings-Trust Cards via de openbare MCP-server van Owndale zonder in te loggen.",
+  "marketplace.plugin.owndale.prompt.findTool":
+    "Zoek op Owndale naar een geverifieerde workflow of tool voor een eenmalige prijs.",
+  "marketplace.plugin.owndale.prompt.trustCard":
+    "Bekijk de beveiligings-Trust Card voor uptime-kuma-self-hosted op Owndale.",
+  "marketplace.plugin.owndale.prompt.categories":
+    "Geef een overzicht van de softwarecategorieën en ondersteunde AI-agenten op Owndale.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -3042,4 +3042,15 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Notion vazifalari",
   "marketplace.notion.webhook.routineInstruction":
     "Notion vebxuk hodisasi keldi. Koʻrsatilgan sahifa yoki izoh tarmogʻini olish uchun Notion vositalaringizdan foydalaning, sizdan yordam soʻralgani yoki vazifa tayinlanganini tekshiring va sahifada javob yozing yoxud uni yangilang. Agar hech qanday amal kerak boʻlmasa, [[no-update]] deb javob bering.",
+  "marketplace.plugin.owndale.tagline": "Bir martalik to'lovli tasdiqlangan shaxsiy ilovalar va ish oqimlari",
+  "marketplace.plugin.owndale.description":
+    "Owndale agentlarga bir martalik to'lovli tasdiqlangan shaxsiy dasturlar, n8n va Make avtomatlashtirish oqimlari, AI agent shablonlari hamda CLI yoki MCP vositalarini qidirish va 6 bosqichli xavfsizlik Trust Card hamda ruxsatlarni tekshirish imkonini beradi. Qidiruv va tekshirish uchun hisob yoki kalit kerak emas. To'lov va yuklab olish owndale.com saytida amalga oshiriladi.",
+  "marketplace.plugin.owndale.app":
+    "Tizimga kirmasdan Owndale ochiq MCP serveri orqali tasdiqlangan shaxsiy dasturlarni qidiring va xavfsizlik Trust Card'larini tekshiring.",
+  "marketplace.plugin.owndale.prompt.findTool":
+    "Owndale'dan bir martalik to'lovli tasdiqlangan ish oqimi yoki vosita qidir.",
+  "marketplace.plugin.owndale.prompt.trustCard":
+    "Owndale'da uptime-kuma-self-hosted uchun xavfsizlik Trust Card'ini tekshir.",
+  "marketplace.plugin.owndale.prompt.categories":
+    "Owndale'dagi dastur toifalari va qo'llab-quvvatlanadigan AI agentlar ro'yxatini ko'rsat.",
 } as const satisfies PartialTranslation<typeof source>;

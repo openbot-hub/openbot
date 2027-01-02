@@ -2590,4 +2590,12 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "משימות Notion",
   "marketplace.notion.webhook.routineInstruction":
     "התקבל אירוע webhook מ-Notion. השתמש בכלי Notion כדי לשלוף את הדף או שרשור התגובות, בדוק אם התבקשת לעזור או שהוקצתה לך משימה, והשב או עדכן את הדף. אם אין צורך בפעולה, השב [[no-update]].",
+  "marketplace.plugin.owndale.tagline": "אפליקציות אישיות ותהליכי עבודה מאומתים בתשלום חד-פעמי",
+  "marketplace.plugin.owndale.description":
+    "Owndale מאפשר לסוכנים לחפש תוכנה אישית מאומתת בתשלום חד-פעמי, תהליכי אוטומציה של n8n ו-Make, תבניות סוכני AI וכלי CLI או MCP, ולבדוק את כרטיס האמון האבטחתי בן 6 השלבים וההרשאות המוצהרות. החיפוש והבדיקה אינם דורשים חשבון או מפתח. כל התשלומים וההורדות מתבצעים ב-owndale.com.",
+  "marketplace.plugin.owndale.app":
+    "חפש תוכנה אישית מאומתת ובדוק כרטיסי אמון אבטחתיים דרך שרת ה-MCP הציבורי של Owndale ללא התחברות.",
+  "marketplace.plugin.owndale.prompt.findTool": "חפש ב-Owndale תהליך עבודה או כלי מאומת בתשלום חד-פעמי.",
+  "marketplace.plugin.owndale.prompt.trustCard": "בדוק את כרטיס האמון האבטחתי עבור uptime-kuma-self-hosted ב-Owndale.",
+  "marketplace.plugin.owndale.prompt.categories": "הצג את קטגוריות התוכנה וסוכני ה-AI הנתמכים ב-Owndale.",
 } as const satisfies PartialTranslation<typeof source>;

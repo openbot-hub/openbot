@@ -2952,4 +2952,14 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Tugas Notion",
   "marketplace.notion.webhook.routineInstruction":
     "Peristiwa webhook Notion diterima. Gunakan alat Notion untuk mengambil halaman atau utas komentar terkait, periksa apakah ada permintaan bantuan atau tugas, lalu balas atau perbarui halaman. Jika tidak perlu tindakan, jawab [[no-update]].",
+  "marketplace.plugin.owndale.tagline": "Aplikasi personal dan alur kerja terverifikasi sekali bayar",
+  "marketplace.plugin.owndale.description":
+    "Owndale memungkinkan agen mencari perangkat lunak personal terverifikasi sekali bayar, alur otomatisasi n8n dan Make, cetak biru agen AI, serta alat CLI atau MCP, lalu memeriksa Trust Card keamanan 6 tahap dan izin yang dideklarasikan. Pencarian dan pemeriksaan tidak memerlukan akun atau kunci. Pembayaran dan unduhan dilakukan di owndale.com.",
+  "marketplace.plugin.owndale.app":
+    "Cari perangkat lunak personal terverifikasi dan periksa Trust Card keamanan melalui server MCP publik Owndale tanpa masuk.",
+  "marketplace.plugin.owndale.prompt.findTool": "Cari alur kerja atau utilitas terverifikasi sekali bayar di Owndale.",
+  "marketplace.plugin.owndale.prompt.trustCard":
+    "Periksa Trust Card keamanan untuk uptime-kuma-self-hosted di Owndale.",
+  "marketplace.plugin.owndale.prompt.categories":
+    "Tampilkan kategori perangkat lunak dan agen AI yang didukung di Owndale.",
 } as const satisfies PartialTranslation<typeof source>;

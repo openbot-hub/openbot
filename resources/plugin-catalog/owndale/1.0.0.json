@@ -1,0 +1,28 @@
+{
+  "slug": "owndale",
+  "name": "Owndale",
+  "tagline": "Verified one-time personal apps and workflows",
+  "description": "Owndale lets agents search verified one-time-purchase personal software, n8n and Make automation workflows, AI agent blueprints, and CLI or MCP tools, and inspect each listing's 6-gate security Trust Card and declared permissions. Catalog search and Trust Card inspection need no account and no key. All checkout and downloads happen on owndale.com.",
+  "category": "automation",
+  "creatorName": "Owndale",
+  "iconUrl": "https://owndale.com/brand/owndale-plugin-icon-ink-512.png",
+  "version": "1.0.0",
+  "prompts": [
+    { "id": "prompt-find-tool", "text": "Search Owndale for a verified one-time-purchase workflow or utility." },
+    { "id": "prompt-trust-card", "text": "Inspect the security Trust Card for uptime-kuma-self-hosted on Owndale." },
+    { "id": "prompt-categories", "text": "List the software categories and supported AI agents on Owndale." }
+  ],
+  "apps": [
+    {
+      "id": "app-owndale-mcp",
+      "name": "Owndale",
+      "description": "Search verified one-time personal software and inspect security Trust Cards over Owndale's public MCP server with no sign-in.",
+      "iconUrl": "https://owndale.com/brand/owndale-plugin-icon-ink-512.png",
+      "server": { "name": "owndale", "transport": "http", "url": "https://owndale.com/mcp" }
+    }
+  ],
+  "websiteUrl": "https://owndale.com",
+  "privacyPolicyUrl": "https://owndale.com/privacy",
+  "termsUrl": "https://owndale.com/terms",
+  "skills": []
+}

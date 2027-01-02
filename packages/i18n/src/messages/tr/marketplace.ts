@@ -2901,4 +2901,15 @@ export const messages = {
   "marketplace.notion.webhook.routineTasksName": "Notion görevleri",
   "marketplace.notion.webhook.routineInstruction":
     "Bir Notion webhook olayı geldi. İlgili sayfayı veya yorum dizisini Notion araçlarınla getir, senden yardım istenip istenmediğini veya görev atanıp atanmadığını kontrol et ve yanıtla ya da sayfayı güncelle. İşlem gerekmiyorsa [[no-update]] yanıtla.",
+  "marketplace.plugin.owndale.tagline": "Tek seferlik ödemeli doğrulanmış kişisel uygulamalar ve iş akışları",
+  "marketplace.plugin.owndale.description":
+    "Owndale, ajanların tek seferlik ödemeli doğrulanmış kişisel yazılımları, n8n ve Make otomasyon iş akışlarını, yapay zeka ajanı şablonlarını ve CLI veya MCP araçlarını aramasını ve 6 aşamalı güvenlik Trust Card ile beyan edilen izinleri incelemesini sağlar. Arama ve inceleme için hesap veya anahtar gerekmez. Ödeme ve indirmeler owndale.com üzerinde yapılır.",
+  "marketplace.plugin.owndale.app":
+    "Oturum açmadan Owndale'in herkese açık MCP sunucusu üzerinden doğrulanmış kişisel yazılımları arayın ve güvenlik Trust Card'larını inceleyin.",
+  "marketplace.plugin.owndale.prompt.findTool":
+    "Owndale'de tek seferlik ödemeli doğrulanmış bir iş akışı veya araç ara.",
+  "marketplace.plugin.owndale.prompt.trustCard":
+    "Owndale'de uptime-kuma-self-hosted için güvenlik Trust Card'ını incele.",
+  "marketplace.plugin.owndale.prompt.categories":
+    "Owndale'deki yazılım kategorilerini ve desteklenen yapay zeka ajanlarını listele.",
 } as const satisfies PartialTranslation<typeof source>;
