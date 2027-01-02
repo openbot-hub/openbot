@@ -382,12 +382,26 @@ export class StudioGameSharing implements StudioShareHost {
     ).pipe(Effect.andThen(() => this.#retryLiveDeletes()));
   }
 
+  #matchesActiveLiveGame(pending: { url: string; ownerKey: string }): boolean {
+    return this.#options.store
+      .liveGames()
+      .some(
+        ([, game]) =>
+          !game.stopped &&
+          !isExpired(game.expiresAt) &&
+          game.url === pending.url &&
+          game.live?.ownerKey === pending.ownerKey,
+      );
+  }
+
   #retryLiveDeletes(): Effect.Effect<void> {
     return Effect.forEach(
       this.#options.store.pendingLiveDeletes(),
       (pending) =>
         Effect.suspend(() => {
           if (!this.#running) return Effect.void;
+          if (this.#matchesActiveLiveGame(pending))
+            return this.#options.store.forgetLiveDelete(pending.siteId).pipe(Effect.ignore);
           return this.#deleteLiveData({
             url: pending.url,
             expiresAt: pending.expiresAt,
