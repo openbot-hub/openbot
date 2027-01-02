@@ -30,7 +30,7 @@
     "main primary: UPDATE company_sign_in_connections SET scim_token_hash = ?, scim_token_created_at = ?, updated_at = ? WHERE host_id = ?"
   ],
   "SCIM connection": [
-    "main primary: SELECT host_id, updated_by_user_id FROM company_sign_in_connections WHERE scim_token_hash = ?"
+    "main primary: SELECT remote_hosts.host_id, remote_hosts.owner_user_id FROM company_sign_in_connections JOIN remote_hosts USING (host_id) WHERE company_sign_in_connections.scim_token_hash = ?"
   ],
   "sign-in start": [
     "main primary: INSERT INTO auth_rate_limits(key_hash, window_start, attempts) VALUES (?, ?, 1) ON CONFLICT(key_hash, window_start) DO UPDATE SET attempts = attempts + 1 RETURNING attempts",

@@ -309,20 +309,23 @@ interface OwnerTransferRow {
   expires_at: number;
 }
 
+const ALWAYS: SqlCondition = { sql: "1", binds: [] };
+
 function ownerTransferRecipientEventsStatement(
   database: D1Database,
   hostId: string,
   now: number,
   keptEmail: string | null = null,
+  condition: SqlCondition = ALWAYS,
 ): D1PreparedStatement {
   return database
     .prepare(
       `INSERT INTO remote_auth_events(event_id, payload, created_at, attempts, next_attempt_at)
        SELECT lower(hex(randomblob(16))), json_object('type', 'account-servers-changed', 'userId', u.id), ?, 0, ?
          FROM remote_owner_transfers t JOIN users u ON u.email = t.to_email
-        WHERE t.host_id = ? AND t.status = 'pending' AND (? IS NULL OR t.to_email <> ?)`,
+        WHERE t.host_id = ? AND t.status = 'pending' AND (? IS NULL OR t.to_email <> ?) AND ${condition.sql}`,
     )
-    .bind(now, now, hostId, keptEmail, keptEmail);
+    .bind(now, now, hostId, keptEmail, keptEmail, ...condition.binds);
 }
 
 function ownerTransferRecipientUsers(
@@ -358,6 +361,7 @@ function hostOwnerTransferRecipientEventsStatement(
   hostId: string,
   now: number,
   keptEmail: string | null = null,
+  condition: SqlCondition = ALWAYS,
 ): D1PreparedStatement {
   return writes.database
     .prepare(
@@ -366,9 +370,9 @@ function hostOwnerTransferRecipientEventsStatement(
          FROM remote_owner_transfers t
          JOIN (SELECT json_extract(value, '$[0]') AS email, json_extract(value, '$[1]') AS id FROM json_each(?)) u
            ON u.email = t.to_email
-        WHERE t.host_id = ? AND t.status = 'pending' AND (? IS NULL OR t.to_email <> ?)`,
+        WHERE t.host_id = ? AND t.status = 'pending' AND (? IS NULL OR t.to_email <> ?) AND ${condition.sql}`,
     )
-    .bind(now, now, JSON.stringify([...users]), hostId, keptEmail, keptEmail);
+    .bind(now, now, JSON.stringify([...users]), hostId, keptEmail, keptEmail, ...condition.binds);
 }
 
 function hostAppsChangeStatement(
@@ -4124,12 +4128,6 @@ export class RemoteControlPlane {
                     .bind(crypto.randomUUID(), hostId, fromUserId, user.id, now, ...applied.binds),
                 ]
               : siteTransferStatements(writes.database, { hostId, fromUserId, toUserId: user.id, now }, applied)),
-          writes.database
-            .prepare(
-              `UPDATE company_sign_in_connections SET updated_by_user_id = ?, updated_at = ?
-             WHERE host_id = ? AND ${applied.sql}`,
-            )
-            .bind(user.id, now, hostId, ...applied.binds),
           accountRoute("slack_workspace_routes"),
           accountRoute("discord_guild_routes"),
           accountRoute("telegram_chat_routes"),
@@ -5535,6 +5533,10 @@ export class RemoteControlPlane {
       const now = dependencies.now();
       yield* this.#moveServerCredits(hostTruthPrimary(dependencies, this.#database), ownerUserId, hostId, now);
       yield* this.#copyObjectSessions(hostId);
+      const recipients =
+        writes.outbox === "host"
+          ? yield* ownerTransferRecipientUsers(writes, dependencies.database, hostId, null)
+          : null;
       this.#authEventLeases(writes.outbox).unleased = true;
       const ownedHost: SqlCondition = {
         sql: "EXISTS(SELECT 1 FROM remote_hosts WHERE host_id = ? AND owner_user_id = ?)",
@@ -5598,6 +5600,9 @@ export class RemoteControlPlane {
                WHERE host_id = ? AND account_id = ? AND revoked_at IS NULL AND ${ownedHost.sql}`,
             )
             .bind(now, hostId, ownerUserId, ...ownedHost.binds),
+          recipients
+            ? hostOwnerTransferRecipientEventsStatement(writes, recipients, hostId, now, null, ownedHost)
+            : ownerTransferRecipientEventsStatement(writes.database, hostId, now, null, ownedHost),
           writes.database
             .prepare(
               `UPDATE remote_owner_transfers SET status = 'cancelled', updated_at = ?

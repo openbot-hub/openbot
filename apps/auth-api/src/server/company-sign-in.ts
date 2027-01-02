@@ -557,12 +557,16 @@ export class CompanySignInService {
     const tokenHash = yield* sha256(token).pipe(Effect.mapError(() => new CompanySignInOperationError({})));
     const row = yield* storeCall(() =>
       this.#hosts
-        .prepare("SELECT host_id, updated_by_user_id FROM company_sign_in_connections WHERE scim_token_hash = ?")
+        .prepare(
+          `SELECT remote_hosts.host_id, remote_hosts.owner_user_id
+             FROM company_sign_in_connections JOIN remote_hosts USING (host_id)
+            WHERE company_sign_in_connections.scim_token_hash = ?`,
+        )
         .bind(tokenHash)
-        .first<{ host_id: string; updated_by_user_id: string }>(),
+        .first<{ host_id: string; owner_user_id: string }>(),
     );
     if (!row) return yield* refused;
-    return { hostId: row.host_id, actorUserId: row.updated_by_user_id };
+    return { hostId: row.host_id, actorUserId: row.owner_user_id };
   });
 
   readonly scimUser = Effect.fn("CompanySignIn.scimUser")(function* (

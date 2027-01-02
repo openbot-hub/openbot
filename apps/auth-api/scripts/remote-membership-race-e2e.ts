@@ -1,6 +1,7 @@
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
-import { encodeBase64Url } from "../src/server/crypto";
+import { CompanySignInService } from "../src/server/company-sign-in";
+import { encodeBase64Url, sha256 } from "../src/server/crypto";
 import { DiscordAppService } from "../src/server/discord-app";
 import { RemoteControlPlane } from "../src/server/remote-control-plane";
 import { SlackAppService } from "../src/server/slack-app";
@@ -346,14 +347,16 @@ async function ownerTransferDeleteHostAndOAuthOwnership() {
     analyticsEnabled: null,
     chatColor: null,
   };
+  const scimToken = "obscim_transfer-guard";
+  const scimTokenHash = await Effect.runPromise(sha256(scimToken));
   await d1.batch([
     d1
       .prepare(
         `INSERT INTO company_sign_in_connections(
-           host_id, issuer, client_id, client_secret_ciphertext, enabled, updated_by_user_id, tested_at, created_at, updated_at
-         ) VALUES (?, 'https://idp.test', 'cid', 'sec', 1, ?, 1, 1, 1)`,
+           host_id, issuer, client_id, client_secret_ciphertext, enabled, updated_by_user_id, tested_at, scim_token_hash, created_at, updated_at
+         ) VALUES (?, 'https://idp.test', 'cid', 'sec', 1, ?, 1, ?, 1, 1)`,
       )
-      .bind(host.hostId, ownerId),
+      .bind(host.hostId, ownerId, scimTokenHash),
     d1
       .prepare("INSERT INTO company_sign_in_domains(domain, host_id) VALUES ('transfer-guard.test', ?)")
       .bind(host.hostId),
@@ -414,18 +417,23 @@ async function ownerTransferDeleteHostAndOAuthOwnership() {
     plane.createOwnerTransfer(ownerUser, { hostId: host.hostId, email: newOwnerUser.email }),
   );
   await Effect.runPromise(plane.acceptOwnerTransfer(newOwnerUser, transfer.transferId));
-  const companyRow = await d1
-    .prepare("SELECT updated_by_user_id FROM company_sign_in_connections WHERE host_id = ?")
-    .bind(host.hostId)
-    .first<{ updated_by_user_id: string }>();
+  await d1
+    .prepare("UPDATE company_sign_in_connections SET updated_by_user_id = ? WHERE host_id = ?")
+    .bind(ownerId, host.hostId)
+    .run();
+  const companySignIn = new CompanySignInService(
+    { DB: d1, COMPANY_SIGN_IN_SECRET: "a".repeat(64) },
+    { now: () => clock },
+  );
+  const scimConnection = await Effect.runPromise(companySignIn.scimConnection(scimToken));
   const tgLeft = await d1
     .prepare("SELECT COUNT(*) AS count FROM telegram_link_codes WHERE host_id = ?")
     .bind(host.hostId)
     .first<{ count: number }>();
   check(
-    "transfer: updates company_sign_in_connections.updated_by_user_id and deletes pending telegram_link_codes",
-    companyRow?.updated_by_user_id === host.adminA && tgLeft?.count === 0,
-    { companyRow, tgLeft },
+    "transfer: SCIM acts as the new owner, also when the former owner saved the connection, and pending telegram_link_codes are deleted",
+    scimConnection.hostId === host.hostId && scimConnection.actorUserId === host.adminA && tgLeft?.count === 0,
+    { scimConnection, tgLeft },
   );
 
   const slackAfter = await outcome(
@@ -449,6 +457,7 @@ async function ownerTransferDeleteHostAndOAuthOwnership() {
     { slackAfter, discordAfter, lateSlackRoute, lateDiscordRoute },
   );
 
+  await Effect.runPromise(plane.createOwnerTransfer(newOwnerUser, { hostId: host.hostId, email: ownerUser.email }));
   const eventsBeforeFormerDelete = await host.events();
   await Effect.runPromise(plane.deleteHost(ownerId, host.hostId, true));
   await Effect.runPromise(plane.deleteHost(ownerId, host.hostId, false));
@@ -467,7 +476,31 @@ async function ownerTransferDeleteHostAndOAuthOwnership() {
     { eventsBeforeFormerDelete, eventsAfterFormerDelete, remainingMembers, keptRoute },
   );
 
+  const pendingAfterFormerDelete = await d1
+    .prepare("SELECT COUNT(*) AS count FROM remote_owner_transfers WHERE host_id = ? AND status = 'pending'")
+    .bind(host.hostId)
+    .first<{ count: number }>();
+  check(
+    "deleteHost: a former owner cannot cancel the pending transfer of the new owner",
+    pendingAfterFormerDelete?.count === 1,
+    pendingAfterFormerDelete,
+  );
+
   const retained = await seed("host-retain-cleanup");
+  const recipientId = `${(await seed("host-transfer-recipient")).hostId}-owner`;
+  const recipientEvents = async () =>
+    Number(
+      (
+        await d1
+          .prepare(
+            `SELECT COUNT(*) AS count FROM remote_auth_events
+              WHERE json_extract(payload, '$.type') = 'account-servers-changed'
+                AND json_extract(payload, '$.userId') = ?`,
+          )
+          .bind(recipientId)
+          .first()
+      )?.count,
+    );
   const retainedOwnerId = `${retained.hostId}-owner`;
   const retainedOwner: AuthUser = {
     id: retainedOwnerId,
@@ -500,9 +533,16 @@ async function ownerTransferDeleteHostAndOAuthOwnership() {
       .bind(retained.hostId),
   ]);
   await Effect.runPromise(
-    plane.createOwnerTransfer(retainedOwner, { hostId: retained.hostId, email: `${retained.adminA}@example.test` }),
+    plane.createOwnerTransfer(retainedOwner, { hostId: retained.hostId, email: `${recipientId}@example.test` }),
   );
+  const recipientEventsBefore = await recipientEvents();
   await Effect.runPromise(plane.deleteHost(retainedOwnerId, retained.hostId, true));
+  const recipientEventsAfter = await recipientEvents();
+  check(
+    "deleteHost: the recipient of a pending transfer gets one account-servers-changed event",
+    recipientEventsAfter - recipientEventsBefore === 1,
+    { recipientEventsBefore, recipientEventsAfter },
+  );
   const pendingTransfer = await d1
     .prepare("SELECT status FROM remote_owner_transfers WHERE host_id = ?")
     .bind(retained.hostId)

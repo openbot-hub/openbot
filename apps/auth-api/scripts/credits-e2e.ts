@@ -43,6 +43,7 @@ import {
   type CreditWallet,
 } from "../src/server/credit-spending";
 import { CustomServerOffers } from "../src/server/custom-server-offers";
+import { withD1RequestSession } from "../src/server/d1-request-session";
 import { forgetHostD1Truth, type HostD1ModeBindings, hostD1Rows, withHostD1Truth } from "../src/server/host-d1";
 import { createHostedBilling } from "../src/server/hosted-billing";
 import { assignSeat, preferredSeat, removeSeat, sweepLicenseSeats } from "../src/server/license-seats";
@@ -3034,6 +3035,47 @@ async function billingCopySplitAndOverload() {
     splitWallet?.expiring_tenths === 500,
     splitWallet,
   );
+
+  const lagging = migrated("migrations");
+  const primaryMain = sqliteD1(main);
+  const laggingReplica = sqliteD1(lagging);
+  const replicatedMain: D1Database = {
+    prepare: (query) => primaryMain.prepare(query),
+    batch: (statements) => primaryMain.batch(statements),
+    exec: (query) => primaryMain.exec(query),
+    withSession: (constraint) =>
+      constraint === "first-unconstrained"
+        ? laggingReplica.withSession(constraint)
+        : primaryMain.withSession(constraint),
+    dump: () => primaryMain.dump(),
+  };
+  const walletsOnGet: Record<string, number | null> = {};
+  for (const mode of ["off", "shadow", "compare", "read", "write"] as const) {
+    const copy = billingWalletCopy(
+      {
+        DB: observedD1(replicatedMain),
+        BILLING_DB: sqliteD1(billing),
+        BILLING_D1_MODE: mode,
+        BILLING_D1_COMPARE_SAMPLE: "1000000",
+        BILLING_OBJECT_MODE: "read",
+        ACCOUNT_LIVE: missingObject,
+      },
+      () => undefined,
+    );
+    await withD1RequestSession(new Request(`${ORIGIN}/v1/billing/credits`), replicatedMain, async () => {
+      const wallet = copy
+        ? await Effect.runPromise(copy.read(OWNER.id, now, Effect.fail(new BillingError(500, "unused", "unused"))))
+        : null;
+      walletsOnGet[mode] = wallet?.expiring_tenths ?? null;
+      return new Response(null, { status: 200 });
+    });
+  }
+  check(
+    "billingWalletCopy reads the main wallet from the primary in each BILLING_D1_MODE on a GET request",
+    Object.values(walletsOnGet).every((tenths) => tenths === 500),
+    walletsOnGet,
+  );
+  lagging.close();
 
   const mainD1 = sqliteD1(main);
   const failOverload = () => Promise.reject(new Error("D1_ERROR: D1 DB is overloaded"));

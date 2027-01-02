@@ -266,7 +266,8 @@ function observedWith(database: D1Database, reads: DatabaseReads, known: WeakMap
 }
 
 export function sampledD1(database: D1Database, sampler: D1ReadSampler): D1Database {
-  return new ObservedDatabase(d1Source(database), "request", sampler);
+  const reads = database instanceof ObservedDatabase ? database.reads : "request";
+  return new ObservedDatabase(d1Source(database), reads, sampler);
 }
 
 export function setReplicaRoute(database: D1Database, replica: D1Database): void {

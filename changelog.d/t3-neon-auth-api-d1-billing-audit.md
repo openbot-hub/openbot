@@ -9,3 +9,5 @@
   the server.
 - Deleting a server frees its company sign-in domains so another server can use them again. Before,
   a deleted server kept its company sign-in domains blocked.
+- The server list of an invited new owner updates at once when the server is deleted. Before, the
+  pending transfer stayed in the list until the next refresh.
