@@ -193,6 +193,7 @@ export class TurnContext {
     { current: SectionTeammates | null; delivered: SectionTeammates | null | undefined }
   >();
   readonly #instructionsFiles = new Map<string, SessionText<InstructionsFileText | null>>();
+  readonly #instructionsReadByCli = new Set<string>();
   readonly #savedLogins = new Map<string, { current: boolean; delivered: boolean | undefined }>();
   readonly #agentContexts = new Map<string, SessionText<string>>();
   readonly #styleReminders = new Set<string>();
@@ -259,17 +260,20 @@ export class TurnContext {
       );
     if (isDynamicRecord(params) && "instructionsFile" in params) {
       const currentFile = readInstructionsFile(params.instructionsFile);
+      const known = this.#instructionsFiles.get(threadId);
+      const recorded = persisted?.instructionsFile;
+      const sameAsRecorded = recorded === instructionsFileDigest(currentFile);
+      const readByCli = params.instructionsFileReadByCli === true;
+      if (readByCli) this.#instructionsReadByCli.add(threadId);
+      else this.#instructionsReadByCli.delete(threadId);
+      const noTextToReplace = readByCli && (known ? known.delivered === null : !recorded || sameAsRecorded);
       this.#instructionsFiles.set(
         threadId,
         nextSessionText(
-          this.#instructionsFiles.get(threadId),
+          noTextToReplace ? undefined : known,
           currentFile,
-          params.instructionsFileInSession === true,
-          persisted?.instructionsFile && persisted.instructionsFile === instructionsFileDigest(currentFile)
-            ? currentFile
-            : resume
-              ? undefined
-              : null,
+          noTextToReplace || params.instructionsFileInSession === true,
+          sameAsRecorded ? currentFile : resume ? undefined : null,
           sameInstructionsFile,
         ),
       );
@@ -378,7 +382,7 @@ export class TurnContext {
           memory ? memoryContextUpdate(memory.delivered, memory.current) : null,
           this.#memoryMoved.get(threadId) ?? null,
           teammates ? sectionTeammatesUpdate(teammates.delivered, teammates.current) : null,
-          file ? instructionsFileUpdate(file.delivered, file.current) : null,
+          file ? instructionsFileUpdate(file.delivered, file.current, this.#instructionsReadByCli.has(threadId)) : null,
           logins ? savedLoginsUpdate(logins.delivered, logins.current) : null,
           pictureNote,
           sharedComputersBlock,
@@ -462,6 +466,7 @@ export class TurnContext {
     this.#memories.delete(threadId);
     this.#teammates.delete(threadId);
     this.#instructionsFiles.delete(threadId);
+    this.#instructionsReadByCli.delete(threadId);
     this.#savedLogins.delete(threadId);
     this.#agentContexts.delete(threadId);
     this.#styleReminders.delete(threadId);

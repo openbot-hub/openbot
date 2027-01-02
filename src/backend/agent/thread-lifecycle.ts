@@ -2758,7 +2758,12 @@ export class ThreadLifecycle {
           ...(externalMemory ? { memoryApp: externalMemory.app } : {}),
           sectionTeammates: section,
           savedLogins: options.passwordVault,
-          ...(options.instructionsFileInTurns ? { instructionsFile: options.instructionsFile } : {}),
+          ...(options.instructionsFileInTurns
+            ? {
+                instructionsFile: options.instructionsFile,
+                instructionsFileReadByCli: instructionsFile.found?.readByCli === true,
+              }
+            : {}),
           ...(options.agentContextInTurns ? { agentContext: agentContext.join("\n") } : {}),
           ...(options.agentContextUpdates
             ? {
