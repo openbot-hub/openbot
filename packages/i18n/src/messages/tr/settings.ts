@@ -532,8 +532,10 @@ export const messages = {
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Bu bilgisayardaki herhangi bir uygulamaya kısayolla sesli metin dikte edin.",
   "settings.wisper.enable.title": "Wisper'ı etkinleştir",
-  "settings.wisper.enable.description":
-    "Sesinizi yazıya döküp imleç konumuna yapıştırmak için konuşma tuşunu herhangi bir yerde basılı tutun veya basın.",
+  "settings.wisper.enable.holdDescription":
+    "Konuşurken herhangi bir uygulamada konuşma tuşunu basılı tutun, metni imleç konumuna yapıştırmak için bırakın.",
+  "settings.wisper.enable.toggleDescription":
+    "Başlamak için herhangi bir uygulamada konuşma tuşuna basın, metni imleç konumuna yapıştırmak için yeniden basın.",
   "settings.wisper.talkKey.title": "Konuşma tuşu",
   "settings.wisper.talkKey.description": "Herhangi bir uygulamada Wisper'ı başlatan genel tuş bileşimi.",
   "settings.wisper.mode.title": "Etkinleştirme modu",
@@ -576,6 +578,7 @@ export const messages = {
     "Önceki pano içeriğini geri yüklemek yerine dikte edilen metni panoda bırakır.",
   "settings.wisper.pill.sec": "sn",
   "settings.wisper.pill.wpm": "k/dk",
+  "settings.wisper.holdHint": "Konuşurken tuşları basılı tutun",
   "settings.wisper.error.microphone": "Mikrofona erişilemedi.",
   "settings.wisper.error.accessibility": "Metin yapıştırmak için Erişilebilirlik izni verin.",
   "settings.wisper.error.pasteFailed": "Etkin uygulamaya yapıştırılamadı.",

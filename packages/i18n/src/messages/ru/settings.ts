@@ -577,8 +577,10 @@ export const messages = {
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Диктуйте текст в любое приложение на этом компьютере с помощью сочетания клавиш.",
   "settings.wisper.enable.title": "Включить Wisper",
-  "settings.wisper.enable.description":
-    "Удерживайте или нажмите клавишу речи в любом месте, чтобы распознать голос и вставить текст у курсора.",
+  "settings.wisper.enable.holdDescription":
+    "Удерживайте клавишу речи в любом приложении, пока говорите, и отпустите её, чтобы вставить текст у курсора.",
+  "settings.wisper.enable.toggleDescription":
+    "Нажмите клавишу речи в любом приложении, чтобы начать, и нажмите ещё раз, чтобы вставить текст у курсора.",
   "settings.wisper.talkKey.title": "Клавиша речи",
   "settings.wisper.talkKey.description": "Глобальное сочетание клавиш, запускающее Wisper в любом приложении.",
   "settings.wisper.mode.title": "Режим активации",
@@ -620,6 +622,7 @@ export const messages = {
   "settings.wisper.keepInClipboard.description": "Не восстанавливать прежнее содержимое буфера обмена после вставки.",
   "settings.wisper.pill.sec": "сек",
   "settings.wisper.pill.wpm": "сл/м",
+  "settings.wisper.holdHint": "Удерживайте клавиши, пока говорите",
   "settings.wisper.error.microphone": "Нет доступа к микрофону.",
   "settings.wisper.error.accessibility": "Разрешите Универсальный доступ для вставки текста.",
   "settings.wisper.error.pasteFailed": "Не удалось вставить текст в активное приложение.",

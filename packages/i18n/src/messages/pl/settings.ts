@@ -576,8 +576,10 @@ export const messages = {
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Dyktuj tekst w dowolnej aplikacji na tym komputerze za pomocą skrótu.",
   "settings.wisper.enable.title": "Włącz Wisper",
-  "settings.wisper.enable.description":
-    "Przytrzymaj lub naciśnij klawisz mówienia w dowolnym miejscu, aby zamienić mowę na tekst i wkleić go w miejscu kursora.",
+  "settings.wisper.enable.holdDescription":
+    "Przytrzymaj klawisz mówienia w dowolnej aplikacji, gdy mówisz, i puść go, aby wkleić tekst w miejscu kursora.",
+  "settings.wisper.enable.toggleDescription":
+    "Naciśnij klawisz mówienia w dowolnej aplikacji, aby rozpocząć, i naciśnij go ponownie, aby wkleić tekst w miejscu kursora.",
   "settings.wisper.talkKey.title": "Klawisz mówienia",
   "settings.wisper.talkKey.description": "Globalna kombinacja klawiszy uruchamiająca Wisper w dowolnej aplikacji.",
   "settings.wisper.mode.title": "Tryb aktywacji",
@@ -621,6 +623,7 @@ export const messages = {
     "Pozostaw podyktowany tekst w schowku zamiast przywracać poprzednią zawartość.",
   "settings.wisper.pill.sec": "sek",
   "settings.wisper.pill.wpm": "sł/min",
+  "settings.wisper.holdHint": "Przytrzymaj klawisze, gdy mówisz",
   "settings.wisper.error.microphone": "Nie udało się uzyskać dostępu do mikrofonu.",
   "settings.wisper.error.accessibility": "Zezwól na Dostępność, aby wklejać tekst.",
   "settings.wisper.error.pasteFailed": "Nie udało się wkleić tekstu do aktywnej aplikacji.",

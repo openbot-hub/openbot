@@ -547,8 +547,10 @@ export const messages = {
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Ushbu kompyuterdagi istalgan ilovaga tezkor tugma bilan matn diktovka qiling.",
   "settings.wisper.enable.title": "Wisperʼni yoqish",
-  "settings.wisper.enable.description":
-    "Ovozingizni matnga aylantirish va kursor turgan joyga qoʻyish uchun istalgan joyda gapirish tugmasini bosing yoki bosib turing.",
+  "settings.wisper.enable.holdDescription":
+    "Gapirayotganda istalgan ilovada gapirish tugmasini bosib turing, matnni kursor turgan joyga qoʻyish uchun uni qoʻyib yuboring.",
+  "settings.wisper.enable.toggleDescription":
+    "Boshlash uchun istalgan ilovada gapirish tugmasini bosing, matnni kursor turgan joyga qoʻyish uchun yana bosing.",
   "settings.wisper.talkKey.title": "Gapirish tugmasi",
   "settings.wisper.talkKey.description": "Istalgan ilovada Wisperʼni ishga tushiradigan umumiy tugmalar birikmasi.",
   "settings.wisper.mode.title": "Faollashtirish rejimi",
@@ -592,6 +594,7 @@ export const messages = {
     "Avval nusxalangan matnni tiklash oʻrniga diktovka qilingan matnni vaqtinchalik xotirada qoldirish.",
   "settings.wisper.pill.sec": "son",
   "settings.wisper.pill.wpm": "s/daq",
+  "settings.wisper.holdHint": "Gapirayotganda tugmalarni bosib turing",
   "settings.wisper.error.microphone": "Mikrofonga kirib boʻlmadi.",
   "settings.wisper.error.accessibility": "Matn joylashtirish uchun Maxsus imkoniyatlarga ruxsat bering.",
   "settings.wisper.error.pasteFailed": "Faol ilovaga joylashtirib boʻlmadi.",

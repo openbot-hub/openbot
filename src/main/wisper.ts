@@ -24,6 +24,8 @@ const logger = createOpenBotLogger("wisper");
 const POLL_INTERVAL_MS = 15;
 const DEBOUNCE_TICKS = 1;
 const SOLO_MODIFIER_DEBOUNCE_TICKS = 6;
+const TAP_HINT_TICKS = 2;
+const SHORT_PRESS_MS = 400;
 const HOLD_LIMIT_MS = 120_000;
 const DISMISS_FALLBACK_MS = 2_000;
 
@@ -124,6 +126,8 @@ export class WisperController {
   #fnWatcher: ShortcutHold | null | undefined = undefined;
   #modifierChordState: ModifierChordState | null = null;
   #downTicks = 0;
+  #tapTicks = 0;
+  #clickedDuringPress = false;
   #keyActive = false;
   #pendingToggle = false;
   #taintedModifiers = false;
@@ -382,6 +386,8 @@ export class WisperController {
     this.#escapeWatcher = null;
     this.#modifierChordState = null;
     this.#downTicks = 0;
+    this.#tapTicks = 0;
+    this.#clickedDuringPress = false;
     this.#keyActive = false;
     this.#pendingToggle = false;
     this.#taintedModifiers = false;
@@ -437,10 +443,14 @@ export class WisperController {
       this.#pendingToggle ||
       this.#taintedModifiers ||
       this.#waitForRelease ||
+      this.#clickedDuringPress ||
+      this.#tapTicks > 0 ||
       this.#downTicks > 0;
     if (modifierOnly && !anyMod && !hasActiveState) return;
     const extraMod = chord && anyMod ? chord.extraModifierDown() : false;
     const otherKey = chord && !(anyMod && extraMod) ? chord.anyNonModifierDown() : false;
+
+    if (chord && anyMod && chord.anyMouseButtonDown()) this.#clickedDuringPress = true;
 
     if (this.#recording) {
       if (this.#escapeWatcher?.() || (modifierOnly && config.mode === "hold" && (otherKey || extraMod))) {
@@ -455,6 +465,7 @@ export class WisperController {
     if (this.#options.isGlideActive()) {
       if (this.#recording) this.#cancelSession();
       this.#downTicks = 0;
+      this.#tapTicks = 0;
       this.#keyActive = false;
       this.#pendingToggle = false;
       this.#taintedModifiers = anyMod || otherKey;
@@ -466,14 +477,18 @@ export class WisperController {
     if (modifierOnly) {
       if (!anyMod && !otherKey) {
         const shouldToggle = this.#pendingToggle && !this.#taintedModifiers;
+        const shouldHint = this.#tapTicks >= TAP_HINT_TICKS && !this.#clickedDuringPress;
         this.#pendingToggle = false;
         this.#taintedModifiers = false;
         this.#waitForRelease = false;
         this.#downTicks = 0;
+        this.#tapTicks = 0;
         if (this.#keyActive) {
           this.#keyActive = false;
           if (config.mode === "hold" && this.#recording) this.#stopSession();
         }
+        this.#clickedDuringPress = false;
+        if (shouldHint) this.#showHoldHint();
         if (shouldToggle) {
           if (this.#recording) this.#stopSession();
           else this.#startSession();
@@ -485,6 +500,7 @@ export class WisperController {
         this.#taintedModifiers = true;
         this.#pendingToggle = false;
         this.#downTicks = 0;
+        this.#tapTicks = 0;
         if (config.mode === "hold" && this.#keyActive) {
           this.#keyActive = false;
           if (this.#recording) this.#cancelSession();
@@ -502,7 +518,10 @@ export class WisperController {
           this.#pendingToggle = true;
           return;
         }
-        if (!this.#keyActive && ++this.#downTicks >= SOLO_MODIFIER_DEBOUNCE_TICKS) {
+        if (this.#keyActive) return;
+        this.#tapTicks = ++this.#downTicks;
+        if (this.#downTicks >= SOLO_MODIFIER_DEBOUNCE_TICKS) {
+          this.#tapTicks = 0;
           this.#keyActive = true;
           this.#startSession();
         }
@@ -567,11 +586,7 @@ export class WisperController {
       }
     }, HOLD_LIMIT_MS);
 
-    const display = this.#options.screen.getDisplayNearestPoint(this.#options.screen.getCursorScreenPoint());
-    const bottomInset = bottomInsetFor(display);
-    window.setBounds(overlayBoundsFor(display), false);
-    window.setIgnoreMouseEvents(true);
-    if (!window.isVisible()) window.showInactive();
+    const bottomInset = this.#presentWindow(window);
 
     const event: WisperStateEvent = {
       kind: "start",
@@ -585,6 +600,24 @@ export class WisperController {
       return;
     }
     this.#sendEvent(event);
+  }
+
+  #presentWindow(window: BrowserWindow): number {
+    const display = this.#options.screen.getDisplayNearestPoint(this.#options.screen.getCursorScreenPoint());
+    window.setBounds(overlayBoundsFor(display), false);
+    window.setIgnoreMouseEvents(true);
+    if (!window.isVisible()) window.showInactive();
+    return bottomInsetFor(display);
+  }
+
+  #showHoldHint(): void {
+    const config = this.#config;
+    const window = this.#window;
+    if (!config || this.#recording || !this.#windowReady || !window || window.isDestroyed()) return;
+    this.#clearDismissTimer();
+    const bottomInset = this.#presentWindow(window);
+    const id = this.#activeId || ++this.#nextId;
+    this.#sendEvent({ kind: "hint", id, overlayStyle: config.overlayStyle, bottomInset });
   }
 
   #stopSession(): void {
@@ -603,7 +636,12 @@ export class WisperController {
       }
       return;
     }
-    this.#sendEvent({ kind: "stop", id: this.#activeId });
+    const short =
+      this.#holdWatcher !== null &&
+      this.#config?.mode === "hold" &&
+      !this.#clickedDuringPress &&
+      Date.now() - this.#sessionStartedAt <= SHORT_PRESS_MS;
+    this.#sendEvent({ kind: "stop", id: this.#activeId, short });
   }
 
   #cancelSession(): void {

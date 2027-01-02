@@ -546,7 +546,10 @@ export const messages = {
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "הכתבת טקסט לכל אפליקציה במחשב זה באמצעות קיצור מקשים.",
   "settings.wisper.enable.title": "הפעלת Wisper",
-  "settings.wisper.enable.description": "החזקה או לחיצה על מקש הדיבור בכל מקום מתמללת את הקול ומדביקה במיקום הסמן.",
+  "settings.wisper.enable.holdDescription":
+    "יש להחזיק את מקש הדיבור בכל אפליקציה בזמן הדיבור, ולשחרר אותו כדי להדביק את הטקסט במיקום הסמן.",
+  "settings.wisper.enable.toggleDescription":
+    "יש ללחוץ על מקש הדיבור בכל אפליקציה כדי להתחיל, וללחוץ שוב כדי להדביק את הטקסט במיקום הסמן.",
   "settings.wisper.talkKey.title": "מקש דיבור",
   "settings.wisper.talkKey.description": "צירוף מקשים מערכתי שמפעיל את Wisper בכל אפליקציה.",
   "settings.wisper.mode.title": "מצב הפעלה",
@@ -584,6 +587,7 @@ export const messages = {
   "settings.wisper.keepInClipboard.description": "השארת הטקסט שהוכתב בלוח במקום לשחזר את מה שהועתק לפני כן.",
   "settings.wisper.pill.sec": "שנ׳",
   "settings.wisper.pill.wpm": "מ/ד",
+  "settings.wisper.holdHint": "יש להחזיק את המקשים בזמן הדיבור",
   "settings.wisper.error.microphone": "לא ניתן לגשת למיקרופון.",
   "settings.wisper.error.accessibility": "יש לאשר נגישות כדי להדביק טקסט.",
   "settings.wisper.error.pasteFailed": "לא ניתן להדביק באפליקציה הפעילה.",

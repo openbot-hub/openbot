@@ -545,8 +545,10 @@ export const messages = {
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Diktiere Text per Kurzbefehl in jede App auf diesem Computer.",
   "settings.wisper.enable.title": "Wisper aktivieren",
-  "settings.wisper.enable.description":
-    "Halte oder drücke die Sprechtaste überall, um deine Stimme zu transkribieren und am Cursor einzufügen.",
+  "settings.wisper.enable.holdDescription":
+    "Halte die Sprechtaste in einer beliebigen App gedrückt, während du sprichst. Beim Loslassen wird der Text am Cursor eingefügt.",
+  "settings.wisper.enable.toggleDescription":
+    "Drücke die Sprechtaste in einer beliebigen App zum Starten und noch einmal, um den Text am Cursor einzufügen.",
   "settings.wisper.talkKey.title": "Sprechtaste",
   "settings.wisper.talkKey.description": "Globale Tastenkombination, die Wisper in jeder App startet.",
   "settings.wisper.mode.title": "Aktivierungsmodus",
@@ -590,6 +592,7 @@ export const messages = {
     "Belässt den diktierten Text in der Zwischenablage, statt den vorherigen Inhalt wiederherzustellen.",
   "settings.wisper.pill.sec": "Sek",
   "settings.wisper.pill.wpm": "WPM",
+  "settings.wisper.holdHint": "Beim Sprechen Tasten gedrückt halten",
   "settings.wisper.error.microphone": "Zugriff auf das Mikrofon fehlgeschlagen.",
   "settings.wisper.error.accessibility": "Erlaube Bedienungshilfen zum Einfügen.",
   "settings.wisper.error.pasteFailed": "Konnte nicht in die aktive App einfügen.",

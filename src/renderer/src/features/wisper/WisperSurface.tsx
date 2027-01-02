@@ -640,6 +640,10 @@ export function WisperSurface() {
     function showBriefError(id: number, message: string): void {
       if (id !== currentId) return;
       failedId = id;
+      showBriefMessage(id, message);
+    }
+
+    function showBriefMessage(id: number, message: string): void {
       setErrorText(message);
       setPhase("error");
       clearHideTimer();
@@ -725,7 +729,24 @@ export function WisperSurface() {
       }
     }
 
-    async function finishSession(id: number): Promise<void> {
+    function showHoldHint(event: Extract<WisperStateEvent, { kind: "hint" }>): void {
+      const currentPhase = phase();
+      if (suspended || currentPhase === "recording" || currentPhase === "transcribing") return;
+      currentId = event.id;
+      setOverlayStyle(event.overlayStyle);
+      if (event.bottomInset !== undefined) setBottomInset(event.bottomInset);
+      setClosingId(undefined);
+      setShown(true);
+      pillHandle?.setActive(true);
+      showBriefMessage(event.id, t("settings.wisper.holdHint"));
+    }
+
+    function endWithoutText(id: number, short: boolean): void {
+      if (short) showBriefMessage(id, t("settings.wisper.holdHint"));
+      else settleToIdle(id);
+    }
+
+    async function finishSession(id: number, short: boolean): Promise<void> {
       if (id !== currentId || finishedId === id) return;
       finishedId = id;
       const captureId = activeCaptureId;
@@ -739,7 +760,7 @@ export function WisperSurface() {
         if (pendingDeviceRecheck) handleDeviceChange();
         if (id !== currentId) return;
         if (liveSamples < VOICE_AUDIO_LIMITS.sampleRate * 0.15 || samplesAreSilent(samples)) {
-          settleToIdle(id);
+          endWithoutText(id, short);
           return;
         }
         const wav = samplesToWav(samples);
@@ -747,7 +768,7 @@ export function WisperSurface() {
         if (id !== currentId) return;
         const text = result.text.trim();
         if (!text) {
-          settleToIdle(id);
+          endWithoutText(id, short);
           return;
         }
         const pasted = await port.wisper.paste({ id, text });
@@ -825,7 +846,11 @@ export function WisperSurface() {
         return;
       }
       if (event.kind === "stop") {
-        void finishSession(event.id);
+        void finishSession(event.id, event.short);
+        return;
+      }
+      if (event.kind === "hint") {
+        showHoldHint(event);
         return;
       }
       cancelSession(event.id);

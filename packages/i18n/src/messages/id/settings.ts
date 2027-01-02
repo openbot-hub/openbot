@@ -528,8 +528,10 @@ export const messages = {
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Dikte teks ke aplikasi mana pun di komputer ini dengan pintasan.",
   "settings.wisper.enable.title": "Aktifkan Wisper",
-  "settings.wisper.enable.description":
-    "Tahan atau tekan tombol bicara di mana saja untuk mentranskripsi suara Anda dan menempelkannya di kursor.",
+  "settings.wisper.enable.holdDescription":
+    "Tahan tombol bicara di aplikasi mana pun saat Anda berbicara, lalu lepaskan untuk menempelkan teks di kursor.",
+  "settings.wisper.enable.toggleDescription":
+    "Tekan tombol bicara di aplikasi mana pun untuk mulai, lalu tekan lagi untuk menempelkan teks di kursor.",
   "settings.wisper.talkKey.title": "Tombol bicara",
   "settings.wisper.talkKey.description": "Kombinasi tombol global yang memulai Wisper di aplikasi mana pun.",
   "settings.wisper.mode.title": "Mode aktivasi",
@@ -574,6 +576,7 @@ export const messages = {
     "Biarkan teks dikte di papan klip alih-alih memulihkan salinan sebelumnya.",
   "settings.wisper.pill.sec": "dtk",
   "settings.wisper.pill.wpm": "kpm",
+  "settings.wisper.holdHint": "Tahan tombol saat berbicara",
   "settings.wisper.error.microphone": "Tidak dapat mengakses mikrofon.",
   "settings.wisper.error.accessibility": "Izinkan Aksesibilitas untuk menempelkan teks.",
   "settings.wisper.error.pasteFailed": "Tidak dapat menempelkan ke aplikasi aktif.",

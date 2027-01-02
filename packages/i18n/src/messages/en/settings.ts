@@ -530,8 +530,10 @@ export const messages = defineMessages("settings", {
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Dictate text into any app on this computer with a shortcut.",
   "settings.wisper.enable.title": "Enable Wisper",
-  "settings.wisper.enable.description":
-    "Hold or press the talk key anywhere to transcribe your voice and paste it at the cursor.",
+  "settings.wisper.enable.holdDescription":
+    "Hold the talk key in any app while you speak, and release it to paste the text at the cursor.",
+  "settings.wisper.enable.toggleDescription":
+    "Press the talk key in any app to start, and press it again to paste the text at the cursor.",
   "settings.wisper.talkKey.title": "Talk key",
   "settings.wisper.talkKey.description": "Global key combination that starts Wisper in any app.",
   "settings.wisper.mode.title": "Activation mode",
@@ -572,6 +574,7 @@ export const messages = defineMessages("settings", {
     "Leave the dictated text on your clipboard instead of restoring what was copied before.",
   "settings.wisper.pill.sec": "sec",
   "settings.wisper.pill.wpm": "wpm",
+  "settings.wisper.holdHint": "Hold the keys while you speak",
   "settings.wisper.error.microphone": "Could not access the microphone.",
   "settings.wisper.error.accessibility": "Allow Accessibility to paste text.",
   "settings.wisper.error.pasteFailed": "Could not paste into the active app.",

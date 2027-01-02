@@ -90,6 +90,8 @@ const MAC_MODIFIER_KEY_CODES = new Set([0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x3c
 const MAC_NON_MODIFIER_KEY_CODES = Array.from({ length: 128 }, (_, code) => code).filter(
   (code) => !MAC_MODIFIER_KEY_CODES.has(code),
 );
+const MAC_MOUSE_BUTTONS = [0, 1, 2, 3, 4];
+const WINDOWS_MOUSE_BUTTON_VKS = [0x01, 0x02, 0x04, 0x05, 0x06];
 const WINDOWS_MODIFIER_OR_LOCK_VKS = new Set([
   0x10, 0x11, 0x12, 0x14, 0x5b, 0x5c, 0x90, 0x91, 0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xa5,
 ]);
@@ -104,6 +106,7 @@ interface KeyStates {
   modifierDown: (modifier: Modifier) => boolean;
   keyDown: (code: string) => boolean;
   anyNonModifierDown: () => boolean;
+  anyMouseButtonDown: () => boolean;
 }
 
 export type ShortcutHold = () => boolean;
@@ -115,6 +118,7 @@ function macKeyStates(): KeyStates {
   const library = koffi.load(APPLICATION_SERVICES_PATH);
   const keyState = library.func("bool CGEventSourceKeyState(int32_t state, uint16_t key)");
   const flagsState = library.func("uint64_t CGEventSourceFlagsState(int32_t state)");
+  const buttonState = library.func("bool CGEventSourceButtonState(int32_t state, uint32_t button)");
   return {
     modifierDown: (modifier) => (Number(flagsState(HID_SYSTEM_STATE)) & EVENT_FLAGS[modifier]) !== 0,
     keyDown(code) {
@@ -127,6 +131,7 @@ function macKeyStates(): KeyStates {
       }
       return false;
     },
+    anyMouseButtonDown: () => MAC_MOUSE_BUTTONS.some((button) => Boolean(buttonState(HID_SYSTEM_STATE, button))),
   };
 }
 
@@ -153,6 +158,7 @@ function windowsKeyStates(): KeyStates {
       }
       return false;
     },
+    anyMouseButtonDown: () => WINDOWS_MOUSE_BUTTON_VKS.some(down),
   };
 }
 
@@ -192,6 +198,7 @@ export interface ModifierChordState {
   anyModifierDown: () => boolean;
   extraModifierDown: () => boolean;
   anyNonModifierDown: () => boolean;
+  anyMouseButtonDown: () => boolean;
 }
 
 export function watchModifierChordState(talkKey: GlideTalkKey): ModifierChordState | null {
@@ -204,6 +211,7 @@ export function watchModifierChordState(talkKey: GlideTalkKey): ModifierChordSta
       anyModifierDown: () => MODIFIERS.some(states.modifierDown) || (includesFn && states.keyDown("Fn")),
       extraModifierDown: () => extraModifiers.some(states.modifierDown),
       anyNonModifierDown: () => states.anyNonModifierDown(),
+      anyMouseButtonDown: () => states.anyMouseButtonDown(),
     };
   } catch (error) {
     logger.warn("Unable to read modifier chord state:", toLogValue(error));
