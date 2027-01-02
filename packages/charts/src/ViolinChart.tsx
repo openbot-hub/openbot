@@ -44,7 +44,7 @@ export type ViolinChartProps = Readonly<{
   palette?: readonly string[] | undefined;
   height?: number;
   aspectRatio?: string;
-  animate?: boolean;
+  animate?: boolean | undefined;
   formatValue?: ChartValueFormat;
 }>;
 
@@ -132,7 +132,7 @@ export function ViolinChart(props: ViolinChartProps) {
     const frame = layout();
     return groups().map((group, index) => ({
       label: group.label,
-      color: entityColor(group.label, index, props.palette),
+      color: entityColor(group.label, group.column, props.palette),
       x: frame.centers[index] ?? 0,
       outline: group.outline.map((point) => ({ y: frame.y(point.value), width: point.width * frame.half })),
       low: frame.y(group.low),

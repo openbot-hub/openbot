@@ -462,6 +462,14 @@ async function main(): Promise<void> {
             await plot.press("ArrowRight");
             assert.match(await tooltip.innerText(), /Germany[\s\S]*21,400/u);
             assert.equal(await page.locator('circle[data-country="SG"]').count(), id === "map" ? 1 : 0);
+            if (id === "globe") {
+              await plot.press("End");
+              assert.match(await tooltip.innerText(), /Singapore/u);
+              const singapore = page.locator('circle[data-country="SG"]');
+              assert.equal(await singapore.count(), 1, "A key must turn the globe to the country that it selects");
+              const middle = Number(await plot.locator("svg").first().getAttribute("width")) / 2;
+              assert.ok(Math.abs(Number(await singapore.getAttribute("cx")) - middle) < 1);
+            }
             await view(id === "map" ? "Globe" : "World").click();
             await page.locator(".openbot-chart-world-plot.is-globe").waitFor({
               state: id === "map" ? "visible" : "hidden",
@@ -853,6 +861,44 @@ async function main(): Promise<void> {
       await page.close();
       assert.deepEqual({ all, kept }, { all: 6, kept: 3 });
       return { all, kept };
+    });
+
+    await check("a violin with no samples in the chosen month does not show", async () => {
+      const page = await browser.newPage({
+        viewport: { width: WIDE_CARD_WIDTH, height: PHONE_HEIGHT },
+        reducedMotion: "reduce",
+      });
+      await openDocument(page, document);
+      const days = (month: string, cells: (day: number) => string) =>
+        Array.from({ length: 6 }, (_, index) => `${month}-0${index + 1},${cells(index)}`);
+      const source = [
+        "type: line",
+        "variant: violin",
+        "Day,Oslo,Madrid,Tokyo",
+        ...days("2026-11", (day) => `${40 + day},${60 + day},${80 + day}`),
+        ...days("2026-12", (day) => `,${62 + day},${84 + day}`),
+      ].join("\n");
+      const input = { source, title: "Response time", height: CHART_HEIGHT, scheme: "dark" as const };
+      const groups = page.locator(".openbot-chart-violin-group");
+      const colors = () =>
+        page
+          .locator(".openbot-chart-violin-body")
+          .evaluateAll((bodies) => bodies.map((body) => body.getAttribute("fill")));
+      await showChart(page, input);
+      await waitForMessage(page, "shown");
+      await groups.nth(2).waitFor();
+      const all = await colors();
+      await showChart(page, {
+        ...input,
+        filters: [{ id: "month", key: "month", label: "Month", kind: "month", value: "2026-12" }],
+      });
+      await groups.nth(2).waitFor({ state: "detached", timeout: WAIT_MS });
+      assert.equal(await groups.count(), 2);
+      assert.deepEqual(await colors(), all.slice(1));
+      assert.doesNotMatch(await page.locator(".openbot-chart-plot").innerHTML(), /NaN/u);
+      await page.locator(".openbot-chart-plot").press("Home");
+      assert.match(await page.locator(VISIBLE_TOOLTIP).innerText(), /Madrid/u);
+      await page.close();
     });
 
     await check("a line chart selects a range only while the mouse button is down", async () => {

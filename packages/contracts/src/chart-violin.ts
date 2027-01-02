@@ -4,6 +4,7 @@ export type ViolinPoint = Readonly<{ value: number; width: number }>;
 
 export type ViolinSummary = Readonly<{
   label: string;
+  column: number;
   samples: readonly number[];
   low: number;
   from: number;
@@ -48,6 +49,7 @@ function outline(samples: readonly number[], spread: number, floor: number): Vio
 export function violinSummaries(columns: readonly string[], rows: readonly ChatChartRow[]): ViolinSummary[] {
   const samples = columns.slice(1).map((label, index) => ({
     label,
+    column: index,
     sorted: rows
       .flatMap((row) => {
         const value = row[index + 1];
@@ -55,12 +57,14 @@ export function violinSummaries(columns: readonly string[], rows: readonly ChatC
       })
       .toSorted((a, b) => a - b),
   }));
-  const positive = samples.every(({ sorted }) => (sorted[0] ?? 0) >= 0);
-  return samples.map(({ label, sorted }) => {
+  const filled = samples.filter(({ sorted }) => sorted.length > 0);
+  const positive = filled.every(({ sorted }) => (sorted[0] ?? 0) >= 0);
+  return filled.map(({ label, column, sorted }) => {
     const from = quantile(sorted, 0.25);
     const to = quantile(sorted, 0.75);
     return {
       label,
+      column,
       samples: sorted,
       low: sorted[0] ?? 0,
       from,

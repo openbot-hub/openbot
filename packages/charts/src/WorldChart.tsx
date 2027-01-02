@@ -1,7 +1,17 @@
 import type { ChatChartRow } from "@openbot/contracts/chat-chart";
 import { ChartViewTabs } from "@openbot/ui/chart-view-tabs";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, createUniqueId, For, Show, untrack, useContext } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  flush,
+  Show,
+  untrack,
+  useContext,
+} from "solid-js";
 import { useChartFormat } from "./chart-format";
 import { createChartHover } from "./chart-hover";
 import { ChartIntro, createSpring, prefersReducedMotion } from "./chart-motion";
@@ -69,7 +79,7 @@ export type WorldChartProps = Readonly<{
   labelHeader?: string;
   valueLabel?: string;
   height?: number;
-  animate?: boolean;
+  animate?: boolean | undefined;
   formatValue?: ChartValueFormat;
   formatShortValue?: ChartValueFormat;
 }>;
@@ -322,6 +332,8 @@ export function WorldChart(props: WorldChartProps) {
           setPointer(null);
           setBlank(null);
           hover.onKeyDown(event);
+          if (!event.defaultPrevented) return;
+          flush();
           const center = countryCenter(active()?.code ?? "");
           if (center && view() === "globe") turn.turnTo(center, TURN_MS);
         }}

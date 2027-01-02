@@ -789,7 +789,7 @@ function violinChart(spec: ChatChartSpec): string {
     const tip = tooltip(`${group.label}: ${amount(group.median)} (${amount(group.from)} – ${amount(group.to)})`);
     const outline = `M${side(1).join("L")}L${side(-1).toReversed().join("L")}Z`;
     const name = escapeText(shortenLabel(group.label, band - 8));
-    return `<g class="${seriesClass(index)}">${tip}<path class="violin" d="${outline}"/><path class="middle" d="M${x} ${round(y(group.from))}V${round(y(group.to))}"/><circle class="median" cx="${x}" cy="${median}" r="4.5"/><text class="value" x="${round(x + half + 5)}" y="${median}" dy="0.32em">${escapeText(compactNumber.format(group.median))}</text><text x="${x}" y="${PAD_TOP + PLOT_HEIGHT + 18}" text-anchor="middle">${name}</text></g>`;
+    return `<g class="${seriesClass(group.column)}">${tip}<path class="violin" d="${outline}"/><path class="middle" d="M${x} ${round(y(group.from))}V${round(y(group.to))}"/><circle class="median" cx="${x}" cy="${median}" r="4.5"/><text class="value" x="${round(x + half + 5)}" y="${median}" dy="0.32em">${escapeText(compactNumber.format(group.median))}</text><text x="${x}" y="${PAD_TOP + PLOT_HEIGHT + 18}" text-anchor="middle">${name}</text></g>`;
   });
   return `${svgOpen(PAD_TOP + PLOT_HEIGHT + PAD_BOTTOM)}${yAxis(scale, left, right, y, spec.unit)}${shapes.join("")}</svg>`;
 }
