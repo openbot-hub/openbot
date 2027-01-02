@@ -263,6 +263,9 @@ export class BrowserDockOverlay {
     contents.on("will-navigate", (event, targetUrl) => {
       if (!isTrustedRendererUrl(targetUrl)) event.preventDefault();
     });
+    contents.on("will-redirect", (event, targetUrl) => {
+      if (event.isMainFrame && !isTrustedRendererUrl(targetUrl)) event.preventDefault();
+    });
     contents.on("before-input-event", (event, input) => {
       if (this.#options.forwardShortcut(input)) event.preventDefault();
     });

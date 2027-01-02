@@ -15,6 +15,7 @@ import { Deferred, Effect, Exit, Fiber, Scope } from "effect";
 import { BrowserWindow, MessageChannelMain, type MessagePortMain, type Session, webContents } from "electron";
 import { z } from "zod";
 import { RemoteWorkflowError, remoteCall, remoteDecode } from "./remote-service-effects";
+import { isTrustedRendererUrl } from "./trusted-renderer";
 
 export type TeamWebRtcChannel = "rpc" | "events" | "files" | "desktop";
 
@@ -477,7 +478,16 @@ export class TeamWebRtcBridge extends EventEmitter<TeamWebRtcBridgeEvents> {
     this.#window = window;
     this.#lostWindow?.destroy();
     this.#lostWindow = null;
-    yield* remoteDecode(() => window.webContents.setWindowOpenHandler(() => ({ action: "deny" })));
+    yield* remoteDecode(() => {
+      const developmentUrl = this.#options.developmentUrl ?? undefined;
+      window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+      window.webContents.on("will-navigate", (event, targetUrl) => {
+        if (!isTrustedRendererUrl(targetUrl, developmentUrl)) event.preventDefault();
+      });
+      window.webContents.on("will-redirect", (event, targetUrl) => {
+        if (event.isMainFrame && !isTrustedRendererUrl(targetUrl, developmentUrl)) event.preventDefault();
+      });
+    });
     yield* remoteCall(() =>
       this.#options.developmentUrl
         ? window.loadURL(new URL("team-webrtc.html", `${this.#options.developmentUrl}/`).toString())
