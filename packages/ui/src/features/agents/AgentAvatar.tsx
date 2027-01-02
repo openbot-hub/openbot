@@ -300,7 +300,7 @@ function GeneratedAvatar(props: {
     ((props.followPointer && documentFocused() && ambientMotion() && onScreen()) ||
       (plushMood().busy && ambientMotion() && onScreen()) ||
       (!STATIC_MOTIONS.has(props.motion) && documentFocused() && ambientMotion() && onScreen()) ||
-      interacting());
+      (interacting() && ambientMotion()));
   const frameRate = () =>
     interacting() || props.followPointer || !STATIC_MOTIONS.has(props.motion) ? AVATAR_FPS : BACKGROUND_AVATAR_FPS;
   const follow = () => props.followPointer && animated();
