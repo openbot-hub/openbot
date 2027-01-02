@@ -28,6 +28,10 @@ export function clearStoredMessageIdsCache(db: DatabaseSync, threadId: string): 
   threadHasLongIds.get(db)?.delete(threadId);
 }
 
+export function noteStoredMessageId(db: DatabaseSync, threadId: string, id: string): void {
+  if (id.length > INPUT_LIMITS.identifier) rememberThreadLongIds(longIdsCache(db), threadId, true);
+}
+
 export function storedMessageIds(db: DatabaseSync, threadId: string, ids: readonly string[]): string[] {
   const cache = longIdsCache(db);
   let hasShortCandidate = false;
@@ -39,7 +43,7 @@ export function storedMessageIds(db: DatabaseSync, threadId: string, ids: readon
   const rows = cachedStatement(db, LONG_IDS_SQL).all({ thread: threadId, limit: INPUT_LIMITS.identifier });
   const longIds = databaseRows(rows).map((row) => requiredStringColumn(row, "message_id"));
   if (longIds.length === 0) {
-    rememberThreadLongIds(cache, threadId, false);
+    if (!db.isTransaction) rememberThreadLongIds(cache, threadId, false);
     return [...ids];
   }
   rememberThreadLongIds(cache, threadId, true);
