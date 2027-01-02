@@ -100,7 +100,7 @@ export function personalWalletStatement(billing: D1Database, userId: string, now
 }
 
 function truthDatabase(bindings: BillingCopyBindings): D1Database {
-  return primaryD1(billingD1(bindings));
+  return bindings.BILLING_DB ? billingD1(bindings) : primaryD1(bindings.DB);
 }
 
 function readTruth(bindings: BillingCopyBindings, userId: string): Effect.Effect<BillingCopySnapshot, CopyFailure> {

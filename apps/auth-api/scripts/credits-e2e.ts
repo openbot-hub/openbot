@@ -3078,6 +3078,68 @@ async function billingCopySplitAndOverload() {
     overloadResult,
   );
 
+  const billingOverloadSql = migrated("migrations-billing");
+  billingOverloadSql.exec(
+    "UPDATE billing_d1_state SET truth = 'billing', closed = 0, reverse = 1, updated_at = 1, synced_at = 2 WHERE id = 1",
+  );
+  const billingOverloadD1 = sqliteD1(billingOverloadSql);
+  let billingWalletReads = 0;
+  const wrapBillingPrepare = (source: Pick<D1Database, "prepare">) => (query: string) => {
+    const isWalletRead = query.includes("credit_grants");
+    const wrap = (stmt: D1PreparedStatement): D1PreparedStatement => ({
+      bind: (...values) => wrap(stmt.bind(...values)),
+      first: <T>(column?: string) => {
+        if (isWalletRead) {
+          billingWalletReads += 1;
+          return failOverload();
+        }
+        return column === undefined ? stmt.first<T>() : stmt.first<T>(column);
+      },
+      run: () => stmt.run(),
+      all: () => stmt.all(),
+      raw: stmt.raw.bind(stmt),
+    });
+    return wrap(source.prepare(query));
+  };
+  const overloadedBillingDb: D1Database = {
+    prepare: wrapBillingPrepare(billingOverloadD1),
+    batch: (statements) => billingOverloadD1.batch(statements),
+    exec: (query) => billingOverloadD1.exec(query),
+    withSession: (constraint) => {
+      const session = billingOverloadD1.withSession(constraint);
+      return {
+        prepare: wrapBillingPrepare(session),
+        batch: (statements) => session.batch(statements),
+        getBookmark: () => session.getBookmark(),
+      };
+    },
+    dump: () => billingOverloadD1.dump(),
+  };
+  const splitOverloadCopy = billingWalletCopy(
+    {
+      DB: mainD1,
+      BILLING_DB: overloadedBillingDb,
+      BILLING_D1_MODE: "write",
+      BILLING_OBJECT_MODE: "read",
+      ACCOUNT_LIVE: missingObject,
+    },
+    () => undefined,
+  );
+  const splitOverloadResult = splitOverloadCopy
+    ? await Effect.runPromise(
+        Effect.result(splitOverloadCopy.read(OWNER.id, now, Effect.fail(new BillingError(500, "unused", "unused")))),
+      )
+    : null;
+  check(
+    "billingWalletCopy returns 500 with 2 wallet reads when BILLING_DB is overloaded",
+    splitOverloadResult?._tag === "Failure" &&
+      splitOverloadResult.failure instanceof BillingError &&
+      splitOverloadResult.failure.status === 500 &&
+      billingWalletReads === 2,
+    { splitOverloadResult, billingWalletReads },
+  );
+  billingOverloadSql.close();
+
   const overloadedDb = observedD1(overloadedSource);
   const relay = new NearIntentsRelay({ database: overloadedDb, partnerKey: "pk_test", now: () => now });
   const nearOverload = await Effect.runPromise(
