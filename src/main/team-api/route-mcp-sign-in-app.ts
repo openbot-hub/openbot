@@ -7,7 +7,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import { parseMcpServerIdInput, parseSaveMcpSignInApp } from "../ipc/mcp-inputs";
 import type { TeamApiMcpServerOwners, TeamApiMcpServers, TeamApiMcpSignIns } from "./dependencies";
 import { HttpError } from "./http-error";
-import { requireMcpAccess, requireOwnMcpSignIn } from "./mcp-member-access";
+import { requireMcpAccess, requireOwnMcpSignIn, seesMcpServer } from "./mcp-member-access";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { readJson } from "./request-helpers";
 
@@ -37,7 +37,11 @@ export async function routeMcpSignInApp(
       requireOwnMcpSignIn(access, servers(), input.mcpServerId);
       return json(200, await runCauseEffect(signIns.removeApp(input)));
     }
-    default:
-      return json(200, signIns.app(parseMcpServerIdInput(body)));
+    default: {
+      const input = parseMcpServerIdInput(body);
+      if (!seesMcpServer(access, input.mcpServerId))
+        throw new HttpError(403, sourceText("error.team.mcpServerNotYours"));
+      return json(200, signIns.app(input));
+    }
   }
 }

@@ -1,6 +1,6 @@
 import { readFile, rm } from "node:fs/promises";
 import { sourceText } from "@openbot/i18n/source";
-import { registerSecretValue } from "@openbot/logging";
+import { replaceSecretValueGroup } from "@openbot/logging";
 import { Effect, Result, Semaphore } from "effect";
 import { z } from "zod";
 import { writeFileAtomically } from "../backend/atomic-json-file";
@@ -17,11 +17,13 @@ const envelopeSchema = z.object({
 });
 
 const MAX_ENVELOPE_BYTES = 256 * 1024;
+const MCP_OAUTH_SECRET_GROUP = "mcp-oauth";
 
 export class McpOAuthStore implements McpOAuthStorage {
   readonly #path: string;
   readonly #cipher: SecretCipher;
   #records = new Map<string, McpOAuthRecord>();
+  #previousSecrets = new Map<string, readonly string[]>();
   #loaded = false;
   #loadError: Error | null = null;
   #unreadableServers: Record<string, string> | null = null;
@@ -36,12 +38,13 @@ export class McpOAuthStore implements McpOAuthStorage {
   load(): Effect.Effect<Error | null> {
     return Effect.gen({ self: this }, function* () {
       this.#records = new Map();
+      this.#previousSecrets = new Map();
       this.#loadError = null;
       this.#unreadableServers = null;
       const result = yield* Effect.result(this.#read());
       if (Result.isSuccess(result)) {
         this.#records = result.success;
-        for (const record of result.success.values()) registerAppSecret(record);
+        this.#syncSecrets();
       } else
         this.#loadError =
           result.failure.cause instanceof Error
@@ -64,7 +67,9 @@ export class McpOAuthStore implements McpOAuthStorage {
         if (this.#readFailed && this.#loadError)
           return yield* new McpOperationError({ cause: new Error(sourceText("error.mcp.signInFileUnreadable")) });
         const next = yield* mcpSync(() => this.#editableRecords());
-        registerAppSecret(record);
+        const existing = this.#records.get(resource);
+        const incoming = recordSecrets(record);
+        this.#syncSecrets(incoming);
         if (
           record.app === undefined &&
           record.client === undefined &&
@@ -76,6 +81,9 @@ export class McpOAuthStore implements McpOAuthStorage {
           next.delete(resource);
         else next.set(resource, record);
         yield* this.#commit(next);
+        const replaced = replacedSecrets(existing, next.get(resource));
+        if (replaced.length > 0) this.#previousSecrets.set(resource, replaced);
+        this.#syncSecrets();
       }),
     );
   }
@@ -87,9 +95,13 @@ export class McpOAuthStore implements McpOAuthStorage {
           return yield* new McpOperationError({ cause: new Error("The MCP sign-in store is not loaded.") });
         yield* this.#reloadIfUnreadable();
         if (this.#loadError || !this.#records.has(resource)) return;
+        const existing = this.#records.get(resource);
         const next = yield* mcpSync(() => this.#editableRecords());
         next.delete(resource);
         yield* this.#commit(next);
+        const replaced = replacedSecrets(existing, undefined);
+        if (replaced.length > 0) this.#previousSecrets.set(resource, replaced);
+        this.#syncSecrets();
       }),
     );
   }
@@ -102,10 +114,18 @@ export class McpOAuthStore implements McpOAuthStorage {
         if (!result.success.has(resource) && this.#unreadableServers?.[resource] !== undefined)
           result.success.set(resource, record);
       this.#records = result.success;
-      for (const record of result.success.values()) registerAppSecret(record);
+      this.#syncSecrets();
       this.#loadError = null;
     }
   });
+
+  #syncSecrets(extra: readonly string[] = []): void {
+    const values: string[] = [];
+    for (const record of this.#records.values()) values.push(...recordSecrets(record));
+    for (const previous of this.#previousSecrets.values()) values.push(...previous);
+    if (extra.length > 0) values.push(...extra);
+    replaceSecretValueGroup(MCP_OAUTH_SECRET_GROUP, [{ values }]);
+  }
 
   #enqueue(change: Effect.Effect<void, McpOperationError>): Effect.Effect<void, McpOperationError> {
     return this.#queue.withPermit(Effect.uninterruptible(change));
@@ -179,8 +199,20 @@ export class McpOAuthStore implements McpOAuthStorage {
   });
 }
 
-function registerAppSecret(record: McpOAuthRecord): void {
-  if (record.app?.clientSecret) registerSecretValue(record.app.clientSecret);
+function recordSecrets(record: McpOAuthRecord): string[] {
+  const values: string[] = [];
+  if (record.app?.clientSecret) values.push(record.app.clientSecret);
+  if (record.client?.client_secret) values.push(record.client.client_secret);
+  if (record.tokens?.access_token) values.push(record.tokens.access_token);
+  if (record.tokens?.refresh_token) values.push(record.tokens.refresh_token);
+  if (record.tokens?.id_token) values.push(record.tokens.id_token);
+  return values;
+}
+
+function replacedSecrets(existing: McpOAuthRecord | undefined, next: McpOAuthRecord | undefined): string[] {
+  if (!existing) return [];
+  const kept = new Set(next ? recordSecrets(next) : []);
+  return recordSecrets(existing).filter((value) => !kept.has(value));
 }
 
 function readServers(servers: Record<string, string>, cipher: SecretCipher) {

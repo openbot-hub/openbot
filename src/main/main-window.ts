@@ -480,6 +480,9 @@ export function createMainWindowController({
     window.webContents.on("will-navigate", (event, targetUrl) => {
       if (!isTrustedRendererUrl(targetUrl)) event.preventDefault();
     });
+    window.webContents.on("will-redirect", (event, targetUrl) => {
+      if (event.isMainFrame && !isTrustedRendererUrl(targetUrl)) event.preventDefault();
+    });
     window.webContents.on("did-finish-load", () => {
       const services = getServices();
       if (services?.remoteServers) {
@@ -600,6 +603,9 @@ export function createMainWindowController({
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     window.webContents.on("will-navigate", (event, targetUrl) => {
       if (!isTrustedRendererUrl(targetUrl)) event.preventDefault();
+    });
+    window.webContents.on("will-redirect", (event, targetUrl) => {
+      if (event.isMainFrame && !isTrustedRendererUrl(targetUrl)) event.preventDefault();
     });
     window.webContents.on("did-navigate", () => {
       const interfaceSize = getServices()?.interfaceSize;
@@ -1016,6 +1022,9 @@ export function createDynamicIslandWindow(bounds: Rectangle, translate: AppTrans
   window.webContents.on("will-navigate", (event, targetUrl) => {
     if (!isTrustedRendererUrl(targetUrl)) event.preventDefault();
   });
+  window.webContents.on("will-redirect", (event, targetUrl) => {
+    if (event.isMainFrame && !isTrustedRendererUrl(targetUrl)) event.preventDefault();
+  });
   return window;
 }
 
@@ -1058,6 +1067,9 @@ function createAgentPanel(bounds: Rectangle, kind: "dock" | "screen" | "speech",
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, targetUrl) => {
     if (kind !== "dock" || !isTrustedRendererUrl(targetUrl)) event.preventDefault();
+  });
+  window.webContents.on("will-redirect", (event, targetUrl) => {
+    if (event.isMainFrame && (kind !== "dock" || !isTrustedRendererUrl(targetUrl))) event.preventDefault();
   });
   return window;
 }
@@ -1135,6 +1147,9 @@ export function createComputerUseHighlightWindow(bounds: Rectangle): BrowserWind
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, targetUrl) => {
     if (!isTrustedRendererUrl(targetUrl)) event.preventDefault();
+  });
+  window.webContents.on("will-redirect", (event, targetUrl) => {
+    if (event.isMainFrame && !isTrustedRendererUrl(targetUrl)) event.preventDefault();
   });
   return window;
 }
@@ -1268,6 +1283,9 @@ export function createComputerUsePermissionHelpWindow(translate: AppTranslate): 
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, targetUrl) => {
     if (!isTrustedRendererUrl(targetUrl)) event.preventDefault();
+  });
+  window.webContents.on("will-redirect", (event, targetUrl) => {
+    if (event.isMainFrame && !isTrustedRendererUrl(targetUrl)) event.preventDefault();
   });
   return window;
 }

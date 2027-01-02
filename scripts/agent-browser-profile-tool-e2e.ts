@@ -44,7 +44,11 @@ try {
   const profiles = createBrowserProfileService({
     store: new BrowserProfileStore(store.database),
     proxies: new BrowserProxyStore(store.database),
-    cipher: { canPersist: () => true, encrypt: (value) => Buffer.from(value, "utf8") },
+    cipher: {
+      canPersist: () => true,
+      encrypt: (value) => Buffer.from(value, "utf8"),
+      decrypt: (value) => value.toString("utf8"),
+    },
     agents: service,
     browser: {
       tabIdsInSession: () => [],

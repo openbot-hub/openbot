@@ -998,7 +998,13 @@ export function decodeVoiceLiveEvent(value: unknown): VoiceLiveEvent {
 export function decodeSpeechAudio(value: unknown): SpeechAudio {
   const audio = decodeRecord(value, "speech audio");
   const { pcm, sampleRate } = audio;
-  if (!(pcm instanceof Uint8Array) || pcm.byteLength % 2 !== 0 || !isNumber(sampleRate) || sampleRate <= 0) {
+  if (
+    !(pcm instanceof Uint8Array) ||
+    pcm.byteLength % 2 !== 0 ||
+    !isNumber(sampleRate) ||
+    !Number.isFinite(sampleRate) ||
+    sampleRate <= 0
+  ) {
     throw new Error("Invalid speech audio.");
   }
   return { pcm, sampleRate };

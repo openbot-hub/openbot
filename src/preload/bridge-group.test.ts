@@ -127,3 +127,22 @@ it("drops a deep-link event that does not decode", () => {
   send(channel, "weather-tools");
   expect(listener).toHaveBeenCalledWith("weather-tools");
 });
+
+it("pins a detached game window to its joined server", async () => {
+  const previousSearch = window.location.search;
+  window.location.search = "?window=game&server=remote-1";
+  try {
+    vi.resetModules();
+    await import("./index");
+    bridge.invoke.mockResolvedValue([]);
+    await api().agent.listAgents();
+    expect(bridge.invoke).toHaveBeenLastCalledWith(IPC_ENDPOINTS.agent.listAgents.channel, {
+      serverId: "remote-1",
+      payload: null,
+    });
+  } finally {
+    window.location.search = previousSearch;
+    vi.resetModules();
+    await import("./index");
+  }
+});

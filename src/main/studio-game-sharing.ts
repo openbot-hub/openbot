@@ -1012,6 +1012,7 @@ export class StudioGameSharing implements StudioShareHost {
 
   #pageProblem(agent: AgentSummary, html: string): Effect.Effect<StudioShareProblem | undefined, StudioShareFailure> {
     return io(async () => {
+      if (containsPostSecret(agent.name)) return "secret";
       const source = gamePageSource(html);
       if (pageHoldsSecret(source ? gamePageWithoutPack(html) : html)) return "secret";
       if (!source) return undefined;
