@@ -5,6 +5,18 @@ export const messages = {
   "error.mcp.managementFailed":
     "OpenBot gagal memperbarui akses MCP. Periksa nama koneksi, izin, dan batas, lalu coba lagi.",
   "error.mcp.publicAddressUnavailable": "Alamat HTTPS publik belum siap. Coba lagi dalam satu menit.",
+  "error.mcp.invitationForMembers":
+    "Undangan ini untuk orang yang bergabung ke server. Pilih “Tambahkan server”, lalu “Bergabung ke server”, dan tempel di sana.",
+  "error.mcp.invitationInvalid":
+    "Ini bukan undangan sekali pakai yang lengkap. Salin seluruh undangan dari server lain dan tempel lagi.",
+  "error.mcp.invitationRefused":
+    "Undangan ini tidak berlaku lagi. Undangan hanya berlaku satu kali dan selama beberapa menit. Minta yang baru kepada pemilik server lain itu.",
+  "error.mcp.invitationUnreachable":
+    "OpenBot tidak dapat terhubung ke server lain itu. Pastikan server itu online, lalu coba lagi. Jika masalah berlanjut, minta undangan baru kepada pemiliknya.",
+  "error.mcp.invitationNotSaved":
+    "OpenBot tidak dapat menyimpan koneksi, dan undangan ini sudah terpakai. Minta yang baru kepada pemilik server lain itu.",
+  "error.mcp.invitationServerLimit":
+    "OpenBot sudah memiliki jumlah maksimum server MCP. Hapus satu, lalu hubungkan lagi. Undangan ini belum terpakai.",
   "error.mcp.linkOwner":
     "Server ini tidak dapat ditautkan. Pastikan keduanya dipublikasikan ke akun pemilik yang sama.",
   "error.mcp.linkCheckFailed": "OpenBot tidak dapat memeriksa akun server. Coba lagi nanti.",

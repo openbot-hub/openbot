@@ -3,6 +3,18 @@ import type { messages as source } from "../../en/error/mcp";
 
 export const messages = {
   "error.mcp.publicAddressUnavailable": "عنوان HTTPS العام غير جاهز. حاول مرة أخرى بعد دقيقة.",
+  "error.mcp.invitationForMembers":
+    "هذه الدعوة مخصصة لشخص ينضم إلى خادم. اختر «إضافة خادم»، ثم «الانضمام إلى خادم»، والصقها هناك.",
+  "error.mcp.invitationInvalid":
+    "هذه ليست دعوة كاملة للاستخدام مرة واحدة. انسخ الدعوة كاملة من الخادم الآخر والصقها مرة أخرى.",
+  "error.mcp.invitationRefused":
+    "لم تعد هذه الدعوة صالحة. تعمل مرة واحدة ولبضع دقائق فقط. اطلب دعوة جديدة من مالك الخادم الآخر.",
+  "error.mcp.invitationUnreachable":
+    "تعذر على OpenBot الاتصال بالخادم الآخر. تأكد من أنه متصل، ثم حاول مرة أخرى. إذا استمرت المشكلة، فاطلب دعوة جديدة من مالكه.",
+  "error.mcp.invitationNotSaved":
+    "تعذر على OpenBot حفظ الاتصال، وقد استُخدمت هذه الدعوة. اطلب دعوة جديدة من مالك الخادم الآخر.",
+  "error.mcp.invitationServerLimit":
+    "لدى OpenBot بالفعل الحد الأقصى من خوادم MCP. أزِل واحدًا، ثم اتصل مرة أخرى. لم تُستخدم هذه الدعوة بعد.",
   "error.mcp.linkOwner": "تعذر ربط الخادمين. تأكد من نشرهما في حساب المالك نفسه.",
   "error.mcp.linkCheckFailed": "تعذر على OpenBot التحقق من حسابات الخوادم. حاول مرة أخرى لاحقًا.",
   "error.mcp.linkUnavailable": "لا يمكن ربط هذا الخادم بخوادم أخرى. انشره في حسابك أولاً.",

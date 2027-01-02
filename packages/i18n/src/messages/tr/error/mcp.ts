@@ -3,6 +3,18 @@ import type { messages as source } from "../../en/error/mcp";
 
 export const messages = {
   "error.mcp.publicAddressUnavailable": "Herkese açık HTTPS adresi hazır değil. Bir dakika sonra tekrar deneyin.",
+  "error.mcp.invitationForMembers":
+    "Bu davet, bir sunucuya katılan kişi içindir. “Sunucu ekle”yi, ardından “Sunucuya katıl”ı seçin ve daveti oraya yapıştırın.",
+  "error.mcp.invitationInvalid":
+    "Bu, eksiksiz bir tek kullanımlık davet değil. Davetin tamamını diğer sunucudan kopyalayıp yeniden yapıştırın.",
+  "error.mcp.invitationRefused":
+    "Bu davet artık çalışmıyor. Davet bir kez ve yalnızca birkaç dakika çalışır. Diğer sunucunun sahibinden yeni bir davet isteyin.",
+  "error.mcp.invitationUnreachable":
+    "OpenBot diğer sunucuya bağlanamadı. Çevrimiçi olduğunu kontrol edip tekrar deneyin. Sorun sürerse sahibinden yeni bir davet isteyin.",
+  "error.mcp.invitationNotSaved":
+    "OpenBot bağlantıyı kaydedemedi ve bu davet artık kullanıldı. Diğer sunucunun sahibinden yeni bir davet isteyin.",
+  "error.mcp.invitationServerLimit":
+    "OpenBot'ta zaten en fazla sayıda MCP sunucusu var. Birini kaldırıp yeniden bağlanın. Bu davet henüz kullanılmadı.",
   "error.mcp.linkOwner": "Bu sunucular bağlanamıyor. İkisinin de aynı sahip hesabında yayımlandığını kontrol edin.",
   "error.mcp.linkCheckFailed": "OpenBot sunucu hesaplarını doğrulayamadı. Daha sonra tekrar deneyin.",
   "error.mcp.linkUnavailable": "Bu sunucu diğer sunucularla bağlanamıyor. Önce hesabınızda yayınlayın.",

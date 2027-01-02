@@ -3,6 +3,15 @@ import type { messages as source } from "../../en/error/mcp";
 
 export const messages = {
   "error.mcp.publicAddressUnavailable": "公共 HTTPS 地址尚未就绪。请在一分钟后重试。",
+  "error.mcp.invitationForMembers":
+    "此邀请用于让他人加入服务器。请选择“新增服务器”，然后选择“加入现有服务器”，并粘贴到那里。",
+  "error.mcp.invitationInvalid": "这不是完整的一次性邀请。请从另一台服务器复制完整的邀请，然后重新粘贴。",
+  "error.mcp.invitationRefused":
+    "此邀请已失效。邀请只能使用一次，且仅在几分钟内有效。请向另一台服务器的所有者索取新的邀请。",
+  "error.mcp.invitationUnreachable":
+    "OpenBot 无法连接到另一台服务器。请检查它是否在线，然后重试。如果问题仍然存在，请向其所有者索取新的邀请。",
+  "error.mcp.invitationNotSaved": "OpenBot 无法保存连接，且此邀请已被使用。请向另一台服务器的所有者索取新的邀请。",
+  "error.mcp.invitationServerLimit": "OpenBot 的 MCP 服务器数量已达上限。请移除一个，然后重新连接。此邀请尚未使用。",
   "error.mcp.linkOwner": "无法关联这两台服务器。请检查两台服务器是否都已发布到同一个所有者账号。",
   "error.mcp.linkCheckFailed": "OpenBot 无法验证服务器账号。请稍后重试。",
   "error.mcp.linkUnavailable": "此服务器无法与其他服务器关联。请先将它发布到你的账号。",

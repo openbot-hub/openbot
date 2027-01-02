@@ -3,6 +3,18 @@ import type { messages as source } from "../../en/error/mcp";
 
 export const messages = {
   "error.mcp.publicAddressUnavailable": "公開 HTTPS アドレスの準備ができていません。1 分後にもう一度お試しください。",
+  "error.mcp.invitationForMembers":
+    "これはサーバーに参加する人のための招待です。「サーバーを追加」、「サーバーに参加」の順に選択し、そこに貼り付けてください。",
+  "error.mcp.invitationInvalid":
+    "これは完全なワンタイム招待ではありません。もう一方のサーバーから招待全体をコピーして、もう一度貼り付けてください。",
+  "error.mcp.invitationRefused":
+    "この招待はもう使えません。招待は 1 回だけ、数分間のみ有効です。もう一方のサーバーの所有者に新しい招待を依頼してください。",
+  "error.mcp.invitationUnreachable":
+    "OpenBot はもう一方のサーバーに接続できませんでした。オンラインであることを確認して、もう一度お試しください。問題が続く場合は、所有者に新しい招待を依頼してください。",
+  "error.mcp.invitationNotSaved":
+    "OpenBot は接続を保存できませんでした。この招待は使用済みです。もう一方のサーバーの所有者に新しい招待を依頼してください。",
+  "error.mcp.invitationServerLimit":
+    "OpenBot の MCP サーバーはすでに上限に達しています。1 つ削除してから、もう一度接続してください。この招待はまだ使用されていません。",
   "error.mcp.linkOwner":
     "サーバーをリンクできません。両方のサーバーが同じ所有者アカウントで公開されているか確認してください。",
   "error.mcp.linkCheckFailed": "OpenBot はサーバーのアカウントを確認できませんでした。後でもう一度お試しください。",

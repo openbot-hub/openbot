@@ -1,8 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { OPENBOT_INVITE_ORIGIN, OPENBOT_INVITE_PATH } from "@openbot/contracts/invite-links";
 import { mcpConfigIsValid, type SaveMcpServerInput } from "@openbot/contracts/ipc";
 import { resolveLocale, translateFor } from "@openbot/i18n";
+import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, registerSecretValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -241,19 +243,36 @@ export class OpenBotMcpRemote {
   }).bind(this);
 }
 
+type InvitationFailure =
+  | "error.mcp.invitationForMembers"
+  | "error.mcp.invitationInvalid"
+  | "error.mcp.invitationNotSaved"
+  | "error.mcp.invitationRefused"
+  | "error.mcp.invitationServerLimit"
+  | "error.mcp.invitationUnreachable";
+
+export const invitationFailure = (key: InvitationFailure) => mcpFailure(new Error(sourceText(key)));
+
+function isMemberInvitation(url: URL | null): boolean {
+  if (url?.protocol === "openbot:") return url.hostname === "join";
+  return url?.origin === OPENBOT_INVITE_ORIGIN && url.pathname === OPENBOT_INVITE_PATH;
+}
+
 export const redeemOpenBotMcpInvite = Effect.fn("redeemOpenBotMcpInvite")(function* (
   link: string,
   name: string,
 ): Effect.fn.Return<SaveMcpServerInput, McpOperationError> {
-  const failure = () => mcpFailure(new Error("MCP invite unavailable."));
+  const invalid = () => invitationFailure("error.mcp.invitationInvalid");
+  const unreachable = () => invitationFailure("error.mcp.invitationUnreachable");
   const url = URL.parse(link);
+  if (isMemberInvitation(url)) return yield* Effect.fail(invitationFailure("error.mcp.invitationForMembers"));
   if (
     url?.protocol !== "https:" ||
     link !== url.origin + INVITE + url.hash ||
     !SECRET.test(url.hash.slice(1)) ||
     url.origin.length + INVITE.length > INPUT_LIMITS.mcpUrl
   )
-    return yield* Effect.fail(failure());
+    return yield* Effect.fail(invalid());
   const config: SaveMcpServerInput["config"] = {
     id: "",
     name,
@@ -267,7 +286,7 @@ export const redeemOpenBotMcpInvite = Effect.fn("redeemOpenBotMcpInvite")(functi
     workingDirectory: "",
     headers: [],
   };
-  if (!mcpConfigIsValid(config)) return yield* Effect.fail(failure());
+  if (!mcpConfigIsValid(config)) return yield* Effect.fail(invalid());
   const response = yield* Effect.tryPromise({
     try: (signal) =>
       fetch(url.origin + INVITE, {
@@ -276,12 +295,13 @@ export const redeemOpenBotMcpInvite = Effect.fn("redeemOpenBotMcpInvite")(functi
         body: new URLSearchParams({ invite: url.hash.slice(1) }),
         signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
       }),
-    catch: failure,
+    catch: unreachable,
   });
-  const body = yield* readLimitedBody(response, 4096, failure);
-  if (!response.ok) return yield* Effect.fail(failure());
+  const body = yield* readLimitedBody(response, 4096, unreachable);
+  if (response.status === 400) return yield* Effect.fail(invitationFailure("error.mcp.invitationRefused"));
+  if (!response.ok) return yield* Effect.fail(unreachable());
   const parsed = yield* mcpSync(() => tokenBody.parse(JSON.parse(body.toString("utf8")))).pipe(
-    Effect.mapError(failure),
+    Effect.mapError(unreachable),
   );
   registerSecretValue(parsed.access_token);
   config.headers.push({ key: "Authorization", value: `Bearer ${parsed.access_token}` });

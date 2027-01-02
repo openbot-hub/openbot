@@ -4,11 +4,19 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:https";
 import { join, resolve } from "node:path";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { sourceText } from "@openbot/i18n/source";
+import { userErrorMessage } from "@openbot/user-errors";
 import { Effect } from "effect";
 import { z } from "zod";
 import { grantSchema } from "../src/backend/agent/mcp-task-access";
+import { AgentLifecycleFailed } from "../src/backend/agent-service";
 import { listenLoopbackExact } from "../src/main/listen-loopback";
+import { manageOpenBotMcp } from "../src/main/mcp-management";
 import { OpenBotMcpRemote, redeemOpenBotMcpInvite } from "../src/main/openbot-mcp-remote";
+import { OpenBotMcpServer } from "../src/main/openbot-mcp-server";
+import { mcpServerConfig } from "./mcp-e2e-support";
+import { refusingMcpHost } from "./mcp-link-e2e-support";
 
 const out = resolve(import.meta.dirname, "../.openbot-build/openbot-mcp-remote-e2e");
 
@@ -171,6 +179,51 @@ async function check(directory: string) {
       .parse(await (await exchange()).json());
     verify(access.access_token === issued[1] && access.expires_in <= 3600, "The token lasts no longer than the grant.");
     verify((await exchange()).status === 400 && issued.length === 2, "A code can issue only one token.");
+
+    let saves = true;
+    let savedServers = 0;
+    const recipient = new OpenBotMcpServer(join(directory, "recipient"), {
+      ...refusingMcpHost,
+      listServers: () => Array.from({ length: savedServers }, () => mcpServerConfig({ id: "saved", name: "saved" })),
+      savePeer: () =>
+        saves
+          ? Effect.succeed([])
+          : Effect.fail(
+              new AgentLifecycleFailed({ operation: "saveMcpServer", cause: new Error("The disk is full.") }),
+            ),
+    });
+    const connect = (link: string) =>
+      manageOpenBotMcp(recipient, { action: "redeem", invite: link }).then(
+        () => "connected",
+        (error) => userErrorMessage(error, "fallback"),
+      );
+    const shows = async (link: string, text: string, label: string) => {
+      const shown = await connect(link);
+      process.stdout.write(`${label}: ${shown}\n`);
+      verify(shown === text, label);
+    };
+    const refused = sourceText("error.mcp.invitationRefused");
+    const invalid = sourceText("error.mcp.invitationInvalid");
+    const member = sourceText("error.mcp.invitationForMembers");
+    const unreachable = sourceText("error.mcp.invitationUnreachable");
+    const invitation = () => remote.invite({ ...grant, expiresAt: null });
+    const current = invitation();
+    await shows(current, "connected", "A new invitation connects");
+    await shows(current, refused, "A used invitation asks for a new one");
+    await shows(stale, refused, "An expired invitation asks for a new one");
+    await shows("https://openbot.run/join?invite=member", member, "A member link points to Join a server");
+    await shows("openbot://join?invite=member", member, "A member app link points to Join a server");
+    await shows(`${origin}/mcp`, invalid, "A server address is not an invitation");
+    await shows("hello", invalid, "Other text is not an invitation");
+    await shows(current.replace("/mcp/invite", "/mcp/invite/"), invalid, "A changed invitation is not an invitation");
+    await shows(`https://127.0.0.1:1/mcp/invite#${"a".repeat(43)}`, unreachable, "An offline server is not reachable");
+    const kept = invitation();
+    savedServers = INPUT_LIMITS.mcpServers;
+    await shows(kept, sourceText("error.mcp.invitationServerLimit"), "A full server list keeps the invitation");
+    savedServers -= 1;
+    await shows(kept, "connected", "The kept invitation connects after a server is removed");
+    saves = false;
+    await shows(invitation(), sourceText("error.mcp.invitationNotSaved"), "A failed save asks for a new invitation");
     await writeFile(join(out, "report.json"), JSON.stringify({ passed: true, checks: report }, null, 2));
     process.stdout.write(`OpenBot MCP remote · ${report.length} checks passed.\n`);
   } finally {

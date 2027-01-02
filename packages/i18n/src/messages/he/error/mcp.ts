@@ -3,6 +3,17 @@ import type { messages as source } from "../../en/error/mcp";
 
 export const messages = {
   "error.mcp.publicAddressUnavailable": "כתובת ה-HTTPS הציבורית אינה מוכנה. נסה שוב בעוד דקה.",
+  "error.mcp.invitationForMembers":
+    "ההזמנה הזו מיועדת לאדם שמצטרף לשרת. יש לבחור „הוספת שרת”, אחר כך „הצטרפות לשרת”, ולהדביק אותה שם.",
+  "error.mcp.invitationInvalid": "זו אינה הזמנה חד־פעמית מלאה. יש להעתיק את ההזמנה המלאה מהשרת השני ולהדביק אותה שוב.",
+  "error.mcp.invitationRefused":
+    "ההזמנה הזו כבר אינה פעילה. היא פועלת פעם אחת ורק למשך כמה דקות. יש לבקש הזמנה חדשה מהבעלים של השרת השני.",
+  "error.mcp.invitationUnreachable":
+    "לא ניתן היה להתחבר לשרת השני ב־OpenBot. יש לבדוק שהוא מחובר ולנסות שוב. אם הבעיה נמשכת, יש לבקש הזמנה חדשה מהבעלים שלו.",
+  "error.mcp.invitationNotSaved":
+    "לא ניתן היה לשמור את החיבור ב־OpenBot, וההזמנה הזו כבר נוצלה. יש לבקש הזמנה חדשה מהבעלים של השרת השני.",
+  "error.mcp.invitationServerLimit":
+    "ב־OpenBot כבר יש את המספר המרבי של שרתי MCP. יש להסיר אחד ולהתחבר שוב. ההזמנה הזו עדיין לא נוצלה.",
   "error.mcp.linkOwner": "לא ניתן לקשר את השרתים. יש לבדוק ששניהם פורסמו באותו חשבון בעלים.",
   "error.mcp.linkCheckFailed": "לא ניתן היה לאמת את חשבונות השרתים ב־OpenBot. יש לנסות שוב מאוחר יותר.",
   "error.mcp.linkUnavailable": "לא ניתן לקשר את השרת הזה לשרתים אחרים. יש לפרסם אותו קודם בחשבון שלך.",

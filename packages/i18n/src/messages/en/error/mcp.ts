@@ -4,6 +4,18 @@ export const messages = defineMessages("error.mcp", {
   "error.mcp.managementFailed":
     "OpenBot could not update MCP access. Check the connection name, permissions and limits, then try again.",
   "error.mcp.publicAddressUnavailable": "The public HTTPS address is not ready. Try again in a minute.",
+  "error.mcp.invitationForMembers":
+    "This invitation is for a person who joins a server. Select “Add a server”, then “Join a server”, and paste it there.",
+  "error.mcp.invitationInvalid":
+    "This is not a complete one-time invitation. Copy the full invitation from the other server and paste it again.",
+  "error.mcp.invitationRefused":
+    "This invitation no longer works. It works one time and only for a few minutes. Ask the owner of the other server for a new one.",
+  "error.mcp.invitationUnreachable":
+    "The connection to the other server failed. Check that it is online, then try again. If this continues, ask its owner for a new invitation.",
+  "error.mcp.invitationNotSaved":
+    "OpenBot could not save the connection, and this invitation is now used. Ask the owner of the other server for a new one.",
+  "error.mcp.invitationServerLimit":
+    "OpenBot already has the maximum number of MCP servers. Remove one, then connect again. This invitation is not used yet.",
   "error.mcp.linkOwner": "Cannot link these servers. Check that both are published to the same owner account.",
   "error.mcp.linkCheckFailed": "OpenBot could not check the server accounts. Try again later.",
   "error.mcp.linkUnavailable": "This server cannot link with other servers. Publish it to your account first.",

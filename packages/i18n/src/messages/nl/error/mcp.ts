@@ -3,6 +3,18 @@ import type { messages as source } from "../../en/error/mcp";
 
 export const messages = {
   "error.mcp.publicAddressUnavailable": "Het openbare HTTPS-adres is niet klaar. Probeer het over een minuut opnieuw.",
+  "error.mcp.invitationForMembers":
+    "Deze uitnodiging is voor een persoon die lid wordt van een server. Selecteer ‘Server toevoegen’, dan ‘Word lid van een server’, en plak de uitnodiging daar.",
+  "error.mcp.invitationInvalid":
+    "Dit is geen volledige eenmalige uitnodiging. Kopieer de hele uitnodiging van de andere server en plak die opnieuw.",
+  "error.mcp.invitationRefused":
+    "Deze uitnodiging werkt niet meer. Een uitnodiging werkt één keer en maar een paar minuten. Vraag de eigenaar van de andere server om een nieuwe.",
+  "error.mcp.invitationUnreachable":
+    "OpenBot kon geen verbinding maken met de andere server. Controleer of die online is en probeer het opnieuw. Blijft dit gebeuren, vraag de eigenaar dan om een nieuwe uitnodiging.",
+  "error.mcp.invitationNotSaved":
+    "OpenBot kon de verbinding niet opslaan en deze uitnodiging is nu gebruikt. Vraag de eigenaar van de andere server om een nieuwe.",
+  "error.mcp.invitationServerLimit":
+    "OpenBot heeft al het maximale aantal MCP-servers. Verwijder er een en maak opnieuw verbinding. Deze uitnodiging is nog niet gebruikt.",
   "error.mcp.linkOwner":
     "Deze servers kunnen niet worden gekoppeld. Controleer of beide onder hetzelfde eigenaarsaccount zijn gepubliceerd.",
   "error.mcp.linkCheckFailed": "OpenBot kon de serveraccounts niet controleren. Probeer het later opnieuw.",

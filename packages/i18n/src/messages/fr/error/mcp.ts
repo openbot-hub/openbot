@@ -3,6 +3,18 @@ import type { messages as source } from "../../en/error/mcp";
 
 export const messages = {
   "error.mcp.publicAddressUnavailable": "L’adresse HTTPS publique n’est pas prête. Réessayez dans une minute.",
+  "error.mcp.invitationForMembers":
+    "Cette invitation est destinée à une personne qui rejoint un serveur. Sélectionnez « Ajouter un serveur », puis « Rejoindre un serveur », et collez-la à cet endroit.",
+  "error.mcp.invitationInvalid":
+    "Ce n’est pas une invitation à usage unique complète. Copiez l’invitation entière depuis l’autre serveur et collez-la à nouveau.",
+  "error.mcp.invitationRefused":
+    "Cette invitation ne fonctionne plus. Elle est valable une seule fois et pendant quelques minutes seulement. Demandez-en une nouvelle au propriétaire de l’autre serveur.",
+  "error.mcp.invitationUnreachable":
+    "OpenBot n’a pas pu se connecter à l’autre serveur. Vérifiez qu’il est en ligne, puis réessayez. Si le problème persiste, demandez une nouvelle invitation à son propriétaire.",
+  "error.mcp.invitationNotSaved":
+    "OpenBot n’a pas pu enregistrer la connexion, et cette invitation est maintenant utilisée. Demandez-en une nouvelle au propriétaire de l’autre serveur.",
+  "error.mcp.invitationServerLimit":
+    "OpenBot a déjà le nombre maximal de serveurs MCP. Supprimez-en un, puis reconnectez-vous. Cette invitation n’est pas encore utilisée.",
   "error.mcp.linkOwner":
     "Impossible de lier ces serveurs. Vérifiez que les deux sont publiés sur le même compte propriétaire.",
   "error.mcp.linkCheckFailed": "OpenBot n’a pas pu vérifier les comptes des serveurs. Réessayez plus tard.",
