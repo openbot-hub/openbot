@@ -6,6 +6,7 @@ import {
 } from "@openbot/contracts/agent-memory-context";
 import { agentProviderDescriptor, isKeyOnlyProvider } from "@openbot/contracts/agent-providers";
 import { isGameStudioProfile } from "@openbot/contracts/game-studio";
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AGENT_MEMORY_APP_NAMES,
   type AgentDefaults,
@@ -404,33 +405,55 @@ function ruleSentences(text: string): string[] {
     .filter(Boolean);
 }
 
+function linesWithPlace(text: string): Map<string, string> {
+  const places = new Map<string, string>();
+  let heading = "";
+  let intro = "";
+  let parents: { indent: number; line: string }[] = [];
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const indent = raw.length - raw.trimStart().length;
+    if (/^#{1,6}\s/u.test(line)) {
+      places.set(line, "");
+      [heading, intro, parents] = [line, "", []];
+      continue;
+    }
+    const item = /^(?:[-*+]|\d+[.)])\s/u.test(line);
+    parents = item ? parents.filter((parent) => parent.indent < indent) : [];
+    places.set(
+      line,
+      [heading, ...(item ? [intro, ...parents.map((parent) => parent.line)] : [])].filter(Boolean).join(" > "),
+    );
+    if (item) parents.push({ indent, line });
+    else intro = line;
+  }
+  return places;
+}
+
 function changedInstructionLines(
   before: InstructionsFileText,
   after: InstructionsFileText,
   otherRules: readonly string[],
 ): string[] {
   if (before.truncated || after.truncated) return [];
-  const lines = ({ text }: InstructionsFileText) =>
-    escapeInstructionsTags(redactPostText(text))
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean);
-  const old = new Set(lines(before));
-  const current = new Set(lines(after));
-  const added = [...current].filter((line) => !old.has(line));
-  const elsewhere = new Set(otherRules.flatMap(ruleSentences));
-  const removed = [...old].filter(
-    (line) => !current.has(line) && !ruleSentences(line).every((rule) => elsewhere.has(rule)),
-  );
-  if ([...added, ...removed].join("\n").length > CHANGED_LINES_CHARACTERS) return [];
+  if (Math.max(before.text.length, after.text.length) <= INPUT_LIMITS.agentInstructionsFile) return [];
+  const places = (file: InstructionsFileText) => linesWithPlace(escapeInstructionsTags(redactPostText(file.text)));
+  const old = places(before);
+  const current = places(after);
+  const elsewhere = new Set([...otherRules, after.text].flatMap(ruleSentences));
+  const named = (kind: string, [line, place]: [string, string]) =>
+    `${kind}${place ? ` under "${place}"` : ""}: ${line}`;
+  const changed = [
+    ...[...old]
+      .filter(([line]) => !current.has(line) && !ruleSentences(line).every((rule) => elsewhere.has(rule)))
+      .map((entry) => named("Gone", entry)),
+    ...[...current].filter(([line]) => !old.has(line)).map((entry) => named("New", entry)),
+  ];
+  if (changed.length === 0 || changed.join("\n").length > CHANGED_LINES_CHARACTERS) return [];
   return [
-    ...(added.length > 0 ? ["New in this file since your last copy. Follow these lines from now on:", ...added] : []),
-    ...(removed.length > 0
-      ? [
-          "Removed from this file since your last copy. Do not follow these lines, also when your earlier answers did:",
-          ...removed,
-        ]
-      : []),
+    "What changed in this file since your last copy, each line with its heading. Only the file as it is now counts. Before you follow or stop something from this list, check what the file still asks for, also in other words; your earlier answers do not count:",
+    ...changed,
   ];
 }
 

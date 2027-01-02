@@ -342,11 +342,13 @@ lost, and the model got only excerpts of the chat. The start instructions stay i
 
 For each provider, a session gets at most the first 128,000 characters of the instruction file
 (`SESSION_INSTRUCTIONS_LIMIT`), and a note to read the rest in the file. A longer file also has a hash of
-the full file in each change check, so a change after that point is sent too. Below the full text, the block names
-the removed and added lines (`changedInstructionLines`): without them, a Codex model often kept a rule that was
-removed from a long file. A removed line that the profile, the server-wide rules or a memory still has is not named,
-because the model then drops that rule too. It names no lines when the earlier text is not known, when one of the two texts is cut, or when
-the list is over 4,000 characters. Side questions, the finish check
+the full file in each change check, so a change after that point is sent too. For a file over 32,000
+characters, the block also names the new and gone lines below the full text (`changedInstructionLines`): without them, a
+Codex model often kept a rule that was removed from a long file. Each line has its heading, because "Use emojis" under
+"Never" is not an order to use them. A gone line that the file, the profile, the server-wide rules or a memory still has
+in the same words is not named, because the model then drops that rule too. A shorter file gets no list: the models see
+the change themselves. There is also no list when the earlier text is not known, when one of the two texts is cut, or
+when the list is over 4,000 characters. Side questions, the finish check
 and the editor keep the limit of 32,000 characters. Versions before this limit saved a hash of the first 32,000
 characters: `olderInstructionsFile` accepts that hash, so an update does not replace a Hermes session or send
 an unchanged file to Codex again.

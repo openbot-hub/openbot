@@ -139,8 +139,9 @@ const logRequest = (message) => {
     case "thread/turns/list": return reply(message, { data: (threadTurns.get(params.threadId) || []).map((id) => ({ id, status: "completed", items: [] })).reverse(), nextCursor: null });
     case "thread/items/list": return reply(message, { data: [{ turnId: params.turnId, item: { type: "commandExecution", id: "command-" + params.turnId, command: "run-in-" + params.threadId, status: "completed", exitCode: 0, aggregatedOutput: "" } }], nextCursor: null });
     case "thread/start":
-      threadProviders.set("thread-" + (++threads), modelProvider() ?? "openai");
-      return reply(message, { thread: { id: "thread-" + threads, turns: [] } });
+      const id = message.params?.ephemeral ? "background-" + process.pid + "-" + (++threads) : "thread-" + (++threads);
+      threadProviders.set(id, modelProvider() ?? "openai");
+      return reply(message, { thread: { id, turns: [] } });
     case "thread/read": return reply(message, { thread: { id: params.threadId, modelProvider: threadProviders.get(params.threadId), turns: [] } });
     case "turn/start": {
       const turnId = "turn-" + (++turns);
@@ -678,7 +679,7 @@ try {
     const send = async (step: string) => {
       await sendTurn(current, agent.id, step);
       const turn = readJsonLines<{ method: string; threadId: string; text: string }>(codexLog).findLast(
-        (entry) => entry.method === "turn/start",
+        (entry) => entry.method === "turn/start" && !entry.threadId.startsWith("background-"),
       );
       assert.ok(turn, `${step}: Codex got no turn.`);
       const sent = {
@@ -717,6 +718,7 @@ try {
     const file = await send("instructions-changed");
     assert.deepEqual(blocks(file), { context: false, file: true });
     assert.ok(file.text.includes("- Answer in short sentences."));
+    assert.ok(!file.text.includes("What changed in this file"), "A short file got a list of changed lines.");
     assert.deepEqual(blocks(await send("instructions-delivered")), none, "The changed file was sent twice.");
 
     for (const characters of [60_000, 140_000]) {
@@ -731,7 +733,7 @@ try {
       await writeFile(instructionsPath, long);
       const removed = await send(`long-${characters}-rule-removed`);
       assert.equal(
-        /Removed from this file.*:\n- New rule at the end\.\n/u.test(removed.text),
+        removed.text.includes("\nGone: - New rule at the end.\n"),
         characters < 128_000,
         "Only a file that the agent has in full can name its removed lines.",
       );
@@ -745,9 +747,22 @@ try {
         moved.file && !moved.text.includes('- Says "Done" last.'),
         "A rule that the profile still has was named as removed.",
       );
-      await writeFile(instructionsPath, `- New rule at the top.\n${long}`);
+      await writeFile(instructionsPath, `${long}\nSign each note.\n- Sign each note.\n`);
+      await send(`long-${characters}-same-rule-twice`);
+      await writeFile(instructionsPath, `${long}\nSign each note.\n`);
+      assert.ok(
+        !(await send(`long-${characters}-same-rule-once`)).text.includes("\nGone"),
+        "A rule that the file still has was named as gone.",
+      );
+      await writeFile(instructionsPath, `${long}\n## Never\n- Use emojis.\n`);
+      assert.equal(
+        (await send(`long-${characters}-rule-under-heading`)).text.includes('\nNew under "## Never": - Use emojis.\n'),
+        characters < 128_000,
+        "A new line was named without its heading.",
+      );
+      await writeFile(instructionsPath, `- New rule at the top.\n${long}\n## Never\n- Use emojis.\n`);
       const top = await send(`long-${characters}-rule-on-top`);
-      assert.ok(top.text.includes("- New rule at the top.") && !top.text.includes("Removed from this file"));
+      assert.ok(top.text.includes("- New rule at the top.") && !top.text.includes("\nGone"));
     }
 
     await restart();
