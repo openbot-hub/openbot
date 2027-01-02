@@ -103,7 +103,7 @@ interface LateAnswer {
 
 interface Options {
   panelOpen: () => boolean;
-  panelWindows: () => number[];
+  visiblePanelWindows: () => number[];
   ensureOffscreen: () => Promise<void>;
   closeOffscreenIfIdle: () => Promise<void>;
 }
@@ -389,7 +389,7 @@ export function startClientBrowser(options: Options): ClientBrowserWorker {
   }
 
   async function panelInView(): Promise<boolean> {
-    const windows = options.panelWindows();
+    const windows = options.visiblePanelWindows();
     if (!windows.length) return false;
     const focused = await chrome.windows.getLastFocused();
     return focused.focused && focused.id !== undefined && windows.includes(focused.id);

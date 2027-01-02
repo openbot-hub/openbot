@@ -3,12 +3,23 @@ const PANEL_WINDOW_SIZE = { width: 420, height: 720 };
 const ALL_WINDOWS = { windowTypes: ["normal", "popup", "panel", "app"] } satisfies chrome.windows.Filter;
 
 const windowTypes = new Map<number, chrome.windows.WindowType>();
+const activeTabs = new Map<number, number>();
 let focusedWindowId: number | null = null;
 let openingPanelWindow: Promise<void> | null = null;
 
 function remember(window: chrome.windows.Window): chrome.windows.WindowType {
   if (window.id !== undefined) windowTypes.set(window.id, window.type);
   return window.type;
+}
+
+function rememberActiveTab(window: chrome.windows.Window): void {
+  const active = window.tabs?.find((tab) => tab.active);
+  if (active?.id !== undefined) activeTabs.set(active.windowId, active.id);
+}
+
+function openSidePanel(windowId: number): Promise<void> {
+  const tabId = activeTabs.get(windowId);
+  return chrome.sidePanel.open(tabId === undefined ? { windowId } : { tabId });
 }
 
 async function windowType(windowId: number): Promise<chrome.windows.WindowType | null> {
@@ -32,6 +43,7 @@ async function fitPanelToTab(tabId: number, windowId: number): Promise<void> {
 async function fitPanelToOpenWindows(): Promise<void> {
   for (const window of await chrome.windows.getAll({ ...ALL_WINDOWS, populate: true })) {
     const type = remember(window);
+    rememberActiveTab(window);
     if (window.focused && window.id !== undefined) focusedWindowId ??= window.id;
     if (type === "normal") continue;
     for (const tab of window.tabs ?? []) {
@@ -64,9 +76,10 @@ function openPanelWindow(): Promise<void> {
 }
 
 async function openPanelAfterLookup(): Promise<void> {
-  const focused = await chrome.windows.getLastFocused(ALL_WINDOWS).catch(() => null);
+  const focused = await chrome.windows.getLastFocused({ ...ALL_WINDOWS, populate: true }).catch(() => null);
   if (focused?.id !== undefined && remember(focused) === "normal") {
-    const opened = await chrome.sidePanel.open({ windowId: focused.id }).then(
+    rememberActiveTab(focused);
+    const opened = await openSidePanel(focused.id).then(
       () => true,
       () => false,
     );
@@ -78,7 +91,7 @@ async function openPanelAfterLookup(): Promise<void> {
 export function openPanel(): void {
   const windowId = focusedWindowId;
   if (windowId !== null && windowTypes.get(windowId) === "normal") {
-    void chrome.sidePanel.open({ windowId }).catch(() => openPanelWindow().catch(() => undefined));
+    void openSidePanel(windowId).catch(() => openPanelWindow().catch(() => undefined));
     return;
   }
   void openPanelAfterLookup().catch(() => undefined);
@@ -86,10 +99,14 @@ export function openPanel(): void {
 
 export function installPanelWindows(): void {
   chrome.windows.onCreated.addListener((window) => void remember(window), ALL_WINDOWS);
-  chrome.windows.onRemoved.addListener((windowId) => void windowTypes.delete(windowId), ALL_WINDOWS);
+  chrome.windows.onRemoved.addListener((windowId) => {
+    windowTypes.delete(windowId);
+    activeTabs.delete(windowId);
+  }, ALL_WINDOWS);
   chrome.windows.onFocusChanged.addListener((windowId) => {
     if (windowId !== chrome.windows.WINDOW_ID_NONE) focusedWindowId = windowId;
   }, ALL_WINDOWS);
+  chrome.tabs.onActivated.addListener(({ tabId, windowId }) => void activeTabs.set(windowId, tabId));
   chrome.tabs.onCreated.addListener((tab) => {
     if (tab.id !== undefined) void fitPanelToTab(tab.id, tab.windowId).catch(() => undefined);
   });

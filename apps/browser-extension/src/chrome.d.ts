@@ -99,7 +99,7 @@ declare namespace chrome {
     }
     function get(windowId: number, filter?: Filter): Promise<Window>;
     function getAll(options?: Partial<Filter> & { populate?: boolean }): Promise<Window[]>;
-    function getLastFocused(filter?: Filter): Promise<Window>;
+    function getLastFocused(options?: Partial<Filter> & { populate?: boolean }): Promise<Window>;
     function getCurrent(): Promise<Window>;
     function create(options: {
       url: string;
