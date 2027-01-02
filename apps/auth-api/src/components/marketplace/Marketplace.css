@@ -72,7 +72,7 @@
 }
 
 .marketplace-site-search-input:focus-visible {
-  border-color: var(--openbot-border-strong);
+  border-color: var(--openbot-border-focus);
   outline: 0;
 }
 
@@ -81,7 +81,7 @@
 .marketplace-site-view-all:focus-visible,
 .marketplace-site-row:focus-visible,
 .marketplace-site-feature:focus-visible {
-  outline: 2px solid var(--openbot-border-strong);
+  outline: 2px solid var(--openbot-border-focus);
   outline-offset: 2px;
 }
 

@@ -105,7 +105,7 @@
 }
 
 .order-form-segment-option:has(input:focus-visible) .order-form-segment-label {
-  outline: 2px solid var(--openbot-accent-strong);
+  outline: 2px solid var(--openbot-border-focus);
   outline-offset: 2px;
 }
 
@@ -396,7 +396,7 @@
 }
 
 .order-form-choice:has(> input:focus-visible) {
-  outline: 2px solid var(--openbot-accent-strong);
+  outline: 2px solid var(--openbot-border-focus);
   outline-offset: 2px;
 }
 
@@ -569,11 +569,6 @@
 .order-form-stepper .order-form-step:disabled {
   opacity: 0.4;
   cursor: default;
-}
-
-.order-form-stepper .order-form-step:focus-visible {
-  outline: 2px solid var(--openbot-accent-strong);
-  outline-offset: 2px;
 }
 
 .order-form-summary {
