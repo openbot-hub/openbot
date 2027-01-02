@@ -245,6 +245,7 @@ export class HostState extends DurableObject<WorkerBindings> {
   #flushFailures = 0;
   #retryAt: number | null = null;
   #flushing: Promise<number> | null = null;
+  #forcing: Promise<number> | null = null;
   #checkedCredential: CheckedCredential | null = null;
   #pushesWaiting = 0;
   readonly #pushPermits = Semaphore.makeUnsafe(HOST_LIVE_PUSH_CONCURRENCY);
@@ -520,12 +521,29 @@ export class HostState extends DurableObject<WorkerBindings> {
   }
 
   #flushOutbox(force: boolean): Promise<number> {
+    if (force) {
+      if (this.#forcing) return this.#forcing;
+      const forcing = this.#runForceFlush().finally(() => {
+        this.#forcing = null;
+      });
+      this.#forcing = forcing;
+      return forcing;
+    }
     if (this.#flushing) return this.#flushing;
-    const flushing = this.#runFlush(force).finally(() => {
+    const flushing = this.#runFlush(false).finally(() => {
       this.#flushing = null;
     });
     this.#flushing = flushing;
     return flushing;
+  }
+
+  async #runForceFlush(): Promise<number> {
+    let total = 0;
+    while (true) {
+      const copied = await this.#runFlush(true);
+      total += copied;
+      if (copied === 0 || this.#hostTables().truth.pendingSummary().count === 0) return total;
+    }
   }
 
   async #runFlush(force: boolean): Promise<number> {

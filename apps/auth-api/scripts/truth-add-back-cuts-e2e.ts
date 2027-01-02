@@ -43,6 +43,7 @@ const BATCH_CANDIDATES = candidates("h-batch-");
 const ACTIVITY_CANDIDATES = candidates("act-");
 const BATCH_REVOKE = "h-batch-revoke";
 const BATCH_MEMBER = "h-batch-member";
+const BATCH_FLUSH_RACE = "h-batch-flush-race";
 const SINK_LIMIT_MS = 15_000;
 const LATE_SINK_MS = 18_000;
 const ACTIVITY_REVOKED = "act-revoked";
@@ -77,6 +78,7 @@ const HOSTS = [
   "h-members-down",
   BATCH_REVOKE,
   BATCH_MEMBER,
+  BATCH_FLUSH_RACE,
   REGISTER_REPEAT,
   REGISTER_ROTATE,
   REGISTER_OTHER,
@@ -620,6 +622,36 @@ async function runSide(side: SideName): Promise<SideResult> {
         memberRows.some((row) => row.session_id === memberStart.sessionId && row.ended_at !== null) &&
         once(memberEvents, memberStart.sessionId),
       { alarm: memberCopy.alarm, d1Sessions: memberRows, endedSessions: memberEvents },
+    );
+
+    const raceFirst = await start("a", BATCH_FLUSH_RACE);
+    const raceAlarm = call(OBJECT, { op: "alarm-copy", hostIds: [BATCH_FLUSH_RACE] });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const raceSecond = await start("c", BATCH_FLUSH_RACE);
+    const raceRemoved = await call(OBJECT, {
+      op: "remove-member",
+      hostId: BATCH_FLUSH_RACE,
+      membershipId: membershipId(BATCH_FLUSH_RACE, "c"),
+    });
+    await raceAlarm;
+    const raceRows = await sessions(BATCH_FLUSH_RACE);
+    const raceObject = (await call(OBJECT, { op: "object", hostId: BATCH_FLUSH_RACE })).object;
+    check(
+      "batch cut: a forced flush during an in-flight alarm copy still copies a newly started session before member removal",
+      false,
+      raceFirst.ok &&
+        raceSecond.ok &&
+        raceRemoved.ok &&
+        once(raceRemoved.endedSessions ?? [], raceSecond.sessionId) &&
+        raceRows.some((row) => row.session_id === raceSecond.sessionId && row.ended_at !== null) &&
+        (raceObject?.pending.count ?? -1) === 0,
+      {
+        first: raceFirst.sessionId,
+        second: raceSecond.sessionId,
+        endedSessions: raceRemoved.endedSessions,
+        d1Sessions: raceRows,
+        pending: raceObject?.pending,
+      },
     );
 
     const retryStart = await start("a", BATCH_RETRY);
