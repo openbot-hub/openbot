@@ -105,13 +105,15 @@ export function createFormat(locale: TranslatedLocale, intlLocale: string | null
     return t("format.fileSize.terabytes", { size });
   };
 
+  const numberTag = (options?: Intl.NumberFormatOptions) => (options?.notation === "compact" ? wordTag : tag);
+
   const format: AppFormat = {
     locale,
-    number: (value, options) => numberFormat(tag, options).format(value),
+    number: (value, options) => numberFormat(numberTag(options), options).format(value),
     compact: (value) => compactNumber(wordTag, value),
-    percent: (value, options) => numberFormat(tag, { style: "percent", ...options }).format(value),
+    percent: (value, options) => numberFormat(numberTag(options), { style: "percent", ...options }).format(value),
     currencyUsd: (value, options) =>
-      numberFormat(tag, { style: "currency", currency: "USD", ...options }).format(value),
+      numberFormat(numberTag(options), { style: "currency", currency: "USD", ...options }).format(value),
     date: (value, options) => dateFormat(tag, options).format(value),
     dateRange: (from, to, options) => {
       const dates = dateFormat(tag, options);
