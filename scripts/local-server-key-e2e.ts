@@ -106,6 +106,7 @@ async function child(userData: string) {
     getDisplayState: () => ({ tabs: [], activeTabId: null }),
     loadUrl: unused,
     clearSiteData: unused,
+    setUserAgent: unused,
     isPrivate: () => false,
     startView: unused,
     dispatchViewInput: unused,

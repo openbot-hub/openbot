@@ -88,6 +88,7 @@ export interface ConversationRuntime {
     | "reload"
     | "stop"
     | "clearSiteData"
+    | "setTabUserAgent"
     | "answerPermission"
     | "answerHttpSignIn"
     | "changeElementNotes"

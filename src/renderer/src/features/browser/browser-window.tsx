@@ -20,6 +20,7 @@ const EMPTY_MODEL: BrowserWindowModel = {
   canCloseTabs: true,
   liveViewTabId: null,
   liveViewClipboard: false,
+  canSetUserAgent: false,
   shortcuts: null,
 };
 
@@ -42,6 +43,8 @@ function BrowserWindowPage() {
   });
 
   const send = (action: BrowserWindowAction) => browser.sendWindowAction(action);
+  const setUserAgent = (tabId: string, userAgent: string | null) => send({ type: "set-user-agent", tabId, userAgent });
+  const userAgentSetter = () => (model().canSetUserAgent ? setUserAgent : undefined);
   const detail = (tab: BrowserTab) => details().get(tab.id);
 
   let surface: HTMLDivElement | undefined;
@@ -118,6 +121,7 @@ function BrowserWindowPage() {
       onReopenTab={() => void send({ type: "reopen" })}
       onReload={(tabId) => void send({ type: "reload", tabId })}
       onStop={(tabId) => void send({ type: "stop", tabId })}
+      onSetUserAgent={userAgentSetter()}
       onNavigate={(tabId, direction) => void send({ type: "navigate", tabId, direction })}
       onOpenAddress={(url, tabId) =>
         void send(tabId === undefined ? { type: "open-address", url } : { type: "open-address", url, tabId })

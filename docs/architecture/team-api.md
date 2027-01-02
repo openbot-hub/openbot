@@ -572,12 +572,12 @@ one side reads goes one way: the host does not send `TEAM_CLIENT_ONLY_CAPABILITI
 `channel-page-tasks-v1`, `agent-thread-naming-v1`, `stopped-notice-turn-v1`,
 `routine-thread-turn-v1`,
 `model-switch-error-v1`, `agent-meet-cohere-nano-v1`, `routine-linked-failures-v1`,
-`turn-started-at-v1`),
+`turn-started-at-v1`, `agent-channel-requests-v1`),
 and a client does not send `TEAM_HOST_ONLY_CAPABILITIES` (`outlook-mcp-v1`, `search-console-mcp-v1`, `glide-speed-v1`, `agent-auto-continue-v1`,
 `studio-apps-v1`, `email-order-v1`, `runner-v1`, `agent-compaction-size-v1`,
 `whatsapp-notice-language-v1`, `browser-sign-in-site-v1`,
 `attachment-ranges-v1`, `file-ranges-v1`, `provider-sign-out-keeps-accounts-v1`,
-`browser-server-computer-v1`, `client-computer-unattended-v1`). Only the web client sends
+`browser-server-computer-v1`, `client-computer-unattended-v1`, `browser-user-agent`). Only the web client sends
 `sync-only-reload-v1`; each client sends the other client-only names.
 Put a released name in one of these sets only when no release in the support window reads it on the
 other side. A host ignores an unknown name in `absent` and refuses a malformed list with `protocol_error`. `/v1/compatibility` answers above the protocol

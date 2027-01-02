@@ -72,6 +72,7 @@ import { BROWSER_SIGN_IN_STORAGE_CODECS } from "./browser-sign-in-storage-v1";
 import { BROWSER_SIGN_IN_CODECS } from "./browser-sign-in-v1";
 import { BROWSER_SITE_DATA_CODECS } from "./browser-site-data-v1";
 import { BROWSER_TEACH_CODECS } from "./browser-teach-v1";
+import { BROWSER_USER_AGENT_CODECS } from "./browser-user-agent-v1";
 import { BROWSER_USER_CONTROL_CODECS } from "./browser-user-control-v1";
 import { BROWSING_MEMORY_CODECS } from "./browsing-memory-v1";
 import { CACHE_EXPIRY_COMPACTION_CODECS } from "./cache-expiry-compaction-v1";
@@ -518,6 +519,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...AGENT_MEMORY_SOURCE_CODECS,
   ...AGENT_DEFAULTS_CODECS,
   ...BROWSER_USER_CONTROL_CODECS,
+  ...BROWSER_USER_AGENT_CODECS,
   ...BROWSER_TEACH_CODECS,
   ...BROWSER_PAGE_STATE_CODECS,
   ...BROWSER_PERMISSIONS_CODECS,

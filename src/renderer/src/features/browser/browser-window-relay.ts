@@ -21,6 +21,7 @@ interface BrowserWindowOperations {
   reopen: () => void;
   reload: (tabId: string) => void;
   stop: (tabId: string) => void;
+  setUserAgent: (tabId: string, userAgent: string | null) => void;
   navigate: (tabId: string, direction: "back" | "forward") => void;
   openAddress: (url: string, tabId: string | undefined) => void;
 }
@@ -53,6 +54,7 @@ function browserWindowModel(source: BrowserWindowSource): BrowserWindowModel {
     canCloseTabs: true,
     liveViewTabId: remoteView ? activeTabId : null,
     liveViewClipboard: serverSupportsCapability(server, "browser-view-clipboard"),
+    canSetUserAgent: serverSupportsCapability(server, "browser-user-agent"),
     shortcuts: source.macShortcuts() ? "mac" : "pc",
   };
 }
@@ -82,6 +84,9 @@ function runBrowserWindowAction(operations: BrowserWindowOperations, action: Bro
       return;
     case "stop":
       operations.stop(action.tabId);
+      return;
+    case "set-user-agent":
+      operations.setUserAgent(action.tabId, action.userAgent);
       return;
     case "navigate":
       operations.navigate(action.tabId, action.direction);

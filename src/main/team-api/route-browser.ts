@@ -6,6 +6,7 @@ import {
   browserElementNotes,
   browserHttpSignInPrompts,
   canAdministerServer,
+  isBrowserUserAgent,
   type TeamRole,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isBoolean } from "@openbot/contracts/runtime-values";
@@ -57,6 +58,7 @@ import {
   BROWSER_TEACH_MAX_STEPS,
   BROWSER_TEACH_ROUTES,
 } from "@openbot/contracts/team-protocol/browser-teach-v1";
+import { BROWSER_USER_AGENT_ROUTES } from "@openbot/contracts/team-protocol/browser-user-agent-v1";
 import {
   BROWSER_USER_CONTROL_CAPABILITY,
   BROWSER_USER_CONTROL_ROUTES,
@@ -292,6 +294,14 @@ export async function routeBrowser(
     const id = tabId(body);
     const clear = validInput(decodeBrowserSiteDataClear, { ...body, tabId: id }, "Invalid browser site data request.");
     await runCauseEffect(browser.clearSiteData(clear.tabId, clear.origin));
+    return json(200, {});
+  }
+
+  if (method === "POST" && url.pathname === BROWSER_USER_AGENT_ROUTES.set) {
+    const body = await readJson(request);
+    const userAgent = body.userAgent;
+    if (userAgent !== null && !isBrowserUserAgent(userAgent)) throw new HttpError(400, "Invalid browser user agent.");
+    await runCauseEffect(browser.setUserAgent({ tabId: tabId(body), userAgent }));
     return json(200, {});
   }
 

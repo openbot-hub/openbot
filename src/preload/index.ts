@@ -2127,6 +2127,7 @@ const openbotApi: OpenBotDesktopApi = {
       reload: decodeVoid,
       stop: decodeVoid,
       clearSiteData: decodeVoid,
+      setTabUserAgent: decodeVoid,
       answerPermission: decodeVoid,
       close: decodeVoid,
       takeControl: decodeVoid,

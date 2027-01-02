@@ -24,6 +24,7 @@ export interface BrowserPort {
     | "sendLiveViewFiles"
     | "sendLiveViewInput"
     | "sendWindowAction"
+    | "setTabUserAgent"
     | "setVisible"
     | "startLiveView"
     | "stop"

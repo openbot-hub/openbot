@@ -137,6 +137,7 @@ import {
   inspectFillField,
   requireFillTime,
 } from "./browser-fill-fields";
+import { sessionBrowserUserAgent } from "./browser-identity";
 import {
   describeBrowserTarget,
   isCommittedNavigationTimeout,
@@ -4253,6 +4254,7 @@ export class BrowserCdpEngine {
         false,
       );
       this.#environment = environment;
+      this.#applyUserAgent(environment.userAgent);
     }).pipe(
       Effect.tapError(() =>
         Effect.sync(() => {
@@ -6429,12 +6431,19 @@ export class BrowserCdpEngine {
     return Math.min(1, panel.width / viewport.width, panel.height / viewport.height);
   }
 
+  #applyUserAgent(userAgent: string | null): void {
+    if (this.#contents.isDestroyed()) return;
+    const next = userAgent ?? sessionBrowserUserAgent(this.#contents.session.getUserAgent());
+    if (this.#contents.getUserAgent() !== next) this.#contents.setUserAgent(next);
+  }
+
   #appliedEnvironment(environment: BrowserTabEnvironment | null): BrowserTabEnvironment | null {
     const viewport = this.#viewViewports.at(-1);
     if (!viewport || environment?.viewport.mode === "custom") return environment;
     return {
       colorScheme: environment?.colorScheme ?? "system",
       reducedMotion: environment?.reducedMotion ?? "system",
+      userAgent: environment?.userAgent ?? null,
       viewport: { mode: "custom", width: viewport.width, height: viewport.height, deviceScaleFactor: 0, preset: null },
     };
   }

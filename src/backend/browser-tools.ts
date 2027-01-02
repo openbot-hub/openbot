@@ -1,6 +1,7 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   BROWSER_TAKEOVER_REASONS,
+  isBrowserUserAgent,
   isNearRecipient,
   isNearRuleDomain,
   NEAR_WALLET_LIMITS,
@@ -680,7 +681,7 @@ export const BROWSER_TOOL_DEFINITIONS = [
   browserTool({
     name: "set_environment",
     description:
-      "Set the viewport, color scheme, and reduced motion; the user agent stays. reducedMotion false or system follows the OS.",
+      "Set the viewport, color scheme, motion or userAgent (reload to apply it). reducedMotion false or system follows the OS.",
     shape: {
       tabId,
       preset: z.enum(["fill", "desktop", "tablet", "mobile", "custom"]).optional(),
@@ -689,6 +690,12 @@ export const BROWSER_TOOL_DEFINITIONS = [
       deviceScaleFactor: z.number().min(0.5).max(4).optional(),
       colorScheme: z.enum(["light", "dark", "system"]).optional(),
       reducedMotion: z.union([z.boolean(), z.enum(["reduce", "no-preference", "system"])]).optional(),
+      userAgent: z
+        .string()
+        .max(INPUT_LIMITS.browserUserAgent)
+        .refine(isBrowserUserAgent, { message: "userAgent must be printable ASCII with no leading or trailing space." })
+        .nullable()
+        .optional(),
     },
   }),
   browserTool({

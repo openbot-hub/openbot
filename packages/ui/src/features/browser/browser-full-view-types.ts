@@ -48,6 +48,7 @@ export interface BrowserFullViewProps {
   onReload: (tabId: string) => void;
   onStop: (tabId: string) => void;
   onClearSiteData?: ((tabId: string, origin: string) => Promise<void>) | undefined;
+  onSetUserAgent?: ((tabId: string, userAgent: string | null) => Promise<void>) | undefined;
   onNavigate: (tabId: string, direction: "back" | "forward") => void;
   onOpenAddress: (url: string, tabId: string | undefined) => void;
   onSurface: (element: HTMLDivElement | undefined) => void;

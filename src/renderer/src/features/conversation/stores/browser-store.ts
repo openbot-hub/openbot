@@ -771,6 +771,10 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     await conversationRuntime(deps.props).browser.clearSiteData({ tabId, origin });
   }
 
+  async function setBrowserTabUserAgent(tabId: string, userAgent: string | null) {
+    await conversationRuntime(deps.props).browser.setTabUserAgent({ tabId, userAgent });
+  }
+
   async function answerBrowserHttpSignIn(
     tabId: string,
     answer: { username: string; password: string; origin: string } | null,
@@ -1065,6 +1069,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     reloadBrowserTab,
     stopBrowserTab,
     clearBrowserSiteData,
+    setBrowserTabUserAgent,
     answerBrowserPermission,
     permissionAnswerPending,
     answerBrowserHttpSignIn,

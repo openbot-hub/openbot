@@ -453,6 +453,7 @@ try {
       reload: unused,
       stop: unused,
       clearSiteData: unused,
+      setUserAgent: unused,
       answerPermission: unused,
       takeUserControl: unused,
       startTeach: unused,

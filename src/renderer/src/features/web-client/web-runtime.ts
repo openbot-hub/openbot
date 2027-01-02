@@ -31,6 +31,7 @@ import type {
   BrowserElementNote,
   BrowserElementNotes,
   BrowserElementNotesChange,
+  BrowserEnvironment,
   BrowserHttpSignIn,
   BrowserHttpSignInInput,
   BrowserLiveViewEvent,
@@ -38,6 +39,7 @@ import type {
   BrowserOpenInput,
   BrowserPreview,
   BrowserTab,
+  BrowserTabUserAgentInput,
   BrowserTeachStep,
   BrowserTeachStopInput,
   CancelQueuedMessageInput,
@@ -116,6 +118,7 @@ import {
   decodeWorkspaceDirectory,
   isAccountUsage,
   isAgentStatus,
+  isBrowserUserAgent,
   isChannel,
   isClientAgentModelOption,
   isClientAgentSummary,
@@ -142,7 +145,7 @@ import {
 import { guardedListDecoder, optionalHistoryExtent, requiredString } from "@openbot/contracts/ipc-decoding";
 import type { AcceptedOwnerTransfer, OwnerTransfer } from "@openbot/contracts/owner-transfer";
 import type { RemoteSessionTicket } from "@openbot/contracts/remote-control-plane";
-import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
+import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { isStudioAppResult, type StudioAppInput, type StudioAppResult } from "@openbot/contracts/studio-apps";
 import {
   isStudioExploreHostResult,
@@ -226,6 +229,10 @@ import {
   BROWSER_TEACH_ROUTES,
   decodeBrowserTeachSteps,
 } from "@openbot/contracts/team-protocol/browser-teach-v1";
+import {
+  BROWSER_USER_AGENT_CAPABILITY,
+  BROWSER_USER_AGENT_ROUTES,
+} from "@openbot/contracts/team-protocol/browser-user-agent-v1";
 import {
   BROWSER_USER_CONTROL_CAPABILITY,
   BROWSER_USER_CONTROL_ROUTES,
@@ -529,6 +536,7 @@ export interface WebWorkspaceRuntime {
   reloadBrowserTab(tabId: string): Promise<void>;
   stopBrowserTab(tabId: string): Promise<void>;
   clearBrowserSiteData(input: BrowserSiteDataClear): Promise<void>;
+  setBrowserTabUserAgent(input: BrowserTabUserAgentInput): Promise<void>;
   answerBrowserHttpSignIn(input: BrowserHttpSignInInput): Promise<void>;
   changeBrowserElementNotes(change: BrowserElementNotesChange): Promise<void>;
   takeBrowserElementNotes(tabId: string): Promise<BrowserElementNote[]>;
@@ -1761,6 +1769,11 @@ export function createWebWorkspaceRuntime(
         throw new Error(currentText().t("error.backend.browserSiteDataUnsupported"));
       await request("POST", BROWSER_SITE_DATA_ROUTES.clear, { ...input });
     },
+    async setBrowserTabUserAgent(input) {
+      if (!capabilities.includes(BROWSER_USER_AGENT_CAPABILITY))
+        throw new Error(currentText().t("error.backend.browserUserAgentUnsupported"));
+      await request("POST", BROWSER_USER_AGENT_ROUTES.set, { tabId: input.tabId, userAgent: input.userAgent });
+    },
     async answerBrowserHttpSignIn(input) {
       if (!capabilities.includes(BROWSER_HTTP_SIGN_IN_CAPABILITY))
         throw new Error(currentText().t("error.backend.browserHttpSignInUnsupported"));
@@ -2853,6 +2866,38 @@ function decodeWebBrowserTab(tab: unknown): BrowserTab {
     loading: tab.loading,
     ownerThreadId: tab.ownerThreadId,
     ownerAgentId: tab.ownerAgentId,
+    ...webBrowserEnvironment(tab.environment),
+  };
+}
+
+function webBrowserEnvironment(value: unknown): { environment: BrowserEnvironment } | Record<string, never> {
+  if (!isDynamicRecord(value) || !isDynamicRecord(value.viewport)) return {};
+  const { viewport, colorScheme, reducedMotion } = value;
+  const userAgent = value.userAgent ?? null;
+  if (
+    !isOneOf(["fill", "custom"] as const, viewport.mode) ||
+    !isNumber(viewport.width) ||
+    !isNumber(viewport.height) ||
+    !isNumber(viewport.deviceScaleFactor) ||
+    (viewport.preset !== null && !isOneOf(["desktop", "tablet", "mobile"] as const, viewport.preset)) ||
+    !isOneOf(["light", "dark", "system"] as const, colorScheme) ||
+    !isBoolean(reducedMotion) ||
+    (userAgent !== null && !isBrowserUserAgent(userAgent))
+  )
+    return {};
+  return {
+    environment: {
+      viewport: {
+        mode: viewport.mode,
+        width: viewport.width,
+        height: viewport.height,
+        deviceScaleFactor: viewport.deviceScaleFactor,
+        preset: viewport.preset,
+      },
+      colorScheme,
+      reducedMotion,
+      userAgent,
+    },
   };
 }
 

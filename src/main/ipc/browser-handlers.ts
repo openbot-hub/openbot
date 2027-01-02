@@ -59,6 +59,10 @@ import {
   decodeBrowserTeachSteps,
 } from "@openbot/contracts/team-protocol/browser-teach-v1";
 import {
+  BROWSER_USER_AGENT_CAPABILITY,
+  BROWSER_USER_AGENT_ROUTES,
+} from "@openbot/contracts/team-protocol/browser-user-agent-v1";
+import {
   BROWSER_USER_CONTROL_CAPABILITY,
   BROWSER_USER_CONTROL_ROUTES,
   decodeBrowserUserControlSnapshot,
@@ -93,6 +97,7 @@ import {
   parseBrowserLiveViewFiles,
   parseBrowserNavigate,
   parseBrowserOpen,
+  parseBrowserTabUserAgent,
   parseBrowserTeachStop,
   parseBrowserWindowAction,
   parseBrowserWindowModel,
@@ -138,6 +143,7 @@ export interface BrowserIpcDependencies {
     | "reload"
     | "stop"
     | "clearSiteData"
+    | "setUserAgent"
     | "answerPermission"
     | "close"
     | "takeUserControl"
@@ -411,6 +417,21 @@ export function browserIpcHandlers({
               remoteServers.request(serverId, BROWSER_SITE_DATA_ROUTES.clear, acceptEmpty, {
                 method: "POST",
                 body: input,
+              }),
+            );
+          },
+        }),
+      ),
+      setTabUserAgent: payloadHandler(parseBrowserTabUserAgent, (input) =>
+        routeToServer(remoteServers.activeServerId, {
+          local: () => runCauseEffect(browser.setUserAgent(input)),
+          remote: async (serverId) => {
+            if (!remoteServers.supportsCapability(serverId, BROWSER_USER_AGENT_CAPABILITY))
+              throw new Error(sourceText("error.backend.browserUserAgentUnsupported"));
+            await runCauseEffect(
+              remoteServers.request(serverId, BROWSER_USER_AGENT_ROUTES.set, acceptEmpty, {
+                method: "POST",
+                body: { tabId: input.tabId, userAgent: input.userAgent },
               }),
             );
           },
