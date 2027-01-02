@@ -310,6 +310,35 @@ async function parity(root: string): Promise<void> {
   );
   check("staged attachment kept with the conversation", database, reference);
 
+  const failedStaged = await runCauseEffect(
+    mailbox.stageGenerated({ bytes: PNG, name: "failed-staged.png", mimeType: "image/png", ownerAgentId: AGENT }),
+  );
+  assert.throws(() =>
+    mailbox.persistGeneratedAttachmentsWithConversation(
+      { agentId: "missing-agent", threadId: "missing-thread", activeTurnId: null, revision: 0, messages: [] },
+      "message.updated",
+      null,
+      [failedStaged.id],
+    ),
+  );
+  assert.notEqual(mailbox.savedStateGeneration(), null);
+  assert.throws(() =>
+    withTransaction(database.connection, () => {
+      mailbox.persistGeneratedAttachmentsWithConversation(
+        { agentId: AGENT, threadId: null, activeTurnId: null, revision: 0, messages: [] },
+        "message.updated",
+        null,
+        [failedStaged.id],
+      );
+      throw new Error("rollback staged generated attachment");
+    }),
+  );
+  assert.notEqual(mailbox.savedStateGeneration(), null);
+  assert.ok(mailbox.attachmentPath(failedStaged.id));
+  await runCauseEffect(mailbox.discardStagedGeneratedAttachments([failedStaged.id]));
+  await enqueue(mailbox, "after failed staged generated persist");
+  check("failed and rolled-back staged generated persist leaves mailbox clean", database, reference);
+
   const sentFile = mailbox.listStoredFiles().find((file) => file.source === "attachment");
   const generatedFile = mailbox.listStoredFiles().find((file) => file.source === "generated");
   assert.ok(sentFile && generatedFile);

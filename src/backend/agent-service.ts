@@ -9877,8 +9877,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (!target) return;
     this.#attention.endHealthReads(agentId, target.threadId);
     yield* this.#drain.endPlanContinuation(agentId, null);
+    let sessions: ProviderSession[] = [];
     const mailbox = yield* this.#mailbox
-      .deleteShownMessages(agentId, target.messageIds)
+      .deleteShownMessages(agentId, target.messageIds, `mailbox:history-deleted:${agentId}`, () => {
+        sessions = this.#conversation.withConversationTransaction(agentId, ({ threadId, snapshot }) => {
+          const agent = this.#conversation.requireKnownAgent(agentId);
+          if (threadId !== target.threadId || snapshot.activeTurnId || mainChatBusy(agent)) throw busy();
+          const revision = this.#store.database.deleteThreadHistory({ agentId, threadId });
+          snapshot.messages = [];
+          snapshot.revision = revision;
+          return { result: this.#store.database.listProviderSessions(threadId), snapshot };
+        });
+        return () => this.#conversation.forgetDeletedHistory(target.threadId);
+      })
       .pipe(
         Effect.catchTag("StoredStateFailure", ({ cause }) =>
           Effect.fail(new AgentLifecycleFailed({ operation: "delete agent history", cause })),
@@ -9886,17 +9897,6 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     if (mailbox === "busy")
       return yield* new AgentLifecycleFailed({ operation: "delete agent history", cause: busy() });
-    const sessions = yield* lifecycleStep("delete agent history", () =>
-      this.#conversation.withConversationTransaction(agentId, ({ threadId, snapshot }) => {
-        const agent = this.#conversation.requireKnownAgent(agentId);
-        if (threadId !== target.threadId || snapshot.activeTurnId || mainChatBusy(agent)) throw busy();
-        const revision = this.#store.database.deleteThreadHistory({ agentId, threadId });
-        this.#conversation.forgetDeletedHistory(threadId);
-        snapshot.messages = [];
-        snapshot.revision = revision;
-        return { result: this.#store.database.listProviderSessions(threadId), snapshot };
-      }),
-    );
     this.#turn.fileHistory.forgetThread(target.threadId);
     yield* this.#store
       .clearPreview(agentId)
