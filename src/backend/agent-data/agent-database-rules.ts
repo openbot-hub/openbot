@@ -234,9 +234,6 @@ export function checkAgentSql(sql: string, mode: AgentDatabaseMode): AgentDataba
   }
 
   const scanned = scanStatement(sql);
-  if (scanned.hasNullByte) {
-    return { ok: false, message: "A SQL statement cannot contain NUL characters." };
-  }
   if (scanned.unterminated) {
     return { ok: false, message: "This statement has an unterminated string, identifier, or comment." };
   }
