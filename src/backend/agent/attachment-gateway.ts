@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { basename, isAbsolute, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { sortConversationMessages } from "@openbot/contracts/conversation-order";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
@@ -40,6 +40,13 @@ import { ToolOperationFailed, toToolOperationFailed } from "./tool-operation";
 import { effectiveAgentFolders } from "./workspace-sandbox";
 
 const { lstat, open, realpath, stat } = fsPromisesWithoutAsarArchives;
+
+async function canonicalAttachmentSourcePath(path: string): Promise<string> {
+  if (process.platform === "win32") return await realpath(path);
+  const entry = await lstat(path);
+  if (entry.isFile()) return join(await realpath(dirname(path)), basename(path));
+  return await realpath(path);
+}
 
 export interface AttachmentGatewayHooks {
   emit(event: AgentEvent): void;
@@ -462,7 +469,9 @@ export class AttachmentGateway {
           reasons.push("the path is a symbolic link");
           continue;
         }
-        const resolved = attachmentResult(yield* Effect.result(attachmentCall(() => realpath(candidate))));
+        const resolved = attachmentResult(
+          yield* Effect.result(attachmentCall(() => canonicalAttachmentSourcePath(candidate))),
+        );
         if (
           !scope.allowAnyReadablePath &&
           ![workspaceRoot, ...availableSharedRoots, ...folderRoots].some((root) => isWithin(root, resolved))

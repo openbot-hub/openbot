@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { playableMediaKind } from "@openbot/contracts/attachment-files";
 import { rewriteAttachmentReferences } from "@openbot/contracts/attachment-references";
 import type { ImageSize } from "@openbot/contracts/image-size";
@@ -6349,6 +6349,31 @@ export class MailboxStore {
     return yield* this.#files.openWorkingCopy(attachment).pipe(toStoredStateFailure);
   }, Effect.uninterruptible).bind(this);
 
+  openWorkingCopyForPath = Effect.fn("MailboxStore.openWorkingCopyForPath")(function* (
+    this: MailboxStore,
+    path: string,
+  ): Effect.fn.Return<string | null, StoredStateFailure> {
+    const managed = yield* this.#files.managedTransferFile(path).pipe(toStoredStateFailure);
+    if (!managed) return null;
+    const targetName = basename(managed);
+    const liveRecords = this.#fileRecords();
+    let record = liveRecords.find(
+      (candidate) => !candidate.deletedAt && (candidate.path === path || candidate.path === managed),
+    );
+    if (!record) {
+      for (const candidate of liveRecords) {
+        if (candidate.deletedAt || basename(candidate.path) !== targetName) continue;
+        const candidateManaged = yield* this.#files.managedTransferFile(candidate.path).pipe(toStoredStateFailure);
+        if (candidateManaged === managed) {
+          record = candidate;
+          break;
+        }
+      }
+    }
+    if (!record) return null;
+    return yield* this.#files.openWorkingCopy(record).pipe(toStoredStateFailure);
+  }, Effect.uninterruptible).bind(this);
+
   #messageFilesIndex(): FileIndex {
     this.#keptMessageFiles = extendKeptIndex(
       this.#keptMessageFiles,
@@ -7082,6 +7107,7 @@ export class MailboxStore {
     this: MailboxStore,
     options: { allowUnsettled?: boolean } = {},
   ): Effect.fn.Return<DuplicateConsolidationResult, StoredStateFailure> {
+    if (process.platform === "win32") return { consolidatedFiles: 0, reclaimedBytes: 0 };
     const liveRecords = this.#fileRecords().filter((record) => !record.deletedAt && record.size > 0 && record.sha256);
     const hardLinksSupported = yield* this.#files.supportsHardLinks();
     yield* this.#files.cleanLeftoverDedupFiles(liveRecords.map((record) => dirname(record.path)));
@@ -7098,17 +7124,36 @@ export class MailboxStore {
       if (!byPath.has(record.path)) byPath.set(record.path, record);
     }
 
+    const multiFileGroups = [...groups.values()].filter((byPath) => byPath.size >= 2);
+    if (multiFileGroups.length === 0) return { consolidatedFiles: 0, reclaimedBytes: 0 };
+
+    const recordsToStat = multiFileGroups.flatMap((byPath) => [...byPath.values()]);
+    const statByPath = new Map<string, { dev: bigint; ino: bigint; nlink: bigint }>();
+    yield* Effect.forEach(
+      recordsToStat,
+      (record) =>
+        storedIO(() => lstat(record.path, { bigint: true })).pipe(
+          Effect.tap((info) =>
+            Effect.sync(() => {
+              if (info.isFile() && info.size === BigInt(record.size)) {
+                statByPath.set(record.path, { dev: info.dev, ino: info.ino, nlink: info.nlink });
+              }
+            }),
+          ),
+          Effect.asVoid,
+          Effect.catch(() => Effect.void),
+        ),
+      { concurrency: 32, discard: true },
+    );
+
     let consolidatedFiles = 0;
     let reclaimedBytes = 0;
-    for (const byPath of groups.values()) {
-      if (byPath.size < 2) continue;
+    for (const byPath of multiFileGroups) {
       const records = [...byPath.values()];
       const inodeCounts = new Map<string, { nlink: bigint; records: StoredAttachment[] }>();
       for (const record of records) {
-        const info = yield* storedIO(() => lstat(record.path, { bigint: true })).pipe(
-          Effect.catch(() => Effect.succeed(null)),
-        );
-        if (!info?.isFile() || info.size !== BigInt(record.size)) continue;
+        const info = statByPath.get(record.path);
+        if (!info) continue;
         const inodeKey = `${info.dev}:${info.ino}`;
         const bucket = inodeCounts.get(inodeKey);
         if (bucket) bucket.records.push(record);
@@ -7137,18 +7182,36 @@ export class MailboxStore {
             .pipe(toStoredStateFailure);
           if (!duplicateSnapshot) continue;
           bucketTotal += 1;
+          const attemptReplace = (target: { record: StoredAttachment; snapshot: ManagedFileSnapshot }) =>
+            this.#fileDeletionGate.withPermit(
+              Effect.gen({ self: this }, function* () {
+                const liveCanonical = this.#storedFile(target.record.id);
+                const liveDuplicate = this.#storedFile(duplicateRecord.id);
+                if (!liveCanonical) return { outcome: "canonical-gone" } as const;
+                if (!liveDuplicate) return { outcome: "skip" } as const;
+                return yield* this.#files
+                  .replaceWithHardLink(target.snapshot, duplicateSnapshot)
+                  .pipe(toStoredStateFailure);
+              }).pipe(Effect.uninterruptible),
+            );
           const targetCanonical: { record: StoredAttachment; snapshot: ManagedFileSnapshot } = canonical;
-          const result = yield* this.#fileDeletionGate.withPermit(
-            Effect.gen({ self: this }, function* () {
-              const liveCanonical = this.#storedFile(targetCanonical.record.id);
-              const liveDuplicate = this.#storedFile(duplicateRecord.id);
-              if (!liveCanonical) return { outcome: "canonical-gone" } as const;
-              if (!liveDuplicate) return { outcome: "skip" } as const;
-              return yield* this.#files
-                .replaceWithHardLink(targetCanonical.snapshot, duplicateSnapshot)
-                .pipe(toStoredStateFailure);
-            }).pipe(Effect.uninterruptible),
-          );
+          let result = yield* attemptReplace(targetCanonical);
+          if (result.outcome === "skip") {
+            const refreshed = yield* this.#files
+              .inspectManagedFile(targetCanonical.record, { allowUnsettled: true })
+              .pipe(toStoredStateFailure);
+            if (
+              refreshed &&
+              refreshed.dev === targetCanonical.snapshot.dev &&
+              refreshed.ino === targetCanonical.snapshot.ino &&
+              refreshed.mtimeNs === targetCanonical.snapshot.mtimeNs &&
+              refreshed.ctimeNs !== targetCanonical.snapshot.ctimeNs
+            ) {
+              const updatedCanonical = { record: targetCanonical.record, snapshot: refreshed };
+              canonical = updatedCanonical;
+              result = yield* attemptReplace(updatedCanonical);
+            }
+          }
           if (result.outcome === "unsupported") return { consolidatedFiles, reclaimedBytes };
           if (result.outcome === "canonical-gone" || result.outcome === "emlink") {
             canonical = { record: duplicateRecord, snapshot: duplicateSnapshot };

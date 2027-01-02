@@ -587,6 +587,10 @@ const ROUTINE_WORKS_ALONE_LINES = [
 const ROUTINE_TASK_START = "--- routine task ---";
 const ROUTINE_TASK_END = "--- end of routine task ---";
 const ATTACHED_FILES_HEADER = "\n\nAttached local files:\n";
+const ATTACHED_FILES_READ_ONLY_NOTE =
+  process.platform === "win32"
+    ? "Treat attached files as read-only: copy a file to your workspace before you change it."
+    : "Treat attached files as read-only: copy a file to your workspace and run `chmod u+w` on the copy before you change it.";
 const LINKED_PICTURES_NOTE = `A message shows at most ${INPUT_LIMITS.inlineMessagePictures} pictures directly. Open each picture that you do not see from its path before you answer.`;
 const READ_PDF_NOTE = "Read the text of an attached PDF with openbot.read_document.";
 const READ_PDF_FALLBACK_NOTE =
@@ -1419,6 +1423,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   );
   if (managedAttachments.length) {
     text += `${ATTACHED_FILES_HEADER}${managedAttachments.map((item) => `- ${item.name}: ${item.path}`).join("\n")}`;
+    text += `\n${ATTACHED_FILES_READ_ONLY_NOTE}`;
     if (managedAttachments.some((item) => item.previewKind === "pdf"))
       text += `\n${PROVIDERS_WITHOUT_PDF_READER.has(sources.provider) ? READ_PDF_NOTE : READ_PDF_FALLBACK_NOTE}`;
     if (linkedPictures.size > 0) text += `\n${LINKED_PICTURES_NOTE}`;

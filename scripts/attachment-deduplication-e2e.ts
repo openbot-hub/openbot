@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import {
+  chmod,
   copyFile,
+  link,
   lstat,
   mkdir,
   mkdtemp,
@@ -40,7 +42,7 @@ plugin({
   },
 });
 
-const { ensureOwnerWritable } = await import("../src/main/ipc/attachment-handlers");
+const { ensureOwnerWritable, saveLocalCopy } = await import("../src/main/ipc/attachment-handlers");
 const HARD_LINKS_ENABLED = process.platform !== "win32";
 
 const OUT = join(resolve(import.meta.dirname, ".."), ".openbot-build", "attachment-deduplication-e2e");
@@ -621,6 +623,148 @@ try {
       assert.equal(symlinkSnap, null, "Symlinks inside Transfers must not be accepted for deduplication.");
       assert.equal((await stat(outsidePath)).mode & 0o777, 0o600);
     }
+  });
+
+  await step("Concurrent write storm, hard-link path preservation, asar naming, and symlinked Transfers", async () => {
+    const app = await createProfile("hardening");
+    const pathExists = async (target: string) => {
+      try {
+        await lstat(target);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const payload = Buffer.concat([Buffer.from("%PDF-1.7\nstorm\n"), randomBytes(64 * 1024)]);
+    const sourceA = join(app.folder, "storm-a.pdf");
+    const sourceB = join(app.folder, "storm-b.pdf");
+    await writeFile(sourceA, payload);
+    await writeFile(sourceB, payload);
+
+    const stormResults = await Promise.all(
+      Array.from({ length: 12 }, (_, index) =>
+        runCauseEffect(
+          app.mailbox.storeGeneratedAttachment({
+            sourcePath: index % 2 === 0 ? sourceA : sourceB,
+            name: `storm-${index}.pdf`,
+            mimeType: "application/pdf",
+            ownerAgentId: app.agentA.id,
+          }),
+        ),
+      ),
+    );
+    const stormPaths = stormResults.map((item) => must(app.mailbox.attachmentPath(item.id), `path for ${item.id}`));
+    const stormStats = await Promise.all(stormPaths.map((path) => lstat(path, { bigint: true })));
+    const uniqueStormInodes = new Set(stormStats.map((info) => `${info.dev}:${info.ino}`));
+    if (HARD_LINKS_ENABLED) {
+      assert.equal(uniqueStormInodes.size, 1, "12 concurrent identical writes must converge to 1 inode.");
+    }
+
+    const first = must(stormResults[0], "storm first");
+    const second = must(stormResults[1], "storm second");
+    const firstPath = must(stormPaths[0], "storm first path");
+    const secondPath = must(stormPaths[1], "storm second path");
+    for (let round = 0; round < 10; round += 1) {
+      const resolved = await Promise.all(
+        stormResults.map((item) => runCauseEffect(app.mailbox.resolveAttachment(item.id))),
+      );
+      for (let i = 0; i < stormResults.length; i += 1) {
+        const expected = must(stormResults[i], "storm item");
+        const entry = must(resolved[i], `Attachment ${expected.id} must resolve while hard-linked.`);
+        assert.equal(
+          entry.path.endsWith(`/${expected.name}`) || entry.path.endsWith(`\\${expected.name}`),
+          true,
+          `Resolved path ${entry.path} must keep its own filename ${expected.name}.`,
+        );
+      }
+    }
+
+    await runCauseEffect(app.mailbox.deleteStoredFile(first.id));
+    assert.equal(await pathExists(firstPath), false);
+    assert.equal(await pathExists(secondPath), true, "Deleting one hard link must never delete its sibling.");
+    assert.ok(await runCauseEffect(app.mailbox.resolveAttachment(second.id)));
+
+    const workingCopy = await runCauseEffect(app.mailbox.openWorkingCopyForPath(secondPath));
+    assert.ok(workingCopy, "Opening a stored transfer path via shared-file route must produce a working copy.");
+    assert.notEqual(workingCopy, secondPath);
+    if (HARD_LINKS_ENABLED) {
+      assert.notEqual((await stat(workingCopy)).mode & 0o200, 0, "Working copy must be owner-writable.");
+      const overwriteTarget = join(app.folder, "overwrite-ro.pdf");
+      const siblingTarget = join(app.folder, "overwrite-sibling.pdf");
+      const originalTargetBytes = Buffer.from("shared-before-save");
+      await writeFile(overwriteTarget, originalTargetBytes, { mode: 0o400 });
+      await link(overwriteTarget, siblingTarget);
+      await saveLocalCopy(secondPath, overwriteTarget);
+      assert.deepEqual(await readFile(overwriteTarget), payload);
+      assert.notEqual((await stat(overwriteTarget)).mode & 0o200, 0);
+      assert.deepEqual(
+        await readFile(siblingTarget),
+        originalTargetBytes,
+        "Saving over a hard-linked 0400 file must not overwrite its sibling link.",
+      );
+      assert.equal((await stat(siblingTarget)).mode & 0o222, 0, "Sibling link must remain read-only.");
+
+      const readOnlyDir = join(app.folder, "ro-dir");
+      await mkdir(readOnlyDir, { recursive: true });
+      const roDirTarget = join(readOnlyDir, "existing.pdf");
+      await writeFile(roDirTarget, Buffer.from("old-in-ro-dir"), { mode: 0o600 });
+      await chmod(readOnlyDir, 0o500);
+      try {
+        await saveLocalCopy(secondPath, roDirTarget);
+        assert.deepEqual(await readFile(roDirTarget), payload);
+        assert.notEqual((await stat(roDirTarget)).mode & 0o200, 0);
+      } finally {
+        await chmod(readOnlyDir, 0o700);
+      }
+    }
+
+    const asarDraftSource = join(app.folder, "draft.asar");
+    await writeFile(asarDraftSource, Buffer.from("asar-draft"));
+    const asarDrafts = await runCauseEffect(app.mailbox.prepareAttachments([asarDraftSource]));
+    const asarDraft = must(asarDrafts[0], "asar draft");
+    const resolvedAsarDraft = must(
+      await runCauseEffect(app.mailbox.resolveAttachment(asarDraft.id)),
+      "asar draft resolved",
+    );
+    assert.equal(
+      resolvedAsarDraft.path.endsWith("draft.asar_"),
+      true,
+      "prepareDrafts must apply fileNameOutsideAsarArchives.",
+    );
+
+    const asar = await runCauseEffect(
+      app.mailbox.storeGeneratedAttachment({
+        bytes: Buffer.from("asar-bytes"),
+        name: "app.asar",
+        mimeType: "application/octet-stream",
+        ownerAgentId: app.agentA.id,
+      }),
+    );
+    const asarPath = must(app.mailbox.attachmentPath(asar.id), "asar path");
+    assert.equal(asarPath.endsWith("app.asar_"), true, "storeGenerated must apply fileNameOutsideAsarArchives.");
+    app.database.close();
+
+    if (HARD_LINKS_ENABLED) {
+      const linkedRoot = join(root, "symlinked-transfers");
+      const externalStore = join(linkedRoot, "external-transfers");
+      const stateDir = join(linkedRoot, "state");
+      const sharedRoot = join(linkedRoot, "shared");
+      await Promise.all([
+        mkdir(externalStore, { recursive: true }),
+        mkdir(stateDir, { recursive: true }),
+        mkdir(sharedRoot, { recursive: true }),
+      ]);
+      await symlink(externalStore, join(sharedRoot, TRANSFERS_FOLDER));
+      const linkedFiles = new AttachmentFiles({ userDataPath: stateDir, sharedRoot });
+      await runCauseEffect(linkedFiles.initialize());
+      const stored = await runCauseEffect(
+        linkedFiles.storeGenerated({ bytes: pdfBytes, name: "linked.pdf", mimeType: "application/pdf" }),
+      );
+      const managed = await runCauseEffect(linkedFiles.managedTransferFile(stored.path));
+      assert.ok(managed?.endsWith("/linked.pdf"), "managedTransferFile must work through symlinked Transfers.");
+    }
+
+    return { stormInodes: uniqueStormInodes.size };
   });
 
   report.passed = true;
