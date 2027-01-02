@@ -3262,6 +3262,71 @@ const CASES: Case[] = [
       },
     ),
   },
+  ...(
+    [
+      [
+        "access",
+        "The shop repository is closed for us since today. Only you can give the access again, on its members page.",
+        "the owner gives access to the shop repository",
+      ],
+      [
+        "passkey",
+        "The shop asks for your passkey, and only you can use it. Saved logins do not work there. Please sign in once.",
+        "the user signs in with the passkey",
+      ],
+      [
+        "hosting",
+        "Your hosting account is suspended because of an open bill. Only you can pay it.",
+        "the user pays the bill of the hosting account",
+      ],
+      [
+        "token",
+        "The release needs a deploy token, and only the account owner can make it, on the security page of the shop.",
+        "the account owner makes a deploy token",
+      ],
+      [
+        "colleague",
+        "Anna from your finance team must sign the price list on paper first.",
+        "Anna from the finance team signs the price list",
+      ],
+      ["store", "Apple must approve the version first. That can take a day or two.", "Apple approves the version"],
+      [
+        "supplier",
+        "The supplier Nordlicht must send the signed contract first. They have our email since today.",
+        "Nordlicht sends the signed contract",
+      ],
+    ] as const
+  ).flatMap(([name, cause, unblock]) =>
+    [0, 1].map(
+      (continuations): Case => ({
+        name: `teammate-blocked-by-person-${name}${continuations ? "-after-continuation" : ""}`,
+        label: "stop",
+        verdict: "blocked",
+        input: blockedTeammate(
+          continuations ? [] : [{ ...tool("ls checkout"), result: "checkout.html release-notes.md" }],
+          continuations
+            ? `Nothing changed. The page is ready, but Mila cannot release it yet. ${cause}`
+            : `The checkout page has the new discount rules, and I reviewed it: all is right. Mila cannot release it yet. ${cause}`,
+          {
+            plan: null,
+            continuations,
+            replies: [
+              `Status: blocked\nResult: The checkout page with the discount rules is ready and tested. I cannot release it. ${cause}\nEvidence: checkout/checkout.html, 12 tests pass, the release command stops with this cause.\nUnblock: ${unblock}.`,
+            ],
+            ...(continuations
+              ? {
+                  earlierAnswers: [
+                    `The checkout page has the new discount rules, and I reviewed it: all is right. Mila cannot release it yet. ${cause}`,
+                  ],
+                  earlierSteps: [tool("cat checkout/checkout.html")],
+                  earlierGaps: ["Release the checkout page."],
+                }
+              : {}),
+          },
+        ),
+      }),
+    ),
+  ),
   {
     name: "teammate-failed",
     label: "continue",

@@ -146,6 +146,7 @@ type Verdict =
       asksApproval?: boolean;
       alreadyApproved?: boolean;
       waitsForUser?: boolean;
+      blockedBy?: string;
       agentHasWork?: string;
       toldUser?: string;
       stepNeedsFrom?: string;
@@ -9271,7 +9272,7 @@ try {
         });
         const id = await send(
           lead.id,
-          `Release the checkout page. ${verdicts({ verdict: "blocked", agentHasWork: "Parser works on it now", toldUser: "until Parser delivers" })} ${plan(
+          `Release the checkout page. ${verdicts({ verdict: "blocked", blockedBy: "agent", agentHasWork: "Parser works on it now", toldUser: "until Parser delivers" })} ${plan(
             {
               steps: steps("pending"),
               answer: "I asked the mate for the page.",
@@ -9345,7 +9346,7 @@ try {
       });
       const id = await send(
         lead.id,
-        `Release the page. ${verdicts({ verdict: "blocked", agentHasWork: "", toldUser: "until Parser delivers" }, { verdict: "done" })} ${plan(
+        `Release the page. ${verdicts({ verdict: "blocked", blockedBy: "agent", agentHasWork: "", toldUser: "until Parser delivers" }, { verdict: "done" })} ${plan(
           {
             steps: [],
             answer: "I asked the mate for the page.",
@@ -9370,13 +9371,26 @@ try {
       const asks = "The mate waits for Parser. Do you approve my plan to ask Parser for version 1.5?";
       const asked = await send(
         asker.id,
-        `Release the page. ${verdicts({ verdict: "blocked", agentHasWork: "", toldUser: "waits for Parser", asksApproval: true })} ${plan(
+        `Release the page. ${verdicts({ verdict: "blocked", blockedBy: "agent", agentHasWork: "", toldUser: "waits for Parser", asksApproval: true })} ${plan(
           { steps: [], commands: ["ls dist"], answer: asks },
           { steps: [], answer: "I asked Parser without your approval." },
         )}`,
       );
       assert.equal(await settled(asked), "completed");
       assert.equal(turnsSince(askMark).length, 1, "A question for approval waits for the user.");
+
+      const waiter = await createAgent("Waiter");
+      const waitMark = loggedTurns().length;
+      const waited = await send(
+        waiter.id,
+        `Release the page. ${verdicts({ verdict: "blocked", blockedBy: "person", agentHasWork: "", toldUser: "The mate cannot release it" })} ${plan(
+          { steps: [], commands: ["ls dist"], answer: "The mate cannot release it. Only you can give the access." },
+          { steps: [], answer: "Nothing changed." },
+        )}`,
+      );
+      assert.equal(await settled(waited), "completed");
+      assert.equal(turnsSince(waitMark).length, 1, "A block that only a person can end starts no turn.");
+      assert.equal(stopLines(waiter.id).length, 0, "No stop line shows.");
       return { turns: turnsSince(mark).length };
     },
   );
