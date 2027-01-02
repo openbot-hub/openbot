@@ -115,6 +115,7 @@ export interface AgentDockPrompt {
   turnId: string;
   questions: AgentPromptQuestion[];
   attempt: number;
+  vault?: true | undefined;
 }
 
 export interface AgentDockSecretVault {
@@ -686,7 +687,8 @@ function isPrompt(value: unknown): value is AgentDockPrompt {
     Array.isArray(value.questions) &&
     value.questions.length > 0 &&
     isList(value.questions, INPUT_LIMITS.promptQuestions, isAgentPromptQuestion) &&
-    isCount(value.attempt)
+    isCount(value.attempt) &&
+    (value.vault === undefined || value.vault === true)
   );
 }
 

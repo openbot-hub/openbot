@@ -281,7 +281,9 @@ export function AgentDockChat(props: {
     return current ? `${current.approval.agentId}:${current.approval.requestId}:${current.attempt}` : undefined;
   };
   const privatePrompt = () =>
-    props.chat.prompt?.questions.some((question) => question.isSecret) ? props.chat.prompt : undefined;
+    props.chat.prompt?.vault || props.chat.prompt?.questions.some((question) => question.isSecret)
+      ? props.chat.prompt
+      : undefined;
   const prompt = () => (props.answers && !privatePrompt() ? (props.chat.prompt ?? undefined) : undefined);
   const promptKey = () => {
     const current = prompt();
