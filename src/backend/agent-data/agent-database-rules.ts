@@ -48,6 +48,16 @@ const TRANSITIONS: Readonly<Record<number, readonly number[]>> = {
 };
 
 function scanStatement(sql: string): ScannedStatement {
+  if (sql.includes("\0")) {
+    return {
+      words: [],
+      topTokens: [],
+      hasTrailingStatement: false,
+      hasNullByte: true,
+      unterminated: false,
+      placeholders: null,
+    };
+  }
   const words: string[] = [];
   const topTokens: TopToken[] = [];
   let depth = 0;
@@ -64,10 +74,6 @@ function scanStatement(sql: string): ScannedStatement {
 
   while (index < sql.length) {
     const character = sql[index];
-
-    if (character === "\0") {
-      return { words, topTokens, hasTrailingStatement, hasNullByte: true, unterminated: false, placeholders: null };
-    }
 
     if (character === "?") {
       if (placeholders !== null) placeholders = /[0-9]/.test(sql.charAt(index + 1)) ? null : placeholders + 1;
@@ -221,6 +227,7 @@ const REFUSALS: Record<string, string> = {
 };
 
 export function checkAgentSql(sql: string, mode: AgentDatabaseMode): AgentDatabaseCheck<string> {
+  if (sql.includes("\0")) return { ok: false, message: "A SQL statement cannot contain NUL characters." };
   if (sql.trim().length === 0) return { ok: false, message: "Send a SQL statement." };
   if (sql.length > AGENT_DATABASE_LIMITS.maxSqlLength) {
     return { ok: false, message: `A statement may be at most ${AGENT_DATABASE_LIMITS.maxSqlLength} characters.` };
