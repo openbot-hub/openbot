@@ -614,6 +614,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "La pestaña no existe o ya se eliminó.",
   "error.backend.dashboardTabAccess":
     "Esta pestaña tiene tarjetas de agentes que no puedes usar. Pide a un administrador que la cambie.",
+  "error.backend.dashboardFilterLimit": "El Panel solo puede tener {limit} filtros.",
+  "error.backend.dashboardFilterGone": "El filtro no existe o ya se eliminó.",
   "error.backend.dashboardPageLimit": "El Panel solo puede tener {limit} páginas.",
   "error.backend.dashboardPageGone": "La página no existe o ya se quitó.",
   "error.backend.dashboardPagePublishUnavailable": "Inicia sesión en OpenBot para publicar una página.",

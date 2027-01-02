@@ -566,6 +566,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "علامة التبويب غير موجودة أو حُذفت بالفعل.",
   "error.backend.dashboardTabAccess":
     "تحتوي علامة التبويب هذه على بطاقات لوكلاء لا يمكنك استخدامهم. اطلب من مسؤول تغييرها.",
+  "error.backend.dashboardFilterLimit": "يمكن أن تحتوي لوحة المعلومات على {limit} فلتر فقط.",
+  "error.backend.dashboardFilterGone": "الفلتر غير موجود أو تمت إزالته بالفعل.",
   "error.backend.dashboardPageLimit": "يمكن أن تحتوي لوحة المعلومات على {limit} صفحة فقط.",
   "error.backend.dashboardPageGone": "الصفحة غير موجودة أو تمت إزالتها بالفعل.",
   "error.backend.dashboardPagePublishUnavailable": "سجّل الدخول إلى OpenBot لنشر صفحة.",

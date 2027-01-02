@@ -4,7 +4,21 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import type { DashboardCard } from "@openbot/contracts/ipc";
+import { parseChatChart } from "@openbot/contracts/chat-chart";
+import {
+  dashboardChartPeriods,
+  dashboardFilterChanges,
+  filterDashboardChart,
+  formatDashboardMonthsIn,
+  orderDashboardFilters,
+  stepDashboardMonth,
+} from "@openbot/contracts/dashboard-filters";
+import {
+  type DashboardCard,
+  type DashboardFilter,
+  dashboardCardChart,
+  parseDashboardAction,
+} from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { z } from "zod";
 import { type AgentDashboard, dashboardToolSchema, runDashboardTool } from "../src/backend/agent/dashboard-tools";
@@ -52,8 +66,20 @@ const listedCardSchema = z.object({
   text: z.string().optional(),
   refresh: z.object({ command: z.string().optional(), lastRunFailed: z.string().optional() }).optional(),
 });
+const listedFilterSchema = z.object({
+  filterId: z.string(),
+  key: z.string(),
+  envVar: z.string(),
+  label: z.string(),
+  kind: z.string(),
+  value: z.string().nullable(),
+  options: z.array(z.object({ value: z.string(), label: z.string().optional() })).optional(),
+  tab: z.string().optional(),
+});
 const toolResultSchema = z.object({
   cardId: z.string().optional(),
+  filterId: z.string().optional(),
+  removed: z.boolean().optional(),
   cols: z.number().optional(),
   rows: z.number().optional(),
   error: z.string().optional(),
@@ -64,6 +90,8 @@ const toolResultSchema = z.object({
   card: listedCardSchema.optional(),
   cards: z.array(listedCardSchema).optional(),
   tabs: z.array(z.string()).optional(),
+  filter: listedFilterSchema.optional(),
+  filters: z.array(listedFilterSchema).optional(),
 });
 type ToolResult = z.infer<typeof toolResultSchema>;
 
@@ -651,6 +679,308 @@ assert.deepEqual(store.getSnapshot().tabs, []);
 steps.push({ step: "a deleted tab keeps its cards", success: true, result: {} });
 await call("remove the uptime card", { action: "remove", cardId: groupedId });
 await call("remove the disk card", { action: "remove", cardId: second.result.cardId });
+
+refresher.start();
+const sheetCard = await call("add a filtered sheet total card", {
+  action: "add",
+  title: "Sheet balance",
+  tab: "Finance",
+  number: "all",
+  refresh: {
+    command:
+      'm="$OPENBOT_FILTER_MONTH"; [ -z "$m" ] && m=all; s="$OPENBOT_FILTER_STREAM"; [ -z "$s" ] && s=all; printf "%s\\n%s" "$m" "$s"',
+    everySeconds: 3600,
+  },
+});
+assert.equal(sheetCard.success, true);
+assert.equal(sheetCard.result.firstUpdate, "done");
+const sheetCardId = sheetCard.result.cardId ?? "";
+assert.deepEqual(card(sheetCardId).body, { kind: "stat", value: "all", caption: "all" });
+
+const monthFilter = await call("add a month filter on Finance tab", {
+  action: "set-filter",
+  tab: "Finance",
+  filter: { key: "month", label: "Month", kind: "month", value: "2026-11" },
+});
+assert.equal(monthFilter.success, true);
+assert.equal(monthFilter.result.filter?.envVar, "OPENBOT_FILTER_MONTH");
+assert.equal(monthFilter.result.filter?.value, "2026-11");
+
+const streamFilter = await call("add a custom select filter on Finance tab", {
+  action: "set-filter",
+  tab: "Finance",
+  filter: {
+    key: "stream",
+    label: "Stream",
+    kind: "select",
+    options: ["Income", "Costs"],
+    value: "Costs",
+  },
+});
+assert.equal(streamFilter.success, true);
+assert.equal(streamFilter.result.filter?.envVar, "OPENBOT_FILTER_STREAM");
+assert.equal(storedVersion(join(userData, DASHBOARD_FILE)), 6);
+
+const reloadedFilterStore = new DashboardStore(join(userData, DASHBOARD_FILE));
+await runCauseEffect(reloadedFilterStore.initialize());
+assert.deepEqual(reloadedFilterStore.getSnapshot(), store.getSnapshot());
+
+const refreshedWithFilter = await runCauseEffect(refresher.runNow(sheetCardId));
+assert.equal(refreshedWithFilter.outcome, "ok");
+assert.deepEqual(card(sheetCardId).body, { kind: "stat", value: "2026-11", caption: "Costs" });
+
+const waitForBody = async (expectedValue: string, expectedCaption: string) => {
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    const body = card(sheetCardId).body;
+    if (body.kind === "stat" && body.value === expectedValue && body.caption === expectedCaption) return;
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 25));
+  }
+  assert.deepEqual(card(sheetCardId).body, { kind: "stat", value: expectedValue, caption: expectedCaption });
+};
+
+await runCauseEffect(
+  store.mutate({ type: "set-filter", filterId: monthFilter.result.filter?.filterId ?? "", value: "2026-12" }),
+);
+await waitForBody("2026-12", "Costs");
+
+const updatedStream = await call("agent updates select options and resets removed active value", {
+  action: "set-filter",
+  tab: "Finance",
+  filter: { key: "stream", options: ["Income", "Savings"] },
+});
+assert.equal(updatedStream.success, true);
+assert.equal(updatedStream.result.filter?.value, null);
+await waitForBody("2026-12", "all");
+
+const relabeledStream = await call("agent changes the label, choices and value of a filter", {
+  action: "set-filter",
+  tab: "Finance",
+  filter: { key: "stream", label: "Category", options: ["Income", "Costs"], value: "Costs" },
+});
+assert.equal(relabeledStream.result.filter?.filterId, streamFilter.result.filter?.filterId);
+assert.equal(
+  store.getSnapshot().filters?.find((entry) => entry.id === streamFilter.result.filter?.filterId)?.label,
+  "Category",
+);
+for (const action of [
+  { type: "add-filter", filterId: "f", key: "k", label: "L", kind: "year", value: null, tabId: null },
+  { type: "update-filter", filterId: "f", label: "L" },
+  { type: "remove-filter", filterId: "f" },
+])
+  assert.throws(() => parseDashboardAction(action));
+
+const invalidYearMonth = await call("refuse pre-1900 month value", {
+  action: "set-filter",
+  tab: "Finance",
+  filter: { key: "month", value: "0002-11" },
+});
+assert.equal(invalidYearMonth.success, false);
+assert.match(JSON.stringify(invalidYearMonth), /YYYY-MM for month/u);
+assert.equal(stepDashboardMonth("1900-01", -1), "1900-01");
+
+const monthOnlySpec = parseChatChart("type: bar\nMonth,Orders\nOct,10\nNov,20");
+const monthOnlyFiltered = filterDashboardChart(monthOnlySpec, [
+  { id: "m", key: "month", label: "Month", kind: "month", value: "2019-11" },
+]);
+assert.equal(monthOnlyFiltered.filtered, false);
+
+const scatterSpec = parseChatChart("type: scatter\nX,Y\n1950,10\n2500,20");
+const scatterFiltered = filterDashboardChart(scatterSpec, [
+  { id: "y", key: "year", label: "Year", kind: "year", value: "2026" },
+]);
+assert.equal(scatterFiltered.filtered, false);
+assert.equal(scatterFiltered.spec?.rows.length, 2);
+
+const forecastSpec = parseChatChart(
+  "type: line\nforecastAfter: 2026-11\nMonth,Orders\n2026-10,10\n2026-11,20\n2026-12,30",
+);
+const forecastOnly = filterDashboardChart(forecastSpec, [
+  { id: "m", key: "month", label: "Month", kind: "month", value: "2026-12" },
+]);
+assert.equal(forecastOnly.filtered, true);
+assert.equal(forecastOnly.spec?.forecastAfter, -1);
+
+const viewedSpec = parseChatChart("type: bar\nviews: true\nRegion,Month,Amount\nEU,2025-11,10\nUS,2026-12,20");
+const viewedFiltered = filterDashboardChart(viewedSpec, [
+  { id: "y", key: "year", label: "Year", kind: "year", value: "2026" },
+]);
+assert.equal(viewedFiltered.empty, false);
+assert.equal(viewedFiltered.spec?.views?.length, 1);
+assert.equal(viewedFiltered.spec?.views?.[0]?.label, "US");
+
+const dateViewSpec = parseChatChart(
+  "type: bar\nviews: true\nMonth,Category,Amount\n2025-11,Rent,100\n2026-12,Food,200",
+);
+const dateViewFiltered = filterDashboardChart(dateViewSpec, [
+  { id: "y", key: "year", label: "Year", kind: "year", value: "2026" },
+]);
+assert.equal(dateViewFiltered.empty, false);
+assert.equal(dateViewFiltered.spec?.views?.length, 1);
+assert.equal(dateViewFiltered.spec?.views?.[0]?.label, "2026-12");
+
+let slowRuns = 0;
+const raceStore = new DashboardStore(join(scratch, "race", DASHBOARD_FILE));
+await runCauseEffect(raceStore.initialize());
+const raceRefresher = new DashboardRefresher({
+  store: raceStore,
+  context: () => Effect.succeed({ cwd: workspace, env: dashboardCommandEnvironment(process.env.PATH ?? null) }),
+  runCommand: ({ context, signal }) =>
+    new Promise<string>((resolveCmd, rejectCmd) => {
+      slowRuns += 1;
+      const month = context.env.OPENBOT_FILTER_MONTH || "all";
+      const delayMs = month === "2026-10" ? 200 : 10;
+      const timer = setTimeout(() => resolveCmd(`${month}\nfrom-race`), delayMs);
+      signal.addEventListener("abort", () => {
+        clearTimeout(timer);
+        rejectCmd(Object.assign(new Error("aborted"), { killed: true }));
+      });
+    }),
+});
+await runCauseEffect(
+  raceStore.mutate({
+    type: "add",
+    card: {
+      id: "race-card",
+      agentId,
+      title: "Race",
+      body: { kind: "stat", value: "init" },
+      refresh: { command: "echo race", everySeconds: 3600 },
+    },
+  }),
+);
+raceRefresher.start();
+await runCauseEffect(
+  raceStore.mutate({
+    type: "put-filter",
+    filter: { id: "race-month", key: "month", label: "Month", kind: "month", value: "2026-10" },
+  }),
+);
+await new Promise((resolveDelay) => setTimeout(resolveDelay, 220));
+await runCauseEffect(raceStore.mutate({ type: "set-filter", filterId: "race-month", value: "2026-11" }));
+const raceDeadline = Date.now() + 3_000;
+while (Date.now() < raceDeadline) {
+  const b = raceStore.getSnapshot().cards[0]?.body;
+  if (b?.kind === "stat" && b.value === "2026-11") break;
+  await new Promise((resolveDelay) => setTimeout(resolveDelay, 25));
+}
+assert.deepEqual(raceStore.getSnapshot().cards[0]?.body, { kind: "stat", value: "2026-11", caption: "from-race" });
+assert.ok(slowRuns >= 2);
+await runCauseEffect(raceRefresher.dispose());
+
+const limitStore = new DashboardStore(join(scratch, "limit", DASHBOARD_FILE));
+await runCauseEffect(limitStore.initialize());
+for (let index = 0; index < 16; index += 1) {
+  await runCauseEffect(
+    limitStore.mutate({
+      type: "put-filter",
+      filter: { id: `f-${index}`, key: `k_${index}`, label: `Filter ${index}`, kind: "year", value: null },
+    }),
+  );
+}
+await assert.rejects(() =>
+  runCauseEffect(
+    limitStore.mutate({
+      type: "put-filter",
+      filter: { id: "f-over", key: "k_over", label: "Over", kind: "year", value: null },
+    }),
+  ),
+);
+
+const sheetChart = await call("add a sheet chart card", {
+  action: "add",
+  title: "Income vs Costs",
+  tab: "Finance",
+  chart: [
+    "type: bar",
+    "Month,Income,Costs",
+    "2025-12,5000,3200",
+    "2026-10,5900,3450",
+    "2026-11,6400,3800",
+    "2026-12,7100,4050",
+  ].join("\n"),
+  refresh: {
+    command:
+      'printf "%s\\n" "type: bar" "Month,Income,Costs" "2025-12,5000,3200" "2026-10,5900,3450" "2026-11,6400,3800" "2026-12,7100,4050"',
+    everySeconds: 3600,
+  },
+});
+assert.equal(sheetChart.success, true);
+const financeTabId = store.getSnapshot().tabs?.find((tab) => tab.name === "Finance")?.id;
+const financeFilters = (store.getSnapshot().filters ?? []).filter((filter) => filter.tabId === financeTabId);
+const chartSpec = dashboardCardChart(card(sheetChart.result.cardId));
+const filtered = filterDashboardChart(chartSpec, financeFilters);
+assert.equal(filtered.filtered, true);
+assert.equal(filtered.empty, false);
+assert.deepEqual(filtered.spec?.columns, ["Month", "Costs"]);
+assert.deepEqual(filtered.spec?.rows, [["2026-12", 4050]]);
+assert.deepEqual(filtered.palette, ["Income", "Costs"]);
+assert.ok(chartSpec);
+const focused = filterDashboardChart(chartSpec, financeFilters, { focus: true });
+assert.equal(focused.focus, "2026-12");
+assert.deepEqual(focused.spec?.columns, ["Month", "Costs"]);
+const focusMonth = (value: string): DashboardFilter => ({ id: "m", key: "m", label: "M", kind: "month", value });
+const focusYear: DashboardFilter = { id: "y", key: "y", label: "Y", kind: "year", value: "2026" };
+const focusedMonth = filterDashboardChart(chartSpec, [focusMonth("2026-11")], { focus: true });
+assert.equal(focusedMonth.focus, "2026-11");
+assert.deepEqual(focusedMonth.spec?.rows, chartSpec.rows);
+const focusedInYear = filterDashboardChart(chartSpec, [focusMonth("2026-11"), focusYear], { focus: true });
+assert.equal(focusedInYear.focus, "2026-11");
+assert.deepEqual(
+  focusedInYear.spec?.rows.map((row) => row[0]),
+  ["2026-10", "2026-11", "2026-12"],
+);
+assert.equal(filterDashboardChart(chartSpec, [focusMonth("2025-12"), focusYear], { focus: true }).empty, true);
+assert.equal(filterDashboardChart(chartSpec, [focusMonth("2026-01")], { focus: true }).empty, true);
+const englishDate = (date: Date, options?: Intl.DateTimeFormatOptions) => date.toLocaleDateString("en-US", options);
+assert.equal(formatDashboardMonthsIn("2026-12 · net", englishDate), "Dec 2026 · net");
+assert.equal(formatDashboardMonthsIn("2026-12-05, INV-2026-12", englishDate), "2026-12-05, INV-2026-12");
+const dailySpec = parseChatChart("type: bar\nDay,Orders\n2026-10-31,1\n2026-11-01,2\n2026-11-02,3");
+const dailyFiltered = filterDashboardChart(dailySpec, [focusMonth("2026-10")], { focus: true });
+assert.equal(dailyFiltered.focus, undefined);
+assert.equal(dailyFiltered.spec?.rows.length, 1);
+assert.deepEqual(dashboardChartPeriods(chartSpec), ["2025-12", "2026-10", "2026-11", "2026-12"]);
+
+const syncMonth: DashboardFilter = { id: "m", key: "month", label: "Month", kind: "month", value: "2026-11" };
+const syncYear: DashboardFilter = { id: "y", key: "year", label: "Year", kind: "year", value: "2026" };
+const syncSelect: DashboardFilter = { id: "s", key: "s", label: "S", kind: "select", value: null, options: [] };
+const syncFilters = orderDashboardFilters([syncSelect, syncYear, syncMonth]);
+assert.deepEqual(
+  syncFilters.map((filter) => filter.id),
+  ["m", "y", "s"],
+);
+assert.deepEqual(dashboardFilterChanges(syncFilters, syncYear, "2025"), [
+  { filterId: "y", value: "2025" },
+  { filterId: "m", value: "2025-11" },
+]);
+assert.deepEqual(dashboardFilterChanges(syncFilters, syncMonth, "2027-01"), [
+  { filterId: "m", value: "2027-01" },
+  { filterId: "y", value: "2027" },
+]);
+assert.deepEqual(dashboardFilterChanges(syncFilters, syncMonth, "2026-10"), [{ filterId: "m", value: "2026-10" }]);
+assert.deepEqual(dashboardFilterChanges(syncFilters, syncYear, null), [{ filterId: "y", value: null }]);
+
+await runCauseEffect(store.mutate({ type: "clear-filters", tabId: financeTabId ?? null }));
+const clearedRefresh = await runCauseEffect(refresher.runNow(sheetCardId));
+assert.equal(clearedRefresh.outcome, "ok");
+assert.deepEqual(card(sheetCardId).body, { kind: "stat", value: "all", caption: "all" });
+
+const removedMonth = await call("remove month filter", {
+  action: "remove-filter",
+  filter: { id: monthFilter.result.filter?.filterId },
+});
+assert.equal(removedMonth.success, true);
+assert.equal(removedMonth.result.removed, true);
+await call("remove stream filter by key", { action: "remove-filter", tab: "Finance", filter: { key: "stream" } });
+assert.deepEqual(store.getSnapshot().filters, []);
+await call("remove sheet balance card", { action: "remove", cardId: sheetCardId });
+await call("remove sheet chart card", { action: "remove", cardId: sheetChart.result.cardId });
+await runCauseEffect(store.mutate({ type: "remove-tab", tabId: financeTabId ?? "" }));
+steps.push({
+  step: "dashboard filters persist in v6, pass env vars to refresh, and filter charts",
+  success: true,
+  result: {},
+});
 
 await runCauseEffect(refresher.dispose());
 await runCauseEffect(store.flush());

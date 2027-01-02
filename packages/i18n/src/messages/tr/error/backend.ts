@@ -589,6 +589,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "Sekme yok veya zaten silinmiş.",
   "error.backend.dashboardTabAccess":
     "Bu sekmede kullanamadığınız ajanların kartları var. Değiştirmesi için bir yöneticiye sorun.",
+  "error.backend.dashboardFilterLimit": "Panoda en fazla {limit} filtre bulunabilir.",
+  "error.backend.dashboardFilterGone": "Filtre yok veya zaten kaldırıldı.",
   "error.backend.dashboardPageLimit": "Pano yalnızca {limit} sayfa tutabilir.",
   "error.backend.dashboardPageGone": "Sayfa yok veya zaten kaldırılmış.",
   "error.backend.dashboardPagePublishUnavailable": "Sayfa yayımlamak için OpenBot'ta oturum açın.",

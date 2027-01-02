@@ -3,7 +3,7 @@ import { scaleBand } from "d3-scale";
 import { createMemo, For, Show } from "solid-js";
 import { type ChartFormat, numericCell, useChartFormat } from "./chart-format";
 import { createChartHover } from "./chart-hover";
-import { createIntro, createMorph, createSpring } from "./chart-motion";
+import { createIntro, createMorph, createSpring, uniqueRowIds } from "./chart-motion";
 import {
   ariaFlag,
   barCategoryLabels,
@@ -194,10 +194,14 @@ export function BarChart(props: BarChartProps) {
     };
   });
 
+  const syncKeys = createMemo(() => props.data.map((row) => xKey(xCell(row, props.x))));
+  const rowIds = createMemo(() => uniqueRowIds(syncKeys()));
+
   const targetShape = createMemo((): BarShape => {
     if (props.intervals) return { bars: [] };
     const frame = layout();
     const visible = series.visible();
+    const ids = rowIds();
     const group = barGroup(frame.bandwidth, stacked() ? 1 : visible.length);
     const segments = stacked() ? stackSegments(props.data, visible) : groupSegments(props.data, visible);
     return {
@@ -208,8 +212,9 @@ export function BarChart(props: BarChartProps) {
         const to = frame.value(segment.to);
         const growth = to - start;
         const from = segment.inner ? start + Math.sign(growth) * STACK_GAP : start;
+        const seriesId = segment.series.label || segment.series.key;
         return {
-          id: `${segment.band}:${segment.series.key}`,
+          id: `${ids[segment.band] ?? segment.band}:${seriesId}`,
           band: segment.band,
           key: segment.series.key,
           color: segment.series.color,
@@ -395,14 +400,13 @@ export function BarChart(props: BarChartProps) {
     return barCategoryLabels(frame);
   });
 
-  const syncKeys = createMemo(() => props.data.map((row) => xKey(xCell(row, props.x))));
   const followed = createChartSync(
     () => props.syncId,
     syncKeys,
     () => hover.hover.index,
   );
   const active = createMemo((): ActiveState | undefined => {
-    const band = hover.hover.index ?? followed();
+    const band = hover.hover.index ?? followed() ?? props.focusRow ?? null;
     const row = band === null ? undefined : props.data[band];
     if (band === null || !row) return undefined;
     const frame = layout();

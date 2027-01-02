@@ -614,6 +614,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "Il gruppo non esiste o è già stato eliminato.",
   "error.backend.dashboardTabAccess":
     "Questo gruppo contiene schede di agenti che non puoi usare. Chiedi a un amministratore di modificarlo.",
+  "error.backend.dashboardFilterLimit": "La Dashboard può contenere solo {limit} filtri.",
+  "error.backend.dashboardFilterGone": "Il filtro non esiste o è già stato rimosso.",
   "error.backend.dashboardPageLimit": "La Dashboard può contenere solo {limit} pagine.",
   "error.backend.dashboardPageGone": "La pagina non esiste o è già stata rimossa.",
   "error.backend.dashboardPagePublishUnavailable": "Accedi a OpenBot per pubblicare una pagina.",

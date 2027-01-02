@@ -620,6 +620,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "L’onglet n’existe pas ou est déjà supprimé.",
   "error.backend.dashboardTabAccess":
     "Cet onglet contient des cartes d’agents que vous ne pouvez pas utiliser. Demandez à un administrateur de le modifier.",
+  "error.backend.dashboardFilterLimit": "Le tableau de bord ne peut contenir que {limit} filtres.",
+  "error.backend.dashboardFilterGone": "Le filtre n’existe pas ou a déjà été supprimé.",
   "error.backend.dashboardPageLimit": "Le Tableau de bord ne peut contenir que {limit} pages.",
   "error.backend.dashboardPageGone": "La page n’existe pas ou a déjà été retirée.",
   "error.backend.dashboardPagePublishUnavailable": "Connectez-vous à OpenBot pour publier une page.",

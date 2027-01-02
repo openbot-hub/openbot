@@ -596,6 +596,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "Вкладка не существует или уже удалена.",
   "error.backend.dashboardTabAccess":
     "На этой вкладке есть карточки агентов, которых вы не можете использовать. Попросите администратора изменить её.",
+  "error.backend.dashboardFilterLimit": "На панели может быть не более {limit} фильтров.",
+  "error.backend.dashboardFilterGone": "Фильтр не существует или уже удалён.",
   "error.backend.dashboardPageLimit": "На Панели может быть только {limit} страниц.",
   "error.backend.dashboardPageGone": "Страница не существует или уже удалена.",
   "error.backend.dashboardPagePublishUnavailable": "Войдите в OpenBot, чтобы опубликовать страницу.",

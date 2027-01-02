@@ -1,3 +1,4 @@
+import { formatDashboardMonth } from "@openbot/contracts/dashboard-filters";
 import type { AppFormat } from "@openbot/i18n";
 import { useText } from "@openbot/ui/text";
 import type { ChartCell, ChartX } from "./chart-types";
@@ -36,7 +37,7 @@ function createChartFormat(format: AppFormat): ChartFormat {
   const formatX = (value: ChartX) => {
     if (value instanceof Date) return format.date(value, FULL_DATE);
     if (typeof value === "number") return formatValue(value);
-    return value;
+    return formatDashboardMonth(value, format.date);
   };
   return {
     formatValue,
@@ -55,6 +56,8 @@ function createChartFormat(format: AppFormat): ChartFormat {
     titleFormat: (values) => {
       const times = values.flatMap((value) => (value instanceof Date ? [value.getTime()] : []));
       if (times.length !== values.length || times.length === 0) return formatX;
+      if (times.length > 1 && values.every((value) => value instanceof Date && isMonthStart(value)))
+        return (value) => (value instanceof Date ? format.date(value, MONTH_AND_YEAR) : formatX(value));
       const span = Math.max(...times) - Math.min(...times);
       if (span > 2 * DAY_MS) return formatX;
       return (value) => (value instanceof Date ? format.date(value, DATE_AND_TIME) : formatX(value));
@@ -71,6 +74,10 @@ function monthTickOptions(value: Date) {
 
 export function numericCell(cell: ChartCell): number | null {
   return typeof cell === "number" && Number.isFinite(cell) ? cell : null;
+}
+
+function isMonthStart(value: Date): boolean {
+  return value.getDate() === 1 && isMidnight(value);
 }
 
 export function isMidnight(value: Date): boolean {

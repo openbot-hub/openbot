@@ -635,6 +635,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "Der Tab existiert nicht oder wurde bereits gelöscht.",
   "error.backend.dashboardTabAccess":
     "Dieser Tab enthält Karten von Agenten, die du nicht verwenden kannst. Bitte einen Admin, ihn zu ändern.",
+  "error.backend.dashboardFilterLimit": "Das Dashboard kann höchstens {limit} Filter enthalten.",
+  "error.backend.dashboardFilterGone": "Der Filter existiert nicht oder wurde bereits entfernt.",
   "error.backend.dashboardPageLimit": "Das Dashboard kann nur {limit} Seiten enthalten.",
   "error.backend.dashboardPageGone": "Die Seite existiert nicht oder wurde bereits entfernt.",
   "error.backend.dashboardPagePublishUnavailable": "Melde dich bei OpenBot an, um eine Seite zu veröffentlichen.",

@@ -260,6 +260,23 @@ The search field above that list opens a dialog with the same parts as the globa
 (`SearchDialogParts.tsx`). It looks only in the cards and pages that the client already has, so it needs
 no route (`dashboard-search.ts`). The header has a search button when the list is not visible.
 
+### Dashboard filters
+
+A Dashboard view (Overview or a named tab) can hold shared `month`, `year`, or custom `select` filters
+(`filters` in the snapshot, up to 16 total; stored as version 6 of `openbot-dashboard-v1.json`).
+Only agents add or remove a filter or change its label and choices, with the `openbot.dashboard` tool.
+The managed skill `openbot-charts` tells them how to write filters and card commands that follow them.
+`POST /v1/dashboard/actions` accepts `set-filter` and `clear-filters`, gated on the
+client-only `dashboard-filters-v1` capability. A member needs `chat` access to every card in the filter's
+tab to change its value. Deleting a tab deletes its scoped filters.
+
+When a filter value changes, `DashboardRefresher` cancels any running refresh of cards in that tab and
+re-runs their commands immediately with `OPENBOT_FILTER_<KEY>` and `OPENBOT_DASHBOARD_FILTERS` in the
+command environment. Before a command result is saved, the refresher confirms the tab's filter signature
+did not change while the command ran. Clients also apply active filters to date and option-matching charts
+in place (`packages/contracts/src/dashboard-filters.ts`). A filtered chart keeps the series colors of the full
+chart. When a tab has one month and one year filter with values, the client changes both to the same year.
+
 ### Dashboard pages
 
 The optional `dashboard-pages-v1` capability (`team-protocol/dashboard-pages-v1.ts`, protocol 10 only)

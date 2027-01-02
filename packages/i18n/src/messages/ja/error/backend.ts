@@ -617,6 +617,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "タブが存在しないか、すでに削除されています。",
   "error.backend.dashboardTabAccess":
     "このタブには、あなたが使用できないエージェントのカードがあります。管理者に変更を依頼してください。",
+  "error.backend.dashboardFilterLimit": "ダッシュボードには最大 {limit} 個のフィルターしか置けません。",
+  "error.backend.dashboardFilterGone": "このフィルターは存在しないか、すでに削除されています。",
   "error.backend.dashboardPageLimit": "ダッシュボードに置けるページは {limit} 件までです。",
   "error.backend.dashboardPageGone": "ページが存在しないか、すでに削除されています。",
   "error.backend.dashboardPagePublishUnavailable": "ページを公開するには OpenBot にサインインしてください。",

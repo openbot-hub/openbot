@@ -599,6 +599,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "Zakładka nie istnieje lub została już usunięta.",
   "error.backend.dashboardTabAccess":
     "Ta zakładka ma karty agentów, których nie możesz używać. Poproś administratora o jej zmianę.",
+  "error.backend.dashboardFilterLimit": "Pulpit może mieć najwyżej {limit} filtrów.",
+  "error.backend.dashboardFilterGone": "Filtr nie istnieje lub został już usunięty.",
   "error.backend.dashboardPageLimit": "Pulpit może mieć tylko {limit} stron.",
   "error.backend.dashboardPageGone": "Strona nie istnieje lub została już usunięta.",
   "error.backend.dashboardPagePublishUnavailable": "Zaloguj się do OpenBot, aby opublikować stronę.",

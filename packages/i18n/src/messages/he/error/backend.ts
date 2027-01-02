@@ -560,6 +560,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "הלשונית לא קיימת או שכבר נמחקה.",
   "error.backend.dashboardTabAccess":
     "בלשונית הזו יש כרטיסים של סוכנים שאין לך אפשרות להשתמש בהם. יש לבקש ממנהל לשנות אותה.",
+  "error.backend.dashboardFilterLimit": "לוח המחוונים יכול להכיל עד {limit} מסננים בלבד.",
+  "error.backend.dashboardFilterGone": "המסנן לא קיים או שכבר הוסר.",
   "error.backend.dashboardPageLimit": "לוח המחוונים יכול להכיל רק {limit} דפים.",
   "error.backend.dashboardPageGone": "הדף לא קיים או שכבר הוסר.",
   "error.backend.dashboardPagePublishUnavailable": "יש להתחבר ל-OpenBot כדי לפרסם דף.",

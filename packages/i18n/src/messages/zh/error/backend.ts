@@ -524,6 +524,8 @@ export const messages = {
   "error.backend.dashboardTabLimit": "仪表板最多只能有 {limit} 个标签页。",
   "error.backend.dashboardTabGone": "该标签页不存在或已被删除。",
   "error.backend.dashboardTabAccess": "此标签页包含你无法使用的智能体的卡片。请让管理员更改它。",
+  "error.backend.dashboardFilterLimit": "仪表盘最多只能有 {limit} 个筛选器。",
+  "error.backend.dashboardFilterGone": "该筛选器不存在或已被移除。",
   "error.backend.dashboardPageLimit": "仪表板最多只能有 {limit} 个页面。",
   "error.backend.dashboardPageGone": "页面不存在或已被移除。",
   "error.backend.dashboardPagePublishUnavailable": "请登录 OpenBot 以发布页面。",

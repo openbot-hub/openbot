@@ -580,6 +580,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "탭이 없거나 이미 삭제되었습니다.",
   "error.backend.dashboardTabAccess":
     "이 탭에는 사용할 수 없는 에이전트의 카드가 있습니다. 관리자에게 변경을 요청하세요.",
+  "error.backend.dashboardFilterLimit": "대시보드에는 최대 {limit}개의 필터만 추가할 수 있습니다.",
+  "error.backend.dashboardFilterGone": "필터가 없거나 이미 제거되었습니다.",
   "error.backend.dashboardPageLimit": "대시보드에는 페이지를 {limit}개까지만 둘 수 있어요.",
   "error.backend.dashboardPageGone": "페이지가 없거나 이미 삭제되었어요.",
   "error.backend.dashboardPagePublishUnavailable": "페이지를 게시하려면 OpenBot에 로그인하세요.",

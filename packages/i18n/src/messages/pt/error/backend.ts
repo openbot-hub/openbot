@@ -621,6 +621,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "A aba não existe ou já foi excluída.",
   "error.backend.dashboardTabAccess":
     "Esta aba tem cartões de agentes que você não pode usar. Peça a um administrador para alterá-la.",
+  "error.backend.dashboardFilterLimit": "O Painel pode ter no máximo {limit} filtros.",
+  "error.backend.dashboardFilterGone": "O filtro não existe ou já foi removido.",
   "error.backend.dashboardPageLimit": "O Painel pode ter apenas {limit} páginas.",
   "error.backend.dashboardPageGone": "A página não existe ou já foi removida.",
   "error.backend.dashboardPagePublishUnavailable": "Entre no OpenBot para publicar uma página.",

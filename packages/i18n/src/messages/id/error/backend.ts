@@ -623,6 +623,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "Tab tidak ada atau sudah dihapus.",
   "error.backend.dashboardTabAccess":
     "Tab ini berisi kartu dari agen yang tidak dapat Anda gunakan. Minta admin untuk mengubahnya.",
+  "error.backend.dashboardFilterLimit": "Dasbor hanya dapat memuat {limit} filter.",
+  "error.backend.dashboardFilterGone": "Filter tidak ada atau sudah dihapus.",
   "error.backend.dashboardPageLimit": "Dasbor hanya dapat memuat {limit} halaman.",
   "error.backend.dashboardPageGone": "Halaman tidak ada atau sudah dihapus.",
   "error.backend.dashboardPagePublishUnavailable": "Masuk ke OpenBot untuk memublikasikan halaman.",

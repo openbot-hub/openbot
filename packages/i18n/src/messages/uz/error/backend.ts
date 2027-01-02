@@ -642,6 +642,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "Yorliq mavjud emas yoki allaqachon oʻchirilgan.",
   "error.backend.dashboardTabAccess":
     "Ushbu yorliqda siz foydalana olmaydigan agentlarning kartalari bor. Uni oʻzgartirish uchun admindan soʻrang.",
+  "error.backend.dashboardFilterLimit": "Boshqaruv panelida eng ko‘pi bilan {limit} ta filtr bo‘lishi mumkin.",
+  "error.backend.dashboardFilterGone": "Filtr mavjud emas yoki allaqachon o‘chirilgan.",
   "error.backend.dashboardPageLimit": "Boshqaruv panelida koʻpi bilan {limit} sahifa saqlanishi mumkin.",
   "error.backend.dashboardPageGone": "Sahifa mavjud emas yoki allaqachon oʻchirilgan.",
   "error.backend.dashboardPagePublishUnavailable": "Sahifani nashr qilish uchun OpenBotʼga kiring.",

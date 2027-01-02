@@ -545,6 +545,8 @@ export const messages = {
   "error.backend.dashboardTabLimit": "แดชบอร์ดมีแท็บได้สูงสุด {limit} แท็บเท่านั้น",
   "error.backend.dashboardTabGone": "ไม่มีแท็บนี้หรือแท็บถูกลบไปแล้ว",
   "error.backend.dashboardTabAccess": "แท็บนี้มีการ์ดของเอเจนต์ที่คุณใช้ไม่ได้ ขอให้ผู้ดูแลระบบเปลี่ยนแท็บนี้",
+  "error.backend.dashboardFilterLimit": "แดชบอร์ดมีตัวกรองได้สูงสุด {limit} รายการ",
+  "error.backend.dashboardFilterGone": "ไม่มีตัวกรองนี้หรือถูกลบไปแล้ว",
   "error.backend.dashboardPageLimit": "แดชบอร์ดมีหน้าได้เพียง {limit} หน้า",
   "error.backend.dashboardPageGone": "ไม่มีหน้านี้ หรือถูกนำออกไปแล้ว",
   "error.backend.dashboardPagePublishUnavailable": "ลงชื่อเข้าใช้ OpenBot เพื่อเผยแพร่หน้า",

@@ -174,6 +174,7 @@ import {
   type ThreadModelChoice,
   isAgentTask,
   LIVE_VOICE_APPROVAL_NOTICE,
+  type DashboardFilterDraft,
 } from "@openbot/contracts/ipc";
 import { mcpAccountUrl } from "@openbot/contracts/mcp-accounts";
 import { decodeMcpManagementState, MCP_LINK_CHECK_CAPABILITY } from "@openbot/contracts/openbot-mcp";
@@ -593,6 +594,7 @@ import {
   DASHBOARD_CAPABILITY,
   DASHBOARD_NUMBER_FORMS_CAPABILITY,
   DASHBOARD_CARD_TABS_CAPABILITY,
+  DASHBOARD_FILTERS_CAPABILITY,
   DASHBOARD_REFRESH_CAPABILITY,
   DASHBOARD_ROUTES,
 } from "@openbot/contracts/team-protocol/dashboard-v1";
@@ -34578,6 +34580,137 @@ try {
     );
     await actTabs(adaToken, { type: "remove-tab", tabId: "tab-hidden" });
     await actTabs(adaToken, { type: "remove", cardId: "card-hidden" });
+
+    const useFilters = {
+      protocol: TEAM_PROTOCOL_V10,
+      capabilities: [DASHBOARD_CAPABILITY, DASHBOARD_CARD_TABS_CAPABILITY, DASHBOARD_FILTERS_CAPABILITY],
+    };
+    const readFilters = (token: string) => call("POST", DASHBOARD_ROUTES.read, { ...useFilters, token, json: {} });
+    const actFilters = (token: string, json: Json) =>
+      call("POST", DASHBOARD_ROUTES.actions, { ...useFilters, token, json });
+    const filtersIn = (reply: Reply) => field(reply.body, "filters");
+    const filtersAtFirst = await readFilters(bobToken);
+    const filterAddRefused = await actFilters(adaToken, {
+      type: "add-filter",
+      filterId: "filter-member",
+      key: "month",
+      label: "Month",
+      kind: "month",
+      value: "2026-11",
+      tabId: null,
+    });
+    const putFilter = (filter: DashboardFilterDraft) =>
+      Effect.runPromise(dashboardStore.mutate({ type: "put-filter", filter }));
+    await putFilter({ id: "filter-month", key: "month", label: "Month", kind: "month", value: "2026-11" });
+    const filterUpdated = await actFilters(bobToken, {
+      type: "set-filter",
+      filterId: "filter-month",
+      value: "2026-12",
+    });
+    const filterCleared = await actFilters(bobToken, { type: "clear-filters", tabId: null });
+    const filtersForOlder = await readTabs(bobToken);
+    const filterRefusedOlder = await actTabs(bobToken, {
+      type: "set-filter",
+      filterId: "filter-month",
+      value: "2026-12",
+    });
+    const filterUnknown = await actFilters(bobToken, {
+      type: "set-filter",
+      filterId: "filter-missing",
+      value: "2026-12",
+    });
+    const filterRemoveRefused = await actFilters(adaToken, { type: "remove-filter", filterId: "filter-month" });
+    await Effect.runPromise(dashboardStore.mutate({ type: "remove-filter", filterId: "filter-month" }));
+
+    await actTabs(adaToken, { type: "add-tab", tabId: "tab-scoped", name: "Scoped" });
+    await putFilter({
+      id: "filter-tab-year",
+      key: "year",
+      label: "Year",
+      kind: "year",
+      value: "2026",
+      tab: { id: "tab-scoped", name: "Scoped" },
+    });
+    const useFiltersNoTabs = {
+      protocol: TEAM_PROTOCOL_V10,
+      capabilities: [DASHBOARD_CAPABILITY, DASHBOARD_FILTERS_CAPABILITY],
+    };
+    const tabFilterMutatedNoTabs = await call("POST", DASHBOARD_ROUTES.actions, {
+      ...useFiltersNoTabs,
+      token: bobToken,
+      json: { type: "set-filter", filterId: "filter-tab-year", value: "2025" },
+    });
+    const tabFilterHiddenRead = await call("POST", DASHBOARD_ROUTES.read, {
+      ...useFiltersNoTabs,
+      token: bobToken,
+      json: {},
+    });
+    await Effect.runPromise(
+      dashboardStore.mutate({
+        type: "add",
+        card: {
+          id: "card-hidden-filter",
+          agentId: "agent-not-here",
+          title: "Hidden filter card",
+          body: { kind: "stat", value: "1" },
+          tab: { id: "tab-hidden-filter", name: "Secret tab" },
+        },
+      }),
+    );
+    await putFilter({
+      id: "filter-hidden-tab",
+      key: "month",
+      label: "Month",
+      kind: "month",
+      value: "2026-12",
+      tab: { id: "tab-hidden-filter", name: "Secret tab" },
+    });
+    const hiddenFilterRead = await readFilters(bobToken);
+    const hiddenFilterMutate = await actFilters(bobToken, {
+      type: "set-filter",
+      filterId: "filter-hidden-tab",
+      value: "2026-11",
+    });
+    await actTabs(adaToken, { type: "remove-tab", tabId: "tab-hidden-filter" });
+    await actTabs(adaToken, { type: "remove", cardId: "card-hidden-filter" });
+    await actTabs(adaToken, { type: "remove-tab", tabId: "tab-scoped" });
+
+    check(
+      "only an agent adds or removes a Dashboard filter; a member sets and clears it; a client without dashboard-filters-v1 does not receive filters and cannot change them; hidden tab filters and no-tabs clients are gated (#24150)",
+      !list(field(compatibility.body, "capabilities")).includes(DASHBOARD_FILTERS_CAPABILITY) &&
+        isDeepStrictEqual(filtersIn(filtersAtFirst), []) &&
+        filterAddRefused.status === 400 &&
+        filterUpdated.status === 200 &&
+        isDeepStrictEqual(filtersIn(filterUpdated), [
+          { id: "filter-month", key: "month", label: "Month", kind: "month", value: "2026-12" },
+        ]) &&
+        filterCleared.status === 200 &&
+        isDeepStrictEqual(filtersIn(filterCleared), [
+          { id: "filter-month", key: "month", label: "Month", kind: "month", value: null },
+        ]) &&
+        filtersForOlder.status === 200 &&
+        filtersIn(filtersForOlder) === undefined &&
+        errorIs(filterRefusedOlder, 400, sourceText("error.team.dashboardUnsupported")) &&
+        errorIs(filterUnknown, 404, sourceText("error.backend.dashboardFilterGone")) &&
+        filterRemoveRefused.status === 400 &&
+        errorIs(tabFilterMutatedNoTabs, 400, sourceText("error.team.dashboardUnsupported")) &&
+        isDeepStrictEqual(filtersIn(tabFilterHiddenRead), []) &&
+        !JSON.stringify(hiddenFilterRead.body).includes("filter-hidden-tab") &&
+        errorIs(hiddenFilterMutate, 404, sourceText("error.backend.dashboardFilterGone")),
+      [
+        filterAddRefused,
+        filterUpdated,
+        filterCleared,
+        filtersForOlder,
+        filterRefusedOlder,
+        filterUnknown,
+        filterRemoveRefused,
+        tabFilterMutatedNoTabs,
+        tabFilterHiddenRead,
+        hiddenFilterRead,
+        hiddenFilterMutate,
+      ].map(summary),
+    );
     await Effect.runPromise(dashboardRefresher.dispose());
 
     const isDashboardChanged = (event: DynamicRecord) =>

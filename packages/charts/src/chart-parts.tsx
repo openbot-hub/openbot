@@ -50,6 +50,11 @@ export function seriesColor(series: ChartSeries, index: number): string {
   return index < PALETTE_SIZE ? `var(--chart-${index + 1})` : "var(--chart-other)";
 }
 
+export function paletteIndex(palette: readonly string[] | undefined, label: string, index: number): number {
+  const original = palette?.indexOf(label.trim()) ?? -1;
+  return original < 0 ? index : original;
+}
+
 export function ariaFlag(value: boolean): "true" | "false" {
   return value ? "true" : "false";
 }

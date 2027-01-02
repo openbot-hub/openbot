@@ -527,6 +527,8 @@ export const messages = {
   "error.backend.dashboardTabLimit": "儀表板最多隻能有 {limit} 個分頁。",
   "error.backend.dashboardTabGone": "該分頁不存在或已被刪除。",
   "error.backend.dashboardTabAccess": "此分頁包含你無法使用的智慧體的卡片。請讓管理員更改它。",
+  "error.backend.dashboardFilterLimit": "儀表盤最多隻能有 {limit} 個篩選器。",
+  "error.backend.dashboardFilterGone": "該篩選器不存在或已被移除。",
   "error.backend.dashboardPageLimit": "儀表板最多隻能有 {limit} 個頁面。",
   "error.backend.dashboardPageGone": "頁面不存在或已被移除。",
   "error.backend.dashboardPagePublishUnavailable": "請登入 OpenBot 以發布頁面。",

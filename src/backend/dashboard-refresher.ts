@@ -3,8 +3,11 @@ import {
   DASHBOARD_LIMITS,
   type DashboardCard,
   type DashboardCardBody,
+  type DashboardFilter,
   type DashboardRefreshFailure,
   dashboardChartSource,
+  dashboardFilterEnvironment,
+  dashboardFilterSignature,
   decodeDashboardCardBody,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
@@ -23,6 +26,7 @@ const OUTPUT_LIMIT = 64 * 1024;
 const MAX_RUNNING = 2;
 const MAX_BACKOFF_MS = 3_600_000;
 const START_SPACING_MS = 500;
+const FILTER_REFRESH_DELAY_MS = 180;
 
 export type DashboardRefreshOutcome = "ok" | "gone" | DashboardRefreshFailure;
 
@@ -52,6 +56,7 @@ export interface DashboardRefresherSources {
 interface Slot {
   command: string;
   everySeconds: number;
+  filterSignature: string;
   nextAt: number;
   failures: number;
   refreshed: boolean;
@@ -256,23 +261,33 @@ export class DashboardRefresher {
     const now = Date.now();
     let delay = 0;
     const present = new Set<string>();
-    for (const card of this.#sources.store.getSnapshot().cards) {
+    const snapshot = this.#sources.store.getSnapshot();
+    for (const card of snapshot.cards) {
       const command = card.refresh?.command;
       if (!card.refresh || command === undefined) continue;
       present.add(card.id);
+      const filterSignature = dashboardFilterSignature(snapshot.filters, card.tabId);
       const slot = this.#slots.get(card.id);
-      if (slot && slot.command === command && slot.everySeconds === card.refresh.everySeconds) continue;
+      if (
+        slot &&
+        slot.command === command &&
+        slot.everySeconds === card.refresh.everySeconds &&
+        slot.filterSignature === filterSignature
+      )
+        continue;
+      const filterChanged = slot !== undefined && slot.command === command && slot.filterSignature !== filterSignature;
       slot?.controller?.abort();
       this.#slots.set(card.id, {
         command,
         everySeconds: card.refresh.everySeconds,
-        nextAt: now + delay,
+        filterSignature,
+        nextAt: filterChanged ? now + FILTER_REFRESH_DELAY_MS : now + delay,
         failures: 0,
         refreshed: false,
         controller: null,
         running: null,
       });
-      delay += START_SPACING_MS;
+      if (!filterChanged) delay += START_SPACING_MS;
     }
     for (const [cardId, slot] of this.#slots) {
       if (present.has(cardId)) continue;
@@ -330,9 +345,10 @@ export class DashboardRefresher {
     caller: LoginPathCaller,
     signal: AbortSignal,
   ): Promise<DashboardRefreshRun> {
-    const card = this.#sources.store.getSnapshot().cards.find((candidate) => candidate.id === cardId);
+    const snapshot = this.#sources.store.getSnapshot();
+    const card = snapshot.cards.find((candidate) => candidate.id === cardId);
     if (!card || card.refresh?.command !== slot.command) return refreshRun("gone");
-    const run = await this.#runOnce(card, slot.command, caller, signal);
+    const run = await this.#runOnce(card, slot.command, snapshot.filters, slot.filterSignature, caller, signal);
     const { outcome } = run;
     if (outcome === "gone" || signal.aborted || this.#slots.get(cardId) !== slot) return refreshRun("gone");
     slot.refreshed = outcome === "ok";
@@ -354,13 +370,20 @@ export class DashboardRefresher {
   async #runOnce(
     card: DashboardCard,
     command: string,
+    filters: readonly DashboardFilter[] | undefined,
+    expectedSignature: string,
     caller: LoginPathCaller,
     signal: AbortSignal,
   ): Promise<DashboardRefreshRun> {
+    const filterEnv = dashboardFilterEnvironment(filters, card.tabId);
     const run = Effect.gen({ self: this }, function* () {
       if (signal.aborted) return yield* Effect.fail("gone" as const);
-      const context = yield* this.#sources.context(card.agentId, caller);
+      const baseContext = yield* this.#sources.context(card.agentId, caller);
       if (signal.aborted) return yield* Effect.fail("gone" as const);
+      const context =
+        Object.keys(filterEnv).length === 0
+          ? baseContext
+          : { ...baseContext, env: { ...baseContext.env, ...filterEnv } };
       return yield* Effect.tryPromise({
         try: () => this.#runCommand({ command, context, timeout: RUN_TIMEOUT_MS, signal }),
         catch: commandFailure,
@@ -374,6 +397,8 @@ export class DashboardRefresher {
     );
     if (signal.aborted) return refreshRun("gone");
     if (Result.isFailure(output)) return refreshRun(output.failure);
+    const latest = this.#sources.store.getSnapshot();
+    if (dashboardFilterSignature(latest.filters, card.tabId) !== expectedSignature) return refreshRun("gone");
     const body = dashboardBodyFromOutput(card.body, output.success);
     if (!body) return refreshRun("output");
     const saved = await Effect.runPromise(

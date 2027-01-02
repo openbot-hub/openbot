@@ -615,6 +615,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.dashboardTabLimit": "The Dashboard can hold only {limit} tabs.",
   "error.backend.dashboardTabGone": "The tab does not exist or is already deleted.",
   "error.backend.dashboardTabAccess": "This tab has cards of agents that you cannot use. Ask an admin to change it.",
+  "error.backend.dashboardFilterLimit": "The Dashboard can hold only {limit} filters.",
+  "error.backend.dashboardFilterGone": "The filter does not exist or is already removed.",
   "error.backend.dashboardPageLimit": "The Dashboard can hold only {limit} pages.",
   "error.backend.dashboardPageGone": "The page does not exist or is already removed.",
   "error.backend.dashboardPagePublishUnavailable": "Sign in to OpenBot to publish a page.",

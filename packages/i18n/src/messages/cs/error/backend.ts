@@ -630,6 +630,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "Záložka neexistuje nebo už byla smazána.",
   "error.backend.dashboardTabAccess":
     "Tato záložka obsahuje karty agentů, které nemůžete používat. Požádejte správce o její úpravu.",
+  "error.backend.dashboardFilterLimit": "Nástěnka může obsahovat nejvýše {limit} filtrů.",
+  "error.backend.dashboardFilterGone": "Filtr neexistuje nebo už byl odebrán.",
   "error.backend.dashboardPageLimit": "Nástěnka může obsahovat nejvýše {limit} stránek.",
   "error.backend.dashboardPageGone": "Stránka neexistuje nebo už byla odebrána.",
   "error.backend.dashboardPagePublishUnavailable": "Pro publikování stránky se přihlaste do OpenBot.",

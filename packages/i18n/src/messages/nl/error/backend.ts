@@ -617,6 +617,8 @@ export const messages = {
   "error.backend.dashboardTabGone": "Het tabblad bestaat niet of is al verwijderd.",
   "error.backend.dashboardTabAccess":
     "Dit tabblad heeft kaarten van agents die je niet kunt gebruiken. Vraag een beheerder om het te wijzigen.",
+  "error.backend.dashboardFilterLimit": "Het Dashboard kan maximaal {limit} filters bevatten.",
+  "error.backend.dashboardFilterGone": "Het filter bestaat niet of is al verwijderd.",
   "error.backend.dashboardPageLimit": "Het Dashboard kan maar {limit} pagina's bevatten.",
   "error.backend.dashboardPageGone": "De pagina bestaat niet of is al verwijderd.",
   "error.backend.dashboardPagePublishUnavailable": "Meld je aan bij OpenBot om een pagina te publiceren.",
