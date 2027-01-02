@@ -146,6 +146,12 @@ publishing it. Keep the grant and receipt records on the receiving host.
   until 2 seconds before the end, and new tool calls wait for the next session. Other requests, such
   as a tool list, use the old session while it is open. A does not repeat a
   failed call, because it cannot know if B completed it.
+  Only a link grant gets `list_threads` and `send_thread_message`. They reach the threads that `message_task`
+  accepts (`AgentTasks.messageThreads`). The stored message has `joinsThread: true`, so its sender does not
+  become a sender of the thread (`MailboxStore`): the thread stays a thread of the person, with their apps and
+  tools. Only the turn of the linked message has the tool limits of an MCP task. The message goes in the queue
+  and never into a running turn. `stop_task`, `close_task` and `reopen_task` refuse a thread that the link did
+  not start.
 - **Private hosts.** A local adapter or peer needs an encrypted path to a joined host.
   Evaluate [Team transport](team-api.md) for this path. Its [current ticket](../../src/main/team-webrtc-host-peer.ts)
   opens a member session. A restricted ticket and routing for MCP calls are new work. Never

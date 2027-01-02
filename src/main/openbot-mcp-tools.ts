@@ -49,6 +49,8 @@ const message = {
 };
 const start = z.strictObject({ agentId: id, ...message, delegated: z.boolean().optional() });
 const follow = z.strictObject({ taskRef: id, ...message });
+const thread = z.strictObject({ agentId: id, threadRef: id, ...message });
+type TaskRequest = z.infer<typeof start> | z.infer<typeof follow> | z.infer<typeof thread>;
 const readOnly = { readOnlyHint: true, openWorldHint: false };
 const running = (status: string) => ["queued", "starting", "running"].includes(status);
 
@@ -72,6 +74,8 @@ export interface OpenBotMcpOptions {
     | "closeTask"
     | "reopenTask"
     | "taskWaitsForPerson"
+    | "listMessageThreads"
+    | "messageThread"
   > & {
     on(event: "event", listener: () => void): unknown;
     off(event: "event", listener: () => void): unknown;
@@ -81,6 +85,7 @@ export interface OpenBotMcpOptions {
     | "getDelivery"
     | "deliveryForKey"
     | "taskIdForDelivery"
+    | "taskSender"
     | "senderMember"
     | "deliveriesForMember"
     | "prepareImportedAttachments"
@@ -300,11 +305,7 @@ export function openBotMcpToolServer(
         agents.off("event", check);
       });
     }).pipe(Effect.timeoutOption(seconds * 1000), Effect.andThen(mcpSync(() => answer(receipt, taskRef))));
-  const submitAndWait = (
-    name: string,
-    request: z.infer<typeof start> | z.infer<typeof follow>,
-    signal?: AbortSignal,
-  ) => {
+  const submitAndWait = (name: string, request: TaskRequest, signal?: AbortSignal) => {
     const waitSeconds = request.waitSeconds ?? 0;
     const operation = Effect.gen(function* () {
       const submitted = yield* access.writes.withPermit(
@@ -337,13 +338,16 @@ export function openBotMcpToolServer(
       signal ? { signal } : undefined,
     );
   };
-  const submit = Effect.fn("OpenBotMcp.submit")(function* (request: z.infer<typeof start> | z.infer<typeof follow>) {
+  const submit = Effect.fn("OpenBotMcp.submit")(function* (request: TaskRequest) {
     const { text, requestId } = request;
     const existing = "taskRef" in request ? owned(request.taskRef) : null;
     const target = "agentId" in request ? request.agentId : existing?.agentId;
     if (!target || !allowed(target)) return refused("not_found");
+    const joined = "threadRef" in request ? agents.messageThread(target, request.threadRef) : null;
+    if ("threadRef" in request && !joined) return refused("not_found");
+    const taskId = existing?.taskId ?? joined?.taskId ?? null;
     if (request.files && !has("files")) return refused("access_denied");
-    const clientMessageId = digest(JSON.stringify([existing?.taskId ?? null, requestId]));
+    const clientMessageId = digest(JSON.stringify([taskId, requestId]));
     const key = userSendKey(sender, target, clientMessageId);
     const recordKey = digest(key);
     const hash = digest(JSON.stringify([text, request.files, "delegated" in request && request.delegated === true]));
@@ -353,7 +357,7 @@ export function openBotMcpToolServer(
     if (old && old.text !== text) return refused("request_conflict");
     if (!old) {
       if (prior) return refused("outcome_unknown");
-      if (existing && agents.taskWaitsForPerson(target, existing.taskId)) return refused("waiting_for_person");
+      if (taskId && agents.taskWaitsForPerson(target, taskId)) return refused("waiting_for_person");
       const usage = access.usage(senderId);
       if (usage.used >= grant.runsPerHour) return refused("rate_limited");
       if (usage.active >= (grant.maxConcurrent ?? grant.runsPerHour)) return refused("concurrency_limited");
@@ -370,10 +374,13 @@ export function openBotMcpToolServer(
         ? mailbox.senderMember(existing.delivery.messageId)?.name.startsWith("MCP ↳ ")
         : "delegated" in request && request.delegated;
       const requester = delegated ? { ...sender, name: `MCP ↳ ${grant.name}` } : sender;
+      if (taskId && joined?.archived) {
+        const reopened = yield* mcpSync(() => agents.reopenTask({ agentId: target, taskId })).pipe(Effect.result);
+        if (Result.isFailure(reopened)) return refused("thread_limit");
+      }
       const sent = yield* Effect.gen(function* () {
         yield* access.record(recordKey, hash, false);
-        if (existing)
-          yield* agents.sendMessage({ ...input, taskId: existing.taskId }, requester, undefined, null, false);
+        if (taskId) yield* agents.sendMessage({ ...input, taskId }, requester, undefined, null, false);
         else yield* agents.startTask(input, requester);
       }).pipe(
         Effect.onError(() =>
@@ -441,6 +448,50 @@ export function openBotMcpToolServer(
     },
     (input, extra) => submitAndWait("send_task_message", input, extra.signal),
   );
+  if (grant.peerHostId !== undefined) {
+    server.registerTool(
+      "list_threads",
+      {
+        description:
+          "List the existing threads of an agent, newest first, also the threads that a person opened. Continue one with send_thread_message and its threadRef. An archived thread opens again when you send to it.",
+        inputSchema: z.strictObject({
+          agentId: id,
+          query: z.string().max(256).default(""),
+          offset: z.int().nonnegative().default(0),
+          limit: z.int().min(1).max(100).default(25),
+        }),
+        annotations: readOnly,
+      },
+      ({ agentId, query, offset, limit }) =>
+        run(
+          "list_threads",
+          mcpSync(() => {
+            if (!allowed(agentId)) return refused("not_found");
+            return result({
+              threads: agents.listMessageThreads(agentId, query, offset, limit).map((entry) => ({
+                threadRef: entry.taskId,
+                title: entry.title,
+                state:
+                  !entry.archived && agents.taskWaitsForPerson(agentId, entry.taskId)
+                    ? "waiting_for_person"
+                    : entry.state,
+                archived: entry.archived,
+                updatedAt: entry.updatedAt,
+              })),
+            });
+          }),
+        ),
+    );
+    server.registerTool(
+      "send_thread_message",
+      {
+        description:
+          "Send work to an existing thread from list_threads. The agent continues with the history of that thread. The message waits until the current work in the thread ends. Use a unique requestId. Pass waitSeconds (up to 25) to wait for the answer in one call, or call wait_for_task with the returned receipt. Retry with the same arguments after a connection failure.",
+        inputSchema: thread,
+      },
+      (input, extra) => submitAndWait("send_thread_message", input, extra.signal),
+    );
+  }
   if (has("publish"))
     for (const agent of visible()) {
       const slug = redactText(agent.name)
@@ -605,6 +656,8 @@ export function openBotMcpToolServer(
           Effect.gen(function* () {
             const item = owned(taskRef);
             if (!item) return refused("not_found");
+            if (mailbox.taskSender(item.taskId, (memberId) => memberId === sender.id) === null)
+              return refused("access_denied");
             const input = { agentId: item.agentId, taskId: item.taskId };
             if (name === "stop_task") yield* agents.stopTask(input);
             else if (name === "close_task") yield* agents.closeTask(input);

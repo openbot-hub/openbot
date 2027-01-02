@@ -108,6 +108,16 @@ const SHOWN_TASK_REPORT_PREFIX = "task-report:";
 
 const OPEN_THREADS_IN_TURN_NOTE = 12;
 
+const MESSAGE_THREAD_PAGE = 100;
+
+export interface MessageThread {
+  taskId: string;
+  title: string;
+  state: OpenThreadNote["state"];
+  archived: boolean;
+  updatedAt: string;
+}
+
 const OPEN_THREAD_STATE: Record<AgentTaskOutcome, OpenThreadNote["state"]> = {
   completed: "done",
   failed: "failed",
@@ -717,6 +727,41 @@ export class AgentTasks implements TaskLanes {
       });
     }
     return threads;
+  }
+
+  messageThreads(agentId: string, query: string, offset: number, limit: number): MessageThread[] {
+    const wanted = query.toLowerCase();
+    const work = this.#mailbox.taskWork(agentId);
+    const threads: MessageThread[] = [];
+    let last: AgentThreadRecord | undefined;
+    while (threads.length < offset + limit) {
+      const page = this.#store.recent(agentId, null, MESSAGE_THREAD_PAGE, last);
+      for (const task of page) {
+        if (!this.#takesMessages(task)) continue;
+        const thread = this.#messageThread(task, work);
+        if (thread.title.toLowerCase().includes(wanted)) threads.push(thread);
+      }
+      if (page.length < MESSAGE_THREAD_PAGE) break;
+      last = page.at(-1);
+    }
+    return threads.slice(offset, offset + limit);
+  }
+
+  messageThread(agentId: string, taskId: string): MessageThread | null {
+    const task = this.#store.task(taskId);
+    return task?.agentId === agentId && this.#takesMessages(task)
+      ? this.#messageThread(task, this.#mailbox.taskWork(agentId))
+      : null;
+  }
+
+  #messageThread(task: AgentThreadRecord, work: ReturnType<MailboxStore["taskWork"]>): MessageThread {
+    return {
+      taskId: task.taskId,
+      title: redactText(task.title),
+      state: this.#openThreadState(task, this.#publicTask(task, work, []).hold),
+      archived: task.closedAt !== null,
+      updatedAt: task.updatedAt,
+    };
   }
 
   openedByUser(taskId: string): boolean {

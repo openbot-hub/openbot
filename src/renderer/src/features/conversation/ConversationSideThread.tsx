@@ -98,6 +98,7 @@ export function ConversationSideThread(props: {
     toggleSubagentPanel,
     typedPromptAnswersOf,
     memberAuthor,
+    otherAuthor,
     toggleTeammateThread,
     shownTeammateThread,
   } = useConversationViewScope();
@@ -404,6 +405,7 @@ export function ConversationSideThread(props: {
             limit={threads()?.limit ?? 1}
             agent={current().agent}
             channel={channelChat(current().thread)}
+            otherAuthor={otherAuthor}
             agents={view.agents}
             namedAgents={view.namedAgents}
             canOpenAgent={view.canOpenAgent}

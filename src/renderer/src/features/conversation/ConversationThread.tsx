@@ -129,6 +129,7 @@ export function ConversationThread() {
     openWaitingAgent,
     toggleTeammateThread,
     shownTeammateThread,
+    otherAuthor,
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
   const backdropAction = useMessageBackdropAction(conversationRuntime(props));
@@ -460,6 +461,7 @@ export function ConversationThread() {
             task={current().threads.open ?? null}
             limit={current().threads.limit}
             agent={current().agent}
+            otherAuthor={otherAuthor}
             agents={props.agents}
             namedAgents={props.namedAgents}
             canOpenAgent={props.canOpenAgent}

@@ -1041,6 +1041,10 @@ export function createConversationViewScope(props: ConversationProps) {
       ...(channel ? { inChannel: readerListed(), picture: teamMemberPicture(member, sender.id) } : {}),
     };
   };
+  const otherAuthor = (message: AgentMessage): ChatMessageAuthor | undefined => {
+    const sender = !channel && message.author === "you" ? message.senderMember : undefined;
+    return sender && !props.isOwnSender(sender.id) ? { ...memberAuthor(sender), chatColor: undefined } : undefined;
+  };
   const readerKnown = () =>
     (props.presence.serverId === null || props.presence.serverId === props.server?.id) && readerListed();
   const ownMessage = (message: AgentMessage) =>
@@ -4203,6 +4207,7 @@ export function createConversationViewScope(props: ConversationProps) {
     shownSubagentId,
     shownTeammateThread,
     memberAuthor,
+    otherAuthor,
     toggleTeammateThread,
     shownPanelThreadId,
     openPanelThread,
