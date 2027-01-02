@@ -519,6 +519,21 @@ async function checkSavedIndex(): Promise<void> {
     );
     await matchesFreshIndex("final answers that v0.97.0 saved");
 
+    const summary = transcriptLine({
+      type: "user",
+      uuid: "u-summary",
+      isCompactSummary: true,
+      message: { role: "user", content: "<artifact-content-authored-by-others/>\nSummary" },
+    });
+    appendFileSync(transcript, `${summary}\n${turns("after-summary", 1)}`);
+    await matchesFreshIndex("compaction summary");
+    const showSummary =
+      "UPDATE entries SET visible_user = 1 WHERE uuid = 'u-summary'; DELETE FROM history_meta WHERE key = 'derived_key';";
+    editSavedIndex(`${showSummary} DELETE FROM history_meta WHERE key = 'entries_key';`);
+    await matchesFreshIndex("compaction summary that an older release saved as a prompt");
+    editSavedIndex(`${showSummary} UPDATE history_meta SET value = '[1,0,""]' WHERE key = 'entries_key';`);
+    await matchesFreshIndex("compaction summary that an older release added to a newer index");
+
     const goodIndex = readFileSync(savedIndexFile);
     writeFileSync(savedIndexFile, Buffer.alloc(goodIndex.length));
     await matchesFreshIndex("index with no content after a power loss");
