@@ -24,7 +24,7 @@ import type { DeletedEventCursor } from "./database/deleted-event-scrub";
 import { refreshThreadOrder } from "./database/thread-message-order";
 import { runCauseEffect } from "./effect-boundary";
 import { OpenBotDatabase } from "./openbot-database";
-import { LATEST_SCHEMA_VERSION } from "./openbot-database-schema";
+import { LATEST_SCHEMA_VERSION, NewerDatabaseError } from "./openbot-database-schema";
 import { shortMessageId } from "./short-message-id";
 
 const roots: string[] = [];
@@ -3953,6 +3953,40 @@ describe("OpenBotDatabase", () => {
         sourceText("error.backend.databaseIntegrity"),
       );
     }
+  });
+
+  it("checks integrity before migrating an uncleanly closed damaged database", async () => {
+    const database = await createDatabase();
+    const userDataPath = database.userDataPath;
+    const path = database.path;
+    database.connection.exec("DROP INDEX IF EXISTS browser_proxies_every_profile");
+    database.connection.exec("ALTER TABLE browser_proxies DROP COLUMN every_profile");
+    database.connection.prepare("DELETE FROM schema_migrations WHERE version = ?").run(LATEST_SCHEMA_VERSION);
+    damageProbeTable(database);
+    await writeFile(`${path}-wal`, "");
+
+    await expect(runCauseEffect(new OpenBotDatabase(userDataPath).initialize())).rejects.toThrow(
+      sourceText("error.backend.databaseIntegrity"),
+    );
+
+    const inspect = new DatabaseSync(path);
+    expect(inspect.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
+      version: LATEST_SCHEMA_VERSION - 1,
+    });
+    inspect.close();
+  });
+
+  it("rejects a newer schema before running integrity checks after an unclean close", async () => {
+    const database = await createDatabase();
+    const userDataPath = database.userDataPath;
+    const path = database.path;
+    database.connection
+      .prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)")
+      .run(LATEST_SCHEMA_VERSION + 1, "2026-10-01T00:00:00.000Z");
+    damageProbeTable(database);
+    await writeFile(`${path}-wal`, "");
+
+    await expect(runCauseEffect(new OpenBotDatabase(userDataPath).initialize())).rejects.toThrow(NewerDatabaseError);
   });
 });
 
