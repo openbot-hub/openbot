@@ -175,6 +175,7 @@ type Credential = { kind: "user"; token: string } | { kind: "app" } | { kind: "i
 const APP: Credential = { kind: "app" };
 const READ_ISSUES = { issues: "read" } as const;
 const WRITE_ISSUES = { issues: "write" } as const;
+const MOVE_ISSUES = { issues: "write", contents: "write" } as const;
 
 interface WritableRepository {
   id: number;
@@ -412,7 +413,7 @@ export class GitHubInstallationTokens {
           "feedback_withdraw_unavailable",
           "A sent issue cannot be removed now.",
         );
-      const both = yield* this.#repositoryToken(repository, WRITE_ISSUES, [privateRepository]);
+      const both = yield* this.#repositoryToken(repository, MOVE_ISSUES, [privateRepository]);
       const target = yield* this.#get(`/repos/${privateRepository}`, both, repositoryNodeSchema);
       const moved = yield* this.#post(
         "/graphql",
