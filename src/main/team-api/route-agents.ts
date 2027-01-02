@@ -319,10 +319,13 @@ export async function routeAgents(
     );
   }
 
-  const agentMatch = url.pathname.match(/^\/v1\/agents\/([^/]+)(?:\/(.*))?$/);
+  const agentMatch = STATIC_AGENT_PATHS.has(url.pathname)
+    ? null
+    : url.pathname.match(/^\/v1\/agents\/([^/]+)(?:\/(.*))?$/);
   if (agentMatch) {
-    const agentId = pathIdentifier(agentMatch[1], "agentId");
     const action = agentMatch[2] ?? "";
+    if (!matchedAgentAction(method, action)) return "unmatched";
+    const agentId = pathIdentifier(agentMatch[1], "agentId");
     if (method !== "GET" && !(method === "DELETE" && !action))
       requireAgentLevel(context, agentId, agentWriteLevel(action));
     if (method === "GET" && action === "analytics") {
@@ -480,6 +483,62 @@ function sidebarActionAgentIds(action: SidebarLayoutAction): string[] {
   const agentIds = "agentId" in action && action.agentId !== undefined ? [action.agentId] : [];
   if ("beforeAgentId" in action && action.beforeAgentId !== null) agentIds.push(action.beforeAgentId);
   return agentIds;
+}
+
+const STATIC_AGENT_PATHS = new Set<string>([
+  TEAM_API_ROUTES.agents.status,
+  TEAM_API_ROUTES.agents.usage,
+  TEAM_API_ROUTES.agents.models,
+  TEAM_API_ROUTES.agents.conversationReads,
+  TEAM_API_ROUTES.agents.generateProfile,
+  TEAM_API_ROUTES.agents.saveProfile,
+]);
+
+const GET_AGENT_ACTIONS = new Set([
+  "analytics",
+  "usage",
+  "skills",
+  "avatar",
+  "memories",
+  "routines",
+  "conversation",
+  "conversation-page",
+  "queue",
+]);
+
+const POST_AGENT_ACTIONS = new Set([
+  "duplicate",
+  "memories",
+  "routines",
+  "conversation/unread",
+  "conversation/read",
+  "messages",
+  "reactions",
+  "queue/edit",
+  "failures/acknowledge",
+  "queue/cancel",
+  "queue/steer",
+  "queue/update",
+  "queue/reorder",
+  "interrupt",
+  "retry-turn",
+  "retry-turn/model",
+]);
+
+function matchedAgentAction(method: string, action: string): boolean {
+  if (method === "GET") return GET_AGENT_ACTIONS.has(action) || /^routines\/[^/]+\/runs$/.test(action);
+  if (method === "POST") return POST_AGENT_ACTIONS.has(action) || /^routines\/[^/]+\/test$/.test(action);
+  if (method === "PATCH") return !action || /^memories\/[^/]+$/.test(action) || /^routines\/[^/]+$/.test(action);
+  if (method === "DELETE")
+    return (
+      !action ||
+      action === "avatar" ||
+      action === "memories" ||
+      /^memories\/[^/]+$/.test(action) ||
+      /^routines\/[^/]+$/.test(action)
+    );
+  if (method === "PUT") return action === "avatar";
+  return false;
 }
 
 const OWN_ACTIONS = new Set(["conversation/read", "conversation/unread"]);
