@@ -173,14 +173,14 @@ export class LiveSite extends DurableObject<LiveEnv> {
   #roomTotals(): { rooms: number; players: number } {
     return this.#sql
       .exec<{ rooms: number; players: number }>(
-        "SELECT COUNT(*) AS rooms, COALESCE(SUM(players), 0) AS players FROM rooms",
+        "SELECT COALESCE(SUM(CASE WHEN players > 0 THEN 1 ELSE 0 END), 0) AS rooms, COALESCE(SUM(players), 0) AS players FROM rooms",
       )
       .one();
   }
 
   #seeRoom({ code, max }: LiveRoomPlace, players: number, now: number): void {
     this.#sql.exec(
-      "INSERT INTO rooms (code, players, max, open, seen) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (code) DO UPDATE SET players = ?2, max = ?3, seen = ?5",
+      "INSERT INTO rooms (code, players, max, open, seen) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (code) DO UPDATE SET players = ?2, max = ?3, open = ?4, seen = ?5",
       code,
       players,
       max,
@@ -220,7 +220,13 @@ export class LiveSite extends DurableObject<LiveEnv> {
     if (!this.#name) return { reason: "ended" };
     const now = Date.now();
     if (players) this.#seeRoom(place, players, now);
-    else this.#sql.exec("DELETE FROM rooms WHERE code = ?", place.code);
+    else
+      this.#sql.exec(
+        "INSERT INTO rooms (code, players, max, open, seen) VALUES (?1, 0, ?2, 0, ?3) ON CONFLICT (code) DO UPDATE SET players = 0, max = ?2, open = 0, seen = ?3",
+        place.code,
+        place.max,
+        now,
+      );
     if (play.playerSeconds > 0)
       this.#sql.exec(
         "INSERT INTO play (month, seconds) VALUES (?1, ?2) ON CONFLICT (month) DO UPDATE SET seconds = seconds + ?2",

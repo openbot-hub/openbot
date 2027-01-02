@@ -64,8 +64,17 @@ const router = JSON.stringify(join(repository, "apps", "site-router", "src", "wo
 
 await writeFile(
   entry,
-  `import app, { LiveBudget, LiveRoom as Room, LiveSite } from ${router};
-export { LiveBudget, LiveSite };
+  `import app, { LiveBudget, LiveRoom as Room, LiveSite as Site } from ${router};
+export { LiveBudget };
+export class LiveSite extends Site {
+  rows(sql) {
+    try {
+      return this.ctx.storage.sql.exec(sql).toArray();
+    } catch (error) {
+      return String(error);
+    }
+  }
+}
 export class LiveRoom extends Room {
   nextAlarm() {
     return this.ctx.storage.getAlarm();
@@ -104,6 +113,10 @@ export default {
     if (url.pathname === "/room-alarm") {
       const room = env.LIVE_ROOMS.idFromName(url.searchParams.get("room"));
       return Response.json(await env.LIVE_ROOMS.get(room).nextAlarm());
+    }
+    if (url.pathname === "/site-rows") {
+      const targetSite = env.LIVE_SITES.idFromName(url.searchParams.get("site"));
+      return Response.json(await env.LIVE_SITES.get(targetSite).rows(url.searchParams.get("sql")));
     }
     const headers = new Headers(request.headers);
     const site = headers.get("Host").split(".")[0] + ".openbot.site";
@@ -595,13 +608,80 @@ window.refused = (work) => Promise.resolve().then(work).then(() => "accepted", (
 const browser = await chromium.launch({ channel: "chrome" });
 const problems: string[] = [];
 
-async function visitor(address = `${origin}/`): Promise<Page> {
-  const context = await browser.newContext();
+async function visitor(address = `${origin}/`, ip?: string): Promise<Page> {
+  const context = await browser.newContext(ip ? { extraHTTPHeaders: { "X-Test-Address": ip } } : undefined);
   const page = await context.newPage();
   page.on("pageerror", (error) => problems.push(error.message));
   await page.goto(address);
   await page.evaluate(START);
   return page;
+}
+
+async function siteRows<Row>(at: string, sql: string): Promise<Row[] | string> {
+  const site = `${new URL(at).hostname.split(".")[0]}.openbot.site`;
+  return (await fetch(`${at}/site-rows?site=${encodeURIComponent(site)}&sql=${encodeURIComponent(sql)}`)).json();
+}
+
+async function checkEmptyRoomLifecycle() {
+  const reopenOrigin = `http://reopen.localhost:${worker.port}`;
+  await publish("active", reopenOrigin);
+  const first = await visitor(`${reopenOrigin}/`, "192.0.2.11");
+  const joined = await run<{ code: string }>(first, `enter({ name: "Ada", max: 4 })`);
+  await run(first, "room.leave()");
+  for (const deadline = Date.now() + 8_000; ; ) {
+    const rows = await siteRows<{ code: string; players: number; open: number }>(
+      reopenOrigin,
+      "SELECT code, players, open FROM rooms",
+    );
+    if (Array.isArray(rows) && rows.length === 1 && rows[0]?.players === 0 && rows[0]?.open === 0) break;
+    assert.ok(Date.now() < deadline, `Empty room did not settle: ${JSON.stringify(rows)}`);
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  await run(first, `enter({ name: "Ada", code: ${JSON.stringify(joined.code)}, max: 4 })`);
+  const second = await visitor(`${reopenOrigin}/`, "192.0.2.12");
+  const matched = await run<{ code: string }>(second, `enter({ name: "Bo", max: 4 })`);
+  assert.equal(matched.code, joined.code);
+  await Promise.all([first.context().close(), second.context().close()]);
+  pass("quick match puts a second visitor in a room that emptied and opened again");
+
+  const busyOrigin = `http://busy.localhost:${worker.port}`;
+  await publish("active", busyOrigin);
+  const openers = await Promise.all([
+    visitor(`${busyOrigin}/`, "198.51.100.11"),
+    visitor(`${busyOrigin}/`, "198.51.100.12"),
+  ]);
+  const openBatch = async (page: Page, start: number, count: number) => {
+    await run(
+      page,
+      `(async () => {
+        for (let offset = 0; offset < ${count}; offset += 10) {
+          const size = Math.min(10, ${count} - offset);
+          const rooms = await Promise.all(
+            Array.from({ length: size }, (_, index) =>
+              openbot.joinRoom({ name: "P", code: "EMPTY" + (${start} + offset + index) }),
+            ),
+          );
+          for (const room of rooms) room.leave();
+        }
+      })()`,
+    );
+  };
+  await openBatch(openers[0], 0, 55);
+  await openBatch(openers[1], 55, 50);
+  for (const deadline = Date.now() + 10_000; ; ) {
+    const rows = await siteRows<{ count: number; players: number }>(
+      busyOrigin,
+      "SELECT COUNT(*) AS count, COALESCE(SUM(players), 0) AS players FROM rooms",
+    );
+    if (Array.isArray(rows) && (rows[0]?.count ?? 0) >= 105 && rows[0]?.players === 0) break;
+    assert.ok(Date.now() < deadline, `Empty rooms did not settle: ${JSON.stringify(rows)}`);
+    await new Promise((done) => setTimeout(done, 150));
+  }
+  const newcomer = await visitor(`${busyOrigin}/`, "203.0.113.7");
+  const allocated = await run<{ code: string }>(newcomer, `enter({ name: "New", max: 4 })`);
+  assert.match(allocated.code, /^[A-Z]{4}$/u);
+  await Promise.all([...openers, newcomer].map((page) => page.context().close()));
+  pass("more than 100 empty rooms do not block a new open room");
 }
 
 const run = <Value = unknown>(page: Page, script: string) => page.evaluate<Value>(script);
@@ -671,6 +751,7 @@ try {
   await publish("active");
   await checkStorageReads();
   await checkManyQuietSites();
+  await checkEmptyRoomLifecycle();
   await checkCostLimits();
   await checkPaidCredits();
   const idleOrigin = `http://idle.localhost:${worker.port}`;
@@ -935,11 +1016,22 @@ try {
   assert.equal(await third.getByRole("dialog").count(), 0);
   pass("the owner clears data, and one visitor cannot flood the app");
 
+  const emptyRoomVisitor = await visitor(`${origin}/`, "192.0.2.88");
+  await run(emptyRoomVisitor, `enter({ name: "Zoe", code: "EMPTY" })`);
+  await run(emptyRoomVisitor, `room.set("secret", "temp"); room.leave()`);
+  const emptyAlarm = async () => (await fetch(`${origin}/room-alarm?room=${hostname}/EMPTY`)).json();
+  for (const deadline = Date.now() + 8_000; (await emptyAlarm()) === null; ) {
+    assert.ok(Date.now() < deadline, "The empty room did not schedule its alarm.");
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  await emptyRoomVisitor.context().close();
+
   await publish("deleted");
   await runCauseEffect(deleteLiveData(link));
   await until(second, `log.some(([name, reason]) => name === "closed" && reason === "ended")`);
+  assert.equal(await emptyAlarm(), null);
   assert.equal(await runCauseEffect(readLiveData(link)), null);
-  pass("deleting the app closes its rooms and deletes its data");
+  pass("deleting the app closes its rooms, deletes empty rooms and deletes its data");
   assert.deepEqual(problems, []);
   report.passed = true;
 } finally {
