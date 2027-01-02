@@ -996,13 +996,6 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
                           y2={marker().y}
                           stroke={marker().color}
                         />
-                        <circle
-                          class="openbot-chart-live-pulse"
-                          cx={marker().x}
-                          cy={marker().y}
-                          r={DOT_RADIUS}
-                          fill={marker().color}
-                        />
                       </g>
                     )}
                   </For>
@@ -1092,6 +1085,22 @@ export function TrendChart(props: TrendChartProps & Readonly<{ variant: "line" |
               <ReferenceLabels shapes={references()} />
               <Show when={hasMarkers()}>
                 <MarkerLabels glyphs={glyphs()} y={markerY()} activeRow={activeIndex()} />
+              </Show>
+              <Show when={isLive()}>
+                <For each={endMarkers()} keyed={false}>
+                  {(marker) => (
+                    <span
+                      class={["openbot-chart-live-pulse", { "is-dimmed": series.isDimmed(marker().key) }]}
+                      style={{
+                        "--chart-live": marker().color,
+                        left: `${marker().x - DOT_RADIUS}px`,
+                        top: `${marker().y - DOT_RADIUS}px`,
+                        width: `${DOT_RADIUS * 2}px`,
+                        height: `${DOT_RADIUS * 2}px`,
+                      }}
+                    />
+                  )}
+                </For>
               </Show>
               <Show when={endMarkerKind() === "value" || isLive()}>
                 <For each={endMarkers()} keyed={false}>

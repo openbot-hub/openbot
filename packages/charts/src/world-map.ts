@@ -21,7 +21,14 @@ export type WorldView = "world" | "region" | "globe";
 
 type Shape = Readonly<{ type: "MultiPolygon"; coordinates: number[][][][] }>;
 
-export type WorldLand = Readonly<{ key: string; code: string | null; shape: Shape; main: Shape; center: LonLat }>;
+export type WorldLand = Readonly<{
+  key: string;
+  code: string | null;
+  shape: Shape;
+  main: Shape;
+  center: LonLat;
+  reach: number;
+}>;
 
 export type MapFrame = Readonly<{ width: number; height: number }>;
 
@@ -42,6 +49,7 @@ const REGION_CLIP = 75;
 const REGION_REACH = 50;
 const GLOBE_PADDING = 10;
 const HORIZON = Math.PI / 2;
+const MEASURE_SCALE = 150;
 const MEASURE_FRAME: MapFrame = { width: 1000, height: 1000 };
 const LABEL_PROBES: readonly LonLat[] = [
   [0, 0],
@@ -81,7 +89,11 @@ function largest(shape: Shape): Shape {
 
 function land(key: string, code: string | null, shape: Shape): WorldLand {
   const main = largest(shape);
-  return { key, code, shape, main, center: geoCentroid(main) };
+  const center = geoCentroid(main);
+  let reach = 0;
+  for (const [edge] of shape.coordinates)
+    for (const [lon = 0, lat = 0] of edge ?? []) reach = Math.max(reach, geoDistance(center, [lon, lat]));
+  return { key, code, shape, main, center, reach };
 }
 
 function joined(topology: Topology, outlines: readonly Outline[]): Shape {
@@ -159,14 +171,28 @@ function countryArea(codes: readonly string[]): GeoPermissibleObjects {
   };
 }
 
+type MapBounds = Readonly<{ left: number; top: number; right: number; bottom: number }>;
+
+let worldBounds: MapBounds | undefined;
+
+function readWorldBounds(): MapBounds {
+  const [[left, top], [right, bottom]] = geoPath(geoEqualEarth().scale(MEASURE_SCALE).translate([0, 0])).bounds({
+    type: "MultiPolygon",
+    coordinates: worldLands().flatMap((entry) => entry.shape.coordinates),
+  });
+  return { left, top, right, bottom };
+}
+
 export function worldProjection(frame: MapFrame): GeoProjection {
-  return geoEqualEarth().fitExtent(
-    [
-      [MAP_PADDING, MAP_PADDING],
-      [frame.width - MAP_PADDING, frame.height - MAP_PADDING],
-    ],
-    { type: "MultiPolygon", coordinates: worldLands().flatMap((entry) => entry.shape.coordinates) },
+  worldBounds ??= readWorldBounds();
+  const { left, top, right, bottom } = worldBounds;
+  const zoom = Math.min(
+    (frame.width - MAP_PADDING * 2) / (right - left),
+    (frame.height - MAP_PADDING * 2) / (bottom - top),
   );
+  return geoEqualEarth()
+    .scale(MEASURE_SCALE * zoom)
+    .translate([(frame.width - zoom * (left + right)) / 2, (frame.height - zoom * (top + bottom)) / 2]);
 }
 
 function countryCenters(codes: readonly string[]): LonLat[] {
@@ -219,7 +245,11 @@ export function globeProjection(center: LonLat, frame: MapFrame): GeoProjection 
     .clipAngle(90)
     .scale(globeRadius(frame))
     .translate([frame.width / 2, frame.height / 2])
-    .precision(0.5);
+    .precision(0);
+}
+
+export function isBehindGlobe(land: WorldLand, center: LonLat): boolean {
+  return geoDistance([...center], [...land.center]) > HORIZON + land.reach;
 }
 
 export function shapeWriter(projection: GeoProjection, digits: number): (shape: GeoPermissibleObjects) => string {

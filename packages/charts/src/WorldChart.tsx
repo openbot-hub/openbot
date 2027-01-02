@@ -16,6 +16,7 @@ import {
   globeProjection,
   globeRadius,
   graticulePath,
+  isBehindGlobe,
   isPointCountry,
   isRegion,
   type LonLat,
@@ -128,7 +129,8 @@ export function WorldChart(props: WorldChartProps) {
   });
   const paths = createMemo(() => {
     const write = shapeWriter(projection(), SHAPE_DIGITS);
-    return worldLands().map((land) => write(land.shape));
+    const center = view() === "globe" ? turn.center() : null;
+    return worldLands().map((land) => (center && isBehindGlobe(land, center) ? "" : write(land.shape)));
   });
   const pointOf = (code: string) => {
     const center = countryCenter(code);

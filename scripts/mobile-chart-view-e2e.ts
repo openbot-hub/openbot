@@ -450,7 +450,7 @@ async function main(): Promise<void> {
             assert.match(frankfurt, /Median/u);
             assert.match(frankfurt, /60/u);
           } else if (id === "live") {
-            await page.locator(".openbot-chart-live").waitFor();
+            await page.locator(".openbot-chart-live-pulse").waitFor();
             await plot.press("End");
             assert.match(await tooltip.innerText(), /10:29/u);
           } else if (id === "map" || id === "globe") {

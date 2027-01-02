@@ -475,9 +475,15 @@
 }
 
 .openbot-chart-live-pulse {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: openbot-chart-live 2s var(--openbot-ease-out) infinite;
+  position: absolute;
+  border-radius: 50%;
+  background: var(--chart-live);
+  opacity: 0;
+  animation: openbot-chart-live 2s var(--openbot-ease-out) 900ms infinite;
+}
+
+.openbot-chart-live-pulse.is-dimmed {
+  animation: none;
 }
 
 .openbot-chart-live.is-dimmed {
