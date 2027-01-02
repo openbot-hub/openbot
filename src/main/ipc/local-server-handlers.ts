@@ -24,6 +24,7 @@ export function localServerIpcHandlers({
       create: payloadHandler(stringPayload("name", INPUT_LIMITS.serverName), (name) =>
         runCauseEffect(available().create(name)),
       ),
+      publish: payloadHandler(stringPayload("serverId"), (serverId) => runCauseEffect(available().publish(serverId))),
       restart: payloadHandler(stringPayload("serverId"), (serverId) => runCauseEffect(available().restart(serverId))),
       delete: payloadHandler(stringPayload("serverId"), (serverId) => runCauseEffect(available().delete(serverId))),
     },

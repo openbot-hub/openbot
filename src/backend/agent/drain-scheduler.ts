@@ -2440,14 +2440,19 @@ export class DrainScheduler {
       this.#pushStartingMessages(snapshot, batch, channelDelivery);
       this.#conversation.emitConversation(snapshot);
 
-      const inOwnChat = (providerThreadId: string) =>
+      const answersUser =
         !reminder &&
         planNote === undefined &&
-        taskId === null &&
         !ownSession &&
-        !channelDelivery &&
         !messagingDelivery &&
-        batch.every((item) => item.delivery.sender.kind === "user" || retriedIds.has(item.delivery.id)) &&
+        batch.every((item) => item.delivery.sender.kind === "user" || retriedIds.has(item.delivery.id));
+      const answersInSideChat =
+        answersUser &&
+        (channelDelivery ? this.#channels?.deliveryAnswersPerson(delivery.id) === true : taskId !== null);
+      const inOwnChat = (providerThreadId: string) =>
+        answersUser &&
+        taskId === null &&
+        !channelDelivery &&
         this.#conversation.publicThreadId(agent.id, providerThreadId) === this.#store.get(agent.id)?.threadId;
       let reference = null;
       if (
@@ -2584,7 +2589,7 @@ export class DrainScheduler {
               ),
             wakeAfterCommands: inOwnChat(providerThreadId),
             continueCutAnswer: inOwnChat(providerThreadId),
-            promptSuggestions: inOwnChat(providerThreadId),
+            promptSuggestions: answersInSideChat || inOwnChat(providerThreadId),
             ...(client.provider === "claude" && batch.some((item) => heardWhileWritten(this.#hooks, item.delivery.id))
               ? { speaksReply: true }
               : {}),

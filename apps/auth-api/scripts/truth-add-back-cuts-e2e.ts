@@ -41,8 +41,11 @@ const CANDIDATES = 24;
 const candidates = (prefix: string) => Array.from({ length: CANDIDATES }, (_, index) => `${prefix}${index + 1}`);
 const BATCH_CANDIDATES = candidates("h-batch-");
 const ACTIVITY_CANDIDATES = candidates("act-");
+const ACTIVITY_OUTAGE_CANDIDATES = candidates("act-out-");
 const BATCH_REVOKE = "h-batch-revoke";
 const BATCH_MEMBER = "h-batch-member";
+const BATCH_FLUSH_RACE = "h-batch-flush-race";
+const BATCH_END_RACE = "h-batch-end-race";
 const SINK_LIMIT_MS = 15_000;
 const LATE_SINK_MS = 18_000;
 const ACTIVITY_REVOKED = "act-revoked";
@@ -77,6 +80,8 @@ const HOSTS = [
   "h-members-down",
   BATCH_REVOKE,
   BATCH_MEMBER,
+  BATCH_FLUSH_RACE,
+  BATCH_END_RACE,
   REGISTER_REPEAT,
   REGISTER_ROTATE,
   REGISTER_OTHER,
@@ -167,7 +172,7 @@ function seedSql(usedAt: number): string {
       );
     }
   }
-  for (const userId of [...ACTIVITY_CANDIDATES, ACTIVITY_REVOKED]) {
+  for (const userId of [...ACTIVITY_CANDIDATES, ...ACTIVITY_OUTAGE_CANDIDATES, ACTIVITY_REVOKED]) {
     const revokedAt = userId === ACTIVITY_REVOKED ? 1 : "NULL";
     rows.push(
       `INSERT INTO users(id, identity_key, email, name, created_at, updated_at) VALUES (${quote(userId)}, ${quote(`email:${userId}@example.test`)}, ${quote(`${userId}@example.test`)}, ${quote(userId)}, 1, 1);`,
@@ -393,12 +398,14 @@ async function runSide(side: SideName): Promise<SideResult> {
   const call = caller(worker);
   const batchShard = await sameShard(call, BATCH_CANDIDATES, (id) => id);
   const activityShard = await sameShard(call, ACTIVITY_CANDIDATES, (id) => `auth-${id}`);
+  const activityOutageShard = await sameShard(call, ACTIVITY_OUTAGE_CANDIDATES, (id) => `auth-${id}`);
   const BATCH_HOSTS = batchShard.hosts;
   const BATCH_RETRY = batchShard.retry;
   const BATCH_NEIGHBOR = batchShard.neighbor;
   const ACTIVITY_USERS = activityShard.hosts;
   const ACTIVITY_RETRY = activityShard.retry;
   const ACTIVITY_NEIGHBOR = activityShard.neighbor;
+  const ACTIVITY_OUTAGE_USERS = [...activityOutageShard.hosts, activityOutageShard.retry, activityOutageShard.neighbor];
   const ACTIVITY_LATE =
     ACTIVITY_CANDIDATES.find((id) => ![...ACTIVITY_USERS, ACTIVITY_RETRY, ACTIVITY_NEIGHBOR].includes(id)) ?? "";
   const start = (userId: string, hostId: string) =>
@@ -622,6 +629,72 @@ async function runSide(side: SideName): Promise<SideResult> {
       { alarm: memberCopy.alarm, d1Sessions: memberRows, endedSessions: memberEvents },
     );
 
+    const raceFirst = await start("a", BATCH_FLUSH_RACE);
+    const raceAlarm = call(OBJECT, { op: "alarm-copy", hostIds: [BATCH_FLUSH_RACE] });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const raceSecond = await start("c", BATCH_FLUSH_RACE);
+    const raceRemoved = await call(OBJECT, {
+      op: "remove-member",
+      hostId: BATCH_FLUSH_RACE,
+      membershipId: membershipId(BATCH_FLUSH_RACE, "c"),
+    });
+    await raceAlarm;
+    const raceRows = await sessions(BATCH_FLUSH_RACE);
+    const raceObject = (await call(OBJECT, { op: "object", hostId: BATCH_FLUSH_RACE })).object;
+    check(
+      "batch cut: a forced flush during an in-flight alarm copy still copies a newly started session before member removal",
+      false,
+      raceFirst.ok &&
+        raceSecond.ok &&
+        raceRemoved.ok &&
+        once(raceRemoved.endedSessions ?? [], raceSecond.sessionId) &&
+        raceRows.some((row) => row.session_id === raceSecond.sessionId && row.ended_at !== null) &&
+        (raceObject?.pending.count ?? -1) === 0,
+      {
+        first: raceFirst.sessionId,
+        second: raceSecond.sessionId,
+        endedSessions: raceRemoved.endedSessions,
+        d1Sessions: raceRows,
+        pending: raceObject?.pending,
+      },
+    );
+
+    const endRaceStarted = await start("a", BATCH_END_RACE);
+    const endRaceAlarm = call(OBJECT, { op: "alarm-copy", hostIds: [BATCH_END_RACE] });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const endRaceForced = call(OBJECT, { op: "flush", hostId: BATCH_END_RACE });
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const endRaceEnded = await end("a", endRaceStarted.sessionId);
+    const endRaceForcedResult = await endRaceForced;
+    await endRaceAlarm;
+    await call(OBJECT, { op: "flush", hostId: BATCH_END_RACE });
+    const endRaceD1Row = (await sessions(BATCH_END_RACE)).find((row) => row.session_id === endRaceStarted.sessionId);
+    const endRaceSynced = await call(OBJECT, {
+      op: "remove-member",
+      hostId: BATCH_END_RACE,
+      membershipId: membershipId(BATCH_END_RACE, "f"),
+    });
+    const endRaceObject = (await call(OBJECT, { op: "object", hostId: BATCH_END_RACE })).object;
+    const endRaceTicket = await ticket(OBJECT, "a", endRaceStarted.sessionId);
+    check(
+      "batch cut: an in-flight alarm copy does not delete an ended outbox row after a forced flush",
+      false,
+      endRaceStarted.ok &&
+        endRaceForcedResult.ok &&
+        endRaceEnded.ok &&
+        endRaceSynced.ok &&
+        endRaceD1Row !== undefined &&
+        endRaceD1Row.ended_at !== null &&
+        !(endRaceObject?.sessions.includes(endRaceStarted.sessionId ?? "") ?? true) &&
+        !endRaceTicket.ok,
+      {
+        sessionId: endRaceStarted.sessionId,
+        d1Row: endRaceD1Row,
+        objectSessions: endRaceObject?.sessions,
+        ticket: { ok: endRaceTicket.ok, code: endRaceTicket.code },
+      },
+    );
+
     const retryStart = await start("a", BATCH_RETRY);
     const neighborStart = await start("b", BATCH_NEIGHBOR);
     await d1(
@@ -651,6 +724,46 @@ async function runSide(side: SideName): Promise<SideResult> {
         d1Neighbor: neighborRows,
         d1Retried: retriedRows,
       },
+    );
+
+    const outageHosts = [...BATCH_HOSTS, BATCH_RETRY, BATCH_NEIGHBOR];
+    const outageStarts: ProbeResult[] = [];
+    for (const hostId of outageHosts) outageStarts.push(await start("c", hostId));
+    await d1(
+      `CREATE TRIGGER ${COPY_FAIL_TRIGGER} BEFORE INSERT ON remote_sessions BEGIN SELECT RAISE(ABORT, 'D1_ERROR: Database is overloaded'); END`,
+    );
+    const outageCopy = await call(OBJECT, { op: "alarm-copy", hostIds: outageHosts });
+    await d1(`DROP TRIGGER ${COPY_FAIL_TRIGGER}`);
+    for (const hostId of outageHosts) await call(OBJECT, { op: "flush", hostId });
+    check(
+      "batch cut: a D1 overload does not amplify a 6-host sink window into 1+N sequential D1 batches",
+      false,
+      outageStarts.every((started) => started.ok) && (side === "old" || outageCopy.alarm?.sink.length === 1),
+      {
+        startsOk: outageStarts.every((started) => started.ok),
+        sinkBatches: outageCopy.alarm?.sink.length,
+        sink: outageCopy.alarm?.sink,
+      },
+    );
+
+    const twoBadStarts: ProbeResult[] = [];
+    for (const hostId of outageHosts) twoBadStarts.push(await start("owner", hostId));
+    const twoBadIds = outageHosts.slice(0, 2);
+    await d1(
+      `CREATE TRIGGER ${COPY_FAIL_TRIGGER} BEFORE INSERT ON remote_sessions WHEN NEW.host_id IN ('${twoBadIds[0]}','${twoBadIds[1]}') BEGIN SELECT RAISE(ABORT, 'bad row'); END`,
+    );
+    const twoBadCopy = await call(OBJECT, { op: "alarm-copy", hostIds: outageHosts });
+    await d1(`DROP TRIGGER ${COPY_FAIL_TRIGGER}`);
+    const twoBadPending = twoBadCopy.alarm?.hosts.map((host) => host.pending.count) ?? [];
+    for (const hostId of twoBadIds) await call(OBJECT, { op: "flush", hostId });
+    check(
+      "batch cut: two failing hosts in a 6-host sink window do not delay the 4 healthy hosts",
+      false,
+      twoBadStarts.every((started) => started.ok) &&
+        twoBadPending.length === outageHosts.length &&
+        twoBadPending.slice(0, 2).every((count) => count === 1) &&
+        twoBadPending.slice(2).every((count) => count === 0),
+      { bad: twoBadIds, pending: twoBadPending, sink: twoBadCopy.alarm?.sink },
     );
 
     const usedAt = Date.now();
@@ -697,6 +810,27 @@ async function runSide(side: SideName): Promise<SideResult> {
         typeof failedObjectCopy?.alarmAt === "number" &&
         neighborActivityRow?.last_used_at === usedAt,
       { activity: failedActivity.activity, rows: [failedActivityRow, neighborActivityRow] },
+    );
+
+    await d1(
+      `CREATE TRIGGER ${ACTIVITY_FAIL_TRIGGER} BEFORE UPDATE ON auth_sessions BEGIN SELECT RAISE(ABORT, 'D1_ERROR: Database is overloaded'); END`,
+    );
+    const activityOutage = await call(OBJECT, {
+      op: "activity-copy",
+      userIds: ACTIVITY_OUTAGE_USERS,
+      usedAt,
+    });
+    await d1(`DROP TRIGGER ${ACTIVITY_FAIL_TRIGGER}`);
+    check(
+      "activity cut: a D1 overload does not amplify a 6-account sink window into 1+N sequential D1 batches",
+      false,
+      (activityOutage.activity?.touches.every((touch) => touch === "updated") ?? false) &&
+        (side === "old" || activityOutage.activity?.sink.length === 1),
+      {
+        touches: activityOutage.activity?.touches,
+        sinkBatches: activityOutage.activity?.sink.length,
+        sink: activityOutage.activity?.sink,
+      },
     );
 
     await call(OBJECT, { op: "late-activity-sink", userId: ACTIVITY_LATE, lateByMs: LATE_SINK_MS });

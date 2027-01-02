@@ -3596,6 +3596,13 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   answers after that, so the web client then reads the new name from the account (#47563). The child waits
   at most 5 s, less than the 15 s limit of the desktop app's own request. When the account service does not
   answer, the rename still succeeds and the registration is tried again, as below.
+- **Removal from the account.** Each registration sends `automatic: true`, except the one that the user starts with
+  **Publish this server** (`local-servers:publish`). Thus a server that its owner removed on another device stays
+  removed, as the main server does (409 `host_removed`, #47600). `LocalServers` checks the registration when the
+  account list no longer has a published server, and when the account refuses its members or invitations with
+  `remote_permission_denied`. On `host_removed` it sends `unpublish` to the child, and the summary gets
+  `removedFromAccount: true`, which turns the switch off and unlocks it. `state` stays `online`, because this
+  computer still reaches the child. The mark is in memory: after a restart the account gives the same answer.
 - **Account.** While the desktop app is signed in, `LocalServers` registers each running server for
   the account (`centralAuth.registerRemoteHost`), with the child's key, its name, and its owner member
   as the owner membership. The ready line carries that member id. The desktop app keeps the machine
@@ -3611,7 +3618,7 @@ the server as a joined server with `thisComputer: true`. `kind` stays `"remote"`
   again after 1 s, doubled each time up to 60 s with ±20 % jitter, or after the `Retry-After` of a
   429 (at most 1 hour, as for the account session retry). A 4xx answer other than 408 and 429 stops
   the retries. A retry stops if the child has ended or no account is signed in. For a published
-  server, it only resumes a pending key change or sends a changed name. The wait does not hold the account step lock.
+  server, it resumes a pending key change or registers the server again. The wait does not hold the account step lock.
   The desktop sends `publish` one time, so the child does the later retries: when the first publish
   fails, or when the host phase is `error` (for example, the WebRTC bridge window stopped), the
   `HostedServerStartRetry` of the child calls `publishLocalServer` again, with the same delays as the
