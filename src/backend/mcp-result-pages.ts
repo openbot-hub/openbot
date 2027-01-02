@@ -8,6 +8,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { redactPostText } from "@openbot/logging";
+import { capMcpContentImages, MAX_IMAGES_PER_TOOL_RESULT } from "./image-context-compaction";
 import type { ApprovalRefusalRewriter } from "./mcp-approval-filter";
 import { dataMissingFromText } from "./mcp-result-text";
 import { capHeadTailText } from "./model-text-limit";
@@ -169,9 +170,11 @@ function safeMcpResult(result: CallToolResult): CallToolResult {
   if (result.structuredContent && !isDynamicRecord(masked.structuredContent))
     return failed(`${outcome(result.isError === true)} OpenBot could not mask the reply.`);
   const safeContent = content.map(safeBlock);
-  const contentUnchanged = safeContent.every((block, index) => block === content[index]);
+  const boundedContent = capMcpContentImages(safeContent, MAX_IMAGES_PER_TOOL_RESULT);
+  const contentUnchanged =
+    boundedContent === safeContent && safeContent.every((block, index) => block === content[index]);
   if (contentUnchanged && masked === details) return result;
-  return { ...masked, content: safeContent };
+  return { ...masked, content: [...boundedContent] };
 }
 
 function splitTextBlock(item: Extract<ContentBlock, { type: "text" }>): ContentBlock[] {

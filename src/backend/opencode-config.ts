@@ -356,6 +356,7 @@ interface OpenCodePluginAddresses {
   readonly goKey?: string | null;
   readonly accountModels?: string | null;
   readonly nulText?: string | null;
+  readonly imageCompaction?: string | null;
   readonly thinkingLimit?: string | null;
   readonly mediaProvider?: string | null;
   readonly discoveredModels?: OpenCodePluginEntry | null;
@@ -389,9 +390,14 @@ function mergeOpenCodeConfig(
   const thinkingLimit = plugins.thinkingLimit
     ? { package: plugins.thinkingLimit, options: { savedLimits: savedOutputLimits(providers) } }
     : null;
-  const loaded = [goPlugin, plugins.nulText, thinkingLimit, plugins.mediaProvider, plugins.discoveredModels].filter(
-    (plugin) => plugin != null,
-  );
+  const loaded = [
+    goPlugin,
+    plugins.nulText,
+    plugins.imageCompaction,
+    thinkingLimit,
+    plugins.mediaProvider,
+    plugins.discoveredModels,
+  ].filter((plugin) => plugin != null);
   return {
     ...base,
     agent: OPENCODE_TITLE_OFF,
