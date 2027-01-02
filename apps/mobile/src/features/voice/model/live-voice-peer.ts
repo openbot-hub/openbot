@@ -17,7 +17,7 @@ export interface LiveVoicePeer {
   answer: (sdp: string) => Promise<void>;
   setMicrophone: (enabled: boolean) => void;
   setReplyAudible: (audible: boolean) => void;
-  level: (speaking: boolean) => Promise<number>;
+  levels: () => Promise<{ microphone: number; reply: number }>;
   close: () => void;
 }
 
@@ -79,9 +79,9 @@ function connectedPeer(
       audible = next;
       if (reply) reply.enabled = next;
     },
-    level: async (speaking) => {
+    levels: async () => {
       const reports: Map<string, unknown> = await connection.getStats();
-      return gptLiveLevel(reports.values(), speaking);
+      return { microphone: gptLiveLevel(reports.values(), false), reply: gptLiveLevel(reports.values(), true) };
     },
     close() {
       closed = true;
@@ -128,10 +128,7 @@ export async function watchLivePeer(events: LiveVoicePeerEvents): Promise<LiveVo
       audible = next;
       if (offered) link.setAudible(next);
     },
-    level: (speaking) => {
-      const { microphone, reply } = link.levels();
-      return Promise.resolve(speaking ? reply : microphone);
-    },
+    levels: () => Promise.resolve(link.levels()),
     close() {
       closed = true;
       stopEvents();

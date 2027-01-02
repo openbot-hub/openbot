@@ -23,6 +23,9 @@ import {
 
 const EVENTS_CHANNEL = "oai-events";
 const DISCONNECTED_WAIT_MS = 5_000;
+const AUDIBLE_REPLY_LEVEL = 0.3;
+const REPLY_PAUSE_MS = 400;
+const REPLY_CONTINUES_MS = 3_000;
 
 export type SaveLiveLanguage = (language: WhisperLanguage) => Promise<void>;
 
@@ -78,8 +81,12 @@ export function createCodexLiveConversation(
   let step: LiveStep = "starting";
   let muted = deps.startMuted === true;
   let currentReply: unknown = null;
+  let stepAfterReply: LiveStep | null = null;
+  let replyHeardAt = Number.NEGATIVE_INFINITY;
+  let talkedOverReply = false;
+  let silencedUntilQuiet = false;
   let silencedTurn: unknown = null;
-  let silenceNextReply = false;
+  let silenceNextReplyUntil = 0;
   let holding = false;
   let awaitingAgent = false;
   let ending: GoodbyeWait | null = null;
@@ -105,12 +112,55 @@ export function createCodexLiveConversation(
     },
   });
 
-  function setStep(next: LiveStep): void {
+  function showStep(next: LiveStep): void {
     step = next;
-    if (next !== "thinking") awaitingAgent = false;
     setState((draft) => {
       draft.step = next;
     });
+  }
+
+  function setStep(next: LiveStep): void {
+    stepAfterReply = null;
+    if (next !== "thinking") awaitingAgent = false;
+    showStep(next);
+  }
+
+  function replySounds(): boolean {
+    return performance.now() - replyHeardAt < REPLY_PAUSE_MS;
+  }
+
+  function replyAudible(): boolean {
+    return !reply.muted && replySounds();
+  }
+
+  function setReplyMuted(next: boolean): void {
+    silencedUntilQuiet = false;
+    reply.muted = next;
+  }
+
+  function unmuteAfterSound(): void {
+    if (reply.muted && replySounds()) silencedUntilQuiet = true;
+    else setReplyMuted(false);
+  }
+
+  function silencesNextReply(): boolean {
+    return performance.now() < silenceNextReplyUntil;
+  }
+
+  function setStepAfterReply(next: LiveStep): void {
+    if (step === "speaking" && replyAudible()) stepAfterReply = next;
+    else setStep(next);
+  }
+
+  function followReplySound(samples: Float32Array<ArrayBuffer>): void {
+    if (replyMeter && loudness(replyMeter, samples) >= AUDIBLE_REPLY_LEVEL) replyHeardAt = performance.now();
+    if (silencedUntilQuiet && !replySounds()) setReplyMuted(false);
+    if (stepAfterReply) {
+      if (!replyAudible()) setStep(stepAfterReply);
+    } else if ((step === "listening" || step === "thinking") && replyAudible()) {
+      stepAfterReply = step;
+      showStep("speaking");
+    }
   }
 
   function stopCall(call: string): void {
@@ -186,7 +236,7 @@ export function createCodexLiveConversation(
 
   function endWhenAsked(heard: string): void {
     if (ending || !voiceCallEnding(heard, deps.agentName())) return;
-    ending = waitForGoodbye(deps.end, step === "speaking");
+    ending = waitForGoodbye(deps.end, step === "speaking" && currentReply !== null);
     updateMicrophone();
   }
 
@@ -212,42 +262,54 @@ export function createCodexLiveConversation(
     if (typeof event !== "object" || event === null || !("type" in event)) return;
     if (event.type === "delegation.created") {
       awaitingAgent = true;
-      if (step !== "speaking" && !silenceNextReply) setStep("thinking");
+      if ((step !== "speaking" || stepAfterReply) && silenceNextReplyUntil !== Number.POSITIVE_INFINITY)
+        setStepAfterReply("thinking");
       return;
     }
     if (!("turn" in event)) return;
     const turn = event.turn;
     if (typeof turn !== "object" || turn === null || !("id" in turn) || !("role" in turn)) return;
     if (event.type === "turn.created" && turn.role === "user") {
-      silenceNextReply = false;
+      silenceNextReplyUntil = 0;
       holding = false;
-      if (silencedTurn === null) reply.muted = false;
-      setStep("listening");
+      talkedOverReply = true;
+      if (silencedTurn === null) unmuteAfterSound();
+      setStepAfterReply("listening");
     } else if (event.type === "turn.done" && turn.role === "user") {
-      if (step !== "speaking" && !silenceNextReply) setStep("thinking");
+      if (silenceNextReplyUntil > 0)
+        silenceNextReplyUntil = Math.max(silenceNextReplyUntil, performance.now() + REPLY_CONTINUES_MS);
+      else if (step !== "speaking" || stepAfterReply) setStepAfterReply("thinking");
     } else if (event.type === "turn.created" && turn.role === "assistant") {
       ending?.replyStarted();
       currentReply = turn.id;
-      if (silenceNextReply) {
-        silenceNextReply = false;
+      talkedOverReply = false;
+      const silenced = silencesNextReply();
+      silenceNextReplyUntil = 0;
+      if (silenced) {
         silencedTurn = turn.id;
         return;
       }
+      if (silencedTurn === null && !holding) setReplyMuted(false);
       setStep("speaking");
     } else if (event.type === "turn.done" && turn.role === "assistant") {
-      if (turn.id === currentReply) ending?.replyDone();
+      const isCurrentReply = turn.id === currentReply;
+      if (isCurrentReply) {
+        ending?.replyDone();
+        currentReply = null;
+      }
       if (silencedTurn === turn.id) {
         silencedTurn = null;
-        reply.muted = false;
+        if (!silencesNextReply()) unmuteAfterSound();
         return;
       }
-      if (step === "speaking") setStep("listening");
+      if (isCurrentReply && step === "speaking" && !stepAfterReply) setStepAfterReply("listening");
     }
   }
 
   function startMeter(): void {
     const samples = new Float32Array(512);
     meterTimer = setInterval(() => {
+      followReplySound(samples);
       const analyser = step === "speaking" && !holding ? replyMeter : microphoneMeter;
       const level = analyser && !(step !== "speaking" && muted) ? loudness(analyser, samples) : 0;
       if (
@@ -277,9 +339,11 @@ export function createCodexLiveConversation(
     failed = false;
     currentReply = null;
     silencedTurn = null;
-    silenceNextReply = false;
+    silenceNextReplyUntil = 0;
     holding = false;
-    reply.muted = false;
+    talkedOverReply = false;
+    replyHeardAt = Number.NEGATIVE_INFINITY;
+    setReplyMuted(false);
     try {
       microphone = await liveMicrophone.open();
     } catch (error) {
@@ -387,16 +451,18 @@ export function createCodexLiveConversation(
   });
 
   function holdReply(): void {
+    if (silenceNextReplyUntil !== Number.POSITIVE_INFINITY) silenceNextReplyUntil = 0;
     if (step !== "speaking" && (step !== "thinking" || awaitingAgent)) return;
     holding = true;
-    reply.muted = true;
+    talkedOverReply = false;
+    setReplyMuted(true);
   }
 
   function endHold(stopReply: boolean): void {
     if (!holding) return;
     holding = false;
-    if (stopReply) interrupt();
-    if (silencedTurn === null && !silenceNextReply) reply.muted = false;
+    if (stopReply && !(step === "thinking" && awaitingAgent)) interrupt();
+    if (silencedTurn === null && !silencesNextReply()) setReplyMuted(false);
   }
 
   function applyMute(disableInput: boolean): void {
@@ -428,9 +494,12 @@ export function createCodexLiveConversation(
       return;
     }
     if (step !== "speaking" && step !== "thinking") return;
-    if (step === "speaking") silencedTurn = currentReply;
-    else silenceNextReply = true;
-    reply.muted = true;
+    if (step === "thinking") silenceNextReplyUntil = Number.POSITIVE_INFINITY;
+    else {
+      silencedTurn = currentReply;
+      if (talkedOverReply) silenceNextReplyUntil = performance.now() + REPLY_CONTINUES_MS;
+    }
+    setReplyMuted(true);
     setStep("listening");
   }
 
