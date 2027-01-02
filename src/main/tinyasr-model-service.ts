@@ -235,6 +235,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     if ((yield* wanted).length === 0) return false;
     const download = Effect.gen({ self: this }, function* () {
       if (this.#preparation) yield* Fiber.await(this.#preparation);
+      if (options?.replacePrevious && this.#cancelled) return;
       const missing = yield* wanted;
       const english = required.filter((file) => file.unpackedName === TINYASR_DEFAULT_PACK_NAME);
       if (!(yield* this.#isUsable(english))) return;
