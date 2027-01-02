@@ -332,6 +332,8 @@ export const messages = {
   "browser.location.allow": "سماح",
   "browser.location.allowAlways": "السماح دائمًا",
   "browser.location.retry": "تعذر الحصول على موقع هذا الجهاز. انقر على سماح للمحاولة مرة أخرى، أو انقر على حظر.",
+  "browser.location.unsupported":
+    "لا يمكن لهذا الكمبيوتر مشاركة موقعه. أجب عن هذا الطلب في تطبيق OpenBot على الهاتف، أو انقر على حظر.",
   "browser.location.denied":
     "لم يشارك هذا الجهاز موقعه. شغّل الموقع لـ OpenBot في إعدادات هذا الجهاز أو المتصفح، ثم انقر على سماح مرة أخرى. لإيقاف الطلب، انقر على حظر.",
   "browser.location.deniedMac":

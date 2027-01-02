@@ -11,7 +11,9 @@ interface ObjcRuntime {
   sel: (name: string) => unknown;
   getClass: (name: string) => unknown;
   sendPointer: (receiver: unknown, selector: unknown) => unknown;
-  sendPid: (receiver: unknown, selector: unknown) => number;
+  sendVoid: (receiver: unknown, selector: unknown) => void;
+  sendInt32: (receiver: unknown, selector: unknown) => number;
+  sendGetBool: (receiver: unknown, selector: unknown) => boolean;
   sendRespondsTo: (receiver: unknown, selector: unknown, query: unknown) => boolean;
   sendBool: (receiver: unknown, selector: unknown, value: boolean) => void;
   sendCString: (receiver: unknown, selector: unknown, value: string) => unknown;
@@ -27,7 +29,7 @@ const ANIMATION_BEHAVIOR_NONE = 2;
 
 let runtime: ObjcRuntime | null = null;
 
-function objcRuntime(): ObjcRuntime {
+export function objcRuntime(): ObjcRuntime {
   if (runtime) return runtime;
   const koffi: typeof Koffi = requireModule("koffi");
   const objc = koffi.load("/usr/lib/libobjc.A.dylib");
@@ -36,7 +38,9 @@ function objcRuntime(): ObjcRuntime {
     sel: objc.func("void *sel_registerName(const char *name)"),
     getClass: objc.func("void *objc_getClass(const char *name)"),
     sendPointer: objc.func("objc_msgSend", "void *", ["void *", "void *"]),
-    sendPid: objc.func("objc_msgSend", "int32", ["void *", "void *"]),
+    sendVoid: objc.func("objc_msgSend", "void", ["void *", "void *"]),
+    sendInt32: objc.func("objc_msgSend", "int32", ["void *", "void *"]),
+    sendGetBool: objc.func("objc_msgSend", "bool", ["void *", "void *"]),
     sendRespondsTo: objc.func("objc_msgSend", "bool", ["void *", "void *", "void *"]),
     sendBool: objc.func("objc_msgSend", "void", ["void *", "void *", "bool"]),
     sendCString: objc.func("objc_msgSend", "void *", ["void *", "void *", "const char *"]),
@@ -53,7 +57,7 @@ export function isFrontmostMacApp(pid: number): boolean {
     const objc = objcRuntime();
     const workspace = objc.sendPointer(objc.getClass("NSWorkspace"), objc.sel("sharedWorkspace"));
     const app = workspace && objc.sendPointer(workspace, objc.sel("frontmostApplication"));
-    return !!app && objc.sendPid(app, objc.sel("processIdentifier")) === pid;
+    return !!app && objc.sendInt32(app, objc.sel("processIdentifier")) === pid;
   } catch {
     return false;
   }

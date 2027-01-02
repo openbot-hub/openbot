@@ -737,7 +737,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
     setPermissionAnswerPending(true);
     clearBrowserError();
     try {
-      const result = await answerLocationRequest(browser, deps.props.server?.kind === "remote", {
+      const result = await answerLocationRequest(browser, deps.props.server, {
         tabId,
         requestId,
         allow,
@@ -747,6 +747,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
         const key = deps.props.platform === "darwin" ? "browser.location.deniedMac" : "browser.location.denied";
         showBrowserError(currentText().t(key), target);
       }
+      if (result === "unsupported") showBrowserError(currentText().t("browser.location.unsupported"), target);
       if (result === "unavailable") showBrowserError(currentText().t("browser.location.retry"), target);
     } catch (error) {
       showBrowserError(currentText().t("browser.location.answerFailed"), target, error);

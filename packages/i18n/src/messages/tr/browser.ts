@@ -289,6 +289,8 @@ export const messages = {
   "browser.location.allow": "İzin ver",
   "browser.location.allowAlways": "Her zaman izin ver",
   "browser.location.retry": "Bu cihazın konumu alınamadı. Yeniden denemek için İzin ver'e veya Engelle'ye tıklayın.",
+  "browser.location.unsupported":
+    "Bu bilgisayar konumunu paylaşamıyor. Bu isteği telefondaki OpenBot uygulamasında yanıtlayın veya Engelle'ye tıklayın.",
   "browser.location.denied":
     "Bu cihaz konumunu paylaşmadı. Bu cihazın veya tarayıcının ayarlarında OpenBot için konumu açın, sonra yeniden İzin ver'e tıklayın. İsteği durdurmak için Engelle'ye tıklayın.",
   "browser.location.deniedMac":

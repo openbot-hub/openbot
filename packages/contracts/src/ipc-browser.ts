@@ -1,7 +1,7 @@
 import type { AvatarColor, AvatarHue } from "./ipc-agent-identity";
 import type { AttachmentDataInput } from "./ipc-attachments";
 import type { BrowserTabProfile } from "./ipc-browser-profiles";
-import { isDynamicRecord, isString } from "./runtime-values";
+import { isDynamicRecord, isOneOf, isString } from "./runtime-values";
 
 export interface BrowserTab {
   id: string;
@@ -35,6 +35,13 @@ export interface BrowserLocation {
   latitude: number;
   longitude: number;
   accuracyMeters: number | null;
+}
+
+const LOCATION_ACCESS = ["ready", "denied", "unanswered", "unsupported", "unknown"] as const;
+export type LocationAccess = (typeof LOCATION_ACCESS)[number];
+
+export function isLocationAccess(value: unknown): value is LocationAccess {
+  return isOneOf(LOCATION_ACCESS, value);
 }
 
 export interface BrowserPermissionAnswer {

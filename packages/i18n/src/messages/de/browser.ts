@@ -298,6 +298,8 @@ export const messages = {
   "browser.location.allowAlways": "Immer erlauben",
   "browser.location.retry":
     "Der Standort dieses Geräts ist nicht verfügbar. Klicke auf Erlauben, um es erneut zu versuchen, oder auf Blockieren.",
+  "browser.location.unsupported":
+    "Dieser Computer kann seinen Standort nicht freigeben. Beantworte diese Anfrage in der OpenBot-App auf dem Smartphone oder klicke auf Blockieren.",
   "browser.location.denied":
     "Dieses Gerät hat seinen Standort nicht freigegeben. Schalte den Standort für OpenBot in den Einstellungen dieses Geräts oder Browsers ein und klicke dann erneut auf Erlauben. Um die Anfrage zu beenden, klicke auf Blockieren.",
   "browser.location.deniedMac":

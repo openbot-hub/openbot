@@ -279,6 +279,7 @@ export const messages = {
   "browser.location.allow": "允许",
   "browser.location.allowAlways": "始终允许",
   "browser.location.retry": "无法获取此设备的位置。点按“允许”重试，或点按“阻止”。",
+  "browser.location.unsupported": "此电脑无法共享其位置。请在手机上的 OpenBot 应用中回应此请求，或点按“阻止”。",
   "browser.location.denied":
     "此设备未共享其位置。请在此设备或浏览器的设置中为 OpenBot 打开位置，然后再次点按“允许”。要停止此请求，请点按“阻止”。",
   "browser.location.deniedMac":

@@ -608,6 +608,7 @@ export function createWebConversationRuntime(
       reload: (tabId) => remote.reloadBrowserTab(tabId),
       stop: (tabId) => remote.stopBrowserTab(tabId),
       clearSiteData: (input) => remote.clearBrowserSiteData(input),
+      requestLocationAccess: async () => "ready",
       answerPermission: async () => {
         throw new Error(currentText().t("error.backend.browserPermissionsUnsupported"));
       },

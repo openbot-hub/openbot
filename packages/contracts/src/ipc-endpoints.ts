@@ -312,6 +312,7 @@ import type {
   BrowserWindowAction,
   BrowserWindowEvent,
   BrowserWindowModel,
+  LocationAccess,
 } from "./ipc-browser";
 import type { BrowserDockAction, BrowserDockFrame, BrowserDockPresentation } from "./ipc-browser-dock";
 import type {
@@ -2507,7 +2508,8 @@ export const IPC_ENDPOINTS = {
     close: request<string, void>()("browser:close"),
     takeControl: request<string, void>()("browser:take-control"),
     releaseControl: request<string, void>()("browser:release-control"),
-    answerPermission: request<BrowserPermissionAnswer, void>()("browser:answer-permission"),
+    requestLocationAccess: request<undefined, LocationAccess>()("browser:request-location-access"),
+    answerPermission: scopedRequest<BrowserPermissionAnswer, void>()("browser:answer-permission"),
     startTeach: request<string, void>()("browser:teach-start"),
     stopTeach: request<BrowserTeachStopInput, BrowserTeachStep[]>()("browser:teach-stop"),
     listTabs: request<undefined, BrowserTab[]>()("browser:list-tabs"),

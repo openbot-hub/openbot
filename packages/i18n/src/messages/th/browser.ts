@@ -279,6 +279,7 @@ export const messages = {
   "browser.location.allow": "อนุญาต",
   "browser.location.allowAlways": "อนุญาตเสมอ",
   "browser.location.retry": "ไม่สามารถรับตำแหน่งของอุปกรณ์นี้ได้ คลิก อนุญาต เพื่อลองอีกครั้ง หรือคลิก บล็อก",
+  "browser.location.unsupported": "คอมพิวเตอร์เครื่องนี้แชร์ตำแหน่งไม่ได้ ตอบคำขอนี้ในแอป OpenBot บนโทรศัพท์ หรือคลิก บล็อก",
   "browser.location.denied":
     "อุปกรณ์นี้ไม่ได้แชร์ตำแหน่ง เปิดตำแหน่งสำหรับ OpenBot ในการตั้งค่าของอุปกรณ์หรือเบราว์เซอร์นี้ แล้วคลิก อนุญาต อีกครั้ง หากต้องการหยุดคำขอ ให้คลิก บล็อก",
   "browser.location.deniedMac":

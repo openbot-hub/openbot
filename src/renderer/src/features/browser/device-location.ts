@@ -32,19 +32,22 @@ function readDeviceLocation(): Promise<DeviceLocationRead> {
   });
 }
 
-export type LocationAnswerResult = "answered" | LocationReadFailure;
+export type LocationAnswerResult = "answered" | "unsupported" | LocationReadFailure;
 
 export async function answerLocationRequest(
-  browser: Pick<OpenBotDesktopApi["browser"], "answerPermission">,
-  remote: boolean,
+  browser: Pick<OpenBotDesktopApi["browser"], "answerPermission" | "requestLocationAccess">,
+  server: { id: string; kind: string } | null | undefined,
   answer: Omit<BrowserPermissionAnswer, "location">,
 ): Promise<LocationAnswerResult> {
-  if (!answer.allow || !remote) {
-    await browser.answerPermission(answer);
+  const access = answer.allow ? await browser.requestLocationAccess() : "ready";
+  if (access === "unanswered") return "unavailable";
+  if (access === "denied" || access === "unsupported") return access;
+  if (!answer.allow || server?.kind !== "remote") {
+    await browser.answerPermission(answer, server?.id);
     return "answered";
   }
   const read = await readDeviceLocation();
-  if ("failure" in read) return read.failure;
-  await browser.answerPermission({ ...answer, location: read.location });
+  if ("failure" in read) return access === "unknown" ? "denied" : read.failure;
+  await browser.answerPermission({ ...answer, location: read.location }, server.id);
   return "answered";
 }
