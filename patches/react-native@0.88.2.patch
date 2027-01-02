@@ -92,3 +92,39 @@ index 8f55121cd23d27577bab45716d91d6cdad878e41..b20c884797493d657bc1580ff7f14a0a
    }
  }
  
+diff --git a/src/private/renderer/events/ReactNativeResponder.js b/src/private/renderer/events/ReactNativeResponder.js
+index b0db7a7cbd02e5b09214c2b21c92d447789ff48c..cd3b5c9235e9f77215d1d5716b6b44b3bd6467fb 100644
+--- a/src/private/renderer/events/ReactNativeResponder.js
++++ b/src/private/renderer/events/ReactNativeResponder.js
+@@ -603,22 +603,6 @@ export function processResponderEvent(
+     return;
+   }
+ 
+-  // Track touch count
+-  if (isStartish(topLevelType)) {
+-    trackedTouchCount += 1;
+-  } else if (isEndish(topLevelType)) {
+-    if (trackedTouchCount >= 0) {
+-      trackedTouchCount -= 1;
+-    } else {
+-      if (__DEV__) {
+-        console.warn(
+-          'Ended a touch event which was not counted in `trackedTouchCount`.',
+-        );
+-      }
+-      return;
+-    }
+-  }
+-
+   if (
+     isStartish(topLevelType) ||
+     isMoveish(topLevelType) ||
+@@ -627,6 +611,8 @@ export function processResponderEvent(
+     // $FlowFixMe[incompatible-type] nativeEvent has touch fields for touch top-level types
+     const touchEvent: TouchEvent = nativeEvent;
+     ResponderTouchHistoryStore.recordTouchTrack(topLevelType, touchEvent);
++    trackedTouchCount =
++      ResponderTouchHistoryStore.touchHistory.numberActiveTouches;
+   }
+ 
+   const target: ReadOnlyElement | null =

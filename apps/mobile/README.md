@@ -90,6 +90,15 @@ React Native has a release with
 [#60891](https://github.com/react/react-native/pull/60891) or
 [#59614](https://github.com/react/react-native/pull/59614).
 
+The same patch changes `src/private/renderer/events/ReactNativeResponder.js` to take the number of fingers
+on the screen from the touch history. React Native counted touch events. Two fingers that land one after the
+other and end together, as in a pinch on a photo, send two start events but one end event. The count then
+stayed above zero, each typed letter gave the text field control of the next touch, and the first tap on
+Send did nothing ([react/react-native#58445](https://github.com/react/react-native/issues/58445)). Remove
+this part when a React Native release sets `trackedTouchCount` from the active touches in that file. A
+change to only `ResponderEventPlugin` in the `ReactFabric-*.js` files is not sufficient: the app does not
+use it.
+
 The same patch makes the iOS text field ignore the internal `EventEmitter` attribute when it compares
 its text with the text from JavaScript. Without this, the field could write the same text again after
 a typed letter, which stopped a Japanese conversion on keyboards that do not mark the text as being
