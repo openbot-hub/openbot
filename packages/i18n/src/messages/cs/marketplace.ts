@@ -2621,6 +2621,20 @@ export const messages = {
   "marketplace.plugin.monid.prompt.posts":
     "Najdi přes Monid nedávné příspěvky na X o AI agentech a shrň je. Nejprve mi řekni cenu.",
   "marketplace.plugin.monid.prompt.tools": "Jaké nástroje pro firemní data má Monid a kolik každý z nich stojí?",
+  "marketplace.plugin.dado.tagline": "Nasazení aplikací, databáze, logy a domény",
+  "marketplace.plugin.dado.description":
+    'Dado nasazuje webové aplikace z repozitáře Git, souboru .zip nebo obrazu kontejneru. Agenti mohou aplikaci publikovat, číst její logy, zjistit, proč nasazení selhalo, a vrátit se k dřívější verzi. Mohou k aplikaci přidat databázi Postgres nebo MySQL, vytvořit zálohu a obnovit ji. Mohou také nastavit proměnné prostředí a vlastní domény a přidat mezipaměť nebo frontu. Databáze, vlastní domény, mezipaměť a fronta jsou dostupné jen v placených tarifech. Agenti mohou také číst tarif, služby, domény a faktury účtu. Klíč dosáhne jen na váš vlastní účet. Agenti mohou také smazat aplikaci spolu s její databází, obnovit databázi ze zálohy, odebrat doménu a vystavit platbu PIX nebo boleto za otevřenou fakturu. Vytvořte klíč s možností "Só apps": klíč s možností "Conta inteira" dosáhne také na ostatní služby účtu a může objednat placené služby. Bezplatný účet si můžete vytvořit na app.dado.cloud/signup.',
+  "marketplace.plugin.dado.app": "Nasazuje a spravuje aplikace účtu Dado přes MCP server Dado s klíčem API.",
+  "marketplace.plugin.dado.prompt.deploy": "Nasaď můj repozitář z GitHubu na Dado a dej mi adresu, až poběží.",
+  "marketplace.plugin.dado.prompt.failedDeploy":
+    "Proč selhalo poslední nasazení mé aplikace? Přečti logy a řekni mi, jak to opravit.",
+  "marketplace.plugin.dado.prompt.database":
+    "Přidej k mé aplikaci databázi Postgres a řekni mi, jak se k ní aplikace připojuje.",
+  "marketplace.plugin.dado.prompt.domain":
+    "Připoj mou doménu k mé aplikaci a řekni mi, které záznamy DNS mám vytvořit.",
+  "marketplace.plugin.dado.prompt.invoices": "Které faktury jsou na mém účtu Dado otevřené a kdy je každá splatná?",
+  "marketplace.plugin.dado.hint.apiKey":
+    'V panelu Dado otevřete Conectar sua IA, ponechte možnost "Só apps" a vygenerujte klíč. Potom klikněte na "Copiar só a chave" a vložte klíč sem.',
   "marketplace.auth.apiKey": "Klíč API",
   "marketplace.auth.personalApiKey": "Osobní klíč API",
   "marketplace.auth.createKey": "Vytvořit klíč",

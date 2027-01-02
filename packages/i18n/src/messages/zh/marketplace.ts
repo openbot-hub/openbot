@@ -2190,6 +2190,17 @@ export const messages = {
   "marketplace.plugin.monid.prompt.price": "用 Monid 找一个能读取 X 帖子的工具，并告诉我价格。不要运行它。",
   "marketplace.plugin.monid.prompt.posts": "用 Monid 查找最近关于 AI 智能体的 X 帖子并总结。先告诉我价格。",
   "marketplace.plugin.monid.prompt.tools": "Monid 有哪些公司数据工具？每个工具的费用是多少？",
+  "marketplace.plugin.dado.tagline": "应用部署、数据库、日志和域名",
+  "marketplace.plugin.dado.description":
+    'Dado 可从 Git 仓库、.zip 文件或容器镜像部署 Web 应用。智能体可以发布应用、读取日志、查明部署失败的原因并回滚到之前的版本。它们可以为应用添加 Postgres 或 MySQL 数据库、创建备份并恢复备份。它们还可以设置环境变量和自定义域名，并添加缓存或队列。数据库、自定义域名、缓存和队列仅在付费套餐中提供。智能体还可以读取账户的套餐、服务、域名和账单。密钥只能访问你自己的账户。智能体还可以删除应用及其数据库、从备份恢复数据库、移除域名，并为未付账单生成 PIX 或 boleto 付款。请使用 "Só apps" 选项创建密钥：使用 "Conta inteira" 选项的密钥还可访问账户的其他服务，并可订购付费服务。你可以在 app.dado.cloud/signup 创建免费账户。',
+  "marketplace.plugin.dado.app": "通过 Dado 的 MCP 服务器并使用 API 密钥，部署和管理 Dado 账户中的应用。",
+  "marketplace.plugin.dado.prompt.deploy": "把我的 GitHub 仓库部署到 Dado，上线后把地址告诉我。",
+  "marketplace.plugin.dado.prompt.failedDeploy": "我的应用最近一次部署为什么失败？请读取日志并告诉我如何修复。",
+  "marketplace.plugin.dado.prompt.database": "给我的应用添加一个 Postgres 数据库，并告诉我应用如何连接它。",
+  "marketplace.plugin.dado.prompt.domain": "把我的域名连接到我的应用，并告诉我要创建哪些 DNS 记录。",
+  "marketplace.plugin.dado.prompt.invoices": "我的 Dado 账户里有哪些未付账单？每张账单何时到期？",
+  "marketplace.plugin.dado.hint.apiKey":
+    '在 Dado 面板中打开 Conectar sua IA，保留 "Só apps" 选项并生成密钥。然后点击 "Copiar só a chave"，并将密钥粘贴到此处。',
   "marketplace.auth.apiKey": "API 密钥",
   "marketplace.auth.personalApiKey": "个人版 API 密钥",
   "marketplace.auth.createKey": "生成密钥",

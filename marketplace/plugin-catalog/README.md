@@ -598,3 +598,26 @@ The agent works only on the apps of the signed-in Outer account, with the same r
 account. It can also delete apps, restore a database from a backup, set app secrets and custom
 domains, and add collaborators by email. Outer marks logs, database rows and diffs that can hold
 visitor text as untrusted.
+
+## Dado
+
+The listing connects to Dado's own MCP server at `https://mcp.dado.cloud/`. The server has no OAuth
+metadata and answers 401 to a request with no key, so the listing has a key flow only. OpenBot sends
+the key as `Authorization: Bearer <key>`.
+
+The user makes the key in the Dado panel, on the page "Conectar sua IA". The page shows the key one
+time. The user selects "Copiar só a chave" and pastes the key in OpenBot. The key starts with
+`dcmk_`.
+
+The page has two options. "Só apps" is the default and gives the tools for app deploys. "Conta
+inteira" also gives the tools for the other services of the account, and some of these tools order
+paid services. The listing describes the default option and tells the user to keep it.
+
+The agent works only on the account that made the key. With the default option it can also delete
+an app with its database, cache and queue, restore a database from a backup, remove a domain and
+issue the PIX or boleto payment for an invoice that is open. It cannot order a new plan or service.
+
+The database of an app, custom domains, the cache and the queue are available in paid Dado plans
+only. On the free plan these tools answer with an error and make no charge. The default key does not
+give the tools for a database that is not attached to an app, DNS zones, email or domain
+registration, so the listing does not describe them.

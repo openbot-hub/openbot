@@ -2192,6 +2192,17 @@ export const messages = {
   "marketplace.plugin.monid.prompt.price": "用 Monid 找一個能讀取 X 貼文的工具，並告訴我價格。不要執行它。",
   "marketplace.plugin.monid.prompt.posts": "用 Monid 查詢最近關於 AI 智慧體的 X 貼文並總結。先告訴我價格。",
   "marketplace.plugin.monid.prompt.tools": "Monid 有哪些公司資料工具？每個工具的費用是多少？",
+  "marketplace.plugin.dado.tagline": "應用部署、資料庫、日誌和域名",
+  "marketplace.plugin.dado.description":
+    'Dado 可從 Git 儲存庫、.zip 檔案或容器映象部署 Web 應用。智慧體可以發布應用、讀取日誌、查明部署失敗的原因並回滾到之前的版本。它們可以為應用新增 Postgres 或 MySQL 資料庫、建立備份並恢復備份。它們還可以設定環境變數和自定義域名，並新增快取或佇列。資料庫、自定義域名、快取和佇列僅在付費方案中提供。智慧體還可以讀取帳戶的方案、服務、域名和帳單。金鑰只能訪問你自己的帳戶。智慧體還可以刪除應用及其資料庫、從備份恢復資料庫、移除域名，並為未付帳單生成 PIX 或 boleto 付款。請使用 "Só apps" 選項建立金鑰：使用 "Conta inteira" 選項的金鑰還可訪問帳戶的其他服務，並可訂購付費服務。你可以在 app.dado.cloud/signup 建立免費帳戶。',
+  "marketplace.plugin.dado.app": "透過 Dado 的 MCP 伺服器並使用 API 金鑰，部署和管理 Dado 帳戶中的應用。",
+  "marketplace.plugin.dado.prompt.deploy": "把我的 GitHub 儲存庫部署到 Dado，上線後把地址告訴我。",
+  "marketplace.plugin.dado.prompt.failedDeploy": "我的應用最近一次部署為什麼失敗？請讀取日誌並告訴我如何修復。",
+  "marketplace.plugin.dado.prompt.database": "給我的應用新增一個 Postgres 資料庫，並告訴我應用如何連線它。",
+  "marketplace.plugin.dado.prompt.domain": "把我的域名連線到我的應用，並告訴我要建立哪些 DNS 記錄。",
+  "marketplace.plugin.dado.prompt.invoices": "我的 Dado 帳戶裡有哪些未付帳單？每張帳單何時到期？",
+  "marketplace.plugin.dado.hint.apiKey":
+    '在 Dado 面板中開啟 Conectar sua IA，保留 "Só apps" 選項並生成金鑰。然後點選 "Copiar só a chave"，並將金鑰貼上到此處。',
   "marketplace.auth.apiKey": "API 金鑰",
   "marketplace.auth.personalApiKey": "個人版 API 金鑰",
   "marketplace.auth.createKey": "生成金鑰",

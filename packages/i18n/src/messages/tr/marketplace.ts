@@ -2628,6 +2628,22 @@ export const messages = {
   "marketplace.plugin.monid.prompt.posts":
     "Monid ile yapay zekâ ajanları hakkındaki son X gönderilerini bul ve özetle. Önce bana fiyatı söyle.",
   "marketplace.plugin.monid.prompt.tools": "Monid'de hangi şirket verisi araçları var ve her birinin ücreti ne kadar?",
+  "marketplace.plugin.dado.tagline": "Uygulama dağıtımları, veritabanları, günlükler ve alan adları",
+  "marketplace.plugin.dado.description":
+    'Dado, web uygulamalarını bir Git deposundan, bir .zip dosyasından veya bir kapsayıcı imajından dağıtır. Ajanlar bir uygulamayı yayımlayabilir, günlüklerini okuyabilir, bir dağıtımın neden başarısız olduğunu bulabilir ve önceki bir sürüme dönebilir. Bir uygulamaya Postgres veya MySQL veritabanı ekleyebilir, yedek alabilir ve yedeği geri yükleyebilirler. Ayrıca ortam değişkenlerini ve özel alan adlarını ayarlayabilir, önbellek veya kuyruk ekleyebilirler. Veritabanı, özel alan adları, önbellek ve kuyruk yalnızca ücretli planlarda kullanılabilir. Ajanlar hesabın planını, hizmetlerini, alan adlarını ve faturalarını da okuyabilir. Anahtar yalnızca kendi hesabınıza ulaşır. Ajanlar ayrıca bir uygulamayı veritabanıyla birlikte silebilir, bir veritabanını yedekten geri yükleyebilir, bir alan adını kaldırabilir ve açık bir fatura için PIX veya boleto ödemesi oluşturabilir. Anahtarı "Só apps" seçeneğiyle oluşturun: "Conta inteira" seçeneğiyle oluşturulan bir anahtar hesabın diğer hizmetlerine de ulaşır ve ücretli hizmetler sipariş edebilir. app.dado.cloud/signup adresinden ücretsiz bir hesap oluşturabilirsiniz.',
+  "marketplace.plugin.dado.app":
+    "Bir Dado hesabının uygulamalarını, Dado'nun MCP sunucusu üzerinden bir API anahtarıyla dağıtır ve yönetir.",
+  "marketplace.plugin.dado.prompt.deploy": "GitHub depomu Dado'da dağıt ve yayına girdiğinde adresini ver.",
+  "marketplace.plugin.dado.prompt.failedDeploy":
+    "Uygulamamın son dağıtımı neden başarısız oldu? Günlükleri oku ve nasıl düzelteceğimi söyle.",
+  "marketplace.plugin.dado.prompt.database":
+    "Uygulamama bir Postgres veritabanı ekle ve uygulamanın ona nasıl bağlandığını söyle.",
+  "marketplace.plugin.dado.prompt.domain":
+    "Alan adımı uygulamama bağla ve hangi DNS kayıtlarını oluşturmam gerektiğini söyle.",
+  "marketplace.plugin.dado.prompt.invoices":
+    "Dado hesabımda hangi faturalar açık ve her birinin son ödeme tarihi ne zaman?",
+  "marketplace.plugin.dado.hint.apiKey":
+    'Dado panelinde Conectar sua IA bölümünü açın, "Só apps" seçeneğini koruyun ve bir anahtar oluşturun. Sonra "Copiar só a chave" düğmesine tıklayın ve anahtarı buraya yapıştırın.',
   "marketplace.auth.apiKey": "API anahtarı",
   "marketplace.auth.personalApiKey": "Kişisel API anahtarı",
   "marketplace.auth.createKey": "Anahtar oluştur",

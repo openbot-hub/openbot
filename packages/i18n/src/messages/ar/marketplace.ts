@@ -2481,6 +2481,17 @@ export const messages = {
   "marketplace.plugin.monid.prompt.posts":
     "ابحث باستخدام Monid عن منشورات حديثة على X حول وكلاء الذكاء الاصطناعي ولخّصها. أخبرني بالسعر أولًا.",
   "marketplace.plugin.monid.prompt.tools": "ما أدوات بيانات الشركات المتوفرة في Monid، وكم تكلفة كل منها؟",
+  "marketplace.plugin.dado.tagline": "نشر التطبيقات وقواعد البيانات والسجلات والنطاقات",
+  "marketplace.plugin.dado.description":
+    'ينشر Dado تطبيقات الويب من مستودع Git أو ملف .zip أو صورة حاوية. يستطيع الوكلاء نشر تطبيق وقراءة سجلاته ومعرفة سبب فشل عملية نشر والرجوع إلى إصدار سابق. ويستطيعون إضافة قاعدة بيانات Postgres أو MySQL إلى تطبيق وإنشاء نسخة احتياطية واستعادتها. ويستطيعون أيضًا ضبط متغيرات البيئة والنطاقات المخصصة وإضافة ذاكرة مؤقتة أو قائمة انتظار. قاعدة البيانات والنطاقات المخصصة والذاكرة المؤقتة وقائمة الانتظار متاحة في الخطط المدفوعة فقط. ويستطيع الوكلاء أيضًا قراءة خطة الحساب وخدماته ونطاقاته وفواتيره. يصل المفتاح إلى حسابك أنت فقط. يستطيع الوكلاء أيضًا حذف تطبيق مع قاعدة بياناته، واستعادة قاعدة بيانات من نسخة احتياطية، وإزالة نطاق، وإصدار دفعة PIX أو boleto لفاتورة مفتوحة. أنشئ المفتاح بالخيار "Só apps": المفتاح ذو الخيار "Conta inteira" يصل أيضًا إلى خدمات الحساب الأخرى ويستطيع طلب خدمات مدفوعة. يمكنك إنشاء حساب مجاني على app.dado.cloud/signup.',
+  "marketplace.plugin.dado.app": "ينشر تطبيقات حساب Dado ويديرها عبر خادم MCP الخاص بـ Dado باستخدام مفتاح API.",
+  "marketplace.plugin.dado.prompt.deploy": "انشر مستودعي على GitHub في Dado وأعطني العنوان عندما يصبح متاحًا.",
+  "marketplace.plugin.dado.prompt.failedDeploy": "لماذا فشلت آخر عملية نشر لتطبيقي؟ اقرأ السجلات وأخبرني كيف أصلحها.",
+  "marketplace.plugin.dado.prompt.database": "أضف قاعدة بيانات Postgres إلى تطبيقي وأخبرني كيف يتصل التطبيق بها.",
+  "marketplace.plugin.dado.prompt.domain": "اربط نطاقي بتطبيقي وأخبرني بسجلات DNS التي يجب إنشاؤها.",
+  "marketplace.plugin.dado.prompt.invoices": "ما الفواتير المفتوحة في حسابي على Dado، ومتى تستحق كل واحدة منها؟",
+  "marketplace.plugin.dado.hint.apiKey":
+    'في لوحة Dado، افتح Conectar sua IA، وأبقِ الخيار "Só apps"، ثم أنشئ مفتاحًا. ثم انقر على "Copiar só a chave" والصق المفتاح هنا.',
   "marketplace.auth.apiKey": "مفتاح API",
   "marketplace.auth.personalApiKey": "مفتاح API شخصي",
   "marketplace.auth.createKey": "إنشاء مفتاح",

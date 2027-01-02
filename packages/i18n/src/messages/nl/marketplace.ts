@@ -2684,6 +2684,23 @@ export const messages = {
   "marketplace.plugin.monid.prompt.posts":
     "Zoek met Monid recente X-berichten over AI-agents en vat ze samen. Vertel me eerst de prijs.",
   "marketplace.plugin.monid.prompt.tools": "Welke tools voor bedrijfsgegevens heeft Monid, en wat kost elke tool?",
+  "marketplace.plugin.dado.tagline": "App-deploys, databases, logs en domeinen",
+  "marketplace.plugin.dado.description":
+    'Dado deployt webapps vanuit een Git-repository, een .zip-bestand of een container-image. Agents kunnen een app publiceren, de logs lezen, uitzoeken waarom een deploy is mislukt en terugkeren naar een eerdere versie. Ze kunnen een Postgres- of MySQL-database aan een app toevoegen, een back-up maken en die herstellen. Ze kunnen ook omgevingsvariabelen en eigen domeinen instellen en een cache of een wachtrij toevoegen. De database, eigen domeinen, cache en wachtrij zijn alleen beschikbaar in betaalde abonnementen. Agents kunnen ook het abonnement, de diensten, de domeinen en de facturen van het account lezen. De sleutel bereikt alleen je eigen account. Agents kunnen ook een app samen met de database verwijderen, een database herstellen vanuit een back-up, een domein verwijderen en de PIX- of boleto-betaling voor een openstaande factuur aanmaken. Maak de sleutel met de optie "Só apps": een sleutel met "Conta inteira" bereikt ook de andere diensten van het account en kan betaalde diensten bestellen. Je kunt een gratis account maken op app.dado.cloud/signup.',
+  "marketplace.plugin.dado.app":
+    "Deployt en beheert de apps van een Dado-account, via de MCP-server van Dado met een API-sleutel.",
+  "marketplace.plugin.dado.prompt.deploy":
+    "Deploy mijn GitHub-repository op Dado en geef me het adres zodra het online is.",
+  "marketplace.plugin.dado.prompt.failedDeploy":
+    "Waarom is de laatste deploy van mijn app mislukt? Lees de logs en vertel me hoe ik het oplos.",
+  "marketplace.plugin.dado.prompt.database":
+    "Voeg een Postgres-database toe aan mijn app en vertel me hoe de app ermee verbindt.",
+  "marketplace.plugin.dado.prompt.domain":
+    "Koppel mijn domein aan mijn app en vertel me welke DNS-records ik moet aanmaken.",
+  "marketplace.plugin.dado.prompt.invoices":
+    "Welke facturen staan open in mijn Dado-account, en wanneer vervalt elke factuur?",
+  "marketplace.plugin.dado.hint.apiKey":
+    'Open in het Dado-paneel Conectar sua IA, houd de optie "Só apps" aan en genereer een sleutel. Klik daarna op "Copiar só a chave" en plak de sleutel hier.',
   "marketplace.auth.apiKey": "API-sleutel",
   "marketplace.auth.personalApiKey": "Persoonlijke API-sleutel",
   "marketplace.auth.createKey": "Sleutel maken",

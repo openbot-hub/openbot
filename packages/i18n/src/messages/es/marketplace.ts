@@ -2755,6 +2755,22 @@ export const messages = {
     "Busca con Monid publicaciones recientes de X sobre agentes de IA y resúmelas. Dime primero el precio.",
   "marketplace.plugin.monid.prompt.tools":
     "¿Qué herramientas de datos de empresas tiene Monid y cuánto cuesta cada una?",
+  "marketplace.plugin.dado.tagline": "Despliegues de apps, bases de datos, registros y dominios",
+  "marketplace.plugin.dado.description":
+    'Dado despliega apps web desde un repositorio Git, un archivo .zip o una imagen de contenedor. Los agentes pueden publicar una app, leer sus registros, averiguar por qué falló un despliegue y volver a una versión anterior. Pueden añadir una base de datos Postgres o MySQL a una app, hacer una copia de seguridad y restaurarla. También pueden definir variables de entorno y dominios propios, y añadir una caché o una cola. La base de datos, los dominios propios, la caché y la cola solo están disponibles en los planes de pago. Los agentes también pueden leer el plan, los servicios, los dominios y las facturas de la cuenta. La clave solo llega a tu propia cuenta. Los agentes también pueden eliminar una app junto con su base de datos, restaurar una base de datos desde una copia de seguridad, quitar un dominio y emitir el pago por PIX o boleto de una factura pendiente. Crea la clave con la opción "Só apps": una clave con "Conta inteira" también llega a los demás servicios de la cuenta y puede contratar servicios de pago. Puedes crear una cuenta gratis en app.dado.cloud/signup.',
+  "marketplace.plugin.dado.app":
+    "Despliega y gestiona las apps de una cuenta de Dado, a través del servidor MCP de Dado con una clave de API.",
+  "marketplace.plugin.dado.prompt.deploy":
+    "Despliega mi repositorio de GitHub en Dado y dame la dirección cuando esté en línea.",
+  "marketplace.plugin.dado.prompt.failedDeploy":
+    "¿Por qué falló el último despliegue de mi app? Lee los registros y dime cómo corregirlo.",
+  "marketplace.plugin.dado.prompt.database":
+    "Añade una base de datos Postgres a mi app y dime cómo se conecta la app a ella.",
+  "marketplace.plugin.dado.prompt.domain": "Conecta mi dominio a mi app y dime qué registros DNS debo crear.",
+  "marketplace.plugin.dado.prompt.invoices":
+    "¿Qué facturas están pendientes en mi cuenta de Dado y cuándo vence cada una?",
+  "marketplace.plugin.dado.hint.apiKey":
+    'En el panel de Dado, abre Conectar sua IA, mantén la opción "Só apps" y genera una clave. Después haz clic en "Copiar só a chave" y pega la clave aquí.',
   "marketplace.auth.apiKey": "Clave de API",
   "marketplace.auth.personalApiKey": "Clave de API personal",
   "marketplace.auth.createKey": "Crear una clave",

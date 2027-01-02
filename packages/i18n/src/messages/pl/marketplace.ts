@@ -2674,6 +2674,22 @@ export const messages = {
   "marketplace.plugin.monid.prompt.posts":
     "Znajdź za pomocą Monid najnowsze posty z X o agentach AI i je podsumuj. Najpierw podaj mi cenę.",
   "marketplace.plugin.monid.prompt.tools": "Jakie narzędzia z danymi o firmach ma Monid i ile kosztuje każde z nich?",
+  "marketplace.plugin.dado.tagline": "Wdrożenia aplikacji, bazy danych, logi i domeny",
+  "marketplace.plugin.dado.description":
+    'Dado wdraża aplikacje internetowe z repozytorium Git, pliku .zip lub obrazu kontenera. Agenci mogą opublikować aplikację, czytać jej logi, ustalić, dlaczego wdrożenie się nie powiodło, i wrócić do wcześniejszej wersji. Mogą dodać do aplikacji bazę danych Postgres lub MySQL, utworzyć kopię zapasową i ją przywrócić. Mogą też ustawiać zmienne środowiskowe i własne domeny oraz dodać pamięć podręczną lub kolejkę. Baza danych, własne domeny, pamięć podręczna i kolejka są dostępne tylko w płatnych planach. Agenci mogą też odczytać plan, usługi, domeny i faktury konta. Klucz sięga tylko do twojego własnego konta. Agenci mogą też usunąć aplikację razem z jej bazą danych, przywrócić bazę danych z kopii zapasowej, usunąć domenę i wystawić płatność PIX lub boleto za otwartą fakturę. Utwórz klucz z opcją "Só apps": klucz z opcją "Conta inteira" sięga też do pozostałych usług konta i może zamawiać płatne usługi. Darmowe konto możesz założyć na app.dado.cloud/signup.',
+  "marketplace.plugin.dado.app": "Wdraża aplikacje konta Dado i zarządza nimi przez serwer MCP Dado z kluczem API.",
+  "marketplace.plugin.dado.prompt.deploy":
+    "Wdróż moje repozytorium GitHub w Dado i podaj mi adres, gdy będzie działać.",
+  "marketplace.plugin.dado.prompt.failedDeploy":
+    "Dlaczego ostatnie wdrożenie mojej aplikacji się nie powiodło? Przeczytaj logi i powiedz mi, jak to naprawić.",
+  "marketplace.plugin.dado.prompt.database":
+    "Dodaj bazę danych Postgres do mojej aplikacji i powiedz mi, jak aplikacja się z nią łączy.",
+  "marketplace.plugin.dado.prompt.domain":
+    "Podłącz moją domenę do mojej aplikacji i powiedz mi, jakie rekordy DNS utworzyć.",
+  "marketplace.plugin.dado.prompt.invoices":
+    "Które faktury są otwarte na moim koncie Dado i kiedy przypada termin każdej z nich?",
+  "marketplace.plugin.dado.hint.apiKey":
+    'W panelu Dado otwórz Conectar sua IA, zostaw opcję "Só apps" i wygeneruj klucz. Potem kliknij "Copiar só a chave" i wklej klucz tutaj.',
   "marketplace.auth.apiKey": "Klucz API",
   "marketplace.auth.personalApiKey": "Osobisty klucz API",
   "marketplace.auth.createKey": "Utwórz klucz",

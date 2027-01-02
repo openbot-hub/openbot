@@ -2826,6 +2826,22 @@ export const messages = {
     "Trouvez avec Monid des publications X récentes sur les agents IA et résumez-les. Indiquez-moi d’abord le prix.",
   "marketplace.plugin.monid.prompt.tools":
     "Quels outils de données d’entreprises Monid propose-t-il, et combien coûte chacun ?",
+  "marketplace.plugin.dado.tagline": "Déploiements d'apps, bases de données, journaux et domaines",
+  "marketplace.plugin.dado.description":
+    "Dado déploie des apps web à partir d'un dépôt Git, d'un fichier .zip ou d'une image de conteneur. Les agents peuvent publier une app, lire ses journaux, trouver pourquoi un déploiement a échoué et revenir à une version précédente. Ils peuvent ajouter une base de données Postgres ou MySQL à une app, faire une sauvegarde et la restaurer. Ils peuvent aussi définir des variables d'environnement et des domaines personnalisés, et ajouter un cache ou une file d'attente. La base de données, les domaines personnalisés, le cache et la file d'attente sont disponibles uniquement dans les offres payantes. Les agents peuvent aussi lire l'offre, les services, les domaines et les factures du compte. La clé n'atteint que votre propre compte. Les agents peuvent aussi supprimer une app avec sa base de données, restaurer une base de données à partir d'une sauvegarde, retirer un domaine et émettre le paiement par PIX ou boleto d'une facture en attente. Créez la clé avec l'option \"Só apps\" : une clé avec \"Conta inteira\" atteint aussi les autres services du compte et peut commander des services payants. Vous pouvez créer un compte gratuit sur app.dado.cloud/signup.",
+  "marketplace.plugin.dado.app":
+    "Déploie et gère les apps d'un compte Dado, via le serveur MCP de Dado avec une clé API.",
+  "marketplace.plugin.dado.prompt.deploy":
+    "Déploie mon dépôt GitHub sur Dado et donne-moi l'adresse quand il est en ligne.",
+  "marketplace.plugin.dado.prompt.failedDeploy":
+    "Pourquoi le dernier déploiement de mon app a-t-il échoué ? Lis les journaux et dis-moi comment le corriger.",
+  "marketplace.plugin.dado.prompt.database":
+    "Ajoute une base de données Postgres à mon app et dis-moi comment l'app s'y connecte.",
+  "marketplace.plugin.dado.prompt.domain": "Connecte mon domaine à mon app et dis-moi quels enregistrements DNS créer.",
+  "marketplace.plugin.dado.prompt.invoices":
+    "Quelles factures sont en attente sur mon compte Dado, et quand chacune arrive-t-elle à échéance ?",
+  "marketplace.plugin.dado.hint.apiKey":
+    'Dans le panneau Dado, ouvrez Conectar sua IA, gardez l\'option "Só apps" et générez une clé. Cliquez ensuite sur "Copiar só a chave" et collez la clé ici.',
   "marketplace.auth.apiKey": "Clé API",
   "marketplace.auth.personalApiKey": "Clé API personnelle",
   "marketplace.auth.createKey": "Créer une clé",

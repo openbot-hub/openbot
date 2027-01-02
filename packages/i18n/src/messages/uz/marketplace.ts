@@ -2755,6 +2755,23 @@ export const messages = {
     "Monid yordamida AI agentlari haqidagi oxirgi X postlarini top va umumlashtir. Avval narxini ayt.",
   "marketplace.plugin.monid.prompt.tools":
     "Monid da qaysi kompaniya maʼlumot vositalari bor va har biri qancha turadi?",
+  "marketplace.plugin.dado.tagline": "Ilovalarni joylash, ma'lumotlar bazalari, loglar va domenlar",
+  "marketplace.plugin.dado.description":
+    "Dado veb-ilovalarni Git repozitoriysi, .zip fayl yoki konteyner obrazidan joylaydi. Agentlar ilovani nashr qilishi, uning loglarini o'qishi, joylash nima uchun muvaffaqiyatsiz bo'lganini aniqlashi va oldingi versiyaga qaytishi mumkin. Ular ilovaga Postgres yoki MySQL ma'lumotlar bazasini qo'shishi, zaxira nusxa yaratishi va uni tiklashi mumkin. Ular muhit o'zgaruvchilari va shaxsiy domenlarni ham sozlashi, kesh yoki navbat qo'shishi mumkin. Ma'lumotlar bazasi, shaxsiy domenlar, kesh va navbat faqat pullik tariflarda mavjud. Agentlar hisobning tarifi, xizmatlari, domenlari va hisob-fakturalarini ham o'qiy oladi. Kalit faqat o'zingizning hisobingizga yetadi. Agentlar, shuningdek, ilovani ma'lumotlar bazasi bilan birga o'chirishi, ma'lumotlar bazasini zaxira nusxadan tiklashi, domenni olib tashlashi va ochiq hisob-faktura uchun PIX yoki boleto to'lovini chiqarishi mumkin. Kalitni \"Só apps\" varianti bilan yarating: \"Conta inteira\" variantli kalit hisobning boshqa xizmatlariga ham yetadi va pullik xizmatlarga buyurtma bera oladi. Bepul hisobni app.dado.cloud/signup manzilida yaratishingiz mumkin.",
+  "marketplace.plugin.dado.app":
+    "Dado hisobining ilovalarini Dado MCP serveri orqali API kaliti bilan joylaydi va boshqaradi.",
+  "marketplace.plugin.dado.prompt.deploy":
+    "GitHub repozitoriyimni Dado'ga joylang va ishga tushganda manzilini bering.",
+  "marketplace.plugin.dado.prompt.failedDeploy":
+    "Ilovamning oxirgi joylashi nima uchun muvaffaqiyatsiz bo'ldi? Loglarni o'qing va qanday tuzatishni ayting.",
+  "marketplace.plugin.dado.prompt.database":
+    "Ilovamga Postgres ma'lumotlar bazasini qo'shing va ilova unga qanday ulanishini ayting.",
+  "marketplace.plugin.dado.prompt.domain":
+    "Domenimni ilovamga ulang va qaysi DNS yozuvlarini yaratish kerakligini ayting.",
+  "marketplace.plugin.dado.prompt.invoices":
+    "Dado hisobimda qaysi hisob-fakturalar ochiq va har birining to'lov muddati qachon?",
+  "marketplace.plugin.dado.hint.apiKey":
+    'Dado panelida Conectar sua IA bo\'limini oching, "Só apps" variantini qoldiring va kalit yarating. Keyin "Copiar só a chave" tugmasini bosing va kalitni shu yerga joylashtiring.',
   "marketplace.auth.apiKey": "API kaliti",
   "marketplace.auth.personalApiKey": "Shaxsiy API kaliti",
   "marketplace.auth.createKey": "Kalit yaratish",

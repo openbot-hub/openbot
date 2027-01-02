@@ -2786,6 +2786,23 @@ export const messages = {
   "marketplace.plugin.monid.prompt.posts":
     "Finde mit Monid aktuelle X-Beiträge über KI-Agenten und fasse sie zusammen. Nenne mir zuerst den Preis.",
   "marketplace.plugin.monid.prompt.tools": "Welche Tools für Firmendaten hat Monid, und was kostet jedes davon?",
+  "marketplace.plugin.dado.tagline": "App-Deployments, Datenbanken, Logs und Domains",
+  "marketplace.plugin.dado.description":
+    'Dado stellt Web-Apps aus einem Git-Repository, einer .zip-Datei oder einem Container-Image bereit. Agenten können eine App veröffentlichen, ihre Logs lesen, herausfinden, warum ein Deployment fehlgeschlagen ist, und zu einer früheren Version zurückkehren. Sie können einer App eine Postgres- oder MySQL-Datenbank hinzufügen, ein Backup erstellen und es wiederherstellen. Sie können auch Umgebungsvariablen und eigene Domains festlegen und einen Cache oder eine Warteschlange hinzufügen. Datenbank, eigene Domains, Cache und Warteschlange gibt es nur in kostenpflichtigen Tarifen. Agenten können auch den Tarif, die Dienste, die Domains und die Rechnungen des Kontos lesen. Der Schlüssel erreicht nur dein eigenes Konto. Agenten können außerdem eine App zusammen mit ihrer Datenbank löschen, eine Datenbank aus einem Backup wiederherstellen, eine Domain entfernen und die Zahlung per PIX oder Boleto für eine offene Rechnung ausstellen. Erstelle den Schlüssel mit der Option "Só apps": Ein Schlüssel mit "Conta inteira" erreicht auch die anderen Dienste des Kontos und kann kostenpflichtige Dienste bestellen. Ein kostenloses Konto kannst du unter app.dado.cloud/signup erstellen.',
+  "marketplace.plugin.dado.app":
+    "Stellt die Apps eines Dado-Kontos bereit und verwaltet sie, über den MCP-Server von Dado mit einem API-Schlüssel.",
+  "marketplace.plugin.dado.prompt.deploy":
+    "Stelle mein GitHub-Repository auf Dado bereit und gib mir die Adresse, sobald es online ist.",
+  "marketplace.plugin.dado.prompt.failedDeploy":
+    "Warum ist das letzte Deployment meiner App fehlgeschlagen? Lies die Logs und sag mir, wie ich es behebe.",
+  "marketplace.plugin.dado.prompt.database":
+    "Füge meiner App eine Postgres-Datenbank hinzu und sag mir, wie sich die App damit verbindet.",
+  "marketplace.plugin.dado.prompt.domain":
+    "Verbinde meine Domain mit meiner App und sag mir, welche DNS-Einträge ich anlegen muss.",
+  "marketplace.plugin.dado.prompt.invoices":
+    "Welche Rechnungen sind in meinem Dado-Konto offen, und wann ist jede fällig?",
+  "marketplace.plugin.dado.hint.apiKey":
+    'Öffne im Dado-Panel Conectar sua IA, behalte die Option "Só apps" bei und erzeuge einen Schlüssel. Klicke dann auf "Copiar só a chave" und füge den Schlüssel hier ein.',
   "marketplace.auth.apiKey": "API-Schlüssel",
   "marketplace.auth.personalApiKey": "Persönlicher API-Schlüssel",
   "marketplace.auth.createKey": "Schlüssel erstellen",

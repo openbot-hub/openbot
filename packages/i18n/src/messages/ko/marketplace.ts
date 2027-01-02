@@ -2363,6 +2363,18 @@ export const messages = {
   "marketplace.plugin.monid.prompt.posts":
     "Monid로 AI 에이전트에 관한 최근 X 게시물을 찾아서 요약해 줘. 가격부터 먼저 알려 줘.",
   "marketplace.plugin.monid.prompt.tools": "Monid에는 어떤 기업 데이터 도구가 있고, 각각 비용이 얼마야?",
+  "marketplace.plugin.dado.tagline": "앱 배포, 데이터베이스, 로그, 도메인",
+  "marketplace.plugin.dado.description":
+    'Dado는 Git 저장소, .zip 파일 또는 컨테이너 이미지에서 웹 앱을 배포합니다. 에이전트는 앱을 게시하고, 로그를 읽고, 배포가 실패한 이유를 찾고, 이전 버전으로 되돌릴 수 있습니다. 앱에 Postgres 또는 MySQL 데이터베이스를 추가하고, 백업을 만들고 복원할 수 있습니다. 환경 변수와 사용자 지정 도메인을 설정하고 캐시 또는 큐를 추가할 수도 있습니다. 데이터베이스, 사용자 지정 도메인, 캐시, 큐는 유료 요금제에서만 사용할 수 있습니다. 에이전트는 계정의 요금제, 서비스, 도메인, 청구서도 읽을 수 있습니다. 키는 본인 계정에만 접근합니다. 에이전트는 앱을 데이터베이스와 함께 삭제하고, 백업에서 데이터베이스를 복원하고, 도메인을 제거하고, 미결제 청구서의 PIX 또는 boleto 결제를 발행할 수도 있습니다. "Só apps" 옵션으로 키를 만드세요. "Conta inteira" 옵션의 키는 계정의 다른 서비스에도 접근하며 유료 서비스를 주문할 수 있습니다. app.dado.cloud/signup에서 무료 계정을 만들 수 있습니다.',
+  "marketplace.plugin.dado.app": "Dado의 MCP 서버와 API 키로 Dado 계정의 앱을 배포하고 관리합니다.",
+  "marketplace.plugin.dado.prompt.deploy": "내 GitHub 저장소를 Dado에 배포하고, 서비스가 시작되면 주소를 알려 줘.",
+  "marketplace.plugin.dado.prompt.failedDeploy":
+    "내 앱의 마지막 배포가 왜 실패했어? 로그를 읽고 고치는 방법을 알려 줘.",
+  "marketplace.plugin.dado.prompt.database": "내 앱에 Postgres 데이터베이스를 추가하고 앱이 어떻게 연결하는지 알려 줘.",
+  "marketplace.plugin.dado.prompt.domain": "내 도메인을 내 앱에 연결하고 어떤 DNS 레코드를 만들어야 하는지 알려 줘.",
+  "marketplace.plugin.dado.prompt.invoices": "내 Dado 계정에서 미결제 청구서는 무엇이고, 각각 납부 기한은 언제야?",
+  "marketplace.plugin.dado.hint.apiKey":
+    'Dado 패널에서 Conectar sua IA를 열고 "Só apps" 옵션을 그대로 둔 채 키를 생성하세요. 그런 다음 "Copiar só a chave"를 클릭하고 키를 여기에 붙여 넣으세요.',
   "marketplace.auth.apiKey": "API 키",
   "marketplace.auth.personalApiKey": "개인 API 키",
   "marketplace.auth.createKey": "키 만들기",

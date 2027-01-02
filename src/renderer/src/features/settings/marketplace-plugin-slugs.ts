@@ -38,6 +38,7 @@ export const MARKETPLACE_PLUGIN_SLUGS: ReadonlySet<string> = new Set([
   "railway",
   "render",
   "cloud66",
+  "dado",
   "context7",
   "huggingface",
   "stripe",

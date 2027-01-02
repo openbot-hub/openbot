@@ -2310,6 +2310,19 @@ export const messages = {
   "marketplace.plugin.monid.prompt.posts":
     "מצא עם Monid פוסטים אחרונים ב-X על סוכני AI וסכם אותם. אמור לי קודם מה המחיר.",
   "marketplace.plugin.monid.prompt.tools": "אילו כלים לנתוני חברות יש ב-Monid, וכמה עולה כל אחד מהם?",
+  "marketplace.plugin.dado.tagline": "פריסות אפליקציות, מסדי נתונים, יומנים ודומיינים",
+  "marketplace.plugin.dado.description":
+    'Dado פורס אפליקציות אינטרנט ממאגר Git, מקובץ .zip או מתמונת קונטיינר. סוכנים יכולים לפרסם אפליקציה, לקרוא את היומנים שלה, לברר מדוע פריסה נכשלה ולחזור לגרסה קודמת. הם יכולים להוסיף לאפליקציה מסד נתונים של Postgres או MySQL, ליצור גיבוי ולשחזר אותו. הם יכולים גם להגדיר משתני סביבה ודומיינים מותאמים אישית, ולהוסיף מטמון או תור. מסד הנתונים, דומיינים מותאמים אישית, המטמון והתור זמינים רק בתוכניות בתשלום. הסוכנים יכולים גם לקרוא את התוכנית, השירותים, הדומיינים והחשבוניות של החשבון. המפתח מגיע רק לחשבון שלך. סוכנים יכולים גם למחוק אפליקציה יחד עם מסד הנתונים שלה, לשחזר מסד נתונים מגיבוי, להסיר דומיין ולהנפיק תשלום PIX או boleto עבור חשבונית פתוחה. צרו את המפתח עם האפשרות "Só apps": מפתח עם האפשרות "Conta inteira" מגיע גם לשאר השירותים בחשבון ויכול להזמין שירותים בתשלום. אפשר ליצור חשבון בחינם בכתובת app.dado.cloud/signup.',
+  "marketplace.plugin.dado.app": "פורס ומנהל את האפליקציות של חשבון Dado, דרך שרת ה-MCP של Dado עם מפתח API.",
+  "marketplace.plugin.dado.prompt.deploy": "פרוס את מאגר ה-GitHub שלי ב-Dado ותן לי את הכתובת כשהוא באוויר.",
+  "marketplace.plugin.dado.prompt.failedDeploy":
+    "למה הפריסה האחרונה של האפליקציה שלי נכשלה? קרא את היומנים ותגיד לי איך לתקן.",
+  "marketplace.plugin.dado.prompt.database":
+    "הוסף מסד נתונים של Postgres לאפליקציה שלי ותגיד לי איך האפליקציה מתחברת אליו.",
+  "marketplace.plugin.dado.prompt.domain": "חבר את הדומיין שלי לאפליקציה שלי ותגיד לי אילו רשומות DNS ליצור.",
+  "marketplace.plugin.dado.prompt.invoices": "אילו חשבוניות פתוחות בחשבון Dado שלי, ומתי מועד התשלום של כל אחת?",
+  "marketplace.plugin.dado.hint.apiKey":
+    'בלוח של Dado, פתחו את Conectar sua IA, השאירו את האפשרות "Só apps" וצרו מפתח. לאחר מכן לחצו על "Copiar só a chave" והדביקו את המפתח כאן.',
   "marketplace.auth.apiKey": "מפתח API",
   "marketplace.auth.personalApiKey": "מפתח API אישי",
   "marketplace.auth.createKey": "יצירת מפתח",

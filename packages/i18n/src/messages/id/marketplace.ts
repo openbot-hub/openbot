@@ -2697,6 +2697,23 @@ export const messages = {
     "Temukan postingan X terbaru tentang agen AI dengan Monid dan rangkum. Beri tahu saya harganya terlebih dahulu.",
   "marketplace.plugin.monid.prompt.tools":
     "Alat data perusahaan apa saja yang ada di Monid, dan berapa harga masing-masing?",
+  "marketplace.plugin.dado.tagline": "Deploy aplikasi, basis data, log, dan domain",
+  "marketplace.plugin.dado.description":
+    'Dado men-deploy aplikasi web dari repositori Git, file .zip, atau image kontainer. Agen dapat menerbitkan aplikasi, membaca lognya, mencari tahu mengapa sebuah deploy gagal, dan kembali ke versi sebelumnya. Agen dapat menambahkan basis data Postgres atau MySQL ke aplikasi, membuat cadangan, dan memulihkannya. Agen juga dapat mengatur variabel lingkungan dan domain kustom, serta menambahkan cache atau antrean. Basis data, domain kustom, cache, dan antrean hanya tersedia di paket berbayar. Agen juga dapat membaca paket, layanan, domain, dan tagihan akun. Kunci hanya menjangkau akun Anda sendiri. Agen juga dapat menghapus aplikasi beserta basis datanya, memulihkan basis data dari cadangan, menghapus domain, dan menerbitkan pembayaran PIX atau boleto untuk tagihan yang belum dibayar. Buat kunci dengan opsi "Só apps": kunci dengan "Conta inteira" juga menjangkau layanan lain di akun dan dapat memesan layanan berbayar. Anda dapat membuat akun gratis di app.dado.cloud/signup.',
+  "marketplace.plugin.dado.app":
+    "Men-deploy dan mengelola aplikasi akun Dado, melalui server MCP Dado dengan kunci API.",
+  "marketplace.plugin.dado.prompt.deploy":
+    "Deploy repositori GitHub saya di Dado dan beri saya alamatnya saat sudah aktif.",
+  "marketplace.plugin.dado.prompt.failedDeploy":
+    "Mengapa deploy terakhir aplikasi saya gagal? Baca lognya dan beri tahu saya cara memperbaikinya.",
+  "marketplace.plugin.dado.prompt.database":
+    "Tambahkan basis data Postgres ke aplikasi saya dan beri tahu saya cara aplikasi terhubung ke sana.",
+  "marketplace.plugin.dado.prompt.domain":
+    "Hubungkan domain saya ke aplikasi saya dan beri tahu saya record DNS mana yang harus dibuat.",
+  "marketplace.plugin.dado.prompt.invoices":
+    "Tagihan mana yang belum dibayar di akun Dado saya, dan kapan jatuh tempo masing-masing?",
+  "marketplace.plugin.dado.hint.apiKey":
+    'Di panel Dado, buka Conectar sua IA, pertahankan opsi "Só apps", lalu buat kunci. Lalu klik "Copiar só a chave" dan tempel kunci di sini.',
   "marketplace.auth.apiKey": "Kunci API",
   "marketplace.auth.personalApiKey": "Kunci API pribadi",
   "marketplace.auth.createKey": "Buat kunci",

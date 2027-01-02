@@ -2528,6 +2528,21 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.monid.prompt.posts":
     "Find recent X posts about AI agents with Monid and summarize them. Tell me the price first.",
   "marketplace.plugin.monid.prompt.tools": "Which company data tools does Monid have, and what does each one cost?",
+  "marketplace.plugin.dado.tagline": "App deploys, databases, logs and domains",
+  "marketplace.plugin.dado.description":
+    'Dado deploys web apps from a Git repository, a .zip file or a container image. Agents can publish an app, read its logs, find why a deploy failed and roll back. They can add a Postgres or MySQL database to an app, make a backup and restore it. They can also set environment variables and custom domains, and add a cache or a queue. The database, custom domains, cache and queue are available in paid plans only. Agents can also read the plan, services, domains and invoices of the account. The key reaches only your own account. Agents can also delete an app together with its database, restore a database from a backup, remove a domain and issue the PIX or boleto payment for an open invoice. Create the key with the option "Só apps": a key with "Conta inteira" also reaches the other services of the account and can order paid services. You can create a free account at app.dado.cloud/signup.',
+  "marketplace.plugin.dado.app":
+    "Deploys and manages the apps of a Dado account, over Dado's MCP server with an API key.",
+  "marketplace.plugin.dado.prompt.deploy":
+    "Deploy my GitHub repository on Dado and give me the address when it is live.",
+  "marketplace.plugin.dado.prompt.failedDeploy":
+    "Why did the last deploy of my app fail? Read the logs and tell me how to fix it.",
+  "marketplace.plugin.dado.prompt.database":
+    "Add a Postgres database to my app and tell me how the app connects to it.",
+  "marketplace.plugin.dado.prompt.domain": "Connect my domain to my app and tell me which DNS records to create.",
+  "marketplace.plugin.dado.prompt.invoices": "Which invoices are open in my Dado account, and when is each one due?",
+  "marketplace.plugin.dado.hint.apiKey":
+    'In the Dado panel, open Conectar sua IA, keep the option "Só apps" and generate a key. Then select "Copiar só a chave" and paste the key here.',
   "marketplace.auth.apiKey": "API key",
   "marketplace.auth.personalApiKey": "Personal API key",
   "marketplace.auth.createKey": "Create a key",

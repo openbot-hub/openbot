@@ -2693,6 +2693,22 @@ export const messages = {
     "Monid で AI エージェントに関する最近の X の投稿を探して、要約してください。先に価格を教えてください。",
   "marketplace.plugin.monid.prompt.tools":
     "Monid にはどんな企業データのツールがありますか？それぞれの料金はいくらですか？",
+  "marketplace.plugin.dado.tagline": "アプリのデプロイ、データベース、ログ、ドメイン",
+  "marketplace.plugin.dado.description":
+    'Dado は、Git リポジトリ、.zip ファイル、またはコンテナイメージからウェブアプリをデプロイします。エージェントはアプリを公開し、ログを読み、デプロイが失敗した理由を調べ、以前のバージョンに戻せます。アプリに Postgres または MySQL のデータベースを追加し、バックアップを作成して復元できます。環境変数とカスタムドメインの設定、キャッシュやキューの追加もできます。データベース、カスタムドメイン、キャッシュ、キューは有料プランでのみ利用できます。エージェントはアカウントのプラン、サービス、ドメイン、請求書も読めます。キーが届くのはあなた自身のアカウントだけです。エージェントは、アプリをそのデータベースごと削除すること、バックアップからデータベースを復元すること、ドメインを外すこと、未払いの請求書に対して PIX または boleto の支払いを発行することもできます。キーは "Só apps" のオプションで作成してください。"Conta inteira" のキーはアカウントの他のサービスにも届き、有料サービスを注文できます。無料アカウントは app.dado.cloud/signup で作成できます。',
+  "marketplace.plugin.dado.app":
+    "Dado の MCP サーバーと API キーを使って、Dado アカウントのアプリをデプロイして管理します。",
+  "marketplace.plugin.dado.prompt.deploy":
+    "私の GitHub リポジトリを Dado にデプロイして、公開されたらアドレスを教えてください。",
+  "marketplace.plugin.dado.prompt.failedDeploy":
+    "私のアプリの最新のデプロイはなぜ失敗しましたか？ログを読んで、直し方を教えてください。",
+  "marketplace.plugin.dado.prompt.database":
+    "私のアプリに Postgres データベースを追加して、アプリからの接続方法を教えてください。",
+  "marketplace.plugin.dado.prompt.domain": "私のドメインをアプリに接続して、作成する DNS レコードを教えてください。",
+  "marketplace.plugin.dado.prompt.invoices":
+    "私の Dado アカウントで未払いの請求書はどれですか？それぞれの期日も教えてください。",
+  "marketplace.plugin.dado.hint.apiKey":
+    'Dado のパネルで Conectar sua IA を開き、"Só apps" のオプションのままキーを生成します。次に "Copiar só a chave" をクリックし、キーをここに貼り付けてください。',
   "marketplace.auth.apiKey": "API キー",
   "marketplace.auth.personalApiKey": "個人用 API キー",
   "marketplace.auth.createKey": "キーを作成",

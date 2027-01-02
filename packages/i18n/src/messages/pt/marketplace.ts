@@ -2712,6 +2712,22 @@ export const messages = {
     "Encontre com o Monid posts recentes do X sobre agentes de IA e faça um resumo. Me diga o preço antes.",
   "marketplace.plugin.monid.prompt.tools":
     "Quais ferramentas de dados de empresas o Monid tem e quanto custa cada uma?",
+  "marketplace.plugin.dado.tagline": "Deploys de apps, bancos de dados, logs e domínios",
+  "marketplace.plugin.dado.description":
+    'A Dado publica apps web a partir de um repositório Git, um arquivo .zip ou uma imagem de contêiner. Os agentes podem publicar um app, ler os logs, descobrir por que um deploy falhou e voltar para uma versão anterior. Podem adicionar um banco de dados Postgres ou MySQL a um app, fazer backup e restaurar. Também podem definir variáveis de ambiente e domínios próprios, e adicionar cache ou fila. Banco de dados, domínios próprios, cache e fila só estão disponíveis em planos pagos. Os agentes também podem ler o plano, os serviços, os domínios e as faturas da conta. A chave alcança só a sua própria conta. Os agentes também podem apagar um app junto com o banco de dados dele, restaurar um banco a partir de um backup, remover um domínio e emitir o PIX ou o boleto de uma fatura em aberto. Crie a chave com a opção "Só apps": uma chave com "Conta inteira" também alcança os outros serviços da conta e pode contratar serviços pagos. Você pode criar uma conta grátis em app.dado.cloud/signup.',
+  "marketplace.plugin.dado.app":
+    "Publica e gerencia os apps de uma conta Dado, pelo servidor MCP da Dado, com uma chave de API.",
+  "marketplace.plugin.dado.prompt.deploy":
+    "Publique meu repositório do GitHub na Dado e me passe o endereço quando estiver no ar.",
+  "marketplace.plugin.dado.prompt.failedDeploy":
+    "Por que o último deploy do meu app falhou? Leia os logs e me diga como corrigir.",
+  "marketplace.plugin.dado.prompt.database":
+    "Adicione um banco Postgres ao meu app e me diga como o app se conecta a ele.",
+  "marketplace.plugin.dado.prompt.domain": "Conecte meu domínio ao meu app e me diga quais registros DNS criar.",
+  "marketplace.plugin.dado.prompt.invoices":
+    "Quais faturas estão em aberto na minha conta Dado e quando vence cada uma?",
+  "marketplace.plugin.dado.hint.apiKey":
+    'No painel da Dado, abra Conectar sua IA, mantenha a opção "Só apps" e gere uma chave. Depois clique em "Copiar só a chave" e cole aqui.',
   "marketplace.auth.apiKey": "Chave de API",
   "marketplace.auth.personalApiKey": "Chave de API pessoal",
   "marketplace.auth.createKey": "Criar uma chave",
