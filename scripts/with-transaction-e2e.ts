@@ -175,6 +175,45 @@ try {
   queue.effects = effects;
   assert.deepEqual(effects, ["inner:rollback", "middle:rollback", "kept:commit", "outer:commit"]);
 
+  const rawOuterRollbackEffects: string[] = [];
+  const rawOuterRollback = await check(
+    "withDatabaseTransaction nested inside raw withTransaction defers commit and runs rollback on outer failure",
+    () =>
+      withTransaction(db(), () => {
+        write("raw-outer");
+        withDatabaseTransaction(
+          database,
+          () => write("nested-in-raw"),
+          () => void rawOuterRollbackEffects.push("nested:rollback"),
+          () => void rawOuterRollbackEffects.push("nested:commit"),
+        );
+        throw new ForcedFailure("forced raw outer failure");
+      }),
+    [],
+    /forced raw outer failure/,
+  );
+  rawOuterRollback.effects = rawOuterRollbackEffects;
+  assert.deepEqual(rawOuterRollbackEffects, ["nested:rollback"]);
+
+  const rawOuterCommitEffects: string[] = [];
+  const rawOuterCommit = await check(
+    "withDatabaseTransaction nested inside raw withTransaction runs commit only after outer commit",
+    () =>
+      withTransaction(db(), () => {
+        write("raw-outer");
+        withDatabaseTransaction(
+          database,
+          () => write("nested-in-raw"),
+          () => void rawOuterCommitEffects.push("nested:rollback"),
+          () => void rawOuterCommitEffects.push("nested:commit"),
+        );
+        assert.deepEqual(rawOuterCommitEffects, []);
+      }),
+    ["raw-outer", "nested-in-raw"],
+  );
+  rawOuterCommit.effects = rawOuterCommitEffects;
+  assert.deepEqual(rawOuterCommitEffects, ["nested:commit"]);
+
   await check("a failed rollback loses only its own writes", () => {
     const connection = db();
     connection.exec = (sql) => {

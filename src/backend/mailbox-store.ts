@@ -64,7 +64,7 @@ import type { AgentThreadOrigin } from "./agent-threads/agent-thread-store";
 import { isEmptyStoredFile, parseStoredJson } from "./atomic-json-file";
 import { routineNameInLimit } from "./database/legacy-conversation-message";
 import { type MailboxRowLookup, mailboxReactionRowKey } from "./database/mailbox-projection";
-import { withTransaction } from "./database/sqlite-transaction";
+import { registerTransactionCallbacks, withTransaction } from "./database/sqlite-transaction";
 import { type DeliveryTurnStarts, turnStartedAt } from "./delivery-turn-start";
 import { MailboxDeliveryGate } from "./mailbox-delivery-gate";
 import { runIdOrigins } from "./message-run-ids";
@@ -1338,7 +1338,6 @@ export class MailboxStore {
             thread.save();
             this.#persist();
           });
-          this.#clearChanges();
         } else this.#persist();
       } catch (error) {
         const deliveryIds = new Set(deliveries.map((delivery) => delivery.id));
@@ -2825,7 +2824,6 @@ export class MailboxStore {
             persist();
             return writeDeletion();
           });
-          this.#clearChanges();
         } else persist();
       } catch (error) {
         this.#state = previous;
@@ -7049,8 +7047,12 @@ export class MailboxStore {
           eventType,
           fileDeletions,
         );
-    if (!wrote || !ownsTransaction) return;
-    this.#clearChanges();
+    if (!wrote) return;
+    if (ownsTransaction) {
+      this.#clearChanges();
+      return;
+    }
+    registerTransactionCallbacks(this.#database.connection, { onCommit: () => this.#clearChanges() });
   }
 
   readonly #rowLookup: MailboxRowLookup = {

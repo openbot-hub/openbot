@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { withDatabaseTransaction } from "../src/backend/agent/conversation-runtime";
 import { databaseRows } from "../src/backend/database/database-rows";
 import type { MailboxProjectionChanges, MailboxProjectionState } from "../src/backend/database/mailbox-projection";
+import { withTransaction } from "../src/backend/database/sqlite-transaction";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -315,6 +316,13 @@ async function parity(root: string): Promise<void> {
   await runCauseEffect(mailbox.deleteStoredFile(sentFile.attachment.id));
   await runCauseEffect(mailbox.deleteStoredFile(generatedFile.attachment.id));
   check("stored files deleted", database, reference);
+
+  const committedInOuterTx = deliveryOf(await enqueue(mailbox, "committed in outer transaction"));
+  withTransaction(database.connection, () => {
+    mailbox.cancelNow(AGENT, committedInOuterTx);
+  });
+  assert.notEqual(mailbox.savedStateGeneration(), null);
+  check("mailbox changes cleared after outer transaction commits", database, reference);
 
   const rolledBack = deliveryOf(await enqueue(mailbox, "rolled back"));
   assert.throws(() =>
