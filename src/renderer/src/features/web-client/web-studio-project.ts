@@ -91,7 +91,8 @@ export function webStudioProjectPort(
     },
     approval: (id, threadId) =>
       workspace.state.approvals.find((item) => item.agentId === id && item.threadId === threadId),
-    prompt: (id, threadId) => workspace.state.prompts.find((item) => item.agentId === id && item.threadId === threadId),
+    prompt: (id, threadId) =>
+      workspace.state.prompts.findLast((item) => item.agentId === id && item.threadId === threadId),
     async approve(request, decision) {
       await onServer(() => workspace.approve({ requestId: request.requestId, decision }));
       return true;
