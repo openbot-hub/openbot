@@ -188,7 +188,7 @@ export const messages = defineMessages("composer", {
   "composer.voice.silentMicrophoneHelp.mac":
     "Open System Settings → Sound, and select your microphone under Input. Also make sure that the microphone is allowed in System Settings → Privacy & Security → Microphone.",
   "composer.voice.silentMicrophoneHelp.windows":
-    "Open Settings → System → Sound, and select your microphone under Input.",
+    "Open Settings → System → Sound, and select your microphone under Input. If it works in other apps, allow OpenBot in your security software, then restart OpenBot.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Open the sound settings of your computer, and select your microphone as the input device.",
   "composer.voice.dictationFailed": "Could not start dictation.",

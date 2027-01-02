@@ -197,7 +197,7 @@ export const messages = {
   "composer.voice.silentMicrophoneHelp.mac":
     "System Settings → Sound boʻlimini oching va Input ostida mikrofoningizni tanlang. Shuningdek, System Settings → Privacy & Security → Microphone boʻlimida mikrofonga ruxsat berilganligiga ishonch hosil qiling.",
   "composer.voice.silentMicrophoneHelp.windows":
-    "Settings → System → Sound boʻlimini oching va Input ostida mikrofoningizni tanlang.",
+    "Settings → System → Sound boʻlimini oching va Input ostida mikrofoningizni tanlang. Agar u boshqa ilovalarda ishlasa, xavfsizlik dasturingizda OpenBot ga ruxsat bering, soʻng OpenBot ni qayta ishga tushiring.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Kompyuteringiz ovoz sozlamalarini oching va kirish qurilmasi sifatida mikrofoningizni tanlang.",
   "composer.voice.dictationFailed": "Diktovkani boshlab boʻlmadi.",

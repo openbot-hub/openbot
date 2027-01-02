@@ -197,7 +197,8 @@ export const messages = {
   "composer.voice.silentMicrophoneUnnamed": "Il microfono non ha inviato alcun suono.",
   "composer.voice.silentMicrophoneHelp.mac":
     "Apri Impostazioni di Sistema → Suono e scegli il microfono in Ingresso. Controlla anche che il microfono sia consentito in Impostazioni di Sistema → Privacy e sicurezza → Microfono.",
-  "composer.voice.silentMicrophoneHelp.windows": "Apri Impostazioni → Sistema → Audio e scegli il microfono in Input.",
+  "composer.voice.silentMicrophoneHelp.windows":
+    "Apri Impostazioni → Sistema → Audio e scegli il microfono in Input. Se funziona in altre app, consenti OpenBot nel tuo software di sicurezza, poi riavvia OpenBot.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Apri le impostazioni audio del computer e scegli il microfono come dispositivo di ingresso.",
   "composer.voice.dictationFailed": "Impossibile avviare la dettatura.",

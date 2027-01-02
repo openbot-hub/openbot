@@ -195,7 +195,8 @@ export const messages = {
   "composer.voice.silentMicrophoneUnnamed": "Mikrofon ses göndermedi.",
   "composer.voice.silentMicrophoneHelp.mac":
     "Sistem Ayarları → Ses’i açın ve Giriş altında mikrofonunuzu seçin. Ayrıca mikrofonun Sistem Ayarları → Gizlilik ve Güvenlik → Mikrofon’da izinli olduğunu denetleyin.",
-  "composer.voice.silentMicrophoneHelp.windows": "Ayarlar → Sistem → Ses’i açın ve Giriş altında mikrofonunuzu seçin.",
+  "composer.voice.silentMicrophoneHelp.windows":
+    "Ayarlar → Sistem → Ses’i açın ve Giriş altında mikrofonunuzu seçin. Diğer uygulamalarda çalışıyorsa güvenlik yazılımınızda OpenBot’a izin verin, sonra OpenBot’u yeniden başlatın.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Bilgisayarın ses ayarlarını açın ve mikrofonunuzu giriş aygıtı olarak seçin.",
   "composer.voice.dictationFailed": "Dikte başlatılamadı.",

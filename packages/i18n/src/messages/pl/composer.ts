@@ -196,7 +196,7 @@ export const messages = {
   "composer.voice.silentMicrophoneHelp.mac":
     "Otwórz Ustawienia systemowe → Dźwięk i wybierz mikrofon w sekcji Wejście. Sprawdź też, czy mikrofon jest dozwolony w Ustawienia systemowe → Prywatność i ochrona → Mikrofon.",
   "composer.voice.silentMicrophoneHelp.windows":
-    "Otwórz Ustawienia → System → Dźwięk i wybierz mikrofon w sekcji Wejście.",
+    "Otwórz Ustawienia → System → Dźwięk i wybierz mikrofon w sekcji Wejście. Jeśli działa w innych aplikacjach, zezwól na OpenBot w programie zabezpieczającym, a potem uruchom ponownie OpenBot.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Otwórz ustawienia dźwięku komputera i wybierz mikrofon jako urządzenie wejściowe.",
   "composer.voice.dictationFailed": "Nie udało się rozpocząć dyktowania.",

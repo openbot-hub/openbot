@@ -176,7 +176,8 @@ export const messages = {
   "composer.voice.silentMicrophoneUnnamed": "麦克风没有传来声音。",
   "composer.voice.silentMicrophoneHelp.mac":
     "打开“系统设置”→“声音”，在“输入”中选择你的麦克风。另外，请在“系统设置”→“隐私与安全性”→“麦克风”中确认已允许使用麦克风。",
-  "composer.voice.silentMicrophoneHelp.windows": "打开“设置”→“系统”→“声音”，在“输入”中选择你的麦克风。",
+  "composer.voice.silentMicrophoneHelp.windows":
+    "打开“设置”→“系统”→“声音”，在“输入”中选择你的麦克风。如果它在其他应用中可以使用，请在安全软件中允许 OpenBot，然后重启 OpenBot。",
   "composer.voice.silentMicrophoneHelp.linux": "打开电脑的声音设置，选择你的麦克风作为输入设备。",
   "composer.voice.dictationFailed": "无法开始听写。",
   "composer.voice.readFailed": "无法朗读该回复。",

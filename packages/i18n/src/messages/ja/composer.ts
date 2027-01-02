@@ -194,7 +194,8 @@ export const messages = {
   "composer.voice.silentMicrophoneUnnamed": "マイクから音が届いていません。",
   "composer.voice.silentMicrophoneHelp.mac":
     "システム設定 → サウンドを開き、入力でマイクを選んでください。システム設定 → プライバシーとセキュリティ → マイクで許可されていることも確認してください。",
-  "composer.voice.silentMicrophoneHelp.windows": "設定 → システム → サウンドを開き、入力でマイクを選んでください。",
+  "composer.voice.silentMicrophoneHelp.windows":
+    "設定 → システム → サウンドを開き、入力でマイクを選んでください。他のアプリで使える場合は、セキュリティソフトで OpenBot を許可してから、OpenBot を再起動してください。",
   "composer.voice.silentMicrophoneHelp.linux":
     "コンピューターのサウンド設定を開き、入力デバイスとしてマイクを選んでください。",
   "composer.voice.dictationFailed": "音声入力を開始できませんでした。",

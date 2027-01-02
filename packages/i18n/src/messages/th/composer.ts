@@ -180,7 +180,8 @@ export const messages = {
   "composer.voice.silentMicrophoneUnnamed": "ไมโครโฟนไม่ได้ส่งเสียงมา",
   "composer.voice.silentMicrophoneHelp.mac":
     "เปิดการตั้งค่าระบบ → เสียง แล้วเลือกไมโครโฟนในส่วนอินพุต และตรวจสอบด้วยว่าอนุญาตไมโครโฟนแล้วในการตั้งค่าระบบ → ความเป็นส่วนตัวและความปลอดภัย → ไมโครโฟน",
-  "composer.voice.silentMicrophoneHelp.windows": "เปิดการตั้งค่า → ระบบ → เสียง แล้วเลือกไมโครโฟนในส่วนอินพุต",
+  "composer.voice.silentMicrophoneHelp.windows":
+    "เปิดการตั้งค่า → ระบบ → เสียง แล้วเลือกไมโครโฟนในส่วนอินพุต หากไมโครโฟนใช้ได้ในแอปอื่น ให้อนุญาต OpenBot ในซอฟต์แวร์รักษาความปลอดภัย แล้วเริ่ม OpenBot อีกครั้ง",
   "composer.voice.silentMicrophoneHelp.linux": "เปิดการตั้งค่าเสียงของคอมพิวเตอร์ แล้วเลือกไมโครโฟนเป็นอุปกรณ์อินพุต",
   "composer.voice.dictationFailed": "ไม่สามารถเริ่มการพิมพ์ด้วยเสียงได้",
   "composer.voice.readFailed": "ไม่สามารถอ่านคำตอบออกเสียงได้",

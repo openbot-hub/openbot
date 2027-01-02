@@ -197,7 +197,7 @@ export const messages = {
   "composer.voice.silentMicrophoneHelp.mac":
     "Open Systeeminstellingen → Geluid en kies je microfoon onder Invoer. Controleer ook of de microfoon is toegestaan in Systeeminstellingen → Privacy en beveiliging → Microfoon.",
   "composer.voice.silentMicrophoneHelp.windows":
-    "Open Instellingen → Systeem → Geluid en kies je microfoon onder Invoer.",
+    "Open Instellingen → Systeem → Geluid en kies je microfoon onder Invoer. Werkt hij in andere apps, sta OpenBot dan toe in je beveiligingssoftware en start OpenBot opnieuw.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Open de geluidsinstellingen van je computer en kies je microfoon als invoerapparaat.",
   "composer.voice.dictationFailed": "Kan het dicteren niet starten.",

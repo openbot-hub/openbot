@@ -197,7 +197,7 @@ export const messages = {
   "composer.voice.silentMicrophoneHelp.mac":
     "Abra Ajustes do Sistema → Som e escolha seu microfone em Entrada. Confira também se o microfone está permitido em Ajustes do Sistema → Privacidade e Segurança → Microfone.",
   "composer.voice.silentMicrophoneHelp.windows":
-    "Abra Configurações → Sistema → Som e escolha seu microfone em Entrada.",
+    "Abra Configurações → Sistema → Som e escolha seu microfone em Entrada. Se ele funciona em outros apps, permita o OpenBot no seu software de segurança e reinicie o OpenBot.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Abra as configurações de som do computador e escolha seu microfone como dispositivo de entrada.",
   "composer.voice.dictationFailed": "Não foi possível iniciar o ditado.",

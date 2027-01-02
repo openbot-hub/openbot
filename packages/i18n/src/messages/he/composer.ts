@@ -184,7 +184,8 @@ export const messages = {
   "composer.voice.silentMicrophoneUnnamed": "המיקרופון לא שלח קול.",
   "composer.voice.silentMicrophoneHelp.mac":
     "יש לפתוח את הגדרות המערכת ← צליל ולבחור את המיקרופון תחת קלט. יש לוודא גם שהמיקרופון מותר בהגדרות המערכת ← פרטיות ואבטחה ← מיקרופון.",
-  "composer.voice.silentMicrophoneHelp.windows": "יש לפתוח את ההגדרות ← מערכת ← קול ולבחור את המיקרופון תחת קלט.",
+  "composer.voice.silentMicrophoneHelp.windows":
+    "יש לפתוח את ההגדרות ← מערכת ← קול ולבחור את המיקרופון תחת קלט. אם הוא פועל באפליקציות אחרות, יש לאפשר את OpenBot בתוכנת האבטחה ולהפעיל מחדש את OpenBot.",
   "composer.voice.silentMicrophoneHelp.linux": "יש לפתוח את הגדרות הקול של המחשב ולבחור את המיקרופון כהתקן הקלט.",
   "composer.voice.dictationFailed": "לא ניתן להתחיל את ההכתבה.",
   "composer.voice.readFailed": "לא ניתן להקריא את התשובה.",

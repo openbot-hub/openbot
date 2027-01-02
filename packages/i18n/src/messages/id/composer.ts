@@ -196,7 +196,7 @@ export const messages = {
   "composer.voice.silentMicrophoneHelp.mac":
     "Buka Pengaturan Sistem → Bunyi, lalu pilih mikrofon Anda di bagian Input. Pastikan juga mikrofon diizinkan di Pengaturan Sistem → Privasi & Keamanan → Mikrofon.",
   "composer.voice.silentMicrophoneHelp.windows":
-    "Buka Pengaturan → Sistem → Suara, lalu pilih mikrofon Anda di bagian Input.",
+    "Buka Pengaturan → Sistem → Suara, lalu pilih mikrofon Anda di bagian Input. Jika mikrofon berfungsi di aplikasi lain, izinkan OpenBot di perangkat lunak keamanan Anda, lalu mulai ulang OpenBot.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Buka pengaturan suara komputer dan pilih mikrofon Anda sebagai perangkat input.",
   "composer.voice.dictationFailed": "Tidak dapat memulai dikte.",

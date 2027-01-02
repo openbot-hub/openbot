@@ -187,7 +187,8 @@ export const messages = {
   "composer.voice.silentMicrophoneUnnamed": "마이크에서 소리가 들어오지 않았어요.",
   "composer.voice.silentMicrophoneHelp.mac":
     "시스템 설정 → 사운드를 열고 입력에서 마이크를 선택해 주세요. 시스템 설정 → 개인정보 보호 및 보안 → 마이크에서 마이크가 허용되어 있는지도 확인해 주세요.",
-  "composer.voice.silentMicrophoneHelp.windows": "설정 → 시스템 → 소리를 열고 입력에서 마이크를 선택해 주세요.",
+  "composer.voice.silentMicrophoneHelp.windows":
+    "설정 → 시스템 → 소리를 열고 입력에서 마이크를 선택해 주세요. 다른 앱에서는 작동한다면 보안 프로그램에서 OpenBot을 허용한 뒤 OpenBot을 다시 시작해 주세요.",
   "composer.voice.silentMicrophoneHelp.linux": "컴퓨터의 소리 설정을 열고 입력 장치로 마이크를 선택해 주세요.",
   "composer.voice.dictationFailed": "받아쓰기를 시작하지 못했어요.",
   "composer.voice.readFailed": "답장을 소리 내어 읽을 수 없었어요.",

@@ -184,7 +184,8 @@ export const messages = {
   "composer.voice.silentMicrophoneUnnamed": "لم يرسل الميكروفون أي صوت.",
   "composer.voice.silentMicrophoneHelp.mac":
     "افتح إعدادات النظام ← الصوت، واختر الميكروفون تحت الإدخال. وتأكد أيضًا من السماح باستخدام الميكروفون في إعدادات النظام ← الخصوصية والأمن ← الميكروفون.",
-  "composer.voice.silentMicrophoneHelp.windows": "افتح الإعدادات ← النظام ← الصوت، واختر الميكروفون تحت الإدخال.",
+  "composer.voice.silentMicrophoneHelp.windows":
+    "افتح الإعدادات ← النظام ← الصوت، واختر الميكروفون تحت الإدخال. إذا كان يعمل في تطبيقات أخرى، فاسمح لـ OpenBot في برنامج الحماية لديك، ثم أعد تشغيل OpenBot.",
   "composer.voice.silentMicrophoneHelp.linux": "افتح إعدادات الصوت في الكمبيوتر، واختر الميكروفون كجهاز إدخال.",
   "composer.voice.dictationFailed": "تعذّر بدء الإملاء.",
   "composer.voice.readFailed": "تعذّرت قراءة الرد بصوت عالٍ.",
