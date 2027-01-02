@@ -2660,19 +2660,16 @@ export class BrowserCdpEngine {
             ),
         };
         const center = recordValue(plan.center);
-        const useReplacement = Effect.gen({ self: this }, function* () {
-          const replacement = yield* this.#replacementSelectEffect(
+        const findReplacement = Effect.suspend(() =>
+          this.#replacementSelectEffect(
             send,
+            selectNodeId,
             labels,
             numberValue(center?.x),
             numberValue(center?.y),
             resolved.sessionId,
-          );
-          if (replacement === null) return false;
-          selectNodeId = replacement;
-          yield* send("DOM.focus", { backendNodeId: selectNodeId }, resolved.sessionId);
-          return true;
-        });
+          ),
+        );
         yield* send("DOM.focus", { backendNodeId: resolved.backendNodeId }, resolved.sessionId);
         if (!plan.multiple) {
           if (!isNumber(plan.selectedIndex)) {
@@ -2687,7 +2684,11 @@ export class BrowserCdpEngine {
                 [],
                 resolved.sessionId,
               );
-              if (connected !== true) yield* useReplacement;
+              if (connected === true) return;
+              const replacement = yield* findReplacement;
+              if (replacement === null) return;
+              selectNodeId = replacement;
+              yield* send("DOM.focus", { backendNodeId: selectNodeId }, resolved.sessionId);
             });
             const letter = oneLetterReaches(labels, enabledIndices, plan.selectedIndex, firstDesiredIndex);
             const changedByKey =
@@ -2776,11 +2777,14 @@ export class BrowserCdpEngine {
             break;
           if (changed && (yield* selectGone)) {
             if (navigated()) return "reloaded" as const;
-            const replaced = !plan.multiple && (yield* useReplacement.pipe(Effect.catch(() => Effect.succeed(false))));
-            if (!replaced) {
+            const replacement = plan.multiple
+              ? null
+              : yield* findReplacement.pipe(Effect.catch(() => Effect.succeed(null)));
+            if (replacement === null) {
               this.#actionNote = SELECT_GONE_UNCONFIRMED;
               return;
             }
+            selectNodeId = replacement;
           }
           if (Date.now() < applyUntil) {
             yield* Effect.sleep(50);
@@ -5989,18 +5993,20 @@ export class BrowserCdpEngine {
   readonly #replacementSelectEffect = Effect.fn("BrowserCdp.replacementSelect")(function* (
     this: BrowserCdpEngine,
     send: SendCommand,
+    selectBackendNodeId: number,
     labels: string[],
     x: number,
     y: number,
     sessionId?: string,
   ): Effect.fn.Return<number | null, BrowserOperationError> {
-    const executionContextId = yield* automationContextId(send, sessionId);
+    const selectObjectId = yield* this.#resolveObject(send, selectBackendNodeId, sessionId, undefined);
+    if (!selectObjectId) return null;
     const found = yield* send(
       "Runtime.callFunctionOn",
       {
-        executionContextId,
+        objectId: selectObjectId,
         functionDeclaration: `function(labels, x, y) {
-          const candidates = Array.from(document.querySelectorAll('select')).filter(select =>
+          const candidates = Array.from(this.ownerDocument.querySelectorAll('select')).filter(select =>
             !select.multiple && select.options.length === labels.length &&
             Array.from(select.options).every((option, index) => (option.label || option.text) === labels[index]));
           return candidates.find(select => {
@@ -6012,7 +6018,7 @@ export class BrowserCdpEngine {
         returnByValue: false,
       },
       sessionId,
-    );
+    ).pipe(Effect.ensuring(send("Runtime.releaseObject", { objectId: selectObjectId }, sessionId).pipe(Effect.ignore)));
     const objectId = stringValue(recordValue(found.result)?.objectId);
     if (!objectId) return null;
     return yield* Effect.gen(function* () {

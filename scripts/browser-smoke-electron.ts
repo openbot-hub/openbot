@@ -263,6 +263,13 @@ const server = createServer((request, response) => {
       <script>
         const select = document.querySelector('#color');
         const removeFirst = () => { if (select.options[0].value === '') select.options[0].remove(); };
+        const lateRefuse = (disabled) => {
+          const fresh = select.cloneNode(true);
+          fresh.selectedIndex = 0;
+          fresh.disabled = disabled;
+          select.selectedIndex = 0;
+          top.saving = new top.Promise(resolve => setTimeout(() => { select.replaceWith(fresh); resolve(); }, 180));
+        };
         const reactions = {
           keep: () => {},
           remove: removeFirst,
@@ -294,12 +301,8 @@ const server = createServer((request, response) => {
             select.selectedIndex = 0;
             window.saving = new Promise(resolve => setTimeout(() => { select.replaceWith(fresh); resolve(); }, 180));
           },
-          'late-refuse': () => {
-            const fresh = select.cloneNode(true);
-            fresh.selectedIndex = 0;
-            select.selectedIndex = 0;
-            window.saving = new Promise(resolve => setTimeout(() => { select.replaceWith(fresh); resolve(); }, 180));
-          },
+          'late-refuse': () => lateRefuse(false),
+          'late-refuse-locked': () => lateRefuse(true),
         };
         top.changes = [];
         select.addEventListener('change', event => {
@@ -4024,6 +4027,15 @@ async function runSelectOptionChanges(browser: BrowserHost, origin: string): Pro
     { reaction: "late-close", labels: distinct, values: ["red"], selected: "", error: null, note: "left", frame: true },
     { reaction: "late-replace", labels: distinct, values: ["red"], selected: "Red", error: null },
     { reaction: "late-refuse", labels: distinct, values: ["red"], selected: "Choose", error: "expected 1, got 0" },
+    {
+      reaction: "late-refuse",
+      labels: distinct,
+      values: ["red"],
+      selected: "Choose",
+      error: "expected 1",
+      frame: true,
+    },
+    { reaction: "late-refuse-locked", labels: distinct, values: ["red"], selected: "Choose", error: "expected 1" },
     { reaction: "keep", labels: "Choose,🌐 Auto,Blue", values: ["🌐 Auto"], selected: "🌐 Auto", error: null },
     { reaction: "keep", labels: "Red,Rose,Blue", values: [""], selected: "Red", error: null, listBox: true },
     { reaction: "keep", labels: "Choose,\u00a0Apple,Avocado", values: ["avocado"], selected: "Avocado", error: null },
@@ -4059,7 +4071,7 @@ async function runSelectOptionChanges(browser: BrowserHost, origin: string): Pro
           values,
         });
         const page: DynamicRecord = await contents.executeJavaScript(
-          "Promise.resolve(window.saving).then(() => ({ selected: Array.from(document.querySelector('#color')?.selectedOptions ?? [], option => option.text).join(','), changes: window.changes }))",
+          "Promise.resolve(window.saving).then(() => ({ selected: Array.from((document.querySelector('#color') ?? frames[0]?.document.querySelector('#color'))?.selectedOptions ?? [], option => option.text).join(','), changes: window.changes }))",
           true,
         );
         const answer = result.success ? null : toolError(result);
