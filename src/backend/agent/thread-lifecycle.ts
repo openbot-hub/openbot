@@ -2347,6 +2347,7 @@ export class ThreadLifecycle {
       this.#sectionTeammates(agent.id),
       this.#passwordVaultConnected(),
       file && [file.fileName, file.text, file.truncated],
+      instructionsFile?.found?.readByCli === true,
       agentContextKey,
     ]);
   }).bind(this);

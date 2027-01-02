@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -529,12 +529,12 @@ try {
             force: true,
           });
       };
-      const send = async (step: string, expected: "nothing" | "text" | "gone" | "loaded") => {
+      const send = async (step: string, expected: "nothing" | "text" | "gone" | "loaded", agentId = agent.id) => {
         const before = readJsonLines(claudeMessages).length;
-        const turn = sendTurn(current, agent.id, step);
-        if (step === "turn-that-fails") await assert.rejects(turn);
+        const turn = sendTurn(current, agentId, step);
+        if (step.endsWith("turn-that-fails")) await assert.rejects(turn);
         else await turn;
-        await waitFor(`${step}: the queue to be idle`, () => isIdle(current.agents, agent.id));
+        await waitFor(`${step}: the queue to be idle`, () => isIdle(current.agents, agentId));
         const text = readJsonLines<{ text: string }>(claudeMessages)
           .slice(before)
           .map((message) => message.text)
@@ -579,6 +579,13 @@ try {
       await rm(agentsFile);
       await restart();
       await send("other-file-removed-before-restart", "gone");
+
+      const linked = await createAgent(current.agents, "Claude link", "claude", CLAUDE_MODEL);
+      await writeFile(join(linked.workspacePath, "AGENTS.md"), "- Use metric units.\n");
+      await symlink("AGENTS.md", join(linked.workspacePath, "CLAUDE.md"));
+      await send("linked-file-written-in-chat", "nothing", linked.id);
+      await send("linked-turn-that-fails", "nothing", linked.id);
+      await send("linked-file-after-failed-turn", "nothing", linked.id);
       assert.deepEqual(wrong, []);
     },
     (_provider, cli) =>
