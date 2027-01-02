@@ -77,7 +77,7 @@ const SECRET_QUESTION_PATTERN =
 
 export function asksForSecret({ id, header, question, detail, isSecret }: AgentPromptQuestion): boolean {
   const written = [id, header, question, detail ?? ""].join(" ");
-  const words = written.replace(/(\p{Ll}|\d)(?=\p{Lu})/gu, "$1 ").replace(/[_-]+/g, " ");
+  const words = written.replace(/(\p{Ll})(?=\p{Lu})|(\p{Lu})(?=\p{Lu}\p{Ll})/gu, "$1$2 ").replace(/[_-]+/g, " ");
   const asked = `${written} ${words}`;
   return isSecret || namesSecret(asked) || SECRET_FIELD_PATTERN.test(asked) || SECRET_QUESTION_PATTERN.test(asked);
 }
