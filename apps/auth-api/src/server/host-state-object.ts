@@ -433,11 +433,14 @@ export class HostState extends DurableObject<WorkerBindings> {
     const outboxDue = outboxDueAt !== null && outboxDueAt <= now;
     const authPushAt = this.#hostTables().authPush.dueAt();
     const authPushDue = authPushAt !== null && authPushAt <= now;
-    const presenceDue = this.#presenceDue(now, outboxDue || authPushDue);
-    if (authPushDue) await this.#hostTables().authPush.flush(this.env, now, this.authEventFetch());
-    if (outboxDue) await this.#flushOutbox(false);
-    if (presenceDue) await this.#presenceAlarm();
-    await this.#resetAlarm();
+    const otherDue = outboxDue || authPushDue;
+    try {
+      if (authPushDue) await this.#hostTables().authPush.flush(this.env, now, this.authEventFetch());
+      if (outboxDue) await this.#flushOutbox(false);
+      if (this.#presenceDue(Date.now(), otherDue)) await this.#presenceAlarm();
+    } finally {
+      await this.#resetAlarm();
+    }
   }
 
   #presenceAt(): number | null | undefined {
@@ -448,16 +451,19 @@ export class HostState extends DurableObject<WorkerBindings> {
   #presenceDue(now: number, otherDue: boolean): boolean {
     const presenceAt = this.#presenceAt();
     if (presenceAt !== undefined) return presenceAt !== null && presenceAt <= now;
-    if (!otherDue) return true;
-    this.#presenceDueAt = now + HOST_LIVE_OFFLINE_DELAY_MS;
-    return false;
+    return !otherDue;
   }
 
   async #resetAlarm(): Promise<void> {
     const current = await this.ctx.storage.getAlarm();
     const due = earliest(this.#outboxDueAt(), this.#hostTables().authPush.dueAt());
     const presenceAt = this.#presenceAt();
-    const known = presenceAt === undefined ? HostState.#possiblePresenceAlarm(current) : presenceAt;
+    const known =
+      presenceAt === undefined
+        ? due !== null && current === due
+          ? null
+          : HostState.#possiblePresenceAlarm(current)
+        : presenceAt;
     const next = known === null ? due : due === null ? known : Math.min(due, known);
     if (next === null) {
       if (current !== null) await this.ctx.storage.deleteAlarm();

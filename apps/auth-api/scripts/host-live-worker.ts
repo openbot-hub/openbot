@@ -38,15 +38,48 @@ function probeLimiter(env: ProbeBindings): RateLimit {
 export class MeasuredHostState extends HostState {
   readonly #instance = crypto.randomUUID();
   #alarms = 0;
+  #outboxDueNow = false;
 
   constructor(ctx: DurableObjectState, env: ProbeBindings) {
     measureRows(ctx);
     super(ctx, { ...env, LIVE_ACTIVITY_RATE_LIMITER: probeLimiter(env) });
   }
 
+  protected override outboxGapMs(): number {
+    return this.#outboxDueNow ? 0 : super.outboxGapMs();
+  }
+
   override async alarm(): Promise<void> {
     await super.alarm();
     this.#alarms += 1;
+  }
+
+  async runColdOutboxAlarm(): Promise<{
+    alarmAfterFirst: number | null;
+    presenceTableCreated: boolean;
+    followUpRowsWritten: number;
+  }> {
+    this.#outboxDueNow = true;
+    try {
+      await this.alarm();
+    } finally {
+      this.#outboxDueNow = false;
+    }
+    const alarmAfterFirst = await this.ctx.storage.getAlarm();
+    const beforeFollowUp = this.rowsWritten();
+    if (alarmAfterFirst !== null) {
+      const waitMs = Math.max(0, alarmAfterFirst - Date.now()) + 20;
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      await this.alarm();
+    }
+    const presenceTableCreated =
+      this.ctx.storage.sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'host_presence'").toArray()
+        .length > 0;
+    return {
+      alarmAfterFirst,
+      presenceTableCreated,
+      followUpRowsWritten: this.rowsWritten() - beforeFollowUp,
+    };
   }
 
   alarms(): number {
@@ -139,6 +172,7 @@ interface ProbeBindings extends WorkerBindings {
 export type ProbeRequest =
   | { op: "sync"; id: string }
   | { op: "sync-source"; hostId: string; rolledBack?: boolean }
+  | { op: "cold-outbox-alarm"; hostId: string; authSessionHash: string }
   | { op: "source-member-queries"; hostId: string }
   | { op: "live-calls" }
   | { op: "live-failures"; held?: boolean }
@@ -170,6 +204,9 @@ export interface ProbeResult {
   reads?: string[];
   memberQueries?: number;
   failures?: Record<string, number>;
+  alarmAfterFirst?: number | null;
+  presenceTableCreated?: boolean;
+  followUpRowsWritten?: number;
 }
 
 function hostObjects(env: ProbeBindings, push: boolean | undefined): DurableObjectNamespace<MeasuredHostState> {
@@ -205,6 +242,27 @@ async function probe(request: ProbeRequest, env: ProbeBindings, context: Executi
     if (!hosts) throw new Error("The host source is off.");
     await Effect.runPromise(hosts.sync([request.hostId], Date.now(), true));
     return { ok: true };
+  }
+  if (request.op === "cold-outbox-alarm") {
+    const hosts = hostTruthStore({ ...env, ...objectSource, HOST_STATE: env.HOST_STATE_SOURCE });
+    if (!hosts) throw new Error("The host source is off.");
+    await Effect.runPromise(hosts.sync([request.hostId], Date.now(), true));
+    const id = env.HOST_STATE_SOURCE.idFromName(request.hostId);
+    const warm = env.HOST_STATE_SOURCE.get(id);
+    const now = Date.now();
+    await warm.startTruthSession({
+      host_id: request.hostId,
+      session_id: `cold-alarm-session-${now}`,
+      user_id: "alice",
+      auth_session_hash: request.authSessionHash,
+      expires_at: now + 60 * 60_000,
+      roles: ["owner"],
+      now,
+    });
+    await warm.restart().catch(() => undefined);
+    const cold = env.HOST_STATE_SOURCE.get(id);
+    const result = await cold.runColdOutboxAlarm();
+    return { ok: true, ...result };
   }
   if (request.op === "sync") {
     const bindings = { ...env, ...objectSource };

@@ -59,6 +59,8 @@ const HIBERNATE_HOST_ID = "host-push-hibernate";
 const HIBERNATE_TOKEN = "host-push-hibernate-machine-token-0123456789";
 const HUNG_HOST_ID = "host-push-hung";
 const HUNG_TOKEN = "host-push-hung-machine-token-0123456789";
+const COLD_ALARM_HOST_ID = "host-cold-alarm";
+const COLD_ALARM_TOKEN = "host-cold-alarm-machine-token-0123456789";
 const PUSH_HOSTS = [
   [PUSH_HOST_ID, PUSH_TOKEN],
   [STRICT_LIMIT_HOST_ID, LIMITED_TOKEN],
@@ -68,6 +70,7 @@ const PUSH_HOSTS = [
   [ROLLED_BACK_HOST_ID, ROLLED_BACK_TOKEN],
   [HIBERNATE_HOST_ID, HIBERNATE_TOKEN],
   [HUNG_HOST_ID, HUNG_TOKEN],
+  [COLD_ALARM_HOST_ID, COLD_ALARM_TOKEN],
 ] as const;
 const HOST_LIVE_CREDENTIAL_CLOSE_CODE = 4003;
 const STRICT_LIMIT = 2;
@@ -107,6 +110,7 @@ function seedSql(): string {
         `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${HOST_ID}:${userId}`)}, ${quote(HOST_ID)}, ${quote(userId)}, ${quote(role)}, 'active', 1, 1);`,
     ),
     `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${SOURCE_HOST_ID}:alice`)}, ${quote(SOURCE_HOST_ID)}, 'alice', 'owner', 'active', 1, 1);`,
+    `INSERT INTO remote_memberships(membership_id, host_id, user_id, role, status, created_at, updated_at) VALUES (${quote(`${COLD_ALARM_HOST_ID}:alice`)}, ${quote(COLD_ALARM_HOST_ID)}, 'alice', 'owner', 'active', 1, 1);`,
   ].join("\n");
 }
 
@@ -908,6 +912,20 @@ try {
   check("presence does not change the version", aliceState.type === "state" && aliceState.version === 0, aliceState);
   const aliceRows = (await probe({ op: "user", userId: "alice" })).rowsWritten;
   check("presence writes 0 account live rows", aliceRows === 0, aliceRows);
+  const coldAlarm = await probe({
+    op: "cold-outbox-alarm",
+    hostId: COLD_ALARM_HOST_ID,
+    authSessionHash: tokenHash(sessionToken("alice")),
+  });
+  const afterColdAlarm = await nextIsPong(alice);
+  check(
+    "cold outbox alarm on a never-connected host sets no presence alarm, writes no host_presence rows, and broadcasts no offline presence",
+    coldAlarm.alarmAfterFirst === null &&
+      coldAlarm.presenceTableCreated === false &&
+      coldAlarm.followUpRowsWritten === 0 &&
+      afterColdAlarm === "pong",
+    { coldAlarm, afterColdAlarm },
+  );
   await livePushChecks();
   await sourcePushChecks();
   const idlePushFailure = await idlePushChecks;
