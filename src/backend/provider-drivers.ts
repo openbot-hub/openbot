@@ -1964,7 +1964,7 @@ function customAgentClient(
   const children = new Set<AcpAgentClient>();
   return new CustomAcpAgentsClient(
     () => savedCustomAgents(context),
-    (config, executable, folder, history, launchPath) => {
+    (config, executable, folder, history, launchPath, stopUnanswered) => {
       for (const ended of children) if (!ended.running) children.delete(ended);
       const child: AcpAgentClient = customAgentChild(
         config,
@@ -1980,6 +1980,7 @@ function customAgentClient(
           ),
         history,
         launchPath,
+        stopUnanswered,
       );
       children.add(child);
       return child;
@@ -2001,6 +2002,7 @@ function customAgentChild(
   siblingsWork: () => boolean,
   history?: AcpHistoryPersistence,
   launchPath?: string | null,
+  stopUnanswered?: () => void,
 ): AcpAgentClient {
   const entries = new Map<string, string>();
   if (launchPath) entries.set("PATH", launchPath);
@@ -2035,6 +2037,7 @@ function customAgentChild(
     signInMessage: sourceText("error.provider.customAgentSignIn"),
     servesModel: () => savedCustomAgents(context).some((saved) => saved.id === config.id),
     siblingsWork,
+    stopUnanswered,
     steer: steerAcpSession,
     steers: acpSessionSteers,
     ...(profileGeneration

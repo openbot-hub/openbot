@@ -8,7 +8,7 @@ import { Effect } from "effect";
 import { checkAcpAgent } from "../src/backend/acp-agent-check";
 import { mcpToolCallFallback } from "../src/backend/agent/mcp-tools";
 import { isMissingProviderSessionError } from "../src/backend/agent/thread-items";
-import type { AgentClient } from "../src/backend/agent-client";
+import { type AgentClient, ProviderSessionBusyError } from "../src/backend/agent-client";
 import { CUSTOM_AGENT_MODELS_LISTED } from "../src/backend/custom-acp-agents-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { decodeModelListResponse } from "../src/backend/protocol";
@@ -16,6 +16,7 @@ import { NO_PROVIDER_CREDENTIALS, requireProviderDriver } from "../src/backend/p
 import { CustomAgentStore } from "../src/main/custom-agent-store";
 import { isProcessAlive } from "./dev-automation/registry-files";
 import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, xorCipher } from "./provider-fakes/host";
+import { startWork } from "./provider-fakes/running-turn";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/custom-acp-agent-e2e");
 const SECRET = "sk-e2e-agent-secret";
@@ -65,6 +66,14 @@ interface Report {
     bareUsage: string | null;
     signedOutProbes: number;
   };
+  missedStop?: {
+    stopMs: number;
+    stopped: string | null;
+    whileOtherChatWorks: string;
+    otherChat: string | null;
+    reply: string;
+    idleStopEndsProcess: boolean;
+  };
   stopWhileStarting?: { stopMs: number; starts: number; stopped: boolean };
 }
 
@@ -95,6 +104,95 @@ async function reply(client: AgentClient, thread: string, model: string, text: s
   return turn.reply;
 }
 
+const agentPid = (thread: string) => Number(sessionOf(thread)?.split("-")[1]);
+
+async function checkMissedStop(workspace: string): Promise<NonNullable<Report["missedStop"]>> {
+  const executable = join(root, "missed-stop", "strict-agent");
+  const log = join(root, "missed-stop.jsonl");
+  const release = join(root, "missed-stop-release");
+  await installFakeAgent(executable, "strict-session", { FAKE_LOG: log, FAKE_RELEASE: release });
+  const agents = ["stuck", "other"].map((id) => ({
+    id,
+    name: id,
+    command: executable,
+    args: [],
+    env: [],
+    usagePrompt: null,
+  }));
+  const driver = requireProviderDriver("acp");
+  const client = driver.createClient(await runCauseEffect(driver.resolveCli()), 20_000, {
+    ...NO_PROVIDER_CREDENTIALS,
+    customAgents: () => agents,
+  });
+  clients.push(client);
+  const exits: string[] = [];
+  client.once("exit", (error) => exits.push(error.message));
+  client.start();
+  const open = (agent: string) => startThread(client, { model: `${agent}/fake-alpha`, cwd: workspace });
+  const resume = (threadId: string) =>
+    runCauseEffect(client.request("thread/resume", { threadId, cwd: workspace }, (value) => value));
+  const stop = (threadId: string, turnId: string) =>
+    runCauseEffect(client.request("turn/interrupt", { threadId, turnId }, (value) => value));
+  const stuck = await open("stuck");
+  const working = await open("stuck");
+  const other = await open("other");
+  const firstPid = agentPid(stuck);
+  assert.equal(agentPid(working), firstPid, "Precondition: the chats of one agent share a process.");
+
+  const work = await startWork(client, working, log, "hang");
+  const silent = await startWork(client, stuck, log, "hang forever");
+  const stoppedAt = performance.now();
+  await stop(stuck, silent.id);
+  const stopped = await silent.done;
+  const stopMs = Math.round(performance.now() - stoppedAt);
+  assert.equal(client.mustResume?.(stuck), true, "A chat in a process that ignored a stop opens again.");
+  const refusal = await resume(stuck).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  assert.ok(refusal instanceof ProviderSessionBusyError, "The next message waits while another chat works.");
+  assert.equal(isProcessAlive(firstPid), true, "The work of another chat is not cut off.");
+  await writeFile(release, "");
+  await work.done;
+  await rm(release);
+  const ended = (await readJsonl<{ event: string; sessionId?: string; text?: string }>(log)).filter(
+    (entry) => entry.event === "prompt-ended",
+  );
+  assert.deepEqual(
+    ended.map(({ sessionId, text }) => [sessionId, text]),
+    [[sessionOf(working), "end_turn"]],
+    "Only the other chat ends, and it ends by itself.",
+  );
+
+  await resume(stuck);
+  assert.equal(isProcessAlive(firstPid), false, "The process that ignored the stop ends.");
+  const answer = await runTurn(client, stuck, { text: "hello" });
+  assert.equal(answer.status, "completed");
+  assert.equal(client.mustResume?.(stuck), false, "The chat stays open in its new process.");
+  assert.equal(client.mustResume?.(working), true, "The other chat opens again in the new process.");
+
+  const fresh = await open("stuck");
+  const secondPid = agentPid(fresh);
+  const alone = await startWork(client, fresh, log, "hang forever");
+  await stop(fresh, alone.id);
+  await alone.done;
+  const endBy = performance.now() + STOP_LIMIT_MS;
+  while (isProcessAlive(secondPid) && performance.now() < endBy)
+    await new Promise((resolveWait) => setTimeout(resolveWait, 50));
+  const idleStopEndsProcess = !isProcessAlive(secondPid);
+  assert.equal(idleStopEndsProcess, true, "With no other work, the process ends with no next message.");
+  assert.equal(isProcessAlive(agentPid(other)), true, "Another custom agent keeps its process.");
+  assert.deepEqual(exits, [], "The provider does not report an exit.");
+  return {
+    stopMs,
+    stopped: stopped.status,
+    whileOtherChatWorks: refusal.message,
+    otherChat: ended[0]?.text ?? null,
+    reply: answer.reply,
+    idleStopEndsProcess,
+  };
+}
+
 try {
   const executable = join(root, "bin", "fake-acp-agent");
   const workspace = join(root, "workspace");
@@ -102,6 +200,8 @@ try {
   const betaLog = join(root, "beta.jsonl");
   await mkdir(workspace);
   await installFakeAgent(executable, "custom-acp");
+  const missedStop = checkMissedStop(workspace);
+  missedStop.catch(() => undefined);
 
   const store = new CustomAgentStore({ path: join(root, "custom-agents.json"), cipher: xorCipher });
   await runCauseEffect(store.load());
@@ -525,6 +625,8 @@ try {
   assert.match(String(bareUsage), /heard: \/usage$/, "An agent that lists no models also counts as signed in.");
   assert.deepEqual(signInDiagnostics, [], "A refused sign-in check shows no error.");
   report.signInAfterStart = { beforeSignIn, afterSignIn, bareUsage, signedOutProbes: await signedOutProbes() };
+
+  report.missedStop = await missedStop;
 
   report.passed = true;
 } finally {

@@ -111,7 +111,7 @@ serveFakeAcpAgent(
       }
       if (hang) {
         open.set(sessionId, { request, peer });
-        if (release) {
+        if (release && !/\bforever\b/u.test(text)) {
           const timer = setInterval(() => {
             if (!existsSync(release)) return;
             clearInterval(timer);

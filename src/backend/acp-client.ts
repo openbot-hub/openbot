@@ -1196,6 +1196,7 @@ export interface AcpProviderOptions {
   signInMessage: string;
   servesModel?: ((modelId: string, client: AgentClient) => boolean) | undefined;
   siblingsWork?: () => boolean;
+  stopUnanswered?: () => void;
   mcpServers?: McpServerSource | undefined;
   fitImage?: ImageFitter | null | undefined;
   turnStallMs?: number;
@@ -1388,6 +1389,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   readonly #backgroundReplays = new Map<string, BackgroundReplayBuffer>();
   readonly #openingTurns = new Map<string, number>();
   readonly #stoppedBusySessions = new Map<string, { refusals: number; stoppedAt: number }>();
+  readonly #unansweredStops = new Set<AcpThread>();
   #privateSession: { connection: ClientSideConnection; sessionId: string } | null = null;
   readonly #discardedSessions = new Set<string>();
   #privateAnswer: string[] | null = null;
@@ -2704,7 +2706,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           yield* cancel.pipe(Effect.ensuring(this.#abandonTurn(thread, turn, "interrupted", null)));
         } else {
           yield* Effect.forkIn(
-            Effect.sleep(ACP_STOP_GRACE_MS).pipe(Effect.andThen(this.#abandonTurn(thread, turn, "interrupted", null))),
+            Effect.sleep(ACP_STOP_GRACE_MS).pipe(Effect.andThen(this.#endUnansweredStop(thread, turn))),
             this.#scope,
           );
           yield* cancel;
@@ -8300,6 +8302,28 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (turn.stopped) return;
     yield* this.#abandonTurn(thread, turn, "failed", usageLimitFailure(turn));
   });
+
+  readonly #endUnansweredStop = Effect.fn("AcpAgentClient.endUnansweredStop")(function* (
+    this: AcpAgentClient,
+    thread: AcpThread,
+    turn: AcpTurn,
+  ) {
+    const ignored =
+      this.options.stopUnanswered !== undefined &&
+      thread.activeTurn === turn &&
+      !turn.completing &&
+      thread.transport === null &&
+      this.#flavor.restartsWhenStopStaysBusy !== true &&
+      (this.#supportsSessionResume || this.#loadsSessions);
+    if (ignored) this.#unansweredStops.add(thread);
+    yield* this.#abandonTurn(thread, turn, "interrupted", null);
+    if (ignored && this.ignoresStop()) this.options.stopUnanswered?.();
+  });
+
+  ignoresStop(): boolean {
+    for (const thread of this.#unansweredStops) if (thread.openPrompts === 0) this.#unansweredStops.delete(thread);
+    return this.#unansweredStops.size > 0;
+  }
 
   readonly #abandonTurn = Effect.fn("AcpAgentClient.abandonTurn")(function* (
     this: AcpAgentClient,

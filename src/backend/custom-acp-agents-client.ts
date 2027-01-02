@@ -32,6 +32,7 @@ import {
   type DiagnosticOrigin,
   type ModelResponseSignal,
   ProviderExitedBeforeStartError,
+  ProviderSessionBusyError,
   ProviderStoppedError,
 } from "./agent-client";
 import { agentLaunchPath } from "./cli";
@@ -80,6 +81,7 @@ export type CustomAgentChildFactory = (
   folder: string | null,
   history?: AcpHistoryPersistence,
   launchPath?: string | null,
+  stopUnanswered?: () => void,
 ) => AgentClient;
 
 const MODEL_LIST_TIMEOUT_MS = 5_000;
@@ -338,14 +340,43 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
         kept = true;
         continue;
       }
+      yield* this.#stopSessionChild(key, child);
+    }
+    return matched ? kept : null;
+  }, Effect.uninterruptible);
+
+  #stopSessionChild(key: string, child: AgentClient): Effect.Effect<void> {
+    return Effect.suspend(() => {
       this.#children.delete(key);
       this.#sessionKeys.delete(key);
       for (const [threadId, held] of this.#sessions) if (held.child === child) this.#sessions.delete(threadId);
       this.#dropRequestsOf(child);
-      yield* child.stop().pipe(Effect.ignore);
-    }
-    return matched ? kept : null;
+      return child.stop().pipe(Effect.ignore);
+    });
+  }
+
+  readonly #replaceStuckChild = Effect.fn("CustomAcp.replaceStuckChild")(function* (
+    this: CustomAcpAgentsClient,
+    agentId: string,
+    folder: string | null,
+  ) {
+    const key = childKey(agentId, folder);
+    const pending = this.#children.get(key);
+    if (!pending || !Deferred.isDoneUnsafe(pending)) return true;
+    const started = yield* Effect.exit(Deferred.await(pending));
+    if (Exit.isFailure(started) || this.#children.get(key) !== pending) return true;
+    const child = started.value;
+    if (child.ignoresStop?.() !== true) return true;
+    if (child.worksOnTurn?.() === true || child.runsBackgroundWork?.() === true) return false;
+    logger.warn("A custom ACP agent did not answer a stop. OpenBot ends its process.", { agentId });
+    yield* this.#stopSessionChild(key, child);
+    return true;
   }, Effect.uninterruptible);
+
+  readonly mustResume = (externalThreadId: string): boolean => {
+    const held = this.#sessions.get(externalThreadId);
+    return held === undefined || held.child.ignoresStop?.() === true;
+  };
 
   readonly mcpToolsFixedAtStart = (externalThreadId: string): boolean =>
     this.#flavorOf(sessionAgent(externalThreadId))?.mcpToolsFixedAtStart === true;
@@ -405,10 +436,21 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
     agentSkillFolders({ provider: this.provider, model }, this.#source());
 
   #sessionChild(agentId: string, cwd: string): Effect.Effect<AgentClient, ProviderClientOperationError> {
-    return this.#child(agentId, cwd).pipe(
-      toProviderClientOperationError,
-      Effect.mapError((failure) => this.#notReadyFailure(agentId, failure)),
+    return this.#replaceStuckChild(agentId, cwd).pipe(
+      Effect.flatMap((free) => {
+        if (!free) return Effect.fail(this.#stillStopping(agentId));
+        this.#sessionKeys.add(childKey(agentId, cwd));
+        return this.#child(agentId, cwd).pipe(
+          toProviderClientOperationError,
+          Effect.mapError((failure) => this.#notReadyFailure(agentId, failure)),
+        );
+      }),
     );
+  }
+
+  #stillStopping(agentId: string): ProviderClientOperationError {
+    const name = this.#source().find((config) => config.id === agentId)?.name ?? agentId;
+    return new ProviderClientOperationError({ cause: new ProviderSessionBusyError(name) });
   }
 
   #notReadyFailure(agentId: string, failure: ProviderClientOperationError): ProviderClientOperationError {
@@ -556,7 +598,6 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
         case "thread/start": {
           const agentId = yield* customStep(() => this.#modelAgent(params));
           const cwd = yield* customStep(() => requiredCwd(params));
-          this.#sessionKeys.add(childKey(agentId, cwd));
           const child = yield* this.#sessionChild(agentId, cwd);
           const response = yield* child
             .request(method, forChild(params, null), decodeRecordResponse, timeoutMs)
@@ -575,7 +616,6 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
           const threadId = getString(params, "threadId") ?? "";
           const agentId = yield* customStep(() => this.#routedAgent(params));
           const cwd = yield* customStep(() => requiredCwd(params));
-          this.#sessionKeys.add(childKey(agentId, cwd));
           const child = yield* this.#sessionChild(agentId, cwd);
           const held = { child, sessionId: ownSessionId(threadId, agentId, cwd) };
           this.#sessions.set(threadId, held);
@@ -735,7 +775,10 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
                   fragment,
                 ) ?? Effect.void,
             };
-      const startChild = this.#createChild.bind(this, config, executable, folder, history, launchPath);
+      const stopUnanswered = () => {
+        Effect.runFork(this.#replaceStuckChild(agentId, folder));
+      };
+      const startChild = this.#createChild.bind(this, config, executable, folder, history, launchPath, stopUnanswered);
       const created = yield* customStep(startChild);
       child = created;
       const route = (sessionId: string) => this.#routedSessionId(created, prefix, sessionId);
