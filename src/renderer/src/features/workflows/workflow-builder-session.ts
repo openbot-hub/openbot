@@ -188,6 +188,7 @@ export function createWorkflowBuilderSession(options: {
   let turn: Turn | undefined;
   let runs = 0;
   let disposed = false;
+  let sendingHere = false;
   let reads = 0;
   let saving = Promise.resolve();
   let fitCanvas: (() => void) | undefined;
@@ -252,7 +253,7 @@ export function createWorkflowBuilderSession(options: {
   const lookForOtherClientThread = (tasks: readonly AgentTask[]) => {
     const unchecked = tasks.filter((task) => !checkedThreadIds.has(task.id));
     for (const task of unchecked) checkedThreadIds.add(task.id);
-    if (unchecked.length > 0 && !untrack(() => draft().sending)) open();
+    if (unchecked.length > 0 && !sendingHere) open();
   };
 
   const applyEvent = (event: WorkflowBuilderEvent) => {
@@ -477,7 +478,7 @@ export function createWorkflowBuilderSession(options: {
 
   createEffect(working, (busy) => {
     if (busy) {
-      if (!turn && !untrack(() => draft().sending)) void followTurn();
+      if (!turn && !sendingHere) void followTurn();
       return;
     }
     if (turn) void settle(turn);
@@ -649,16 +650,13 @@ export function createWorkflowBuilderSession(options: {
     const { text, attachments } = untrack(draft);
     const files = attachments.map((file) => file.id);
     const stepIds = steps.slice(0, WORKFLOW_BUILDER_STEP_LIMIT).map((step) => step.id);
+    sendingHere = true;
     changeDraft((current) => ({ ...current, sending: true }));
     setState((draft) => {
       draft.startError = null;
     });
     const before = await readGraph();
-    if (disposed) {
-      changeDraft((current) => ({ ...current, sending: false }));
-      return false;
-    }
-    startTurn(before, stepIds);
+    if (!disposed) startTurn(before, stepIds);
     const started = turn;
     try {
       const task = await host.workflows.builderSend({
@@ -682,14 +680,16 @@ export function createWorkflowBuilderSession(options: {
       return true;
     } catch (error) {
       changeDraft((current) => ({ ...current, sending: false }));
+      errorToast(error);
       if (disposed) return false;
       if (turn === started && started) {
         turn = undefined;
         mark(started.focus, false);
         setCursor({ id: started.run, focus: [], edits: [], items: [], state: "stopped" });
       }
-      errorToast(error);
       return false;
+    } finally {
+      sendingHere = false;
     }
   };
 
