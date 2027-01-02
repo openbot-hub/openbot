@@ -21,6 +21,7 @@ import { type FindScheduleOwner, scheduleOwnerColor } from "./use-schedule-owner
 
 const DOT_LIMIT = 3;
 const GRID_SIDE = 12;
+const CJK_DAY_SUFFIX = /[日일]$/u;
 const RTL = I18nManager.isRTL;
 const PagerList = Animated.createAnimatedComponent(GestureFlatList<number>);
 
@@ -233,7 +234,7 @@ const DayCell = memo(function DayCell({
           numberOfLines={1}
           maxFontSizeMultiplier={1.2}
         >
-          {format.date(date, { day: "numeric", timeZone: "UTC" })}
+          {format.date(date, { day: "numeric", timeZone: "UTC" }).replace(CJK_DAY_SUFFIX, "")}
         </Typography>
       </View>
       <View className="h-2 flex-row items-center gap-[3px]">
