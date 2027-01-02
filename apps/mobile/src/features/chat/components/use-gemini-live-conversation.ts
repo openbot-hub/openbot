@@ -212,6 +212,7 @@ function createGeminiAudio({
           if (capturing) captureStopped();
         }),
         native.addListener("onInterruption", () => {
+          if (capturing !== "monitor" || waiting.size === 0) native.resumePlayback();
           if (capturing === "monitor") interrupted();
         }),
         native.addListener("onSpeechDone", ({ id }) => {
