@@ -1650,12 +1650,13 @@ export class SignalService {
     const current = this.#revokedEpochs.get(hostId) ?? 0;
     if (authEpoch <= current) return false;
     this.#revokedEpochs.set(hostId, authEpoch);
-    this.#queue.clearHost(hostId);
+    const peers = [...this.#hostPeers(hostId)];
+    if (!peers.some((peer) => peer.claims.authEpoch >= authEpoch)) this.#queue.clearHost(hostId);
     for (const connection of this.#hostConnections(hostId)) {
       const host = this.#peers.get(connection.host.id);
       if (host && host.claims.authEpoch < authEpoch) this.#dropConnection(connection.id, connection.client.id);
     }
-    for (const peer of this.#hostPeers(hostId)) {
+    for (const peer of peers) {
       if (peer.claims.authEpoch >= authEpoch) continue;
       if (peer.connectionId) this.#dropConnection(peer.connectionId, peer.socket.id);
       if (peer.discordSession) this.#discordSessions.delete(peer.discordSession);

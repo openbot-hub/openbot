@@ -1100,6 +1100,77 @@ await check(
   },
 );
 
+await check(
+  "Host epoch revocation keeps IngressQueue key when a socket with the same or newer epoch is connected",
+  async () => {
+    const keyPair = await createStoredHostGrantKeyPair();
+    for (const order of ["event-then-hello", "hello-then-event"] as const) {
+      const { tokens, sign } = await makeSigningFixture(`sig-epoch-${order}`);
+      const runtime = ManagedRuntime.make(Layer.succeed(SignalTokens, tokens));
+      const service = new SignalService(tokens, 16, 16, 200, {
+        routeWaker: () => Effect.succeed({ hostId: "host-epoch-1", state: "starting" as const }),
+      });
+      const now = Math.floor(Date.now() / 1_000);
+      const makeTicket = (authEpoch: number) =>
+        sign(
+          {
+            jti: randomUUID(),
+            sessionId: `sess-${randomUUID()}`,
+            hostId: "host-epoch-1",
+            userId: "user-epoch-1",
+            membershipId: "mem-epoch-1",
+            role: "host",
+            authEpoch,
+            protocolMinimum: 2,
+            protocolMaximum: 2,
+            sessionExpiresAt: now + 3_600,
+          },
+          REMOTE_TICKET_AUDIENCE,
+          now,
+          now + 300,
+        );
+      const slackRoute = await sign(
+        { hid: "host-epoch-1", teams: [{ id: "T1", appId: "A1", linkedAt: now }] },
+        SLACK_ROUTE_AUDIENCE,
+        now,
+        now + 300,
+      );
+      if (order === "event-then-hello") service.revoke("host-epoch-1", 2);
+      const peer = makeTestSocket(`epoch-${order}`);
+      service.connect(peer.socket);
+      const hello = service.dispatchRaw(
+        peer.socket,
+        JSON.stringify({
+          type: "hello",
+          version: 1,
+          peer: "ingress",
+          token: await makeTicket(2),
+          slackRoute,
+          queueKey: keyPair.publicKey,
+        }),
+      );
+      if (hello) await runtime.runPromise(hello);
+      if (order === "hello-then-event") service.revoke("host-epoch-1", 2);
+      assert.equal(peer.closed(), null);
+      const gone = service.disconnectSyncOrEffect(peer.socket, 1000);
+      if (gone) await runtime.runPromise(gone);
+      await Effect.runPromise(
+        service.deliverSlack("A1", "T1", {
+          kind: "events",
+          body: Buffer.from('{"event":{}}'),
+          retryNum: null,
+          retryReason: null,
+          wakes: true,
+          chatter: false,
+        }),
+      );
+      assert.equal(service.handOverQueue().entries.length, 1);
+      service.close();
+      await runtime.dispose();
+    }
+  },
+);
+
 signal.close();
 mkdirSync(OUT, { recursive: true });
 const report = {
