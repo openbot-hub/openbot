@@ -52,8 +52,8 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     title: "Show notes from ACP agents",
     place: `Desktop app: ${APP} > General. ${WEB_PREFS}. On the phone app: Settings > Conversations > Reply details.`,
     about:
-      "Show intermediate notes from Gemini, Grok and other ACP agents as chat messages on this device (may include reasoning).",
-    words: "acp gemini grok intermediate notes reasoning thoughts messages",
+      "Show intermediate notes from Grok and other ACP agents as chat messages on this device (may include reasoning).",
+    words: "acp grok intermediate notes reasoning thoughts messages",
   },
   "general.compact-message-actions": {
     title: "Compact message actions",
