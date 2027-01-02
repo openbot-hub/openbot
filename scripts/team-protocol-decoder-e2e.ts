@@ -14,7 +14,12 @@ import {
   TEAM_PROTOCOL_V1,
   TEAM_PROTOCOL_V3,
 } from "@openbot/contracts/team-protocol";
+import {
+  AGENT_WAITS_EVENTS_CAPABILITY,
+  hostSendsAgentWaitsEvents,
+} from "@openbot/contracts/team-protocol/agent-waits-events-v1";
 import { TEAM_PROTOCOL_CAPABILITY_LIMITS } from "@openbot/contracts/team-protocol/capability-limits";
+import { TEAM_HOST_CAPABILITIES } from "@openbot/contracts/team-protocol/current";
 import { SIGN_IN_RELAY_ROUTES } from "@openbot/contracts/team-protocol/sign-in-relay-v1";
 import { sourceText } from "@openbot/i18n/source";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
@@ -294,6 +299,13 @@ step("decodeRemoteBody keeps all UI block extensions when capabilities are negot
   assert.equal(plainSecond?.vault, undefined);
   assert.equal(plainSecond?.location, undefined);
   assert.equal(plainSecond?.health, undefined);
+});
+
+step("hostSendsAgentWaitsEvents recognizes both direct and current V10 host capability sets", () => {
+  assert.equal(hostSendsAgentWaitsEvents(TEAM_HOST_CAPABILITIES), true);
+  assert.equal(hostSendsAgentWaitsEvents([AGENT_WAITS_EVENTS_CAPABILITY]), true);
+  assert.equal(hostSendsAgentWaitsEvents([]), false);
+  assert.equal(hostSendsAgentWaitsEvents(undefined), false);
 });
 
 await (async () => {

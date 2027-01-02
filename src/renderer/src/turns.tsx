@@ -19,8 +19,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import type { AgentActiveQueues } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
-import { AGENT_WAITS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-waits-events-v1";
-import { GLIDE_CAPABILITY } from "@openbot/contracts/team-protocol/screen-assistant-v1";
+import { hostSendsAgentWaitsEvents } from "@openbot/contracts/team-protocol/agent-waits-events-v1";
 import { approvalIsCut, withWholeApproval } from "@openbot/team-client/runtime-attention";
 import {
   createWholeApprovalReads,
@@ -73,12 +72,7 @@ const Turns = createSimpleContext({
     });
     const waitsLiveSynced = createMemo(() => {
       const server = activeServer();
-      const capabilities = server?.compatibility?.capabilities;
-      return (
-        server?.kind !== "remote" ||
-        capabilities?.includes(AGENT_WAITS_EVENTS_CAPABILITY) === true ||
-        capabilities?.includes(GLIDE_CAPABILITY) === true
-      );
+      return server?.kind !== "remote" || hostSendsAgentWaitsEvents(server.compatibility?.capabilities);
     });
 
     const scopeServerId = untrack(activeServerId);
