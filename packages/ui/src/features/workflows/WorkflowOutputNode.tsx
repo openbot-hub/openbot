@@ -10,6 +10,7 @@ import { EmailOutputRows, emailOutputDefaults } from "./workflow-email-parts";
 import { GitHubOutputRows, useGitHubOutputReady } from "./workflow-github-parts";
 import { NameField } from "./workflow-name-field";
 import {
+  ClampedText,
   FailureAlert,
   Field,
   NodeRunButton,
@@ -162,6 +163,7 @@ export function OutputNode(props: { id: string }) {
       <AnswerProblems id={props.id} />
       <Show
         when={shown()}
+        keyed
         fallback={
           <Show when={run.running()} fallback={<FailureAlert id={props.id} running={false} />}>
             <div class="wfn-alert" data-pending aria-hidden="true">
@@ -171,10 +173,10 @@ export function OutputNode(props: { id: string }) {
         }
       >
         {(value) => (
-          <p class="wfn-alert" data-tone="success" data-stale={run.running() ? "" : undefined}>
-            <CircleCheck aria-hidden="true" />
-            <span class="wfn-alert-text">{value()}</span>
-          </p>
+          <div class="wfn-alert" data-tone="success" data-stale={run.running() ? "" : undefined}>
+            <CircleCheck class="wfn-alert-icon-first-line" aria-hidden="true" />
+            <ClampedText class="wfn-alert-clamp" value={value} />
+          </div>
         )}
       </Show>
     </NodeShell>
