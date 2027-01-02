@@ -2546,8 +2546,7 @@ moves tokens between the Keychain and the token file of that folder, so OpenBot'
 out again and again (#23434). The first time a process resolves the Gemini CLI, which each start, sign-in and
 status check does before it starts the CLI, `prepareOwnAntigravityAppData` copies
 `~/.gemini/antigravity-acp` to `openbot-acp.copying-<pid>-<claim time>-<copy start time>` without `log` and `crashes`, and only files, folders
-and links (Node `cp` refuses a socket or a pipe, so one would make each start fail the copy again), with a clone
-where the file system has one. When the shared folder is itself a link, it copies the folder that the link
+and links (Node `cp` refuses a socket or a pipe, so one would make each start fail the copy again). When the shared folder is itself a link, it copies the folder that the link
 points to. Then it renames the copy to `openbot-acp`. The sessions and the sign-in come along, so chats resume
 and the user stays signed in. Each process has its own staging folder, so two OpenBot processes on one home
 do not mix their copies; a rename that finds `openbot-acp` already there uses it, and a staging folder of a
@@ -2568,11 +2567,22 @@ because after a restart another program can have that PID. The claim time is whe
 the folder. The copy start time stays from the first process until the files are compared. For the name of
 0.96.0 to 0.96.4, `openbot-acp.copying-<pid>`, the claim time is the change time of the folder. When the system does not give
 the start time of the process, the owner counts as running.
+Node clones a file only on Linux (Btrfs, XFS): its library libuv ignores `COPYFILE_FICLONE` on macOS and writes a full
+copy (#42728). So on macOS, when both folders are on one APFS disk, OpenBot first clones the folders with
+`/bin/cp -c -R -P -p`, which uses almost no space. Then the usual comparison removes pipes and files that changed, and
+Node copies only those and the top-level files. `cp -c` changes to a full copy without a message on a disk that cannot
+clone, so OpenBot finds the disk of the folder in the list of `/sbin/mount` before it uses `cp`. When `cp` fails, the
+process keeps the shared folder and its staging folder. The folder `.openbot-cloned` in a staging folder shows that its files are clones; a
+staging folder without it is removed on such a disk, not taken over. In all other cases, OpenBot copies only when
+the disk has space for the missing files plus a margin (the same size again, at most 2 GB), or when a test clone of the
+largest file works. With too little space, the process empties its staging folder and keeps the shared folder. A
+process that finds the staging folder of another running process does not start a copy. In both cases its empty
+staging folder stays, because it shows that the process uses the shared folder.
 The copy uses `fs.promises.cp`, so the main process stays responsive; callers that come during the copy wait
 for the same copy, and the start command, sandbox and email reader only read the folder that it chose. The shared folder is not changed. With no shared folder, OpenBot makes an empty
 `openbot-acp`. CLI 1.5.24 reads its token file and writes its sessions in `openbot-acp` (checked on Linux).
 `scripts/antigravity-own-folder-e2e.ts` covers the copy, a new install, an added account, a slow copy that
-the next start finishes, a second OpenBot process, and a failed copy. On macOS the CLI keeps the Google token in one Keychain
+the next start finishes, a second OpenBot process, too little disk space, a clone (only on a Mac), and a failed copy. On macOS the CLI keeps the Google token in one Keychain
 item (`gemini`/`antigravity`) that every account would share. With `WSL_DISTRO_NAME` set it keeps the
 token in the file `antigravity-oauth-token` in the app data folder, so every Antigravity process gets
 `WSL_DISTRO_NAME=OpenBot` (`ANTIGRAVITY_ENV`). The CLI gives the variable to its tools and MCP

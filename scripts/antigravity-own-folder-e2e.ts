@@ -1,7 +1,20 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readFileSync, type Stats, statSync } from "node:fs";
-import { appendFile, chmod, mkdir, mkdtemp, readdir, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { constants, existsSync, lstatSync, mkdirSync, readFileSync, type Stats, statfsSync, statSync } from "node:fs";
+import {
+  appendFile,
+  chmod,
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  rename,
+  rm,
+  symlink,
+  truncate,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
@@ -14,7 +27,20 @@ const SLOW_SESSIONS = 2_000;
 const TOKEN = '{"id_token_email":"person@example.com"}';
 const OTHER_TOKEN = '{"id_token_email":"other@example.com"}';
 
-const SCENARIOS = ["copy", "linked", "fresh", "account", "abandoned", "slow", "other-process", "failed"] as const;
+const CLONE_BYTES = 512 * 1024 * 1024;
+
+const SCENARIOS = [
+  "copy",
+  "linked",
+  "fresh",
+  "account",
+  "abandoned",
+  "slow",
+  "other-process",
+  "low-space",
+  "mac-clone",
+  "failed",
+] as const;
 
 type Scenario = (typeof SCENARIOS)[number];
 
@@ -30,7 +56,13 @@ async function runAll(): Promise<void> {
   const report: { passed: boolean; scenarios: Scenario[] } = { passed: false, scenarios: [] };
   try {
     const unreadableFiles = process.platform !== "win32" && process.getuid?.() !== 0;
-    const scenarios = SCENARIOS.filter((name) => name !== "failed" || unreadableFiles);
+    const diskClones = process.platform === "darwin" || (await canCloneFiles(root));
+    const skipped = new Set<Scenario>([
+      ...(unreadableFiles ? [] : (["failed"] as const)),
+      ...(diskClones ? (["low-space"] as const) : []),
+      ...(process.platform === "darwin" ? [] : (["mac-clone"] as const)),
+    ]);
+    const scenarios = SCENARIOS.filter((name) => !skipped.has(name));
     for (const name of scenarios) {
       const home = join(root, name);
       await mkdir(home, { recursive: true });
@@ -239,6 +271,9 @@ async function runScenario(name: Scenario): Promise<void> {
       argvFolder,
       own: existsSync(own),
       otherCopy: existsSync(otherCopy),
+      secondCopies: (await readdir(geminiHome, { recursive: true })).filter(
+        (entry) => entry.startsWith("openbot-acp.copying") && entry.endsWith(".db"),
+      ).length,
       sharedKept: existsSync(join(shared, "antigravity-oauth-token")),
     };
     assert.equal(
@@ -252,6 +287,66 @@ async function runScenario(name: Scenario): Promise<void> {
       "A run does not switch while another OpenBot process still uses the shared folder.",
     );
     assert.ok(!result.own && result.otherCopy && result.sharedKept, "The copy of a running process stays.");
+    assert.equal(result.secondCopies, 0, "A process makes no second copy while another process has one.");
+    await saveResult(name, result);
+    return;
+  }
+
+  if (name === "low-space") {
+    const shared = await sharedFolder(geminiHome);
+    const large = join(shared, "conversations", "large.db");
+    const disk = statfsSync(geminiHome);
+    await writeFile(large, "");
+    await truncate(large, disk.bavail * disk.bsize + 1024 ** 3);
+    const stopped = join(geminiHome, "openbot-acp.copying-999999999-1700000000000-1700000000000");
+    await mkdir(join(stopped, "conversations"), { recursive: true });
+    await writeFile(join(stopped, "conversations", "partial.db"), "partial");
+    const argvFolder = appDataFlag(await startArgv());
+    const result = {
+      argvFolder,
+      own: existsSync(own),
+      copiedFiles: (await readdir(geminiHome, { recursive: true, withFileTypes: true })).filter(
+        (entry) => entry.isFile() && entry.parentPath.includes("openbot-acp"),
+      ).length,
+      sharedKept: existsSync(join(shared, "antigravity-oauth-token")) && existsSync(large),
+    };
+    assert.equal(
+      result.argvFolder,
+      "antigravity-acp",
+      "Gemini keeps the shared folder when the disk has too little space.",
+    );
+    assert.ok(!result.own && result.copiedFiles === 0, "No copy uses the disk, also not one of a stopped process.");
+    assert.ok(result.sharedKept, "The shared folder stays as it was.");
+    await saveResult(name, result);
+    return;
+  }
+
+  if (name === "mac-clone") {
+    const shared = await sharedFolder(geminiHome);
+    const large = join(shared, "conversations", "large.db");
+    execFileSync("/bin/dd", ["if=/dev/urandom", `of=${large}`, "bs=1048576", `count=${CLONE_BYTES / 1024 ** 2}`], {
+      stdio: "ignore",
+    });
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    await utimes(large, hourAgo, hourAgo);
+    const fullCopy = join(geminiHome, "openbot-acp.copying-999999999-1700000000000-1700000000000");
+    await mkdir(join(fullCopy, "conversations"), { recursive: true });
+    await writeFile(join(fullCopy, "conversations", "full.db"), "full");
+    const freeBefore = statfsSync(geminiHome).bavail * statfsSync(geminiHome).bsize;
+    const startedAt = Date.now();
+    const argvFolder = appDataFlag(await startArgv());
+    const result = {
+      argvFolder,
+      durationMs: Date.now() - startedAt,
+      usedBytes: freeBefore - statfsSync(geminiHome).bavail * statfsSync(geminiHome).bsize,
+      sameSize: statSync(join(own, "conversations", "large.db")).size === CLONE_BYTES,
+      entries: (await readdir(own)).filter((entry) => entry.startsWith(".openbot")),
+      leftovers: (await readdir(geminiHome)).filter((entry) => entry.startsWith("openbot-acp.copying")),
+    };
+    assert.equal(result.argvFolder, "openbot-acp", "A Mac switches to OpenBot's own folder in the first start.");
+    assert.ok(result.sameSize, "The large chat is in OpenBot's own folder.");
+    assert.ok(result.usedBytes < CLONE_BYTES / 2, "The copy is a clone, so it does not use its full size.");
+    assert.deepEqual([...result.entries, ...result.leftovers], [], "No mark and no partial copy is left.");
     await saveResult(name, result);
     return;
   }
@@ -322,6 +417,15 @@ async function runSlowCopy(): Promise<void> {
 function folderOfRun(flag: string): string | undefined {
   const output = execFileSync(process.execPath, [import.meta.filename, flag], { encoding: "utf8" });
   return /^folder=(.*)$/m.exec(output)?.[1];
+}
+
+async function canCloneFiles(folder: string): Promise<boolean> {
+  const source = join(folder, "clone-source");
+  await writeFile(source, Buffer.alloc(1024 ** 2, 1));
+  return copyFile(source, join(folder, "clone-target"), constants.COPYFILE_FICLONE_FORCE).then(
+    () => true,
+    () => false,
+  );
 }
 
 function isSameFile(left: Stats, right: Stats): boolean {

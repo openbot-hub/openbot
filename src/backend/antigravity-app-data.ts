@@ -1,12 +1,16 @@
+import { execFile } from "node:child_process";
 import { constants, existsSync, type Stats } from "node:fs";
-import { chmod, cp, lstat, mkdir, readdir, realpath, rename, rm } from "node:fs/promises";
+import { chmod, copyFile, cp, lstat, mkdir, readdir, realpath, rename, rm, stat, statfs } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
+import { promisify } from "node:util";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import { processStartTime } from "./process-start-time";
 
 const logger = createOpenBotLogger("antigravity-app-data");
+
+const run = promisify(execFile);
 
 const SHARED_APP_DATA = "antigravity-acp";
 
@@ -17,6 +21,12 @@ const STAGING_NAME = /^openbot-acp\.copying-(\d+)(?:-(\d+)-(\d+))?$/;
 const COPY_WAIT_MS = 8_000;
 
 const CLOCK_MARGIN_MS = 2_000;
+
+const MOUNT_LIST_TIMEOUT_MS = 5_000;
+
+const MAX_FREE_SPACE_MARGIN_BYTES = 2 * 1024 ** 3;
+
+const CLONED_MARK = ".openbot-cloned";
 
 const UNCOPIED_FOLDERS = new Set(["log", "crashes"]);
 
@@ -80,7 +90,7 @@ async function chooseAppData(home: string, copyWaitMs: number): Promise<void> {
 async function useOwnAppData(home: string, copy: AppDataCopy): Promise<boolean> {
   const own = join(home, OWN_APP_DATA);
   if (existsSync(own)) {
-    void takeStoppedCopy(home, null).catch(() => undefined);
+    void takeStoppedCopy(home, null, false).catch(() => undefined);
     return true;
   }
   const shared = join(home, SHARED_APP_DATA);
@@ -92,11 +102,28 @@ async function useOwnAppData(home: string, copy: AppDataCopy): Promise<boolean> 
       await mkdir(own, { recursive: true, mode: 0o700 });
       return true;
     }
-    staged = (await takeStoppedCopy(home, copy.runStartedAt)) ?? staged;
-    await mkdir(staged.folder, { recursive: true, mode: 0o700 });
     const source = await realpath(shared);
+    const clones = await isOnOneCloningMacDisk(source, home);
+    const stopped = await takeStoppedCopy(home, copy.runStartedAt, clones);
+    staged = stopped ?? staged;
+    await mkdir(staged.folder, { recursive: true, mode: 0o700 });
+    if (await isCopiedByOtherProcess(home)) {
+      await leaveForNextRun(own, staged.folder);
+      logger.info("Another OpenBot process copies the Gemini folder, so this one keeps the shared folder.");
+      return existsSync(own);
+    }
+    if (clones && !stopped) {
+      checked = true;
+      await cloneFolders(source, staged.folder);
+    }
     const kept = await keepUnchangedFiles(source, staged);
     checked = true;
+    if (clones) await mkdir(join(staged.folder, CLONED_MARK));
+    else if (!(await fitsOnDisk(source, staged.folder, kept))) {
+      await emptyFolder(staged.folder);
+      logger.warn("The disk has too little space to copy the Gemini folder, so OpenBot keeps the shared folder.");
+      return existsSync(own);
+    }
     staged = await restartClock(home, staged, copy);
     await copyPart("folders", source, staged.folder, kept, copy);
     if (!copy.waitEnded) await copyPart("top-level files", source, staged.folder, kept, copy);
@@ -110,6 +137,7 @@ async function useOwnAppData(home: string, copy: AppDataCopy): Promise<boolean> 
       return existsSync(own);
     }
     copy.switching = true;
+    await rm(join(staged.folder, CLONED_MARK), { recursive: true, force: true });
     await rename(staged.folder, own);
     logger.info("OpenBot copied the Gemini folder to its own folder.", { durationMs: Date.now() - copy.runStartedAt });
     return true;
@@ -147,6 +175,71 @@ async function isCopyOfRunningProcess(home: string, name: string): Promise<boole
   if (!claimedAt) return false;
   const processStartedAt = await processStartTime(pid);
   return processStartedAt === null || processStartedAt <= claimedAt + CLOCK_MARGIN_MS;
+}
+
+async function isOnOneCloningMacDisk(source: string, home: string): Promise<boolean> {
+  if (process.platform !== "darwin") return false;
+  try {
+    const [from, to] = await Promise.all([stat(source), stat(home)]);
+    if (from.dev !== to.dev) return false;
+    const { stdout } = await run("/sbin/mount", [], { timeout: MOUNT_LIST_TIMEOUT_MS });
+    for (const [, folder] of stdout.matchAll(/ on (.+) \(apfs[,)]/g)) {
+      const disk = folder ? await stat(folder).catch(() => null) : null;
+      if (disk?.dev === to.dev) return true;
+    }
+  } catch (error) {
+    logger.warn("OpenBot could not find out if the disk can clone the Gemini folder.", { code: errorCode(error) });
+  }
+  return false;
+}
+
+async function cloneFolders(source: string, target: string): Promise<void> {
+  const folders = (await readdir(source, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory() && !UNCOPIED_FOLDERS.has(entry.name))
+    .map((entry) => join(source, entry.name));
+  if (folders.length > 0) await run("/bin/cp", ["-c", "-R", "-P", "-p", ...folders, target]);
+}
+
+async function fitsOnDisk(source: string, staging: string, kept: ReadonlySet<string>): Promise<boolean> {
+  const disk = await statfs(staging).catch(() => null);
+  if (!disk) return true;
+  const missing = await filesToCopy(source, kept);
+  const margin = Math.min(missing.bytes, MAX_FREE_SPACE_MARGIN_BYTES);
+  if (missing.bytes + margin <= disk.bavail * disk.bsize) return true;
+  return missing.largest !== null && (await canClone(missing.largest.path, join(staging, CLONED_MARK)));
+}
+
+async function canClone(file: string, target: string): Promise<boolean> {
+  const cloned = await copyFile(file, target, constants.COPYFILE_FICLONE_FORCE).then(
+    () => true,
+    () => false,
+  );
+  await rm(target, { force: true });
+  return cloned;
+}
+
+interface FilesToCopy {
+  bytes: number;
+  largest: { readonly path: string; readonly size: number } | null;
+}
+
+async function filesToCopy(source: string, kept: ReadonlySet<string>): Promise<FilesToCopy> {
+  const files: FilesToCopy = { bytes: 0, largest: null };
+  const visit = async (folder: string): Promise<void> => {
+    await Promise.all(
+      (await readdir(join(source, folder), { withFileTypes: true })).map(async (entry) => {
+        const path = join(folder, entry.name);
+        if (UNCOPIED_FOLDERS.has(path) || kept.has(path)) return;
+        if (entry.isDirectory()) return visit(path);
+        if (!entry.isFile()) return;
+        const size = (await entryAt(join(source, path)))?.size ?? 0;
+        files.bytes += size;
+        if (size > (files.largest?.size ?? 0)) files.largest = { path: join(source, path), size };
+      }),
+    );
+  };
+  await visit("");
+  return files;
 }
 
 async function copyPart(
@@ -216,14 +309,23 @@ async function removeTopLevelFiles(folder: string): Promise<void> {
     if (!entry.isDirectory()) await rm(join(folder, entry.name), { force: true });
 }
 
-async function takeStoppedCopy(home: string, claimedAt: number | null): Promise<StagedCopy | null> {
+async function emptyFolder(folder: string): Promise<void> {
+  for (const name of await readdir(folder)) await rm(join(folder, name), { recursive: true, force: true });
+}
+
+async function isWorthTaking(folder: string, clones: boolean): Promise<boolean> {
+  const names = await readdir(folder).catch((): string[] => []);
+  return clones ? names.includes(CLONED_MARK) : names.length > 0;
+}
+
+async function takeStoppedCopy(home: string, claimedAt: number | null, clones: boolean): Promise<StagedCopy | null> {
   let taken: StagedCopy | null = null;
   for (const name of await readdir(home)) {
     const match = STAGING_NAME.exec(name);
     if (!match) continue;
     if (await isCopyOfRunningProcess(home, name)) continue;
     const startedAt = Number(match[3]);
-    if (claimedAt && !taken && startedAt) {
+    if (claimedAt && !taken && startedAt && (await isWorthTaking(join(home, name), clones))) {
       const claimed = stagedCopy(home, claimedAt, startedAt);
       const moved = await rename(join(home, name), claimed.folder).then(
         () => true,
