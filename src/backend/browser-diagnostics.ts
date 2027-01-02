@@ -4,6 +4,7 @@ import { redactText } from "@openbot/logging";
 const DIAGNOSTIC_LIMIT = 100;
 const ACTION_LIMIT = 100;
 const SNAPSHOT_DIAGNOSTICS = 20;
+const SNAPSHOT_CONSOLE_INFO_LIMIT = 5;
 const SNAPSHOT_ACTIONS = 10;
 const STATUS_ERRORS = 5;
 const MAX_ENTRY_TEXT = 500;
@@ -48,13 +49,15 @@ export class BrowserDiagnostics {
     cursor: BrowserHistoryCursor;
   } {
     return {
-      diagnostics: deduplicateDiagnostics(
-        newest(this.#diagnostics, this.#addedDiagnostics - this.#deliveredDiagnostics).filter(
-          (entry) =>
-            (entry.kind !== "network" || entry.level !== "info") &&
-            !(entry.kind === "console" && (entry.level === "info" || entry.level === "debug")),
+      diagnostics: boundSnapshotDiagnostics(
+        deduplicateDiagnostics(
+          newest(this.#diagnostics, this.#addedDiagnostics - this.#deliveredDiagnostics).filter(
+            (entry) =>
+              (entry.kind !== "network" || entry.level !== "info") &&
+              !(entry.kind === "console" && entry.level === "debug"),
+          ),
         ),
-      ).slice(-SNAPSHOT_DIAGNOSTICS),
+      ),
       actions: newest(this.#actions, this.#addedActions - this.#deliveredActions)
         .filter((entry) => entry.outcome !== "success" || entry.detail)
         .slice(-SNAPSHOT_ACTIONS),
@@ -138,4 +141,20 @@ function deduplicateDiagnostics(entries: readonly BrowserDiagnosticEntry[]): Bro
     }
   }
   return result;
+}
+
+function boundSnapshotDiagnostics(entries: readonly BrowserDiagnosticEntry[]): BrowserDiagnosticEntry[] {
+  const priorityIndices: number[] = [];
+  const infoIndices: number[] = [];
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index];
+    if (!entry) continue;
+    if (entry.kind === "console" && entry.level === "info") infoIndices.push(index);
+    else priorityIndices.push(index);
+  }
+  const keptPriority = priorityIndices.slice(-SNAPSHOT_DIAGNOSTICS);
+  const infoSlots = Math.min(SNAPSHOT_CONSOLE_INFO_LIMIT, SNAPSHOT_DIAGNOSTICS - keptPriority.length);
+  const keptInfo = infoSlots > 0 ? infoIndices.slice(-infoSlots) : [];
+  const kept = new Set<number>([...keptPriority, ...keptInfo]);
+  return entries.filter((_entry, index) => kept.has(index));
 }

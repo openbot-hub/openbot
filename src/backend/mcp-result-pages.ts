@@ -638,7 +638,17 @@ export function compactExternalTool(tool: unknown) {
   if ("_meta" in next) {
     const meta = next._meta;
     if (isDynamicRecord(meta)) {
-      const entries = (["ui", "ui/resourceUri", "openai/outputTemplate"] as const)
+      const entries = (
+        [
+          "ui",
+          "ui/resourceUri",
+          "openai/outputTemplate",
+          "openai/visibility",
+          "openai/fileParams",
+          "openai/widgetDescription",
+          "anthropic/maxResultSizeChars",
+        ] as const
+      )
         .filter((key) => key in meta && meta[key] !== undefined)
         .map((key) => [key, meta[key]] as const);
       if (entries.length === 0) {

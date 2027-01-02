@@ -706,7 +706,15 @@ const TRIVIAL_USER_MESSAGE =
   /^(?:hi|hey|hello|yo|sup|thanks|thank you|thx|ty|bye|goodbye|cheers|good morning|good afternoon|good evening|good night)[\p{P}\p{S}\s]*$/iu;
 
 function hasMeaningfulUserMessage(messages: readonly ConversationMessage[]): boolean {
-  if (messages.some((message) => message.author === "assistant" && message.text.includes("?"))) return true;
+  if (
+    messages.some(
+      (message) =>
+        (message.author === "assistant" && (message.text.includes("?") || (message.trace?.steps.length ?? 0) > 0)) ||
+        message.author === "agent" ||
+        message.senderAgentId !== undefined,
+    )
+  )
+    return true;
   return messages.some((message) => {
     if (message.author !== "user" || message.source === "routine" || message.itemType === "routine") return false;
     if ((message.attachments?.length ?? 0) > 0) return true;

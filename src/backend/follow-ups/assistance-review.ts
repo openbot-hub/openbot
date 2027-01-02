@@ -123,7 +123,7 @@ export function assistanceModel(
       };
       return yield* options.warmGenerations.generateWith(
         agent.provider,
-        withBackgroundEffort(model, investigation ? "minimal" : "none"),
+        withBackgroundEffort(model, "minimal"),
         request.prompt,
         {
           accountId: agent.providerAccountId,

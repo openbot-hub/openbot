@@ -5972,7 +5972,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       "finish-check",
       routineRestCheckPrompt(input),
       () => true,
-      "none",
+      "minimal",
     );
     if (!answer) return false;
     const result = yield* decodeRoutineRestCheckResult(answer.json);
@@ -5993,7 +5993,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       "finish-check",
       unclearMessageCheckPrompt(input),
       () => true,
-      "none",
+      "minimal",
     );
     if (!answer) return null;
     const result = yield* decodeUnclearMessageCheckResult(answer.json);
@@ -6013,7 +6013,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       "routine-report-check",
       routineReportCheckPrompt(input),
       () => true,
-      "none",
+      "minimal",
     );
     if (!answer) return null;
     const result = yield* decodeRoutineReportCheckResult(answer.json);

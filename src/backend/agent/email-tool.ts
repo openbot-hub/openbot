@@ -778,6 +778,7 @@ export class AgentEmailTools {
       if (unknown.length > 0) return openBotToolFailure(`${UNKNOWN_ID} Unknown: ${unknown.join(", ")}.`);
       const budget = {
         left: input.full ? FULL_READ_CHARS : READ_CHARS,
+        shortened: false,
         files: SAVED_FILES,
         bytes: SAVED_BYTES,
         pictureLoads: PICTURE_LOADS,
@@ -793,9 +794,10 @@ export class AgentEmailTools {
             const account = overview.accounts.find((entry) => entry.id === handle.accountId);
             const remaining = input.ids.length - index;
             const shareLeft = Math.floor(budget.left / remaining);
-            const share = { left: shareLeft };
+            const share = { left: shareLeft, shortened: false };
             const view = conversationView(thread.messages, input.full === true, share);
             budget.left = Math.max(0, budget.left - (shareLeft - share.left));
+            if (share.shortened) budget.shortened = true;
             threads.set(id, { accountId: handle.accountId, messages: thread.messages });
             const saved = input.saveFiles
               ? yield* saveFiles(email, handle.accountId, thread.messages, context.workspacePath, budget)
@@ -831,12 +833,17 @@ export class AgentEmailTools {
             { concurrency: 1 },
           )
         : read;
+      const baseNote = target ? `${DATA_NOTE} ${LINK_NOTE}` : DATA_NOTE;
+      const note =
+        input.full !== true && budget.shortened
+          ? `${baseNote} Some messages were shortened; call email_read with full: true to read more.`
+          : baseNote;
       return {
         success: true,
         contentItems: [
           {
             type: "inputText",
-            text: JSON.stringify({ note: target ? `${DATA_NOTE} ${LINK_NOTE}` : DATA_NOTE, conversations }),
+            text: JSON.stringify({ note, conversations }),
           },
         ],
       } satisfies OpenBotToolResponse;
@@ -1416,11 +1423,16 @@ function plainText(message: EmailMessage): string {
   return message.outgoing ? message.text : withoutLeadingMimeHeaders(message.text);
 }
 
-function conversationView(messages: readonly EmailMessage[], full: boolean, budget: { left: number }) {
+function conversationView(
+  messages: readonly EmailMessage[],
+  full: boolean,
+  budget: { left: number; shortened: boolean },
+) {
   const readable = (text: string) => (full ? text.trim() : newText(text));
   const shownCount = full ? FULL_SHOWN_MESSAGES : SHOWN_MESSAGES;
   const limit = full ? FULL_MESSAGE_CHARS : MESSAGE_CHARS;
   const older = messages.slice(0, Math.max(0, messages.length - shownCount));
+  if (older.length > 0) budget.shortened = true;
   const recent = messages.slice(older.length);
   const entries = [...recent].reverse().map((message) => {
     const plain = plainText(message);
@@ -1442,6 +1454,7 @@ function conversationView(messages: readonly EmailMessage[], full: boolean, budg
       const htmlAvailable = Math.max(0, Math.min(limit, availableForMessage - clipped.text.length, budget.left));
       const html = richer === null || htmlAvailable === 0 ? null : clip(richer, htmlAvailable);
       const htmlCut = html?.cut === true || (richer !== null && htmlAvailable === 0);
+      if (clipped.cut || htmlCut) budget.shortened = true;
       if (html) budget.left = Math.max(0, budget.left - html.text.length);
       const files = message.attachments.map((file) => ({ name: file.name, size: file.size }));
       const pictures = inlinePictures(message).length;

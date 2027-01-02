@@ -9,7 +9,7 @@ import {
 import { Schema } from "effect";
 import type { UserBrowsingStep } from "../user-browsing-log";
 import type { MemoryReviewBase } from "./agent-memories";
-import { chatTranscript, promptJson } from "./side-question";
+import { chatTranscript, contentWords, promptJson } from "./side-question";
 import { workSteps } from "./skill-suggestion";
 
 const REVIEW_OPERATION_LIMIT = 20;
@@ -287,10 +287,10 @@ export function withCardAnswers(message: ConversationMessage): ConversationMessa
 type ReviewMemory = MemoryReviewBase["memories"][number];
 
 function reviewedMemories(memories: readonly ReviewMemory[], messages: readonly ConversationMessage[]) {
-  const chat = words(messages.map((message) => message.text).join("\n"));
+  const chat = contentWords(messages.map((message) => message.text).join("\n"));
   const searchable = memories
     .filter((entry) => entry.inclusion === "searchable")
-    .map((entry) => ({ entry, score: [...words(entry.memory.text)].filter((word) => chat.has(word)).length }))
+    .map((entry) => ({ entry, score: [...contentWords(entry.memory.text)].filter((word) => chat.has(word)).length }))
     .sort(
       (left, right) =>
         right.score - left.score || right.entry.memory.updatedAt.localeCompare(left.entry.memory.updatedAt),
@@ -309,19 +309,6 @@ function reviewedMemories(memories: readonly ReviewMemory[], messages: readonly 
     included.add(entry);
   }
   return memories.filter((entry) => entry.inclusion === "essential" || included.has(entry));
-}
-
-const UNSPACED_TEXT =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ー]+/gu;
-const wordSegmenter = new Intl.Segmenter(undefined, { granularity: "word" });
-
-function words(text: string): Set<string> {
-  const lowercase = text.toLowerCase();
-  const spaced = lowercase.replace(UNSPACED_TEXT, " ").match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
-  const unspaced = (lowercase.match(UNSPACED_TEXT) ?? []).flatMap((run) =>
-    Array.from(wordSegmenter.segment(run), ({ segment }) => segment),
-  );
-  return new Set([...spaced.filter((word) => word.length > 2), ...unspaced.filter((word) => word.length > 1)]);
 }
 
 function browsingLine(step: UserBrowsingStep): Record<string, string> {

@@ -1110,7 +1110,7 @@ function compactStep(
     ...(step.startWait ? { providerDidNotStart: step.startWait } : {}),
     ...(waitsWithoutStartReason(step) ? queueReason(waits.get(step.id) ?? null) : {}),
     ...(step.branch ? { branch: step.branch } : {}),
-    ...(step.error ? { error: cut(step.error, limit) } : {}),
+    ...(step.error ? { error: cut(step.error, Math.max(limit, RUN_ERROR_MIN_CHARS)) } : {}),
     ...stepOutput(step, node, limit),
     ...compactSettings(saved.get(step.id), limit),
   };
@@ -1127,16 +1127,53 @@ function compactRun(
     runId: detail.run.id,
     number: detail.run.number,
     status: detail.run.status,
-    ...(detail.run.error ? { error: cut(detail.run.error, limit) } : {}),
+    ...(detail.run.error ? { error: cut(detail.run.error, Math.max(limit, RUN_ERROR_MIN_CHARS)) } : {}),
     startedAt: detail.run.startedAt,
     steps: detail.steps.map((step) => compactStep(step, stepNodes, saved, waits, limit)),
   };
 }
 
+const RUN_ERROR_MIN_CHARS = 1_000;
 const RUN_SHRINK_LIMITS = [240, 100] as const;
 
 type CompactRun = ReturnType<typeof compactRun>;
 type BoundedRun = CompactRun & { truncated?: true; omittedSteps?: number };
+
+function stepPriority(status: WorkflowStep["status"], error: string | undefined): 0 | 1 | 2 {
+  if (error || status === "failed") return 0;
+  switch (status) {
+    case "running":
+    case "approval":
+    case "stopped":
+      return 1;
+    case "done":
+    case "skipped":
+      return 2;
+  }
+}
+
+export function prioritizeRunSteps<Step extends { status: WorkflowStep["status"]; error?: string }>(
+  steps: readonly Step[],
+  baseBytes: number,
+  maxBytes: number,
+): Step[] {
+  const priorityOrder = steps
+    .map((step, index) => ({
+      step,
+      index,
+      priority: stepPriority(step.status, step.error),
+    }))
+    .sort((left, right) => left.priority - right.priority || right.index - left.index);
+  const keptIndices = new Set<number>();
+  let used = baseBytes;
+  for (const { step, index } of priorityOrder) {
+    const stepBytes = Buffer.byteLength(JSON.stringify(step)) + (keptIndices.size === 0 ? 0 : 1);
+    if (used + stepBytes > maxBytes) continue;
+    used += stepBytes;
+    keptIndices.add(index);
+  }
+  return steps.filter((_step, index) => keptIndices.has(index));
+}
 
 function boundedSingleRun(
   detail: WorkflowRunDetail,
@@ -1154,21 +1191,15 @@ function boundedSingleRun(
       return { ...current, truncated: true as const };
   }
   const totalSteps = current.steps.length;
-  let used = Buffer.byteLength(
+  const baseBytes = Buffer.byteLength(
     JSON.stringify({ ...current, steps: [], truncated: true as const, omittedSteps: totalSteps }),
   );
-  let count = 0;
-  for (const step of current.steps) {
-    const stepBytes = Buffer.byteLength(JSON.stringify(step)) + (count === 0 ? 0 : 1);
-    if (used + stepBytes > maxBytes) break;
-    used += stepBytes;
-    count += 1;
-  }
+  const kept = prioritizeRunSteps(current.steps, baseBytes, maxBytes);
   return {
     ...current,
-    steps: current.steps.slice(0, count),
+    steps: kept,
     truncated: true as const,
-    ...(count < totalSteps ? { omittedSteps: totalSteps - count } : {}),
+    ...(kept.length < totalSteps ? { omittedSteps: totalSteps - kept.length } : {}),
   };
 }
 
@@ -1199,24 +1230,40 @@ function boundedRunsList(
   const totalSteps = allSteps.length;
   const keptRuns: BoundedRun[] = [];
   const keptSteps: typeof allSteps = [];
-  const payload = () => ({
-    runs: keptRuns,
-    ...(keptSteps.length > 0 ? { steps: keptSteps } : {}),
-    truncated: true as const,
-    ...(keptRuns.length < totalRuns ? { omittedRuns: totalRuns - keptRuns.length } : {}),
-    ...(keptSteps.length < totalSteps ? { omittedSteps: totalSteps - keptSteps.length } : {}),
-  });
+  const payload = () => {
+    const omittedRunIds = current.runs.slice(keptRuns.length).map((run) => run.runId);
+    return {
+      runs: keptRuns,
+      ...(keptSteps.length > 0 ? { steps: keptSteps } : {}),
+      truncated: true as const,
+      ...(omittedRunIds.length > 0
+        ? {
+            omittedRuns: omittedRunIds.length,
+            omittedRunIds,
+            note: "Pass runId to inspect an omitted run.",
+          }
+        : {}),
+      ...(keptSteps.length < totalSteps ? { omittedSteps: totalSteps - keptSteps.length } : {}),
+    };
+  };
   for (const run of current.runs) {
     keptRuns.push(run);
     if (Buffer.byteLength(JSON.stringify(payload())) > READ_WORKFLOW_MAX_BYTES) {
       keptRuns.pop();
       const firstRun = runs[0];
       if (keptRuns.length === 0 && firstRun) {
+        const remainingRunIds = current.runs.slice(1).map((item) => item.runId);
         const wrapperBytes = Buffer.byteLength(
           JSON.stringify({
             runs: [],
             truncated: true as const,
-            ...(totalRuns > 1 ? { omittedRuns: totalRuns - 1 } : {}),
+            ...(remainingRunIds.length > 0
+              ? {
+                  omittedRuns: remainingRunIds.length,
+                  omittedRunIds: remainingRunIds,
+                  note: "Pass runId to inspect an omitted run.",
+                }
+              : {}),
             ...(totalSteps > 0 ? { omittedSteps: totalSteps } : {}),
           }),
         );

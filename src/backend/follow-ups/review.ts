@@ -217,7 +217,7 @@ export function followUpReviewer(options: FollowUpModel): Reviewer {
     };
     const answer = yield* options.warmGenerations.generateWith(
       agent.provider,
-      withBackgroundEffort(model, "none"),
+      withBackgroundEffort(model, "minimal"),
       body,
       {
         accountId: agent.providerAccountId,

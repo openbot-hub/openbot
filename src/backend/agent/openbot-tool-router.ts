@@ -805,11 +805,18 @@ function listedDescription(description: string): string {
   return cappedDescription(description, LISTED_DESCRIPTION_LENGTH);
 }
 
+interface ReadAgentSkillEntry {
+  readonly skillId: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly enabled?: boolean;
+}
+
 interface ReadAgentPayloadBase {
   readonly id: string;
   readonly title: string;
   readonly description: string;
-  readonly skills?: readonly { readonly description?: string }[];
+  readonly skills?: readonly ReadAgentSkillEntry[];
   readonly skillsNotShown?: number;
   readonly routines: readonly object[];
   readonly mcpServers: readonly object[];
@@ -867,16 +874,28 @@ function boundedReadAgentText<Payload extends ReadAgentPayloadBase>(payload: Pay
       : payload;
   let text = current === payload ? fullText : readAgentText(current);
   if (Buffer.byteLength(text) <= READ_AGENT_MAX_BYTES) return text;
-  const steps = [
-    ["skills", "skillsNotShown", payload.skillsNotShown ?? 0],
-    ["routines", "routinesNotShown", 0],
-    ["mcpServers", "mcpServersNotShown", 0],
-  ] as const;
-  for (const [listKey, notShownKey, existingOmitted] of steps) {
-    const trimmed = trimReadAgentList(current, listKey, notShownKey, existingOmitted);
+  for (const [listKey, notShownKey] of [
+    ["routines", "routinesNotShown"],
+    ["mcpServers", "mcpServersNotShown"],
+  ] as const) {
+    const trimmed = trimReadAgentList(current, listKey, notShownKey, 0);
     current = trimmed.payload;
     text = trimmed.text;
     if (Buffer.byteLength(text) <= READ_AGENT_MAX_BYTES) return text;
+  }
+  if (current.skills && current.skills.length > 0) {
+    current = {
+      ...current,
+      skills: current.skills.map(({ skillId, name, enabled }) => ({
+        skillId,
+        name,
+        ...(enabled === false ? { enabled: false } : {}),
+      })),
+    };
+    text = readAgentText(current);
+    if (Buffer.byteLength(text) <= READ_AGENT_MAX_BYTES) return text;
+    const trimmedSkills = trimReadAgentList(current, "skills", "skillsNotShown", payload.skillsNotShown ?? 0);
+    return trimmedSkills.text;
   }
   return text;
 }
@@ -4619,7 +4638,7 @@ export class OpenBotToolRouter {
         return openBotToolResult({
           status: "not_found",
           app: args.app,
-          apps: topMatchingMarketplaceApps(args.app, available),
+          apps: available,
           next: "Marketplace has no app with this name. Call this again only with a listed name for the same service, such as brave-search for Brave. Otherwise say that Marketplace has no app for it, and do not mention a card or an install.",
         });
       }
@@ -7265,32 +7284,4 @@ function sentDelivery(
       note: providerWaitNote(providerWait),
     };
   return { ...delivery, outcome: "queued", ...(steer ? { queuedBecause: steer } : {}) };
-}
-
-const MAX_MARKETPLACE_SUGGESTIONS = 8;
-
-function topMatchingMarketplaceApps(
-  query: string,
-  appIds: readonly string[],
-  limit = MAX_MARKETPLACE_SUGGESTIONS,
-): string[] {
-  if (appIds.length <= limit) return [...appIds];
-  const normalized = query.trim().toLowerCase();
-  const queryTokens = normalized.split(/[^a-z0-9]+/u).filter(Boolean);
-  const scored = appIds.map((appId, index) => {
-    const lower = appId.toLowerCase();
-    const appTokens = lower.split(/[^a-z0-9]+/u).filter(Boolean);
-    let score = 0;
-    if (normalized && lower === normalized) score += 6;
-    for (const token of queryTokens) {
-      if (appTokens.includes(token)) score += 3;
-    }
-    return { appId, index, score };
-  });
-  const matching = scored.filter((entry) => entry.score >= 3);
-  if (matching.length === 0) return [...appIds];
-  return matching
-    .sort((left, right) => right.score - left.score || left.index - right.index)
-    .slice(0, limit)
-    .map((entry) => entry.appId);
 }

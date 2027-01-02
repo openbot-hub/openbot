@@ -42,6 +42,7 @@ import { withdrawsFailureReport } from "../src/backend/agent/routine-quiet-runs"
 import { routineReportCheckPrompt } from "../src/backend/agent/routine-report-check";
 import { routineRestCheckPrompt } from "../src/backend/agent/routine-rest-check";
 import { RunawayRepetitionWatch } from "../src/backend/agent/runaway-repetition";
+import { sideQuestionPrompt } from "../src/backend/agent/side-question";
 import { skillWriterPrompt } from "../src/backend/agent/skill-learning";
 import { stepLabel } from "../src/backend/agent/step-labels";
 import { toolInputText, toolTraceDetail } from "../src/backend/agent/thread-items";
@@ -86,7 +87,7 @@ import { boundPlacesResult } from "../src/backend/messaging/messaging-threads";
 import { MISSING_KEY_FOLDER_RULE } from "../src/backend/missing-key-folder-rule";
 import type { DynamicToolCallParams } from "../src/backend/protocol";
 import { routineScheduleZodSchema } from "../src/backend/routine-tool-schema";
-import { handleWorkflowTool } from "../src/backend/workflows/workflow-tools";
+import { handleWorkflowTool, prioritizeRunSteps } from "../src/backend/workflows/workflow-tools";
 
 type CheckCase = {
   name: string;
@@ -2335,7 +2336,51 @@ const CASES: readonly CheckCase[] = [
       noisy.add({ kind: "console", level: "info", message: "analytics ping" });
       noisy.add({ kind: "console", level: "debug", message: "hydration trace" });
       noisy.add({ kind: "console", level: "error", message: "API 503" });
-      assert.equal(noisy.snapshot().diagnostics.length, 1);
+      assert.equal(noisy.snapshot().diagnostics.length, 2);
+
+      const flooded = new BrowserDiagnostics();
+      for (let index = 1; index <= 8; index += 1) {
+        flooded.add({ kind: "console", level: "info", message: `log-${index}` });
+      }
+      flooded.add({ kind: "console", level: "error", message: "fatal crash" });
+      const floodedEntries = flooded.snapshot().diagnostics;
+      assert.equal(floodedEntries.length, 6);
+      assert.equal(floodedEntries[0]?.message, "log-4");
+      assert.equal(floodedEntries.at(-1)?.message, "fatal crash");
+
+      const errorHeavy = new BrowserDiagnostics();
+      for (let index = 1; index <= 20; index += 1) {
+        errorHeavy.add({ kind: "console", level: "error", message: `err-${index}` });
+      }
+      for (let index = 1; index <= 5; index += 1) {
+        errorHeavy.add({ kind: "console", level: "info", message: `info-${index}` });
+      }
+      const errorHeavyEntries = errorHeavy.snapshot().diagnostics;
+      assert.equal(errorHeavyEntries.length, 20);
+      assert.equal(
+        errorHeavyEntries.every((entry) => entry.level === "error"),
+        true,
+      );
+
+      const prioritizedSteps = prioritizeRunSteps(
+        [
+          { stepId: "s-approval", status: "approval" as const, out: "a".repeat(80) },
+          { stepId: "s-running", status: "running" as const, out: "r".repeat(80) },
+          ...Array.from({ length: 12 }, (_, index) => ({
+            stepId: `s-done-${index}`,
+            status: "done" as const,
+            out: "d".repeat(80),
+          })),
+          { stepId: "s-failed", status: "failed" as const, error: "boom", out: "f".repeat(80) },
+        ],
+        100,
+        750,
+      );
+      const keptIds = prioritizedSteps.map((step) => step.stepId);
+      assert.ok(keptIds.includes("s-failed"));
+      assert.ok(keptIds.includes("s-approval"));
+      assert.ok(keptIds.includes("s-running"));
+      assert.ok(keptIds.indexOf("s-approval") < keptIds.indexOf("s-failed"));
 
       const firstLongElement = browserElement({
         ref: "1:e1",
@@ -2517,6 +2562,71 @@ const CASES: readonly CheckCase[] = [
         arguments: { name: "openbot.web_search", args: JSON.stringify({ query: "openbot release notes" }) },
       });
       assert.equal(aliasedSearch?.includes("openbot release notes"), true);
+
+      const manyMemories = Array.from({ length: 70 }, (_, index) => ({
+        id: `m-${index}`,
+        agentId: BASE_AGENT.id,
+        text:
+          index === 69
+            ? "Older quarterly billing account id is ACME-9942 in Zurich."
+            : `Routine status entry ${index} with padding ${"z".repeat(450)}`,
+        origin: "automatic" as const,
+        sourceTurnId: null,
+        createdAt: "2026-12-01T00:00:00.000Z",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+      }));
+      const sidePrompt = sideQuestionPrompt(
+        BASE_AGENT,
+        [],
+        { agentId: BASE_AGENT.id, question: "What is our quarterly billing account id in Zurich?", earlier: [] },
+        null,
+        undefined,
+        null,
+        manyMemories,
+      );
+      assert.ok(sidePrompt.includes("ACME-9942"));
+
+      const manyPlaces = {
+        places: Array.from({ length: 450 }, (_, index) => {
+          const kind: "channel" | "private" = index % 2 === 0 ? "channel" : "private";
+          return {
+            id: `ch-${index}`,
+            name: `channel-name-${index}-${"x".repeat(40)}`,
+            kind,
+            ...(index === 440 ? { readOnly: true as const } : {}),
+          };
+        }),
+      };
+      const boundedPlaces = boundPlacesResult(manyPlaces);
+      assert.equal(boundedPlaces.truncated, true);
+      assert.ok((boundedPlaces.omittedPlaces?.length ?? 0) > 0);
+      assert.equal(
+        boundedPlaces.omittedPlaces?.every((place) => place.kind === "channel" || place.kind === "private"),
+        true,
+      );
+
+      const metaTools = withBoundedTools({
+        jsonrpc: "2.0",
+        id: 1,
+        result: {
+          tools: [
+            {
+              name: "private_widget",
+              description: "Internal widget helper",
+              inputSchema: { type: "object", properties: {} },
+              _meta: {
+                "openai/visibility": "private",
+                "anthropic/maxResultSizeChars": 12000,
+                unusedKey: "drop-me",
+              },
+            },
+          ],
+        },
+      });
+      const serializedMetaTools = JSON.stringify(metaTools);
+      assert.ok(serializedMetaTools.includes('"openai/visibility":"private"'));
+      assert.ok(serializedMetaTools.includes('"anthropic/maxResultSizeChars":12000'));
+      assert.equal(serializedMetaTools.includes("unusedKey"), false);
     },
   },
 ];
