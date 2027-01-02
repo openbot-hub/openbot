@@ -1,6 +1,6 @@
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
-import { AuthService } from "../src/server/auth-service";
+import { AuthService, AuthServiceError } from "../src/server/auth-service";
 import { billingD1 } from "../src/server/billing-d1";
 import { type BrowserApiServices, handleBrowserApi } from "../src/server/browser-api";
 import { CompanySignInService } from "../src/server/company-sign-in";
@@ -495,6 +495,43 @@ try {
       browserAfterLogout,
       scimAfterDeprovision,
     },
+  );
+  const failingLogoutTok = "browser-fail-forget-1234567890abcdef";
+  cacheSql
+    .prepare(
+      "INSERT INTO auth_sessions(id, user_id, token_hash, expires_at, created_at, last_used_at) VALUES ('cs3', 'cache-u1', ?, ?, ?, ?)",
+    )
+    .run(tokenHash(failingLogoutTok), cacheNow + DAY_MS, cacheNow, cacheNow);
+  const failingLogoutResponse = await handleBrowserApi(
+    new Request("https://openbot.test/api/browser/logout", {
+      method: "POST",
+      headers: {
+        Cookie: `__Host-openbot-web=${failingLogoutTok}`,
+        Origin: "https://openbot.test",
+        "X-OpenBot-Browser": "1",
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    }),
+    {
+      ...browserServices,
+      auth: {
+        ...cachedAuth,
+        sessionEnded: () => Effect.fail(new AuthServiceError(500, "auth_failed", "cache forget failed")),
+      },
+    },
+  );
+  const failingLogoutCookie = failingLogoutResponse.headers.get("set-cookie") ?? "";
+  const failingLogoutRevoked = cacheSql
+    .prepare("SELECT revoked_at FROM auth_sessions WHERE id = 'cs3'")
+    .get()?.revoked_at;
+  check(
+    "browser logout still succeeds and clears the cookie if sessionEnded fails after revocation",
+    failingLogoutResponse.status === 200 &&
+      failingLogoutCookie.includes("__Host-openbot-web=;") &&
+      failingLogoutCookie.includes("Max-Age=0") &&
+      failingLogoutRevoked !== null,
+    { status: failingLogoutResponse.status, cookie: failingLogoutCookie, revokedAt: failingLogoutRevoked },
   );
   cacheSql.close();
 } finally {

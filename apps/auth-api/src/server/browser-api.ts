@@ -376,7 +376,7 @@ const handleBrowserOperation = Effect.fn("BrowserApi.handleOperation")(function*
   if (path === "logout" && request.method === "POST") {
     if (token && user) {
       yield* services.remote.endAccountSession(user.id, yield* sha256(token));
-      yield* services.auth.sessionEnded(token);
+      yield* services.auth.sessionEnded(token).pipe(Effect.ignore);
     }
     const response = json({ signedOut: true });
     response.headers.set("Set-Cookie", `${BROWSER_SESSION_COOKIE}=; ${COOKIE_ATTRIBUTES}; Max-Age=0`);
